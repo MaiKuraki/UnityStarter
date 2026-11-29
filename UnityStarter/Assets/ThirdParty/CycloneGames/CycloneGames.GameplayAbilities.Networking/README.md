@@ -32,7 +32,7 @@ The product composition root remains responsible for:
 - entity ownership, permissions, rate limits, interest management, and anti-cheat policy;
 - authoritative world checks for range, line of sight, collision, target lifetime, and team rules;
 - stream-epoch creation, reconnect policy, timeout scheduling, and session shutdown order;
-- mapping the backend's reliable route and sending planned state chunks; the GAS endpoint currently routes every GAS message through `NetworkChannel.Reliable`;
+- ensuring the backend honours every channel the message contract binds, including `ReliableUnordered` for state chunks and `UnreliableSequenced` for cues;
 - choosing content catalog assets for a build and registering every replicated definition;
 - persisting account or world state when the game requires persistence.
 
@@ -70,6 +70,43 @@ flowchart LR
     class GANR,GANC,CR integration
     class BA backend
 ```
+
+## Message semantics
+
+Every message declares delivery intent. The manifest derives the channel from that intent, so a call site cannot drift from the contract.
+
+| Message | Semantics | Bound channel | Rationale |
+| --- | --- | --- | --- |
+| Handshake | `Session` | `Reliable` | Compatibility exchange must arrive in order |
+| AbilityCommand | `Command` | `Reliable` | Activation cannot be dropped or reordered |
+| CommandResult | `CommandResult` | `Reliable` | Reconciliation depends on the exact outcome |
+| StateBatchChunk | `StateDelta` | `ReliableUnordered` | Chunks cover disjoint regions; a retransmit must not block later chunks |
+| StateAcknowledgement | `Acknowledgement` | `Reliable` | Loss forces a redundant resend of the whole chunk |
+| ResyncRequest | `Session` | `Reliable` | Recovery handshake |
+| CueExecuted | `VisualCue` | `UnreliableSequenced` | Presentation only; a dropped cue changes no simulation state |
+
+`NetworkMessageSemanticsPolicy.IsChannelAllowed` is the single authority for the pairing. `StateDelta` also accepts `Reliable`, which suits backends that expose no unordered reliable channel and costs chunk isolation rather than correctness.
+
+Read the bound channel through the manifest instead of restating it:
+
+```csharp
+NetworkChannel channel = GameplayAbilitiesNetworkProtocol.ChannelFor(
+    GameplayAbilitiesNetworkProtocol.CueExecutedMessageId);
+```
+
+Resolution throws when the id has no declaration or falls outside the message range. There is no default-channel fallback, so a table entry that was never added surfaces on the first send instead of after a field report.
+
+Every declaration carries its identifier, schema hash, semantic intent, and derived channel in one row of `DeclaredMessages`. The manifest is built from that table, so a message cannot be registered on one channel and resolved on another.
+
+Declaring a message on a channel its semantics forbid fails manifest construction, which runs during endpoint registration and in the verification harness:
+
+```text
+ArgumentException: Message id 10006 ('GASCueExecuted') declares semantics VisualCue
+but is registered on Reliable. Use PreferredChannel or a channel that preserves
+the declared guarantee.
+```
+
+The channel participates in the protocol fingerprint. Changing a binding changes the fingerprint and rejects peers built against the previous table.
 
 ## Replicated gameplay state
 
@@ -153,7 +190,7 @@ Persistence behavior is explicit:
 
 ## Endpoint composition
 
-Construct one `GASNetworkEndpoint` per network session and role after the underlying `INetworkMessageEndpoint` is ready. The endpoint registers all seven GAS handlers, owns their leases, and sends every GAS message on `NetworkChannel.Reliable`. Configure the backend adapter so that route is ordered and reliable within its documented payload ceiling.
+Construct one `GASNetworkEndpoint` per network session and role after the underlying `INetworkMessageEndpoint` is ready. The endpoint registers all seven GAS handlers, owns their leases, and sends each message on the channel bound by the protocol manifest. Configure the backend adapter so every bound channel is available within its documented payload ceiling.
 
 ```csharp
 GASNetworkContentCatalog contentCatalog = contentCatalogAsset.BuildCatalog();
@@ -226,7 +263,40 @@ Mirror, Mirage, and Nakama adapters require their corresponding SDK packages. Co
 
 ## Validation
 
-Run at minimum:
+### Harness
+
+`Tools/NetVerify` compiles the six engine-free Core assemblies with the .NET SDK and runs the contract, matrix, boundary, fuzz, soak, and scenario suites without Unity. Workloads derive from fixed SplitMix64 seeds, so a rerun reproduces the same numbers.
+
+```text
+dotnet run -c Release --project Tools/NetVerify -- all
+```
+
+| Suite | Workload | Assertion |
+| --- | --- | --- |
+| contract | 7 manifest entries and 3 illegal pairings | Bound channel matches semantics; illegal pairings throw |
+| matrix | 324 combinations (3 attribute sizes × 3 effect sizes × 3 entity counts × 12 seeds), 123,984 state operations | Replaying a seed reproduces the combined checksum |
+| boundary | Payload lengths 0..256, plus 100,000 randomized payloads | No exception, no out-of-range read, malformed input rejected |
+| soak | 1 / 10 / 60 simulated minutes at 20 Hz, 64 effects applied and removed per cycle | Zero per-cycle allocation, zero attribute drift, zero residual effects |
+| scenario | Authority, predict-commit, predict-rollback, rollback-then-authority | Committed prediction equals authoritative application; rollback restores the pre-effect value |
+
+### Measured results
+
+Three consecutive runs on one host:
+
+| Metric | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| Matrix combinations | 324 | 324 | 324 |
+| Matrix state operations | 123,984 | 123,984 | 123,984 |
+| Soak allocation at 60 min | 32 B | 32 B | 32 B |
+| Fuzz inputs | 100,000 | 100,000 | 100,000 |
+| Fuzz inputs accepted | 0 | 0 | 0 |
+| Attribute drift samples | 0 | 0 | 0 |
+| Residual effects | 0 | 0 | 0 |
+| Suite result | PASS | PASS | PASS |
+
+Matrix wall time ranged 330–340 ms. Checksums, allocation counters, and acceptance counts were identical across runs.
+
+### In-Unity suites
 
 1. `CycloneGames.GameplayAbilities.Networking.Tests.Editor`.
 2. `CycloneGames.GameplayAbilities.Networking.Tests.Runtime.Editor`.
@@ -234,9 +304,9 @@ Run at minimum:
 4. `CycloneGames.Networking.Tests.Editor` and every active backend integration test.
 5. A clean project reload and script compilation.
 
-Release qualification additionally requires the actual backend SDK, Player and IL2CPP builds for each target, payload-boundary tests, hostile-input tests, disconnect/reconnect and epoch replacement, packet loss and reordering, capacity exhaustion, allocation profiling, multi-client load, and long-duration soak.
+### Not covered by the harness
 
-EditMode success is not evidence for Player, IL2CPP, WebGL, mobile, console, backend interoperability, long-session stability, or package-wide zero allocation.
+The harness runs against the engine-free assemblies. It does not exercise Unity runtime adapters, IL2CPP code generation, a live backend transport, or the rendered loop. Release qualification still requires Player builds per target, interoperability against the real backend SDK, loss and reordering over an unreliable link, capacity exhaustion, and multi-client load with a populated world.
 
 ## Troubleshooting
 

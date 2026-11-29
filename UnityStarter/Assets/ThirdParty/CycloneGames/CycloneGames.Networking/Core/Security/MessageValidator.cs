@@ -727,6 +727,15 @@ namespace CycloneGames.Networking.Security
             return state.TryAccept(messageId, sequence, currentTime, _idleTimeoutSeconds);
         }
 
+        /// <summary>
+        /// Drops the replay window for one connection. Call when a connection closes so a
+        /// long-lived session does not retain windows for peers that will never return.
+        /// </summary>
+        public bool Forget(int connectionId)
+        {
+            return _connections.TryRemove(connectionId, out _);
+        }
+
         public int PruneExpired(double currentTime, int maxRemovals = int.MaxValue)
         {
             if (!IsFiniteNonNegative(currentTime))
