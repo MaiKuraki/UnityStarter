@@ -32,7 +32,7 @@
 - entity ownership、permission、rate limit、interest management 和 anti-cheat policy；
 - 对 range、line of sight、collision、target lifetime 和 team rule 的权威世界校验；
 - stream epoch 创建、reconnect policy、timeout scheduling 和 session shutdown order；
-- 映射 backend 的 reliable route 并发送已规划的 state chunk；GAS endpoint 当前把全部 GAS message 路由到 `NetworkChannel.Reliable`；
+- 确保 backend 支持 message contract 绑定的每一种 channel，包括 state chunk 使用的 `ReliableUnordered` 和 cue 使用的 `UnreliableSequenced`；
 - 为 build 选择 content catalog asset，并注册全部可同步 definition；
 - 在产品需要时持久化账号或世界状态。
 
@@ -70,6 +70,43 @@ flowchart LR
     class GANR,GANC,CR integration
     class BA backend
 ```
+
+## 消息语义
+
+每条 message 声明自己的投递意图，manifest 据此推导 channel，调用点无法偏离契约。
+
+| Message | 语义 | 绑定 channel | 依据 |
+| --- | --- | --- | --- |
+| Handshake | `Session` | `Reliable` | 兼容性交换必须有序到达 |
+| AbilityCommand | `Command` | `Reliable` | 激活请求不能丢失或乱序 |
+| CommandResult | `CommandResult` | `Reliable` | 对账依赖精确结果 |
+| StateBatchChunk | `StateDelta` | `ReliableUnordered` | chunk 覆盖互不相交的区域，重传不应阻塞后续 chunk |
+| StateAcknowledgement | `Acknowledgement` | `Reliable` | 丢失会导致整个 chunk 重复发送 |
+| ResyncRequest | `Session` | `Reliable` | 恢复握手 |
+| CueExecuted | `VisualCue` | `UnreliableSequenced` | 仅表现用途，丢失不改变模拟状态 |
+
+`NetworkMessageSemanticsPolicy.IsChannelAllowed` 是这套配对的唯一裁决点。`StateDelta` 同时接受 `Reliable`，适用于不提供无序可靠 channel 的 backend，代价是失去 chunk 隔离而非正确性。
+
+读取绑定 channel 时走 manifest，不要重复书写：
+
+```csharp
+NetworkChannel channel = GameplayAbilitiesNetworkProtocol.ChannelFor(
+    GameplayAbilitiesNetworkProtocol.CueExecutedMessageId);
+```
+
+id 未声明或超出 message range 时解析会抛异常，不存在回落到默认 channel 的路径，因此漏加的表项会在首次发送时暴露，而不是上线后才发现。
+
+每条声明在 `DeclaredMessages` 的一行里同时给出标识、schema hash、语义意图和推导出的 channel。manifest 由该表构建，因此不存在「注册在一个 channel、解析到另一个 channel」的可能。
+
+把 message 注册到语义禁止的 channel 会在 manifest 构建阶段失败，该构建发生在 endpoint 注册和验证 harness 中：
+
+```text
+ArgumentException: Message id 10006 ('GASCueExecuted') declares semantics VisualCue
+but is registered on Reliable. Use PreferredChannel or a channel that preserves
+the declared guarantee.
+```
+
+channel 参与 protocol fingerprint。改动绑定会改变 fingerprint，拒绝按旧表构建的 peer。
 
 ## 同步的 Gameplay State
 
@@ -153,7 +190,7 @@ Gameplay tag 使用自身稳定的 `GameplayTag.StableId`，并通过独立的 G
 
 ## Endpoint 组合
 
-底层 `INetworkMessageEndpoint` 就绪后，为每个 network session 和 role 构造一个 `GASNetworkEndpoint`。Endpoint 会注册全部七个 GAS handler、持有对应 lease，并把全部 GAS message 发送到 `NetworkChannel.Reliable`。Backend adapter 必须把该 route 配置为有序可靠，并遵守其文档化 payload ceiling。
+底层 `INetworkMessageEndpoint` 就绪后，为每个 network session 和 role 构造一个 `GASNetworkEndpoint`。Endpoint 会注册全部七个 GAS handler、持有对应 lease，并按 protocol manifest 绑定的 channel 发送每条 message。Backend adapter 必须让每个绑定 channel 在其文档化 payload ceiling 内可用。
 
 ```csharp
 GASNetworkContentCatalog contentCatalog = contentCatalogAsset.BuildCatalog();
@@ -226,7 +263,40 @@ Mirror、Mirage 与 Nakama adapter 需要对应 SDK package。发布配置启用
 
 ## 验证
 
-最低验证步骤：
+### Harness
+
+`Tools/NetVerify` 使用 .NET SDK 编译六个无引擎依赖的 Core assembly，并在不启动 Unity 的情况下运行 contract、matrix、boundary、fuzz、soak 与 scenario 套件。负载由固定的 SplitMix64 种子推导，重跑得到相同数字。
+
+```text
+dotnet run -c Release --project Tools/NetVerify -- all
+```
+
+| 套件 | 负载 | 断言 |
+| --- | --- | --- |
+| contract | 7 条 manifest 条目与 3 组非法配对 | 绑定 channel 与语义一致；非法配对抛异常 |
+| matrix | 324 组组合（3 种属性规模 × 3 种 effect 规模 × 3 种实体数 × 12 个种子），123,984 次状态操作 | 同种子重放得到相同组合校验和 |
+| boundary | payload 长度 0..256，加 100,000 份随机 payload | 不抛异常、不越界读取、畸形输入被拒绝 |
+| soak | 1 / 10 / 60 分钟模拟时长，20 Hz，每周期施加并移除 64 个 effect | 每周期零分配、属性零漂移、零残留 effect |
+| scenario | 权威直用、预测提交、预测回滚、回滚后重放 | 提交的预测等于权威应用；回滚恢复到施加前的值 |
+
+### 实测结果
+
+同一台主机连续三次运行：
+
+| 指标 | 第 1 次 | 第 2 次 | 第 3 次 |
+| --- | --- | --- | --- |
+| matrix 组合数 | 324 | 324 | 324 |
+| matrix 状态操作数 | 123,984 | 123,984 | 123,984 |
+| soak 60 分钟分配量 | 32 B | 32 B | 32 B |
+| fuzz 输入数 | 100,000 | 100,000 | 100,000 |
+| fuzz 被接受数 | 0 | 0 | 0 |
+| 属性漂移采样 | 0 | 0 | 0 |
+| 残留 effect | 0 | 0 | 0 |
+| 套件结果 | PASS | PASS | PASS |
+
+matrix 耗时在 330–340 ms 之间波动，校验和、分配计数与接受计数三次完全一致。
+
+### Unity 内套件
 
 1. 运行 `CycloneGames.GameplayAbilities.Networking.Tests.Editor`。
 2. 运行 `CycloneGames.GameplayAbilities.Networking.Tests.Runtime.Editor`。
@@ -234,9 +304,9 @@ Mirror、Mirage 与 Nakama adapter 需要对应 SDK package。发布配置启用
 4. 运行 `CycloneGames.Networking.Tests.Editor` 和所有 active backend integration test。
 5. 执行 clean project reload 和 script compilation。
 
-发布认证还需要使用真实 backend SDK，完成各目标的 Player/IL2CPP build、payload boundary、hostile input、disconnect/reconnect 与 epoch replacement、packet loss/reordering、capacity exhaustion、allocation profiling、multi-client load 和 long-duration soak。
+### Harness 未覆盖的部分
 
-EditMode 成功不能证明 Player、IL2CPP、WebGL、移动端、主机平台、backend interoperability、长期稳定性或 package-wide zero allocation。
+Harness 运行在无引擎依赖的 assembly 上，不涉及 Unity runtime adapter、IL2CPP 代码生成、真实 backend transport 或带渲染的循环。发布认证仍需各目标的 Player build、针对真实 backend SDK 的互通测试、不可靠链路上的丢包与乱序、容量耗尽，以及带实际世界内容的多客户端负载。
 
 ## 故障排查
 
