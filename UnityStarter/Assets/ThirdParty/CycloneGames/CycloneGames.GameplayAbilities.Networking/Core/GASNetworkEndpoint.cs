@@ -468,7 +468,7 @@ namespace CycloneGames.GameplayAbilities.Networking
             return endpoint.SendToServer(
                 GameplayAbilitiesNetworkProtocol.AbilityCommandMessageId,
                 payload.Slice(0, written),
-                NetworkChannel.Reliable);
+                GameplayAbilitiesNetworkProtocol.ChannelFor(GameplayAbilitiesNetworkProtocol.AbilityCommandMessageId));
         }
 
         public NetworkSendResult SendStateAcknowledgement(in GASStateAcknowledgement message)
@@ -499,7 +499,7 @@ namespace CycloneGames.GameplayAbilities.Networking
             return endpoint.SendToServer(
                 GameplayAbilitiesNetworkProtocol.StateAcknowledgementMessageId,
                 payload.Slice(0, written),
-                NetworkChannel.Reliable);
+                GameplayAbilitiesNetworkProtocol.ChannelFor(GameplayAbilitiesNetworkProtocol.StateAcknowledgementMessageId));
         }
 
         public NetworkSendResult SendResyncRequest(in GASResyncRequest message)
@@ -530,7 +530,7 @@ namespace CycloneGames.GameplayAbilities.Networking
             return endpoint.SendToServer(
                 GameplayAbilitiesNetworkProtocol.ResyncRequestMessageId,
                 payload.Slice(0, written),
-                NetworkChannel.Reliable);
+                GameplayAbilitiesNetworkProtocol.ChannelFor(GameplayAbilitiesNetworkProtocol.ResyncRequestMessageId));
         }
 
         public NetworkSendResult SendCommandResult(INetConnection client, in GASCommandResult message)
@@ -562,7 +562,7 @@ namespace CycloneGames.GameplayAbilities.Networking
                 client,
                 GameplayAbilitiesNetworkProtocol.CommandResultMessageId,
                 payload.Slice(0, written),
-                NetworkChannel.Reliable);
+                GameplayAbilitiesNetworkProtocol.ChannelFor(GameplayAbilitiesNetworkProtocol.CommandResultMessageId));
         }
 
         public NetworkSendResult SendStateBatchChunk(
@@ -617,7 +617,7 @@ namespace CycloneGames.GameplayAbilities.Networking
                 client,
                 GameplayAbilitiesNetworkProtocol.StateBatchChunkMessageId,
                 payloadScratch.Slice(0, written),
-                NetworkChannel.Reliable);
+                GameplayAbilitiesNetworkProtocol.ChannelFor(GameplayAbilitiesNetworkProtocol.StateBatchChunkMessageId));
         }
 
         public NetworkSendResult SendCueExecuted(INetConnection client, in GASCueExecuted message)
@@ -649,7 +649,7 @@ namespace CycloneGames.GameplayAbilities.Networking
                 client,
                 GameplayAbilitiesNetworkProtocol.CueExecutedMessageId,
                 payload.Slice(0, written),
-                NetworkChannel.Reliable);
+                GameplayAbilitiesNetworkProtocol.ChannelFor(GameplayAbilitiesNetworkProtocol.CueExecutedMessageId));
         }
 
         public NetworkSendResult BroadcastCueExecuted(
@@ -690,7 +690,7 @@ namespace CycloneGames.GameplayAbilities.Networking
                 clients,
                 GameplayAbilitiesNetworkProtocol.CueExecutedMessageId,
                 payload.Slice(0, written),
-                NetworkChannel.Reliable);
+                GameplayAbilitiesNetworkProtocol.ChannelFor(GameplayAbilitiesNetworkProtocol.CueExecutedMessageId));
         }
 
         public bool RemoveClient(INetConnection client)
@@ -849,7 +849,7 @@ namespace CycloneGames.GameplayAbilities.Networking
                     RejectProtocolViolation(in payload, GASNetworkEndpointFailureKind.UnexpectedDirection);
                     return;
                 }
-                if (payload.Header.Channel != NetworkChannel.Reliable)
+                if (payload.Header.Channel != GameplayAbilitiesNetworkProtocol.ChannelFor(payload.Header.MessageId))
                 {
                     RejectProtocolViolation(in payload, GASNetworkEndpointFailureKind.UnexpectedChannel);
                     return;
@@ -1328,7 +1328,7 @@ namespace CycloneGames.GameplayAbilities.Networking
                     RejectProtocolViolation(in payload, GASNetworkEndpointFailureKind.UnexpectedDirection);
                     return false;
                 }
-                if (payload.Header.Channel != NetworkChannel.Reliable)
+                if (payload.Header.Channel != GameplayAbilitiesNetworkProtocol.ChannelFor(payload.Header.MessageId))
                 {
                     RejectProtocolViolation(in payload, GASNetworkEndpointFailureKind.UnexpectedChannel);
                     return false;
@@ -1421,7 +1421,7 @@ namespace CycloneGames.GameplayAbilities.Networking
             return endpoint.SendToServer(
                 GameplayAbilitiesNetworkProtocol.HandshakeMessageId,
                 payload.Slice(0, written),
-                NetworkChannel.Reliable);
+                GameplayAbilitiesNetworkProtocol.ChannelFor(GameplayAbilitiesNetworkProtocol.HandshakeMessageId));
         }
 
         private NetworkSendResult SendLocalHandshakeToClient(INetConnection client)
@@ -1448,7 +1448,7 @@ namespace CycloneGames.GameplayAbilities.Networking
                 client,
                 GameplayAbilitiesNetworkProtocol.HandshakeMessageId,
                 payload.Slice(0, written),
-                NetworkChannel.Reliable);
+                GameplayAbilitiesNetworkProtocol.ChannelFor(GameplayAbilitiesNetworkProtocol.HandshakeMessageId));
         }
 
         private bool TryValidateRouteBudget(
@@ -1466,7 +1466,7 @@ namespace CycloneGames.GameplayAbilities.Networking
                 return false;
             }
 
-            int maximum = endpoint.GetMaxPayloadSize(messageId, NetworkChannel.Reliable);
+            int maximum = endpoint.GetMaxPayloadSize(messageId, GameplayAbilitiesNetworkProtocol.ChannelFor(messageId));
             if (maximum <= 0)
             {
                 failure = NetworkSendResult.Fail(

@@ -88,6 +88,14 @@ namespace CycloneGames.Networking
                     throw new ArgumentException("Protocol message descriptor is invalid.");
                 }
 
+                if (!NetworkMessageSemanticsPolicy.IsChannelAllowed(descriptor.Semantics, descriptor.DefaultChannel))
+                {
+                    throw new ArgumentException(
+                        $"Message id {descriptor.MessageId} ('{descriptor.ContractId}') declares semantics "
+                        + $"{descriptor.Semantics} but is registered on {descriptor.DefaultChannel}. "
+                        + $"Use {nameof(NetworkMessageSemanticsPolicy.PreferredChannel)} or a channel that preserves the declared guarantee.");
+                }
+
                 if (NetworkMessageCatalog.ComputeAsciiFnv1a64(descriptor.ContractId) != descriptor.SchemaHash)
                 {
                     throw new ArgumentException(
@@ -209,7 +217,8 @@ namespace CycloneGames.Networking
             ushort messageId,
             ulong schemaHash,
             NetworkChannel defaultChannel = NetworkChannel.Reliable,
-            int maxPayloadSize = NetworkConstants.DefaultMaxPayloadSize)
+            int maxPayloadSize = NetworkConstants.DefaultMaxPayloadSize,
+            NetworkMessageSemantics semantics = NetworkMessageSemantics.Unspecified)
         {
             if (string.IsNullOrEmpty(contractId))
                 throw new ArgumentException("Network contract id must be explicit and non-empty.", nameof(contractId));
@@ -222,7 +231,29 @@ namespace CycloneGames.Networking
                 Owner,
                 schemaHash,
                 defaultChannel,
-                maxPayloadSize));
+                maxPayloadSize,
+                semantics));
+        }
+
+        /// <summary>
+        /// Registers a message by declared intent. The channel is derived from
+        /// <paramref name="semantics"/>, which keeps the transport decision out of call sites
+        /// and makes an inconsistent choice impossible to compile past manifest validation.
+        /// </summary>
+        public NetworkProtocolManifestBuilder AddMessage(
+            string contractId,
+            ushort messageId,
+            ulong schemaHash,
+            NetworkMessageSemantics semantics,
+            int maxPayloadSize = NetworkConstants.DefaultMaxPayloadSize)
+        {
+            return AddMessage(
+                contractId,
+                messageId,
+                schemaHash,
+                NetworkMessageSemanticsPolicy.PreferredChannel(semantics),
+                maxPayloadSize,
+                semantics);
         }
 
         public NetworkProtocolManifestBuilder SetMetadata(string key, string value)

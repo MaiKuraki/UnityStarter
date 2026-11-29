@@ -1,0 +1,27 @@
+{
+    "name": "CycloneGames.Networking.Adapter.LiteNetLib",
+    "rootNamespace": "CycloneGames.Networking.LiteNetLib",
+    "references": [
+        "LiteNetLib",
+        "CycloneGames.Networking.Core",
+        "CycloneGames.Networking.Unity.Runtime",
+        "CycloneGames.Logging.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CYCLONE_NETWORKING_HAS_LITENETLIB"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.revenantx.litenetlib",
+            "expression": "",
+            "define": "CYCLONE_NETWORKING_HAS_LITENETLIB"
+        }
+    ],
+    "noEngineReferences": false
+}

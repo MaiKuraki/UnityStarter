@@ -79,6 +79,38 @@ namespace CycloneGames.GameplayAbilities.Networking
             "BatchKind:u8:1..2|RecordOperation:u8:1..2|MagnitudeKeyKind:u8:1..2|" +
             "ResyncReason:u8:1..7|CueEvent:u8:1..4";
 
+        /// <summary>
+        /// Declared wire messages. Identification, schema hash, semantic intent, and the derived
+        /// channel live in one row, so the table and the manifest cannot disagree. A message
+        /// absent from this table cannot be sent: <see cref="ChannelFor"/> refuses to resolve it.
+        /// </summary>
+        private static readonly NetworkMessageDescriptor[] DeclaredMessages =
+        {
+            Describe(HandshakeMessageId, HandshakeContractId, NetworkMessageSemantics.Session, MaxHandshakePayloadBytes),
+            Describe(AbilityCommandMessageId, AbilityCommandContractId, NetworkMessageSemantics.Command, MaxAbilityCommandPayloadBytes),
+            Describe(CommandResultMessageId, CommandResultContractId, NetworkMessageSemantics.CommandResult, MaxCommandResultPayloadBytes),
+            Describe(StateBatchChunkMessageId, StateBatchChunkContractId, NetworkMessageSemantics.StateDelta, MaxStateBatchChunkPayloadBytes),
+            Describe(StateAcknowledgementMessageId, StateAcknowledgementContractId, NetworkMessageSemantics.Acknowledgement, MaxStateAcknowledgementPayloadBytes),
+            Describe(ResyncRequestMessageId, ResyncRequestContractId, NetworkMessageSemantics.Session, MaxResyncRequestPayloadBytes),
+            Describe(CueExecutedMessageId, CueExecutedContractId, NetworkMessageSemantics.VisualCue, MaxCueExecutedPayloadBytes),
+        };
+
+        private static NetworkMessageDescriptor Describe(
+            ushort messageId,
+            string contractId,
+            NetworkMessageSemantics semantics,
+            int maxPayloadBytes)
+        {
+            return new NetworkMessageDescriptor(
+                messageId,
+                contractId,
+                MessageOwner,
+                ComputeAsciiFnv1a64(contractId),
+                NetworkMessageSemanticsPolicy.PreferredChannel(semantics),
+                maxPayloadBytes,
+                semantics);
+        }
+
         public static readonly ulong WireSchemaFingerprint = ComputeWireSchemaFingerprint();
         public static readonly NetworkModuleProtocol Module = new NetworkModuleProtocol(CreateProtocolManifest());
         public static readonly NetworkProtocolManifest DefaultManifest = Module.Manifest;
@@ -185,16 +217,64 @@ namespace CycloneGames.GameplayAbilities.Networking
             builder
                 .SetMetadata("module", "GameplayAbilities")
                 .SetMetadata("scope", "commands-state-cues")
-                .SetMetadata("wireSchemaFingerprint", WireSchemaFingerprint.ToString("X16"))
-                .AddMessage(HandshakeContractId, HandshakeMessageId, ComputeAsciiFnv1a64(HandshakeContractId), NetworkChannel.Reliable, MaxHandshakePayloadBytes)
-                .AddMessage(AbilityCommandContractId, AbilityCommandMessageId, ComputeAsciiFnv1a64(AbilityCommandContractId), NetworkChannel.Reliable, MaxAbilityCommandPayloadBytes)
-                .AddMessage(CommandResultContractId, CommandResultMessageId, ComputeAsciiFnv1a64(CommandResultContractId), NetworkChannel.Reliable, MaxCommandResultPayloadBytes)
-                .AddMessage(StateBatchChunkContractId, StateBatchChunkMessageId, ComputeAsciiFnv1a64(StateBatchChunkContractId), NetworkChannel.Reliable, MaxStateBatchChunkPayloadBytes)
-                .AddMessage(StateAcknowledgementContractId, StateAcknowledgementMessageId, ComputeAsciiFnv1a64(StateAcknowledgementContractId), NetworkChannel.Reliable, MaxStateAcknowledgementPayloadBytes)
-                .AddMessage(ResyncRequestContractId, ResyncRequestMessageId, ComputeAsciiFnv1a64(ResyncRequestContractId), NetworkChannel.Reliable, MaxResyncRequestPayloadBytes)
-                .AddMessage(CueExecutedContractId, CueExecutedMessageId, ComputeAsciiFnv1a64(CueExecutedContractId), NetworkChannel.Reliable, MaxCueExecutedPayloadBytes);
+                .SetMetadata("wireSchemaFingerprint", WireSchemaFingerprint.ToString("X16"));
+
+            for (int i = 0; i < DeclaredMessages.Length; i++)
+            {
+                builder.Add(DeclaredMessages[i]);
+            }
 
             return builder.Build();
+        }
+
+        private static readonly NetworkChannel[] ChannelTable = BuildChannelTable();
+
+        private static NetworkChannel[] BuildChannelTable()
+        {
+            // Ids are MessageIdBase + n, so the offset doubles as the array index. Contiguity is
+            // asserted here: a gap would silently shift every later entry onto the wrong message.
+            var table = new NetworkChannel[DeclaredMessages.Length];
+            for (int i = 0; i < DeclaredMessages.Length; i++)
+            {
+                NetworkMessageDescriptor descriptor = DeclaredMessages[i];
+                if (descriptor.MessageId != MessageIdBase + i)
+                {
+                    throw new InvalidOperationException(
+                        $"Declared message id {descriptor.MessageId} at row {i} is not contiguous from {MessageIdBase}.");
+                }
+
+                table[i] = descriptor.DefaultChannel;
+            }
+            return table;
+        }
+
+        /// <summary>
+        /// Forces static construction on the calling thread. Call once during composition so the
+        /// first send never pays the type-initializer cost inside a network tick.
+        /// </summary>
+        public static void Initialize()
+        {
+            // Reads a static field whose initializer builds the manifest and the channel table.
+            _ = DefaultManifest;
+        }
+
+        /// <summary>
+        /// Channel a GAS message is declared on. Throws when the id falls outside the declared
+        /// range, so a missing registration surfaces on the first send instead of degrading to a
+        /// channel the message never declared.
+        /// </summary>
+        public static NetworkChannel ChannelFor(ushort messageId)
+        {
+            int index = messageId - MessageIdBase;
+            if ((uint)index >= (uint)ChannelTable.Length)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(messageId),
+                    messageId,
+                    "Message id is outside the GameplayAbilities message range.");
+            }
+
+            return ChannelTable[index];
         }
 
         internal static ulong ComputeCompatibilityHash(ulong contentCatalogHash, ulong gameplayTagManifestHash)
