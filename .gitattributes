@@ -1,0 +1,54 @@
+# Byte-exact golden fixtures are LF-only by format spec; git must never rewrite their line endings.
+*.yaml.bytes text eol=lf
+
+# Unity YAML assets. Unity writes these as UTF-8 with LF on every platform, so pinning LF keeps
+# the working tree identical to the index and prevents false "modified" states in CI.
+*.unity text eol=lf
+*.prefab text eol=lf
+*.asset text eol=lf
+*.mat text eol=lf
+*.anim text eol=lf
+*.controller text eol=lf
+*.overrideController text eol=lf
+*.physicMaterial text eol=lf
+*.physicsMaterial2D text eol=lf
+*.spriteatlasv2 text eol=lf
+*.meta text eol=lf
+
+# Source and data files.
+*.cs text eol=lf
+*.shader text eol=lf
+*.hlsl text eol=lf
+*.cginc text eol=lf
+*.compute text eol=lf
+*.asmdef text eol=lf
+*.asmref text eol=lf
+*.json text eol=lf
+*.xml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+
+# Binary assets. Marked explicitly so git never attempts a text diff or merge.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tga binary
+*.psd binary
+*.exr binary
+*.hdr binary
+*.fbx binary
+*.obj binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.mp4 binary
+*.webm binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.exe binary
+*.zip binary
+*.7z binary
+*.unitypackage binary
