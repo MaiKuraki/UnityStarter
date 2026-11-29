@@ -633,8 +633,10 @@ namespace CycloneGames.RPGFoundation.Interaction.Runtime
                 : null;
 
             _cycleAnchoredIdentity = IdentityOf(bestCandidate);
+#if DEBUG
             _debugCandidateCount = _nearbyCandidates.Count;
             _debugBestScore = _nearbyCandidates.Count > 0 ? _nearbyCandidates[0].Score : 0f;
+#endif
 
             if (_currentInteractable.Value != bestCandidate)
             {

@@ -112,25 +112,50 @@ namespace CycloneGames.AtlasPipeline
             window.Show();
         }
 
+        /// <summary>Creates the default configuration and opens the pipeline window.</summary>
+        [MenuItem("Tools/CycloneGames/Atlas Pipeline/Create Default Configuration")]
+        private static void CreateDefaultConfiguration()
+        {
+            AtlasPipelineSettings created = AtlasPipeline.CreateDefaultSettingsAsset();
+            if (created == null)
+            {
+                return;
+            }
+
+            Selection.activeObject = created;
+            ShowWindow();
+        }
+
         private void OnEnable()
         {
-            AtlasPipeline.EnsureSettingsAsset();
-            AtlasPipeline.ScheduleSpritePackerModePrompt();
-            _settingsObject = new SerializedObject(AtlasPipeline.Settings);
-            CacheProperties();
-            BuildRulesList();
-
-            // The collector probe is cached per (window lifetime, output folder); a project change
-            // re-probes so editing the YooAsset collector config is picked up without reopening.
-            _collectorProbeDone = false;
+            InitializeSettingsBinding();
 
             // UI-only reaction. The pipeline's own refresh lives in AtlasPipeline at domain level,
             // so it no longer depends on this window being open.
             EditorApplication.projectChanged += OnProjectChanged;
 
             // Force index initialization in OnEnable so the first OnGUI frame does not stall on a
-            // full scan.
+            // full scan. Unconfigured projects index nothing and return immediately.
             AtlasPipeline.GetSnapshot();
+        }
+
+        /// <summary>Binds the window to the committed settings asset. Reads only.</summary>
+        private void InitializeSettingsBinding()
+        {
+            // The collector probe is cached per (window lifetime, output folder); a project change
+            // re-probes so editing the YooAsset collector config is picked up without reopening.
+            _collectorProbeDone = false;
+
+            if (!AtlasPipeline.IsConfigured)
+            {
+                _settingsObject = null;
+                return;
+            }
+
+            AtlasPipeline.ScheduleSpritePackerModePrompt();
+            _settingsObject = new SerializedObject(AtlasPipeline.Settings);
+            CacheProperties();
+            BuildRulesList();
         }
 
         private void OnDisable()
@@ -213,12 +238,22 @@ namespace CycloneGames.AtlasPipeline
 
         private void OnGUI()
         {
+            if (!AtlasPipeline.IsConfigured)
+            {
+                DrawSetupPanel();
+                return;
+            }
+
             if (_settingsObject == null || _settingsObject.targetObject == null)
             {
-                EditorGUILayout.HelpBox(
-                    "CycloneGames atlas settings asset is unavailable. Reopen the window to create it.",
-                    MessageType.Warning);
-                return;
+                // The asset disappeared while the window was open (deleted, moved, or a failed
+                // checkout). Rebind instead of showing a dead panel.
+                InitializeSettingsBinding();
+                if (_settingsObject == null)
+                {
+                    DrawSetupPanel();
+                    return;
+                }
             }
 
             _settingsObject.Update();
@@ -256,6 +291,47 @@ namespace CycloneGames.AtlasPipeline
                 _rulesChanged = false;
                 Repaint();
             }
+        }
+
+        /// <summary>Setup panel shown while the project has no configuration.</summary>
+        private void DrawSetupPanel()
+        {
+            AtlasInspectorUiUtility.DrawInspectorTitle(
+                "CycloneGames Atlas Pipeline",
+                "No atlas configuration in this project. The package is installed but inactive.",
+                AtlasInspectorUiUtility.ArtColor);
+
+            _scrollPosition = EditorGUILayout.BeginScrollView(_scrollPosition);
+
+            EditorGUILayout.HelpBox(
+                "Atlas generation, sprite import rules and build validation are disabled until a "
+                + "configuration asset exists.",
+                MessageType.Info);
+
+            EditorGUILayout.LabelField("The setup creates:", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("  " + AtlasPipeline.SettingsAssetPath);
+            EditorGUILayout.LabelField("  " + AtlasPipeline.DefaultRuleFolder + "/UI.asset");
+            EditorGUILayout.LabelField("  " + AtlasPipeline.DefaultRuleFolder + "/Scene.asset");
+
+            EditorGUILayout.Space(8f);
+            if (GUILayout.Button("Create Default Configuration", GUILayout.Height(30f)))
+            {
+                AtlasPipelineSettings created = AtlasPipeline.CreateDefaultSettingsAsset();
+                if (created != null)
+                {
+                    Selection.activeObject = created;
+                    InitializeSettingsBinding();
+                    AtlasPipeline.HandleSettingsChanged();
+                }
+            }
+
+            EditorGUILayout.Space(8f);
+            EditorGUILayout.HelpBox(
+                "Commit the generated assets so CI and teammates share the same configuration. "
+                + "Delete the settings asset to disable the pipeline.",
+                MessageType.None);
+
+            EditorGUILayout.EndScrollView();
         }
 
         private void DrawSummary()
