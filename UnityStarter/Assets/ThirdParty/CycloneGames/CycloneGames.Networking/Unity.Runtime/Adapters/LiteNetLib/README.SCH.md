@@ -49,6 +49,7 @@ NetManager 构造时预留四条 channel。`GetMaxPacketSize` 返回 MTU 探测�
 | `MaxReplayStreamsPerConnection` | `64` | 每条连接跟踪的 message id 数 |
 | `ReplayIdleTimeoutSeconds` | `30` | 窗口空闲多久后被清理 |
 | `Protector` | `null` | 可选的 `INetworkPayloadProtector` |
+| `Policies` | `null` | 逐消息要求；为 null 时不做约束 |
 
 ## 装配
 
@@ -126,15 +127,20 @@ endpoint 不持有 transport 的所有权。销毁时先 `Dispose` endpoint 再 
 
 ## 入站校验
 
-帧进入 handler 前经过三层：
+帧进入 handler 前经过四层：
 
 | 层 | 归属 | 拦截 |
 | --- | --- | --- |
 | 帧解析 | `NetworkFrameCodec.TryReadPayload` | checksum 错误、截断或超长帧 |
 | 范围检查 | `MessageValidator` | message id 超出上限、payload 超出大小窗口 |
+| 策略 | `MessageSecurityPolicyRegistry` | 声明的要求未满足的消息 |
 | 重放保护 | `NetworkReplayGuard` | 该连接该 message id 上已接受过的 sequence |
 
 重放保护为每条连接、每条 message id 维护滑动窗口。缺少它时，抓包得到的帧可以原样重放，因为 checksum 依然有效。`RejectReplays` 可在底层已保证去重时关闭。窗口计时使用单调时钟，系统时间调整不会重新打开窗口。
+
+策略层在设置了 `LiteNetLibEndpointOptions.Policies` 后生效。每条 message id 可以要求已认证连接、加密传输或签名载荷；无法满足的要求会直接拒绝该帧，而不是放行。`RequireSignature` 只在挂载了 protector 时视为满足，`RequireEncryptedTransport` 只在 transport 报告 `IsEncrypted` 时视为满足。
+
+用 `LiteNetLibConnection.MarkAuthenticated(playerId)` 标记连接已认证，它把身份和标志位一次性绑定。
 
 相关上限来自 `LiteNetLibEndpointOptions`：`MaxPayloadSize`、`MaxReplayConnections`、`MaxReplayStreamsPerConnection`、`ReplayIdleTimeoutSeconds`。
 
