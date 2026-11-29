@@ -342,14 +342,20 @@ namespace CycloneGames.Networking
         }
     }
 
+    /// <summary>
+    /// Immutable manifest row. Fields are ordered wide-to-narrow so the struct packs into
+    /// 32 bytes with no interior padding; manifests are scanned linearly when a catalog is
+    /// built, and a compact row keeps those scans inside one or two cache lines.
+    /// </summary>
     public readonly struct NetworkMessageDescriptor
     {
-        public readonly ushort MessageId;
+        public readonly ulong SchemaHash;
         public readonly string ContractId;
         public readonly string Owner;
-        public readonly ulong SchemaHash;
-        public readonly NetworkChannel DefaultChannel;
         public readonly int MaxPayloadSize;
+        public readonly ushort MessageId;
+        public readonly NetworkChannel DefaultChannel;
+        public readonly NetworkMessageSemantics Semantics;
 
         public NetworkMessageDescriptor(
             ushort messageId,
@@ -357,7 +363,8 @@ namespace CycloneGames.Networking
             string owner,
             ulong schemaHash,
             NetworkChannel defaultChannel = NetworkChannel.Reliable,
-            int maxPayloadSize = NetworkConstants.DefaultMaxPayloadSize)
+            int maxPayloadSize = NetworkConstants.DefaultMaxPayloadSize,
+            NetworkMessageSemantics semantics = NetworkMessageSemantics.Unspecified)
         {
             MessageId = messageId;
             ContractId = contractId ?? string.Empty;
@@ -365,6 +372,7 @@ namespace CycloneGames.Networking
             SchemaHash = schemaHash;
             DefaultChannel = defaultChannel;
             MaxPayloadSize = maxPayloadSize;
+            Semantics = semantics;
         }
 
         public bool IsValid => !string.IsNullOrEmpty(ContractId)

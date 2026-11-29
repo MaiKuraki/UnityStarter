@@ -5,8 +5,10 @@ namespace CycloneGames.Networking
 {
     /// <summary>
     /// Standardized Quality of Service (QoS) channels for game networking.
+    /// Byte-backed: the value is written one byte on the wire and stored one byte in a
+    /// manifest row, so a descriptor array stays dense across a thousand entries.
     /// </summary>
-    public enum NetworkChannel
+    public enum NetworkChannel : byte
     {
         /// <summary>
         /// Guaranteed delivery, ordered. Use for critical gameplay events (RPCs, Spawning).
