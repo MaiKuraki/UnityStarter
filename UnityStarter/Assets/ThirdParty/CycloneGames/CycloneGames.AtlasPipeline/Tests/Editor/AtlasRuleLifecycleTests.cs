@@ -5,6 +5,7 @@
 // they only compile and run inside Unity's Test Runner. They are guarded out of every other
 // compilation, including offline harnesses that stub the Unity API.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
@@ -20,6 +21,16 @@ namespace CycloneGames.AtlasPipeline.Tests
     {
         private readonly List<string> _createdAssetPaths = new List<string>();
         private readonly List<string> _tempFolders = new List<string>();
+        private Func<bool> _originalBatchModeProvider;
+
+        [SetUp]
+        public void SetUp()
+        {
+            // The test runner executes in batch mode; these tests exercise interactive creation.
+            _originalBatchModeProvider = AtlasPipeline.BatchModeProvider;
+            AtlasPipeline.BatchModeProvider = () => false;
+            AtlasPipeline.CreateDefaultSettingsAsset();
+        }
 
         [TearDown]
         public void Cleanup()
@@ -67,6 +78,9 @@ namespace CycloneGames.AtlasPipeline.Tests
 
             _tempFolders.Clear();
             AssetDatabase.Refresh();
+
+            AtlasPipeline.BatchModeProvider = _originalBatchModeProvider;
+            AtlasPipeline.InvalidateCache();
         }
 
         private AtlasPipelineSettings Settings => AtlasPipeline.Settings;

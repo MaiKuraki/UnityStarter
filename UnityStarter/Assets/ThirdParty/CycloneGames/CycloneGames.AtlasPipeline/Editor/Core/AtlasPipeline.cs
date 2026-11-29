@@ -19,7 +19,12 @@ namespace CycloneGames.AtlasPipeline
     /// </summary>
     public static class AtlasPipeline
     {
-        public const string SettingsAssetPath = AtlasPipelineSettings.DefaultAssetPath;
+        /// <summary>Test-only path override for lifecycle tests.</summary>
+        internal static string SettingsAssetPathOverride;
+
+        /// <summary>Committed settings asset path for this project.</summary>
+        public static string SettingsAssetPath =>
+            SettingsAssetPathOverride ?? AtlasPipelineSettings.DefaultAssetPath;
 
         private const double MaxEditorFrameBudgetSeconds = 0.008d;
 
@@ -236,6 +241,13 @@ namespace CycloneGames.AtlasPipeline
         private static readonly List<string> CapacityOverflowAtlases = new List<string>();
 
         private static AtlasPipelineSettings _settingsCache;
+
+        /// <summary>Read-only default for unconfigured projects. Never serialized or written.</summary>
+        private static AtlasPipelineSettings _transientSettings;
+
+        /// <summary>Batch-mode probe, replaceable in tests.</summary>
+        internal static Func<bool> BatchModeProvider = () => Application.isBatchMode;
+
         private static bool _initialized;
         private static double _nextProcessTime;
         private static bool _invalidNamePromptScheduled;
@@ -250,14 +262,32 @@ namespace CycloneGames.AtlasPipeline
         private static readonly HashSet<string> OutputFolderIntrusions =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Read-only view of the project configuration. Returns the committed settings asset when
+        /// one exists, otherwise an in-memory default that is never written to disk.
+        /// </summary>
         public static AtlasPipelineSettings Settings
         {
             get
             {
-                EnsureSettingsAsset();
-                return _settingsCache;
+                AtlasPipelineSettings configured = TryGetSettings();
+                if (configured != null)
+                {
+                    return configured;
+                }
+
+                if (_transientSettings == null)
+                {
+                    _transientSettings = AtlasPipelineSettings.CreateDefault();
+                    _transientSettings.hideFlags = HideFlags.DontSave;
+                }
+
+                return _transientSettings;
             }
         }
+
+        /// <summary>True when the project owns a committed settings asset.</summary>
+        public static bool IsConfigured => TryGetSettings() != null;
 
         public static AtlasPipelineSettings TryGetSettings()
         {
@@ -270,7 +300,12 @@ namespace CycloneGames.AtlasPipeline
                 SettingsAssetPath);
             if (_settingsCache != null)
             {
-                MigrateLegacyInlineRules();
+                // Migration writes assets; never run it in batch mode.
+                if (!BatchModeProvider())
+                {
+                    MigrateLegacyInlineRules();
+                }
+
                 RefreshRuleOrder();
             }
 
@@ -296,8 +331,11 @@ namespace CycloneGames.AtlasPipeline
         /// </summary>
         public static IReadOnlyList<AtlasRuleAuditEntry> AuditRules()
         {
-            EnsureSettingsAsset();
-            AtlasPipelineSettings settings = _settingsCache;
+            AtlasPipelineSettings settings = TryGetSettings();
+            if (settings == null)
+            {
+                return Array.Empty<AtlasRuleAuditEntry>();
+            }
 
             // One guid per slot, in list order: this is the resolution order, so a duplicate's first
             // slot wins and every later one is the problem.
@@ -352,7 +390,12 @@ namespace CycloneGames.AtlasPipeline
         /// <returns>The number of assets deleted.</returns>
         public static int DeleteOrphanRuleAssets()
         {
-            EnsureSettingsAsset();
+            if (TryGetSettings() == null)
+            {
+                AtlasPipelineLog.Channel.Info(
+                    "[CycloneGames Atlas Pipeline] Project is not configured; no orphaned rules.");
+                return 0;
+            }
 
             IReadOnlyList<AtlasRuleAuditEntry> findings = AuditRules();
             var orphans = new List<AtlasRuleAuditEntry>();
@@ -460,8 +503,7 @@ namespace CycloneGames.AtlasPipeline
             AtlasPipelineSettings settings;
             try
             {
-                EnsureSettingsAsset();
-                settings = _settingsCache;
+                settings = CreateDefaultSettingsAsset();
                 if (settings == null || initialRule == null)
                 {
                     return null;
@@ -683,30 +725,45 @@ namespace CycloneGames.AtlasPipeline
         /// Default home for rule assets. Rules can live anywhere under Assets/ and be referenced from
         /// the settings asset; this is only where the migration and the "+" button put them.
         /// </summary>
-        public const string DefaultRuleFolder = "Assets/Settings/AtlasRules";
+        internal static string DefaultRuleFolderOverride;
 
-        public static void EnsureSettingsAsset()
+        public static string DefaultRuleFolder =>
+            DefaultRuleFolderOverride ?? "Assets/Settings/AtlasRules";
+
+        /// <summary>
+        /// Creates the default settings asset and its default rule assets. Returns the existing
+        /// asset when already configured, or null in batch mode.
+        /// </summary>
+        public static AtlasPipelineSettings CreateDefaultSettingsAsset()
         {
-            if (_settingsCache != null)
+            AtlasPipelineSettings existing = TryGetSettings();
+            if (existing != null)
             {
-                return;
+                return existing;
             }
 
-            _settingsCache = AssetDatabase.LoadAssetAtPath<AtlasPipelineSettings>(
-                SettingsAssetPath);
-            if (_settingsCache != null)
+            if (BatchModeProvider())
             {
-                MigrateLegacyInlineRules();
-                RefreshRuleOrder();
-                return;
+                AtlasPipelineLog.Channel.Warning(
+                    "[CycloneGames Atlas Pipeline] Refusing to create the settings asset in batch "
+                    + "mode. Create it once in an interactive editor and commit it so CI and "
+                    + "teammates share the same configuration.");
+                return null;
             }
 
-            EnsureAssetFolderExists("Assets/Settings");
-            _settingsCache = AtlasPipelineSettings.CreateDefault();
-            AssetDatabase.CreateAsset(_settingsCache, SettingsAssetPath);
+            string settingsFolder = Path.GetDirectoryName(SettingsAssetPath)
+                ?.Replace('\\', '/');
+            EnsureAssetFolderExists(settingsFolder);
+            AtlasPipelineSettings settings = AtlasPipelineSettings.CreateDefault();
+            AssetDatabase.CreateAsset(settings, SettingsAssetPath);
             AssetDatabase.SaveAssets();
+            _settingsCache = settings;
             MigrateLegacyInlineRules();
             RefreshRuleOrder();
+
+            // Drop the cached empty index so the next snapshot reads the new configuration.
+            InvalidateCache();
+            return settings;
         }
 
         /// <summary>
@@ -755,7 +812,12 @@ namespace CycloneGames.AtlasPipeline
             _initialized = false;
             RuleCache.Clear();
 
-            EnsureSettingsAsset();
+            if (TryGetSettings() == null)
+            {
+                ClearIndex();
+                return;
+            }
+
             BuildIndexFromAssetDatabase(markDirty: false, clearDirtyKeys: true);
             _initialized = true;
 
@@ -1183,7 +1245,13 @@ namespace CycloneGames.AtlasPipeline
 
             try
             {
-                EnsureSettingsAsset();
+                if (TryGetSettings() == null)
+                {
+                    // Cache the empty state so asset callbacks do not rescan a project with no rules.
+                    _initialized = true;
+                    return;
+                }
+
                 BuildIndexFromAssetDatabase(markDirty: false);
                 _initialized = true;
             }
@@ -1196,7 +1264,12 @@ namespace CycloneGames.AtlasPipeline
 
         public static void RebuildIndex(bool markDirty)
         {
-            EnsureSettingsAsset();
+            if (TryGetSettings() == null)
+            {
+                ClearIndex();
+                return;
+            }
+
             BuildIndexFromAssetDatabase(markDirty);
         }
 
@@ -1205,7 +1278,14 @@ namespace CycloneGames.AtlasPipeline
             _settingsCache = null;
             _initialized = false;
             RuleCache.Clear();
-            EnsureSettingsAsset();
+
+            if (TryGetSettings() == null)
+            {
+                ClearIndex();
+                _initialized = true;
+                return;
+            }
+
             BuildIndexFromAssetDatabase(markDirty: false, clearDirtyKeys: false);
             _initialized = true;
         }
@@ -1347,7 +1427,11 @@ namespace CycloneGames.AtlasPipeline
 
         public static bool ApplyImportSettingsToAll()
         {
-            EnsureSettingsAsset();
+            if (TryGetSettings() == null)
+            {
+                return false;
+            }
+
             RefreshRuleOrder();
             if (_settingsCache == null)
             {
@@ -2068,7 +2152,14 @@ namespace CycloneGames.AtlasPipeline
 
         public static void RunForBuild(bool throwOnError)
         {
-            EnsureSettingsAsset();
+            AtlasPipelineSettings settings = TryGetSettings();
+            if (settings == null)
+            {
+                AtlasPipelineLog.Channel.Warning(
+                    "[CycloneGames Atlas Pipeline] No atlas configuration; generation and "
+                    + "validation skipped.");
+                return;
+            }
 
             // Advisory findings ride along with the blocking ones. They do not fail the build, but
             // an orphaned rule asset or a rule that matched nothing is exactly the kind of thing a
@@ -2096,7 +2187,7 @@ namespace CycloneGames.AtlasPipeline
                 return;
             }
 
-            if (_settingsCache.AutoImport)
+            if (settings.AutoImport)
             {
                 ApplyImportSettingsToAll();
             }

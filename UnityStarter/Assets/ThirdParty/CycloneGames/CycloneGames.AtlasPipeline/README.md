@@ -29,12 +29,21 @@ For a standalone UPM distribution, copy the `CycloneGames.AtlasPipeline` folder 
 
 ## Getting Started
 
+The pipeline is opt-in. An unconfigured project applies no import rules, generates no atlases and
+skips the build step; the package writes nothing under `Assets/`.
+
 1. Open `Tools/CycloneGames/Atlas Pipeline/Open Atlas Pipeline`.
-2. The first open creates the project settings asset at `Assets/Settings/AtlasPipelineSettings.asset`.
-3. Configure import rules (drag source folders from the Project view).
-4. Use `Apply Importers` to write import settings, `Rebuild Index` to rescan, and `Regenerate Atlases` to (re)build every configured atlas.
+2. Press **Create Default Configuration** in the setup panel, or use
+   `Tools/CycloneGames/Atlas Pipeline/Create Default Configuration`.
+3. The setup writes `Assets/Settings/AtlasPipelineSettings.asset` and the default `UI` / `Scene`
+   rules under `Assets/Settings/AtlasRules/`. Commit them so CI and teammates use the same
+   configuration.
+4. Configure import rules (drag source folders from the Project view).
+5. Use `Apply Importers` to write import settings, `Rebuild Index` to rescan, and `Regenerate Atlases` to (re)build every configured atlas.
 
 Atlases are generated into `Assets/Settings`-adjacent content folders — the exact location is configured by `Output Atlas Folder` in the settings asset.
+
+Delete the settings asset to disable the pipeline.
 
 ## Runtime Extraction (DynamicAtlas)
 
