@@ -4,48 +4,29 @@ namespace CycloneGames.Networking
 {
     /// <summary>
     /// Delivery intent of a message, independent of the transport channel that carries it.
-    /// A manifest validates the declared channel against this intent, so a presentation-only
-    /// payload cannot be registered on a reliable ordered channel and silently stall the
-    /// stream behind a lost packet.
+    /// A manifest validates the declared channel against this intent.
     /// </summary>
     public enum NetworkMessageSemantics : byte
     {
-        /// <summary>
-        /// No declared intent. The channel is used as written and is not validated.
-        /// Reserved for relay or diagnostic routes whose delivery contract lives elsewhere.
-        /// </summary>
+        /// <summary>No declared intent. The channel is used as written and is not validated.</summary>
         Unspecified = 0,
 
-        /// <summary>
-        /// Connection establishment, capability negotiation, and resynchronization requests.
-        /// </summary>
+        /// <summary>Connection establishment, capability negotiation, and resynchronization.</summary>
         Session = 1,
 
-        /// <summary>
-        /// Intent that mutates authoritative state, such as an ability activation request.
-        /// </summary>
+        /// <summary>Intent that mutates authoritative state.</summary>
         Command = 2,
 
-        /// <summary>
-        /// Authoritative outcome of a previously accepted command.
-        /// </summary>
+        /// <summary>Authoritative outcome of an accepted command.</summary>
         CommandResult = 3,
 
-        /// <summary>
-        /// Batched state records. Chunks are independent, so a retransmitted chunk must not
-        /// block later chunks from different regions.
-        /// </summary>
+        /// <summary>Batched state records. Chunks are independent and may be applied out of order.</summary>
         StateDelta = 4,
 
-        /// <summary>
-        /// Delivery confirmation for a state stream.
-        /// </summary>
+        /// <summary>Delivery confirmation for a state stream.</summary>
         Acknowledgement = 5,
 
-        /// <summary>
-        /// Presentation-only feedback. Dropping one changes what the player sees and hears,
-        /// never what the simulation contains.
-        /// </summary>
+        /// <summary>Presentation-only feedback. Dropping one never changes simulation state.</summary>
         VisualCue = 6,
     }
 
