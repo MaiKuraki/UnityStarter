@@ -36,10 +36,13 @@ namespace CycloneGames.Networking.LiteNetLib
         public const byte ChannelSequenced = 3;
         public const byte ChannelCount = 4;
 
+        // The transport keeps a running mean of RTT samples. Once the count passes this bound the
+        // accumulator is halved so a long session cannot drift toward an old value.
+        private const int RttSampleRebaseThreshold = 1024;
+
         private readonly LiteNetLibTransportOptions _options;
-        private readonly Dictionary<int, LiteNetLibConnection> _connections =
-            new Dictionary<int, LiteNetLibConnection>(64);
-        private readonly List<LiteNetLibConnection> _connectionScratch = new List<LiteNetLibConnection>(64);
+        private readonly Dictionary<int, LiteNetLibConnection> _connections;
+        private readonly List<LiteNetLibConnection> _connectionScratch;
 
         private NetManager _server;
         private NetManager _client;
@@ -66,6 +69,10 @@ namespace CycloneGames.Networking.LiteNetLib
             {
                 throw new ArgumentOutOfRangeException(nameof(options), "MaxConnections must be positive.");
             }
+
+            // Sized to the configured cap so a full server never resizes either collection.
+            _connections = new Dictionary<int, LiteNetLibConnection>(options.MaxConnections);
+            _connectionScratch = new List<LiteNetLibConnection>(options.MaxConnections);
         }
 
         public bool IsServer => _server != null && _server.IsRunning;
@@ -113,7 +120,7 @@ namespace CycloneGames.Networking.LiteNetLib
                     return null;
                 }
 
-                int id = _client.FirstPeer.Id | (1 << 30);
+                int id = _client.FirstPeer.Id | LiteNetLibConnection.ClientSideIdFlag;
                 return _connections.TryGetValue(id, out LiteNetLibConnection connection) ? connection : null;
             }
         }
@@ -122,6 +129,9 @@ namespace CycloneGames.Networking.LiteNetLib
         /// Live connections. The collection is the internal table; callers read it in place.
         /// </summary>
         internal Dictionary<int, LiteNetLibConnection>.ValueCollection Connections => _connections.Values;
+
+        /// <summary>Live connection count. Used by diagnostics and integration tests.</summary>
+        public int ConnectionCount => _connections.Count;
 
         public int GetChannelId(NetworkChannel channel)
         {
@@ -388,7 +398,7 @@ namespace CycloneGames.Networking.LiteNetLib
 
         private void HandlePeerDisconnected(NetPeer peer, bool serverSide)
         {
-            int id = serverSide ? peer.Id : peer.Id | (1 << 30);
+            int id = serverSide ? peer.Id : peer.Id | LiteNetLibConnection.ClientSideIdFlag;
             if (_connections.TryGetValue(id, out LiteNetLibConnection connection))
             {
                 RemoveConnection(connection);
@@ -426,7 +436,7 @@ namespace CycloneGames.Networking.LiteNetLib
                 return;
             }
 
-            int id = serverSide ? peer.Id : peer.Id | (1 << 30);
+            int id = serverSide ? peer.Id : peer.Id | LiteNetLibConnection.ClientSideIdFlag;
             if (!_connections.TryGetValue(id, out LiteNetLibConnection connection))
             {
                 _droppedPackets++;
@@ -442,14 +452,20 @@ namespace CycloneGames.Networking.LiteNetLib
             reader.Recycle();
         }
 
-        private void HandleLatency(NetPeer peer, int latency)
+        private void HandleLatency(NetPeer peer, int latency, bool serverSide)
         {
             _rttSum += latency;
             _rttSamples++;
-            if (_rttSamples > 1024)
+            if (_rttSamples > RttSampleRebaseThreshold)
             {
                 _rttSum /= 2;
                 _rttSamples /= 2;
+            }
+
+            int id = serverSide ? peer.Id : peer.Id | LiteNetLibConnection.ClientSideIdFlag;
+            if (_connections.TryGetValue(id, out LiteNetLibConnection connection))
+            {
+                connection.UpdateLatency(latency);
             }
         }
 
@@ -503,7 +519,7 @@ namespace CycloneGames.Networking.LiteNetLib
 
             public void OnNetworkLatencyUpdate(NetPeer peer, int latency)
             {
-                _owner.HandleLatency(peer, latency);
+                _owner.HandleLatency(peer, latency, _serverSide);
             }
         }
     }
