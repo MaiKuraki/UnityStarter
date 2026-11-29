@@ -29,12 +29,21 @@
 
 ## 快速上手
 
+本管线为显式启用。未配置的项目不应用导入规则、不生成图集、跳过构建步骤，包不会在
+`Assets/` 下写入任何文件。
+
 1. 打开 `Tools/CycloneGames/Atlas Pipeline/Open Atlas Pipeline`。
-2. 首次打开会在 `Assets/Settings/AtlasPipelineSettings.asset` 创建项目设置资产。
-3. 配置导入规则（从 Project 视图拖入源文件夹）。
-4. `Apply Importers` 写入导入设置、`Rebuild Index` 重扫索引、`Regenerate Atlases` 重建全部图集。
+2. 在引导面板中点击 **Create Default Configuration**，或使用
+   `Tools/CycloneGames/Atlas Pipeline/Create Default Configuration` 菜单。
+3. 该操作写入 `Assets/Settings/AtlasPipelineSettings.asset`，并在
+   `Assets/Settings/AtlasRules/` 下生成默认的 `UI`、`Scene` 规则。请一并提交，让 CI 与团队成员
+   使用同一份配置。
+4. 配置导入规则（从 Project 视图拖入源文件夹）。
+5. `Apply Importers` 写入导入设置、`Rebuild Index` 重扫索引、`Regenerate Atlases` 重建全部图集。
 
 图集输出目录由设置资产中的 `Output Atlas Folder` 指定。
+
+删除设置资产即可停用管线。
 
 ## 运行时提取（DynamicAtlas）
 
