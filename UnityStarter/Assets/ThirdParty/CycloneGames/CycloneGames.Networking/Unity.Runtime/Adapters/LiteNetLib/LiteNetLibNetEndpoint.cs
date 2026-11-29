@@ -18,6 +18,11 @@ namespace CycloneGames.Networking.LiteNetLib
         public int MaxReplayStreamsPerConnection = 64;
         public double ReplayIdleTimeoutSeconds = 30d;
         public INetworkPayloadProtector Protector;
+
+        /// <summary>
+        /// Per-message requirements. Null leaves every message unconstrained.
+        /// </summary>
+        public MessageSecurityPolicyRegistry Policies;
     }
 
     /// <summary>
@@ -360,6 +365,11 @@ namespace CycloneGames.Networking.LiteNetLib
                 return;
             }
 
+            if (_options.Policies != null && !IsPolicySatisfied(_options.Policies, header.MessageId, connection, plaintext.Length))
+            {
+                return;
+            }
+
             // A captured frame carries a valid checksum, so range checks alone cannot tell a
             // replay from a fresh send. The guard rejects a sequence already seen on the stream.
             if (_options.RejectReplays)
@@ -410,6 +420,39 @@ namespace CycloneGames.Networking.LiteNetLib
             _transport.OnDataReceived -= HandleDataReceived;
             _transport.OnClientDisconnected -= HandleClientDisconnected;
             _subscribed = false;
+        }
+
+        private bool IsPolicySatisfied(
+            MessageSecurityPolicyRegistry policies,
+            ushort messageId,
+            INetConnection connection,
+            int plaintextLength)
+        {
+            MessageSecurityPolicy policy = policies.GetPolicy(messageId);
+
+            if (plaintextLength > policy.MaxPayloadSize)
+            {
+                return false;
+            }
+
+            if (policy.RequireAuthenticatedConnection && !connection.IsAuthenticated)
+            {
+                return false;
+            }
+
+            if (policy.RequireEncryptedTransport && !_transport.IsEncrypted)
+            {
+                return false;
+            }
+
+            // A signature requirement is satisfied only when a protector is installed; without
+            // one there is nothing that can authenticate the message.
+            if (policy.RequireSignature && _options.Protector == null)
+            {
+                return false;
+            }
+
+            return true;
         }
 
         private void HandleClientDisconnected(INetConnection connection)

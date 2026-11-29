@@ -49,6 +49,7 @@ Only the pump references `UnityEngine`. A dedicated server skips it and runs the
 | `MaxReplayStreamsPerConnection` | `64` | Message ids tracked per connection |
 | `ReplayIdleTimeoutSeconds` | `30` | A window is pruned after this much inactivity |
 | `Protector` | `null` | Optional `INetworkPayloadProtector` |
+| `Policies` | `null` | Per-message requirements; null leaves messages unconstrained |
 
 ## Composition
 
@@ -126,15 +127,20 @@ Both types are owned by the thread that creates them; a cross-thread call throws
 
 ## Inbound checks
 
-Three layers run before a frame reaches a handler:
+Four layers run before a frame reaches a handler:
 
 | Layer | Owner | Rejects |
 | --- | --- | --- |
 | Frame parse | `NetworkFrameCodec.TryReadPayload` | Bad checksum, truncated or oversized frame |
 | Range check | `MessageValidator` | Message id above the ceiling, payload outside the size window |
+| Policy | `MessageSecurityPolicyRegistry` | Message whose declared requirement is not met |
 | Replay guard | `NetworkReplayGuard` | A sequence already accepted on that connection and message id |
 
 The replay guard keeps a sliding window per connection and per message id. Without it a captured frame replays cleanly, because its checksum is still valid. `RejectReplays` disables the layer for transports that already guarantee deduplication. Replay time uses a monotonic clock, so wall-clock adjustments cannot reopen a window.
+
+The policy layer is active when `LiteNetLibEndpointOptions.Policies` is set. A message id can require an authenticated connection, an encrypted transport, or a signed payload; a requirement that cannot be satisfied rejects the frame instead of letting it through. `RequireSignature` is satisfied only when a protector is installed, and `RequireEncryptedTransport` only when the transport reports `IsEncrypted`.
+
+Mark a connection authenticated with `LiteNetLibConnection.MarkAuthenticated(playerId)`, which binds the identity and the flag in one step.
 
 Limits come from `LiteNetLibEndpointOptions`: `MaxPayloadSize`, `MaxReplayConnections`, `MaxReplayStreamsPerConnection`, `ReplayIdleTimeoutSeconds`.
 
