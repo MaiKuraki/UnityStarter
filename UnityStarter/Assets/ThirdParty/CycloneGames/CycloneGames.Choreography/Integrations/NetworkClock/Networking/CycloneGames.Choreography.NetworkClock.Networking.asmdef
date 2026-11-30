@@ -1,0 +1,25 @@
+{
+    "name": "CycloneGames.Choreography.NetworkClock.Networking",
+    "rootNamespace": "CycloneGames.Choreography.NetworkClock.Networking",
+    "references": [
+        "CycloneGames.Choreography.NetworkClock",
+        "CycloneGames.Networking.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CYCLONEGAMES_HAS_NETWORKING"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.cyclone-games.networking",
+            "expression": "[1.0.0,2.0.0)",
+            "define": "CYCLONEGAMES_HAS_NETWORKING"
+        }
+    ],
+    "noEngineReferences": true
+}
