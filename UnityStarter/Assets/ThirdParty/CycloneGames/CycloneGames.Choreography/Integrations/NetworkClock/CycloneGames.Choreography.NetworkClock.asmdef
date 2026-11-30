@@ -1,0 +1,16 @@
+{
+    "name": "CycloneGames.Choreography.NetworkClock",
+    "rootNamespace": "CycloneGames.Choreography.NetworkClock",
+    "references": [
+        "CycloneGames.Choreography.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}
