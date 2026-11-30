@@ -1396,7 +1396,7 @@ namespace CycloneGames.Networking.Adapter.Mirror
             Jitter = data.Jitter;
             BytesSent = data.BytesSent;
             BytesReceived = data.BytesReceived;
-            Quality = CalculateQuality(Ping, Jitter);
+            Quality = ConnectionQualityPolicy.Classify(Ping, Jitter);
         }
 
         internal void Invalidate(MirrorNetAdapter.MirrorConnectionData data)
@@ -1420,13 +1420,6 @@ namespace CycloneGames.Networking.Adapter.Mirror
             return _owner;
         }
 
-        private static ConnectionQuality CalculateQuality(int ping, double jitter)
-        {
-            if (ping < 50 && jitter < 10) return ConnectionQuality.Excellent;
-            if (ping < 100) return ConnectionQuality.Good;
-            if (ping < 200) return ConnectionQuality.Fair;
-            return ConnectionQuality.Poor;
-        }
 
         public bool Equals(INetConnection other)
         {

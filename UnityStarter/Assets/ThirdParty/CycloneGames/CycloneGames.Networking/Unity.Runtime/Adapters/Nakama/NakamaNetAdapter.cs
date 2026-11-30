@@ -641,6 +641,7 @@ namespace CycloneGames.Networking.Adapter.Nakama
         public bool IsAuthenticated => IsValid
                                        && (RouteRole == NakamaConnectionRouteRole.Authority || Presence != null);
         public int Ping => 0;
+        /// <summary>Nakama sockets do not expose round-trip time; report the neutral band.</summary>
         public ConnectionQuality Quality => ConnectionQuality.Good;
         public double Jitter => 0d;
         public long BytesSent => Interlocked.Read(ref _bytesSent);
