@@ -1438,6 +1438,7 @@ namespace CycloneGames.Networking.Adapter.Mirage
             RemoteAddress = string.IsNullOrEmpty(data.RemoteAddress) ? "unknown" : data.RemoteAddress;
             Ping = 0;
             Jitter = 0;
+            // This transport does not measure round-trip time; report the neutral band.
             Quality = ConnectionQuality.Good;
             IsValid = true;
             Refresh(data);
