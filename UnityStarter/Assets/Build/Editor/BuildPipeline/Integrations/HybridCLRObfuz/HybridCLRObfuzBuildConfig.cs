@@ -2,13 +2,15 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
+    // HybridCLR type names are resolved by HybridCLRPackageApi (they moved between
+    // package versions). Obfuz entries stay pinned; those packages have not
+    // changed their type locations.
     [HotUpdateProviderAuthoring(
         HybridCLRHotUpdateProviderIds.Obfuz,
         "HybridCLR + Obfuz",
         Description = "Compile HybridCLR assemblies and obfuscate hot-update DLLs through Obfuz4HybridCLR.",
         RequiredEditorTypeNames = new[]
         {
-            "HybridCLR.Editor.Commands.PrebuildCommand",
             "Obfuz.Settings.ObfuzSettings",
             "Obfuz4HybridCLR.PrebuildCommandExt"
         },
