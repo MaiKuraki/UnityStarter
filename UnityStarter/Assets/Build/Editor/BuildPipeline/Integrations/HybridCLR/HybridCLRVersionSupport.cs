@@ -5,49 +5,42 @@ using UnityEditor;
 
 namespace Build.Pipeline.Editor
 {
+    /// <summary>
+    /// Verifies the HybridCLR editor API members this integration reflects against.
+    /// Types come from <see cref="HybridCLRPackageApi"/> (8.x and 9.x layouts); this
+    /// file pins member shapes.
+    /// </summary>
     internal static class HybridCLRVersionSupport
     {
-        private const string PrebuildCommandTypeName =
-            "HybridCLR.Editor.Commands.PrebuildCommand";
-        private const string CompileDllCommandTypeName =
-            "HybridCLR.Editor.Commands.CompileDllCommand";
-        private const string InstallerControllerTypeName =
-            "HybridCLR.Editor.Installer.InstallerController";
-        private const string SettingsUtilTypeName = "HybridCLR.Editor.SettingsUtil";
-
         private const BindingFlags PublicStatic = BindingFlags.Public | BindingFlags.Static;
         private const BindingFlags PublicInstance = BindingFlags.Public | BindingFlags.Instance;
 
         /// <summary>
         /// Verifies every reflected HybridCLR editor member this integration depends on.
-        /// Returns null when the installed package supports the pinned shape, otherwise a
+        /// Returns null when the installed package supports the expected shape, otherwise a
         /// semicolon-separated string of every missing or mismatched item.
         /// </summary>
         public static string ValidateSupport(BuildIncrementality incrementality)
         {
             var failures = new List<string>();
 
-            // hybridclr_unity-8.14.1/Editor/Commands/PrebuildCommand.cs:17
-            // Clean generation calls PrebuildCommand.GenerateAll(), a public static
-            // parameterless method.
+            // GenerateAll(): 8.14.1 PrebuildCommand.cs:17, 9.1.0 :32. Public static, parameterless.
             if (incrementality == BuildIncrementality.Clean)
             {
                 RequireStaticMethod(
-                    PrebuildCommandTypeName,
+                    HybridCLRPackageApi.PrebuildCommand,
                     "GenerateAll",
                     Type.EmptyTypes,
                     requiredReturnType: null,
                     failures);
             }
 
-            // hybridclr_unity-8.14.1/Editor/Commands/CompileDllCommand.cs:31
-            // Incremental generation calls CompileDll(BuildTarget). The single-argument
-            // shape disambiguates it from the (string, BuildTarget, bool) and
-            // (BuildTarget, bool) overloads.
+            // CompileDll(BuildTarget): 8.14.1 CompileDllCommand.cs:31, 9.1.0 :46. The
+            // single-argument overload disambiguates it from the wider ones.
             if (incrementality == BuildIncrementality.Incremental)
             {
                 RequireStaticMethod(
-                    CompileDllCommandTypeName,
+                    HybridCLRPackageApi.CompileDllCommand,
                     "CompileDll",
                     new[] { typeof(BuildTarget) },
                     requiredReturnType: null,
@@ -62,22 +55,23 @@ namespace Build.Pipeline.Editor
 
         private static void ValidateInstallerController(List<string> failures)
         {
-            if (!TryResolveType(InstallerControllerTypeName, failures, out Type type))
+            Type type = HybridCLRPackageApi.InstallerController;
+            if (type == null)
             {
+                failures.Add(
+                    "HybridCLR.Installer.InstallerController is unavailable. "
+                    + HybridCLRPackageApi.DescribeResolution());
                 return;
             }
 
-            // hybridclr_unity-8.14.1/Editor/Installer/InstallerController.cs:36
-            // The builder constructs InstallerController via Activator.CreateInstance, so a
-            // public parameterless constructor must remain available.
+            // Public parameterless constructor: 8.14.1 InstallerController.cs:36, 9.1.0 :39.
             if (type.GetConstructor(Type.EmptyTypes) == null)
             {
                 failures.Add(
-                    $"{InstallerControllerTypeName} no longer exposes a public parameterless constructor.");
+                    $"{type.FullName} no longer exposes a public parameterless constructor.");
             }
 
-            // hybridclr_unity-8.14.1/Editor/Installer/InstallerController.cs:232
-            // The builder probes HasInstalledHybridCLR(), a public instance bool method.
+            // HasInstalledHybridCLR(): 8.14.1 InstallerController.cs:232, 9.1.0 :187.
             MethodInfo hasInstalled = ReflectionCache.GetMethod(
                 type,
                 "HasInstalledHybridCLR",
@@ -85,69 +79,63 @@ namespace Build.Pipeline.Editor
             if (hasInstalled == null || hasInstalled.ReturnType != typeof(bool))
             {
                 failures.Add(
-                    $"{InstallerControllerTypeName}.HasInstalledHybridCLR() must be a public instance bool method.");
+                    $"{type.FullName}.HasInstalledHybridCLR() must be a public instance bool method.");
             }
         }
 
         private static void ValidateSettingsUtil(List<string> failures)
         {
-            // hybridclr_unity-8.14.1/Editor/SettingsUtil.cs:53,58
-            // Both target-directory resolvers are public static string(BuildTarget) methods.
+            Type type = HybridCLRPackageApi.SettingsUtil;
+            if (type == null)
+            {
+                failures.Add(
+                    "HybridCLR.SettingsUtil is unavailable. "
+                    + HybridCLRPackageApi.DescribeResolution());
+                return;
+            }
+
+            // Both versions expose the two target-directory resolvers as public
+            // static string(BuildTarget) methods.
             RequireStaticMethod(
-                SettingsUtilTypeName,
+                type,
                 "GetHotUpdateDllsOutputDirByTarget",
                 new[] { typeof(BuildTarget) },
                 typeof(string),
                 failures);
             RequireStaticMethod(
-                SettingsUtilTypeName,
+                type,
                 "GetAssembliesPostIl2CppStripDir",
                 new[] { typeof(BuildTarget) },
                 typeof(string),
                 failures);
 
-            // hybridclr_unity-8.14.1/Editor/SettingsUtil.cs:45,39,43
             // The generation-plan layout reads these public static string properties.
-            RequireStringProperty(SettingsUtilTypeName, "GeneratedCppDir", failures);
-            RequireStringProperty(SettingsUtilTypeName, "HybridCLRDataDir", failures);
-            RequireStringProperty(SettingsUtilTypeName, "LocalIl2CppDir", failures);
+            RequireStringProperty(type, "GeneratedCppDir", failures);
+            RequireStringProperty(type, "HybridCLRDataDir", failures);
+            RequireStringProperty(type, "LocalIl2CppDir", failures);
 
-            // hybridclr_unity-8.14.1/Editor/SettingsUtil.cs:68
             // Builder validation consumes this as IEnumerable<string>.
             RequireEnumerableStringProperty(
-                SettingsUtilTypeName,
+                type,
                 "HotUpdateAssemblyNamesExcludePreserved",
                 failures);
 
-            // hybridclr_unity-8.14.1/Editor/SettingsUtil.cs:114
             // The generation plan reads HybridCLRSettings to resolve generated-asset fields.
-            RequireReadableProperty(SettingsUtilTypeName, "HybridCLRSettings", failures);
-        }
-
-        private static bool TryResolveType(
-            string typeName,
-            List<string> failures,
-            out Type type)
-        {
-            type = ReflectionCache.GetType(typeName);
-            if (type == null)
-            {
-                failures.Add($"Type '{typeName}' is unavailable.");
-                return false;
-            }
-
-            return true;
+            RequireReadableProperty(type, "HybridCLRSettings", failures);
         }
 
         private static void RequireStaticMethod(
-            string typeName,
+            Type type,
             string methodName,
             Type[] parameterTypes,
             Type requiredReturnType,
             List<string> failures)
         {
-            if (!TryResolveType(typeName, failures, out Type type))
+            if (type == null)
             {
+                failures.Add(
+                    $"HybridCLR type hosting {methodName} is unavailable. "
+                    + HybridCLRPackageApi.DescribeResolution());
                 return;
             }
 
@@ -159,66 +147,59 @@ namespace Build.Pipeline.Editor
             string signature = $"{methodName}({FormatParameters(parameterTypes)})";
             if (method == null)
             {
-                failures.Add($"{typeName}.{signature} is unavailable.");
+                failures.Add($"{type.FullName}.{signature} is unavailable.");
                 return;
             }
 
             if (requiredReturnType != null && method.ReturnType != requiredReturnType)
             {
                 failures.Add(
-                    $"{typeName}.{signature} must return {requiredReturnType.Name} but returns {method.ReturnType.Name}.");
+                    $"{type.FullName}.{signature} must return {requiredReturnType.Name} but returns {method.ReturnType.Name}.");
             }
         }
 
-        private static void RequireStringProperty(
-            string typeName,
-            string propertyName,
-            List<string> failures)
+        private static void RequireStringProperty(Type type, string propertyName, List<string> failures)
         {
-            PropertyInfo property = ResolveStaticProperty(typeName, propertyName, failures);
+            PropertyInfo property = ResolveStaticProperty(type, propertyName, failures);
             if (property != null && property.PropertyType != typeof(string))
             {
                 failures.Add(
-                    $"{typeName}.{propertyName} must return string but returns {property.PropertyType.Name}.");
+                    $"{type.FullName}.{propertyName} must return string but returns {property.PropertyType.Name}.");
             }
         }
 
         private static void RequireEnumerableStringProperty(
-            string typeName,
-            string propertyName,
-            List<string> failures)
+            Type type, string propertyName, List<string> failures)
         {
-            PropertyInfo property = ResolveStaticProperty(typeName, propertyName, failures);
+            PropertyInfo property = ResolveStaticProperty(type, propertyName, failures);
             if (property != null
                 && !typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
             {
                 failures.Add(
-                    $"{typeName}.{propertyName} must return IEnumerable<string> but returns {property.PropertyType.Name}.");
+                    $"{type.FullName}.{propertyName} must return IEnumerable<string> but returns {property.PropertyType.Name}.");
             }
         }
 
-        private static void RequireReadableProperty(
-            string typeName,
-            string propertyName,
-            List<string> failures)
+        private static void RequireReadableProperty(Type type, string propertyName, List<string> failures)
         {
-            ResolveStaticProperty(typeName, propertyName, failures);
+            ResolveStaticProperty(type, propertyName, failures);
         }
 
         private static PropertyInfo ResolveStaticProperty(
-            string typeName,
-            string propertyName,
-            List<string> failures)
+            Type type, string propertyName, List<string> failures)
         {
-            if (!TryResolveType(typeName, failures, out Type type))
+            if (type == null)
             {
+                failures.Add(
+                    $"HybridCLR type hosting {propertyName} is unavailable. "
+                    + HybridCLRPackageApi.DescribeResolution());
                 return null;
             }
 
             PropertyInfo property = ReflectionCache.GetProperty(type, propertyName, PublicStatic);
             if (property == null || !property.CanRead)
             {
-                failures.Add($"{typeName}.{propertyName} is unavailable.");
+                failures.Add($"{type.FullName}.{propertyName} is unavailable.");
                 return null;
             }
 

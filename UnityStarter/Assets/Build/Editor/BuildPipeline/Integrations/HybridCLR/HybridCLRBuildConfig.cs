@@ -12,14 +12,13 @@ namespace Build.Pipeline.Editor
         Obfuz
     }
 
+    // No RequiredEditorTypeNames: the HybridCLR type names moved between package
+    // versions and the static list cannot express alternates. Availability is
+    // resolved by HybridCLRPackageApi at validation time.
     [HotUpdateProviderAuthoring(
         HybridCLRHotUpdateProviderIds.Standard,
         "HybridCLR",
         Description = "Compile and publish HybridCLR hot-update and AOT metadata assemblies.",
-        RequiredEditorTypeNames = new[]
-        {
-            "HybridCLR.Editor.Commands.PrebuildCommand"
-        },
         Order = 100)]
     [CreateAssetMenu(menuName = "CycloneGames/Build/Hot Update/HybridCLR")]
     public class HybridCLRBuildConfig : HotUpdateBuildConfiguration
@@ -33,6 +32,12 @@ namespace Build.Pipeline.Editor
 
         [Tooltip("Build-exclusive Assets directory for transactionally published AOT metadata DLLs.")]
         [SerializeField] private DefaultAsset aotDllOutputDirectory;
+
+        [Tooltip(
+            "Install or repair the HybridCLR toolchain during preflight when missing or mismatched. "
+            + "Requires git on PATH and network access to the repository URLs in ProjectSettings/HybridCLRSettings.asset. "
+            + "When disabled, a missing toolchain is reported as a build error.")]
+        [SerializeField] private bool autoProvisionToolchain = false;
 
         public override string ProviderId => HybridCLRHotUpdateProviderIds.Standard;
 
@@ -117,6 +122,11 @@ namespace Build.Pipeline.Editor
             return aotDllOutputDirectory == null
                 ? null
                 : AssetDatabase.GetAssetPath(aotDllOutputDirectory);
+        }
+
+        public bool GetAutoProvisionToolchain()
+        {
+            return autoProvisionToolchain;
         }
 
         [Serializable]

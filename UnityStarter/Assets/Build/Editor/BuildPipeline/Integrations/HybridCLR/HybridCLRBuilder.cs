@@ -36,9 +36,9 @@ namespace Build.Pipeline.Editor
         {
             Debug.Log($"{DEBUG_FLAG} Checking availability for platform: {target}...");
 
-            // Use Reflection to avoid compilation errors if HybridCLR is not installed
-            Type prebuildCommandType = ReflectionCache.GetType("HybridCLR.Editor.Commands.PrebuildCommand");
-            Type installerControllerType = ReflectionCache.GetType("HybridCLR.Editor.Installer.InstallerController");
+            // Reflection avoids compilation errors when HybridCLR is not installed.
+            Type prebuildCommandType = HybridCLRPackageApi.PrebuildCommand;
+            Type installerControllerType = HybridCLRPackageApi.InstallerController;
 
             if (prebuildCommandType == null)
             {
@@ -101,7 +101,7 @@ namespace Build.Pipeline.Editor
         private static void CompileDllOnly(BuildTarget target)
         {
             Debug.Log($"{DEBUG_FLAG} Start compiling DLLs for platform: {target}...");
-            Type compileDllCommandType = ReflectionCache.GetType("HybridCLR.Editor.Commands.CompileDllCommand");
+            Type compileDllCommandType = HybridCLRPackageApi.CompileDllCommand;
             if (compileDllCommandType == null)
             {
                 throw new InvalidOperationException("HybridCLR package is not installed. Provision HybridCLR before running the build pipeline.");
@@ -715,12 +715,12 @@ namespace Build.Pipeline.Editor
 
         private static void ValidateHybridCLRSettings(HybridCLRBuildConfig config)
         {
-            const string settingsUtilTypeName = "HybridCLR.Editor.SettingsUtil";
-            Type settingsUtilType = ReflectionCache.GetType(settingsUtilTypeName);
+            Type settingsUtilType = HybridCLRPackageApi.SettingsUtil;
             if (settingsUtilType == null)
             {
                 throw new InvalidOperationException(
-                    $"HybridCLR SettingsUtil API is unavailable: '{settingsUtilTypeName}'. Install a compatible HybridCLR package.");
+                    "HybridCLR SettingsUtil API is unavailable. "
+                    + HybridCLRPackageApi.DescribeResolution());
             }
 
             PropertyInfo namesProperty = ReflectionCache.GetProperty(
@@ -778,12 +778,12 @@ namespace Build.Pipeline.Editor
 
         private static string GetRequiredHybridCLRDirectory(BuildTarget target, string methodName)
         {
-            const string settingsUtilTypeName = "HybridCLR.Editor.SettingsUtil";
-            Type settingsUtilType = ReflectionCache.GetType(settingsUtilTypeName);
+            Type settingsUtilType = HybridCLRPackageApi.SettingsUtil;
             if (settingsUtilType == null)
             {
                 throw new InvalidOperationException(
-                    $"HybridCLR SettingsUtil API is unavailable: '{settingsUtilTypeName}'. Install a compatible HybridCLR package.");
+                    "HybridCLR SettingsUtil API is unavailable. "
+                    + HybridCLRPackageApi.DescribeResolution());
             }
 
             MethodInfo getDirectoryMethod = ReflectionCache.GetMethod(

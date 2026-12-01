@@ -47,6 +47,13 @@ namespace Build.Pipeline.Editor
                     "The integration never allows the package to rewrite the backend during a nested Player build.");
             }
 
+            // Gate before ValidateSupport so an auto-provisioned toolchain is
+            // picked up in the same run.
+            HybridCLRFeatureGate.ApplyState(
+                hybridClrEnabledByRecipe: true,
+                autoProvisionToolchain: config.GetAutoProvisionToolchain(),
+                errors);
+
             string supportFailure = HybridCLRVersionSupport.ValidateSupport(
                 request.Invocation.Incrementality);
             if (supportFailure != null)
