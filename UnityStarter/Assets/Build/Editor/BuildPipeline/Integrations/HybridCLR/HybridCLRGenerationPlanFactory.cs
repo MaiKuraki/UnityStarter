@@ -140,7 +140,13 @@ namespace Build.Pipeline.Editor
             BuildTarget target,
             string methodName)
         {
-            Type settingsUtilType = RequireType("HybridCLR.Editor.SettingsUtil");
+            Type settingsUtilType = HybridCLRPackageApi.SettingsUtil;
+            if (settingsUtilType == null)
+            {
+                throw new InvalidOperationException(
+                    "Required optional integration API is unavailable: HybridCLR.SettingsUtil. "
+                    + HybridCLRPackageApi.DescribeResolution());
+            }
             MethodInfo method = ReflectionCache.GetMethod(
                 settingsUtilType,
                 methodName,
@@ -160,7 +166,13 @@ namespace Build.Pipeline.Editor
 
         private static string GetSettingsUtilStringProperty(string propertyName)
         {
-            Type settingsUtilType = RequireType("HybridCLR.Editor.SettingsUtil");
+            Type settingsUtilType = HybridCLRPackageApi.SettingsUtil;
+            if (settingsUtilType == null)
+            {
+                throw new InvalidOperationException(
+                    "Required optional integration API is unavailable: HybridCLR.SettingsUtil. "
+                    + HybridCLRPackageApi.DescribeResolution());
+            }
             PropertyInfo property = RequireProperty(
                 settingsUtilType,
                 propertyName,
@@ -185,7 +197,13 @@ namespace Build.Pipeline.Editor
             string projectRoot,
             string fieldName)
         {
-            Type settingsUtilType = RequireType("HybridCLR.Editor.SettingsUtil");
+            Type settingsUtilType = HybridCLRPackageApi.SettingsUtil;
+            if (settingsUtilType == null)
+            {
+                throw new InvalidOperationException(
+                    "Required optional integration API is unavailable: HybridCLR.SettingsUtil. "
+                    + HybridCLRPackageApi.DescribeResolution());
+            }
             PropertyInfo settingsProperty = RequireProperty(
                 settingsUtilType,
                 "HybridCLRSettings",
