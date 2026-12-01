@@ -92,7 +92,7 @@ namespace CycloneGames.RPGFoundation.Movement.Integrations.UnityNavigation
 
             if (!HasReachedDestination && !_isTraversingLink)
             {
-                Vector3 direction = CurrentDirection;
+                Vector3 direction = CurrentDirection.ToVector3();
 
                 _movement.SetInputDirection(direction * speedMultiplier);
                 _movement.SetLookDirection(direction);
