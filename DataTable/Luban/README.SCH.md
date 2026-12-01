@@ -153,7 +153,7 @@ Bridge 文件会被复制到 code candidate，并进行哈希校验和 receipt �
 
 | Key | 默认值/契约 |
 | --- | --- |
-| `codegen_project` | 必需，指向 `CycloneGames.DataTable.CodeGen.csproj`。 |
+| `codegen_project` | 必需，指向 `CycloneGames.DataTable.CodeGen.csproj`；相对 `build_config.ini` 所在目录解析，消费方布局见下方说明。 |
 | `string_constant_tables` | 空值禁用常量生成；否则为逗号/分号分隔的精确 Luban `full_name`，最多 1,024 项。 |
 | `string_constant_value_column` | `name`，值来源与常量名输入。 |
 | `string_constant_comment_column` | `comment`，空值禁用 XML 文档。 |
@@ -162,6 +162,20 @@ Bridge 文件会被复制到 code candidate，并进行哈希校验和 receipt �
 | `string_constant_generated_comment_language` | `en`；`zh`、`zh-CN`、`sch` 或 `cn` 选择简体中文生成文件头。 |
 
 管线只解析一次带 section 的配置，并将强类型 `[codegen]` 投影传给常量生成器。各 profile section 彼此独立；`code_output` 等重复 profile key 不会被扁平化到 CodeGen 设置命名空间。
+
+#### `codegen_project` 的解析与下游 UPM 引用方
+
+管线会把整个 CodeGen 源码树纳入 source hash 输入，因此路径必须稳定、经过审查，且不依赖机器本地缓存。
+
+| 消费方布局 | `codegen_project` 取值 | 说明 |
+| --- | --- | --- |
+| 本仓库 | `../../UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/CycloneGames.DataTable.CodeGen.csproj` | 同仓库相对路径，任何 clone 都能解析。 |
+| 下游项目，vendor 工具（推荐） | `../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj` | 从 pin 的 package commit 把 `*.cs`、`.csproj` 与 `global.json` 拷入下游仓库并提交；应配套同步脚本，从新 pin 重新拷贝并重跑 `--self-test`。 |
+| 上游协同开发 | `<parent>/unity_starter/UnityStarter/.../Tools~/CodeGen/...` | 仅适用于本仓库与产品仓库检出在同一父目录的布局。 |
+
+不要把 `codegen_project` 指向 `Library/PackageCache/com.cyclone-games.data-table@<hash>/Tools~/CodeGen/`。该位置只在 Unity 解析完 package 后才存在，被 Git 忽略，可能被 Unity 删除重建，目录名还会随每次 manifest pin 变化。管线也被设计为不依赖 Unity，且 CI 在任何 Unity 进程启动前运行 generation，PackageCache 路径无法满足。vendored 副本过期不会被自动检测：manifest pin 变更后要重新同步工具源码，重跑 `--self-test`，再执行 `inspect`、`generate` 与 `check`。
+
+vendor 布局有一个可直接参考的实现：[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)。它把工具放在 `DataTable/CycloneGames.DataTable.CodeGen/`，`codegen_project` 配置为 `../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj`，并附带 `DataTable/CycloneGames.DataTable.CodeGen/sync_from_upstream.sh`——按其 `Packages/manifest.json` pin 的 commit 重新拷贝工具源码并重跑 `--self-test`。
 
 ### `[profile.<name>]`
 
