@@ -4,7 +4,7 @@
 
 CycloneGames.DataTable 是面向 Unity、纯 C# Host、工具和服务器的强类型不可变配置数据底座。它把载荷获取、解码、业务校验和发布拆成独立环节，产品可以自选数据来源与序列化格式，Gameplay 代码不必和这些实现耦合。Core assembly 不依赖 `UnityEngine`。
 
-本文档是方案设计与 Runtime API 的参考。事务化 Luban 构建管线见 [DataTable/Luban 构建手册](../../../../../DataTable/Luban/README.SCH.md)。
+本文档是方案设计与 Runtime API 的参考。事务化 Luban 构建管线见 [DataTable/Luban 构建手册](../../../../../DataTable/Luban/README.SCH.md)。与本文档中所有跨文档链接一样，该相对路径仅在本仓库内可解析；下游 UPM 引用方请按章节标题导航。
 
 ## 目录
 
@@ -236,6 +236,17 @@ Key 或 contract 不存在时 `Get` 抛出 `KeyNotFoundException`，`TryGet` 是
 | `<repo-root>/UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/` | 事务化管线与 string-constant generator。 |
 
 已配置的 group 是 Client 使用的 `c`、Server 使用的 `s`，以及 `all` target 使用的 `c+s`。所有 target 的 manager 都是 `Tables`，top module 都是 `UnityStarter.GameConfig`。
+
+### 下游 UPM 项目中的 CodeGen 工具
+
+产品通过 UPM 引用本模块时，工具随包分发在 `Tools~/CodeGen/`——Unity 不导入它，但 package 会分发它，Unity 的副本位于 `Library/PackageCache/com.cyclone-games.data-table@<hash>/Tools~/CodeGen/`。不要把下游的 `build_config.ini` 指向该位置：它只在 Unity 解析完 package 后才存在，被 Git 忽略，可能被 Unity 删除重建，目录名还会随每次 manifest pin 变化。管线也被设计为不依赖 Unity，且 CI 在任何 Unity 进程启动前运行 generation，PackageCache 路径无法满足。
+
+下游项目二选一：
+
+1. **Vendor 工具（推荐）。** 从 pin 的 package commit 把 `*.cs`、`CycloneGames.DataTable.CodeGen.csproj` 与 `global.json` 拷入下游仓库（例如 `DataTable/CycloneGames.DataTable.CodeGen/`），让 `codegen_project` 指向该副本并提交，同时配套再同步脚本。参考实现：[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)，其工具位于 `DataTable/CycloneGames.DataTable.CodeGen/`，`codegen_project` 配置为 `../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj`。
+2. **Sibling 检出。** 把本仓库检出到产品仓库旁，直接引用包内路径。这会把产品构建耦合到框架检出，仅适合框架协同开发。
+
+vendored 副本过期不会被自动检测。manifest pin 变更后要重新同步工具源码，运行 `--self-test`，再执行 `inspect`、`generate` 与 `check`。权威契约见 [Luban 构建手册](../../../../../DataTable/Luban/README.SCH.md) 的 `[codegen]` 一节。
 
 ### 事务化生成
 

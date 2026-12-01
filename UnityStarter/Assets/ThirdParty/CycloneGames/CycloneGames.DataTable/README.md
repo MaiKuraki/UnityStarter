@@ -4,7 +4,7 @@ English | [简体中文](./README.SCH.md)
 
 CycloneGames.DataTable is a typed, immutable configuration-data layer for Unity, pure C# hosts, tools, and servers. It keeps payload acquisition, decoding, business validation, and publication as separate concerns, so a product can pick its own data source and serialization format without coupling gameplay code to them. The Core assembly has no `UnityEngine` dependency.
 
-This README is the solution-design and runtime reference. The transactional Luban build pipeline is documented in the [DataTable/Luban build handbook](../../../../../DataTable/Luban/README.md).
+This README is the solution-design and runtime reference. The transactional Luban build pipeline is documented in the [DataTable/Luban build handbook](../../../../../DataTable/Luban/README.md). Like every cross-document link in this README, that relative path resolves only inside this repository; downstream UPM consumers should navigate by section title.
 
 ## Table of Contents
 
@@ -237,6 +237,17 @@ The repository contains the transactional pipeline, launchers, `build_config.ini
 | `<repo-root>/UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/` | Transactional pipeline and string-constant generator. |
 
 The configured groups are `c` for client, `s` for server, and `c+s` for the `all` target. All targets use manager `Tables` and top module `UnityStarter.GameConfig`.
+
+### CodeGen tool in downstream UPM projects
+
+When a product references this module through UPM, the tool ships inside the package as `Tools~/CodeGen/` — Unity does not import it, but the package distributes it, and Unity's copy lands at `Library/PackageCache/com.cyclone-games.data-table@<hash>/Tools~/CodeGen/`. Do not point a downstream `build_config.ini` at that location: it exists only after Unity has resolved packages, is gitignored, can be deleted and re-created by Unity, and its directory name changes with every manifest pin. The pipeline is also designed to run without Unity, and CI runs generation before any Unity process starts, which a PackageCache path cannot satisfy.
+
+Downstream projects choose one of two supported layouts:
+
+1. **Vendor the tool (recommended).** Copy `*.cs`, `CycloneGames.DataTable.CodeGen.csproj`, and `global.json` from the pinned package commit into the downstream repository (for example `DataTable/CycloneGames.DataTable.CodeGen/`), point `codegen_project` at that copy, and commit it together with a re-sync script. Reference implementation: [GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity), which keeps the tool at `DataTable/CycloneGames.DataTable.CodeGen/` with `codegen_project=../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj`.
+2. **Sibling checkout.** Keep this repository checked out next to the product repository and reference the in-package path directly. This couples the product build to a framework checkout and is intended for framework co-development only.
+
+A stale vendored copy is not detected automatically. When the manifest pin moves, re-sync the tool sources, run `--self-test`, then `inspect`, `generate`, and `check`. The authoritative contract lives in the `[codegen]` section of the [Luban build handbook](../../../../../DataTable/Luban/README.md).
 
 ### Transactional generation
 

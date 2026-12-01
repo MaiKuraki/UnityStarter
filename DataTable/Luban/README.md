@@ -153,7 +153,7 @@ Bridge files are copied, hash-verified, and receipted as candidate code content.
 
 | Key | Default/contract |
 | --- | --- |
-| `codegen_project` | Required path to `CycloneGames.DataTable.CodeGen.csproj`. |
+| `codegen_project` | Required path to `CycloneGames.DataTable.CodeGen.csproj`, resolved relative to the directory that contains `build_config.ini`; see the consumer-layout guidance below. |
 | `string_constant_tables` | Empty disables constant generation; otherwise comma/semicolon-separated exact Luban `full_name` values, maximum 1,024. |
 | `string_constant_value_column` | `name`; source value and constant-name input. |
 | `string_constant_comment_column` | `comment`; empty disables XML documentation. |
@@ -162,6 +162,20 @@ Bridge files are copied, hash-verified, and receipted as candidate code content.
 | `string_constant_generated_comment_language` | `en`; `zh`, `zh-CN`, `sch`, or `cn` selects a Simplified Chinese generated header. |
 
 The pipeline parses the sectioned configuration once and passes a typed `[codegen]` projection to the constant generator. Profile sections remain independent; repeated profile keys such as `code_output` are never flattened into the CodeGen settings namespace.
+
+#### `codegen_project` resolution and downstream UPM consumers
+
+The pipeline digests the whole CodeGen source tree as a source-hash input, so the path must be stable, reviewed, and independent of machine-local caches.
+
+| Consumer layout | `codegen_project` value | Notes |
+| --- | --- | --- |
+| This repository | `../../UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/CycloneGames.DataTable.CodeGen.csproj` | Same-repo relative path; resolves on every clone. |
+| Downstream project, vendored tool (recommended) | `../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj` | Copy `*.cs`, the `.csproj`, and `global.json` from the pinned package commit into the downstream repository and commit them. Pair it with a sync script that re-copies from the new pin and reruns `--self-test`. |
+| Upstream co-development | `<parent>/unity_starter/UnityStarter/.../Tools~/CodeGen/...` | Only for checkouts that keep this repository next to the product repository. |
+
+Never point `codegen_project` at `Library/PackageCache/com.cyclone-games.data-table@<hash>/Tools~/CodeGen/`. That location exists only after Unity has resolved packages, is gitignored, can be deleted and re-created by Unity, and its directory name changes with every manifest pin. The pipeline is also designed to run without Unity, and CI runs generation before any Unity process starts, which a PackageCache path cannot satisfy. A stale vendored copy is not detected automatically: when the manifest pin moves, re-sync the tool sources, rerun `--self-test`, then `inspect`, `generate`, and `check`.
+
+The vendored layout has a worked reference implementation: [GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity). It keeps the tool at `DataTable/CycloneGames.DataTable.CodeGen/`, resolves `codegen_project` as `../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj`, and ships `DataTable/CycloneGames.DataTable.CodeGen/sync_from_upstream.sh`, which re-copies the tool sources from the commit pinned in its `Packages/manifest.json` and reruns `--self-test`.
 
 ### `[profile.<name>]`
 
