@@ -1019,7 +1019,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             string sandboxRoot = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter-BuildPlanCompilerTests");
+                "BuildFoundation-BuildPlanCompilerTests");
             BuildRequest request = CreateSandboxRequest(
                 GetCurrentProjectRoot(),
                 sandboxRoot,
@@ -1056,7 +1056,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             string path = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter-RecoveryRegistryTests",
+                "BuildFoundation-RecoveryRegistryTests",
                 Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(path);
             return path;

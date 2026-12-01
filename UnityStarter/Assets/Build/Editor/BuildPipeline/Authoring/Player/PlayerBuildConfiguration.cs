@@ -5,7 +5,15 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    [CreateAssetMenu(menuName = "CycloneGames/Build/Player Build Configuration")]
+    /// <summary>Optional ordered selection of Player build extensions.</summary>
+    [BuildConfigurationAuthoring(
+        BuildConfigurationRole.PlayerExtension,
+        Purpose = "Optional ordered selection of Player build extensions. A player invocation with no configuration still builds a normal, unextended Player.",
+        ParameterSource = "Vendor-owned settings. This asset records selection and order only.",
+        WiringHint = "Assign to a BuildData 'player' invocation. Add provider markers from the extension list. Leave the invocation configuration empty when no extension is needed.")]
+    [CreateAssetMenu(
+        menuName = "CycloneGames/Build/Player Build Configuration",
+        fileName = "PlayerBuildConfig")]
     public sealed class PlayerBuildConfiguration : ScriptableObject
     {
         [Tooltip("Ordered, provider-owned extensions applied around the Unity Player build. An empty list builds an unextended Player.")]

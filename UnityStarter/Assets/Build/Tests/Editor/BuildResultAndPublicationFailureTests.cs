@@ -25,7 +25,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             sandboxRoot = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter-BuildResultTests",
+                "BuildFoundation-BuildResultTests",
                 Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(sandboxRoot);
             Directory.CreateDirectory(Path.Combine(sandboxRoot, "Assets"));

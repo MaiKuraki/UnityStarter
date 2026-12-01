@@ -4,18 +4,9 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    /// <summary>
-    /// Headless provisioning entry point for CI:
-    /// <code>
-    /// Unity.exe -batchmode -projectPath NEGame
-    ///   -executeMethod Build.Pipeline.Editor.HybridCLRProvisioningCli.EnsureInstalled
-    ///   -quit -logFile -
-    /// </code>
-    /// Idempotent. Repositories are cloned from the URLs in
-    /// ProjectSettings/HybridCLRSettings.asset. Alternatively set
-    /// <c>autoProvisionToolchain</c> on a HybridCLR hot-update configuration and
-    /// the pipeline provisions during preflight.
-    /// </summary>
+    // Batch entry: Unity.exe -batchmode -projectPath <UnityProject>
+    //   -executeMethod Build.Pipeline.Editor.HybridCLRProvisioningCli.EnsureInstalled
+    // Idempotent; repository URLs come from ProjectSettings/HybridCLRSettings.asset.
     public static class HybridCLRProvisioningCli
     {
         public static void EnsureInstalled()

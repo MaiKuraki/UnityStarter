@@ -7,7 +7,7 @@ namespace Build.Pipeline.Editor
 {
     public static class BuildPathPolicy
     {
-        // Unity 2022.3 Editor/Mono and third-party build tools still reach Win32
+        // Editor/Mono and third-party build tools still reach Win32
         // APIs that remain limited by the Win32 MAX_PATH contract. MAX_PATH includes the
         // terminating null, so the longest path passed to those APIs is 259
         // UTF-16 code units. Keep this policy host-independent so a profile
@@ -91,7 +91,7 @@ namespace Build.Pipeline.Editor
                     ? string.Empty
                     : $", reserved suffix={reservedSuffixCharacters}";
                 throw new PathTooLongException(
-                    $"{name} exceeds the Unity 2022.3/Mono Win32 MAX_PATH budget. " +
+                    $"{name} exceeds the Win32 MAX_PATH budget. " +
                     $"Path length={fullPath.Length}{reservation}, required={requiredCharacters}, " +
                     $"maximum={Win32MaxPathCharacters}. Shorten the repository checkout, " +
                     "configured output root, product/package name, or generated artifact path. " +
@@ -123,7 +123,7 @@ namespace Build.Pipeline.Editor
                     ? "Build directory"
                     : displayName;
                 throw new PathTooLongException(
-                    $"{name} exceeds the Unity 2022.3/Mono Win32 MAX_PATH directory budget. " +
+                    $"{name} exceeds the Win32 MAX_PATH directory budget. " +
                     $"Path length={fullPath.Length}, maximum={Win32MaxDirectoryPathCharacters}. " +
                     "Shorten the repository checkout or configured output directory. " +
                     $"Path: '{fullPath}'.");

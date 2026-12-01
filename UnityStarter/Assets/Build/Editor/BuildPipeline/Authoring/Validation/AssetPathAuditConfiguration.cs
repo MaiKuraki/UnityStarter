@@ -2,17 +2,15 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    /// <summary>
-    /// Authoring for the <c>asset-path-audit</c> step. The step is optional because
-    /// the scan covers a full asset tree, but the names it rejects are the ones that
-    /// fail later and less legibly: inside a Player, an archive index, a CDN upload,
-    /// or a case-sensitive CI checkout.
-    ///
-    /// <c>Assets/StreamingAssets</c> is always audited strictly and does not depend on
-    /// this asset: Unity copies that tree verbatim into the Player, so the Player
-    /// preflight rejects unportable names there whether or not this step is selected.
-    /// </summary>
-    [CreateAssetMenu(menuName = "CycloneGames/Build/Asset Path Audit Config")]
+    // StreamingAssets is checked by the Player preflight independently of this asset.
+    [BuildConfigurationAuthoring(
+        BuildConfigurationRole.StepConfiguration,
+        OwnerStepTypeId = "asset-path-audit",
+        Purpose = "Optional tuning for the portable asset-path audit step. Assets/StreamingAssets is always audited strictly, with or without this asset.",
+        WiringHint = "Assign this asset to an enabled 'asset-path-audit' invocation. The step also works with a null configuration (built-in defaults).")]
+    [CreateAssetMenu(
+        menuName = "CycloneGames/Build/Asset Path Audit Config",
+        fileName = "AssetPathAuditConfig")]
     public sealed class AssetPathAuditConfiguration : ScriptableObject
     {
         [Tooltip("Scan the whole Assets tree. Non-ASCII findings are warnings unless 'Fail On Project Asset Non-ASCII' is enabled.")]

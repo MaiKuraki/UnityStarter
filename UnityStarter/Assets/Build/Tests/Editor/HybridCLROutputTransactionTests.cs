@@ -20,7 +20,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             sandboxRoot = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter",
+                "BuildFoundation",
                 "HybridCLROutputTransactionTests",
                 Guid.NewGuid().ToString("N"));
             projectRoot = Path.Combine(sandboxRoot, "UnityProject");
@@ -38,7 +38,7 @@ namespace Build.Pipeline.Tests.Editor
             {
                 string expectedParent = Path.GetFullPath(Path.Combine(
                     Path.GetTempPath(),
-                    "UnityStarter",
+                    "BuildFoundation",
                     "HybridCLROutputTransactionTests"));
                 string candidate = Path.GetFullPath(sandboxRoot);
                 Assert.That(Path.GetDirectoryName(candidate), Is.EqualTo(expectedParent));

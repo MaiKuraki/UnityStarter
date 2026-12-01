@@ -20,7 +20,15 @@ namespace Build.Pipeline.Editor
         "HybridCLR",
         Description = "Compile and publish HybridCLR hot-update and AOT metadata assemblies.",
         Order = 100)]
-    [CreateAssetMenu(menuName = "CycloneGames/Build/Hot Update/HybridCLR")]
+    [BuildConfigurationAuthoring(
+        BuildConfigurationRole.StepConfiguration,
+        OwnerStepTypeId = "hot-update",
+        Purpose = "Selects the standard HybridCLR hot-update provider and declares the hot-update asmdefs and transactional DLL output folders.",
+        ParameterSource = "ProjectSettings/HybridCLRSettings.asset and the installed HybridCLR toolchain.",
+        WiringHint = "Assign this asset to an enabled 'hot-update' invocation. Make 'asset-content' and 'player' depend on that invocation with IfSelected edges.")]
+    [CreateAssetMenu(
+        menuName = "CycloneGames/Build/Hot Update/HybridCLR",
+        fileName = "HybridCLRBuildConfig")]
     public class HybridCLRBuildConfig : HotUpdateBuildConfiguration
     {
         [Tooltip("Assembly Definition Assets compiled and published as HybridCLR hot-update assemblies.")]
