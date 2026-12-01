@@ -9,16 +9,41 @@ namespace Build.Pipeline.Editor.Tests
     [TestFixture]
     public sealed class PerformanceTestingBuildAssetTransactionTests
     {
-        private const string SupportedVersion = "3.5.0";
+        private static IntegrationCompatibilityDecision CreateActiveDecision()
+        {
+            BuildEnvironmentSnapshot environment = BuildEnvironmentSnapshot.Create(
+                "6000.0.23f1",
+                "Win64",
+                new InstalledPackageSnapshot(
+                    PerformanceTestingCompatibility.PackageName,
+                    "3.5.0",
+                    "Registry"));
+            IntegrationCompatibilityDecision decision =
+                IntegrationCompatibilityRegistry.Resolve(
+                    new PerformanceTestingIntegrationContract(),
+                    environment);
+            Assert.That(
+                decision.Policy,
+                Is.EqualTo(IntegrationCompatibilityPolicy.Active));
+            return decision;
+        }
         private string projectRoot;
         private FakePreferenceStore preferences;
 
         [SetUp]
         public void SetUp()
         {
+            IntegrationQualificationCatalog.SetForTest(
+                new IntegrationQualificationEntry
+                {
+                    contractId = PerformanceTestingCompatibility.GuardedContractId,
+                    unityStream = "6000.0",
+                    packageRelease = "3.5.0",
+                    evidenceSha256 = new string('a', 64)
+                });
             projectRoot = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter",
+                "BuildFoundation",
                 nameof(PerformanceTestingBuildAssetTransactionTests),
                 Guid.NewGuid().ToString("N"),
                 "UnityProject");
@@ -29,27 +54,25 @@ namespace Build.Pipeline.Editor.Tests
         [TearDown]
         public void TearDown()
         {
+            IntegrationQualificationCatalog.Reset();
             if (!string.IsNullOrEmpty(projectRoot) && Directory.Exists(projectRoot))
             {
                 Directory.Delete(projectRoot, recursive: true);
             }
         }
 
-        [TestCase(null, "Missing")]
-        [TestCase("", "Missing")]
-        [TestCase("3.5.0", "Supported")]
-        [TestCase("3.5.99-preview.1", "Supported")]
-        [TestCase("3.4.9", "Unsupported")]
-        [TestCase("3.6.0", "Unsupported")]
-        [TestCase("3.5", "Unsupported")]
-        [TestCase("not-a-version", "Unsupported")]
-        public void PackageGate_AllowsOnlyAudited35Range(
-            string version,
-            string expected)
+        [Test]
+        public void ActiveDecision_UsesGuardedContract()
         {
+            IntegrationCompatibilityDecision decision = CreateActiveDecision();
+
             Assert.That(
-                PerformanceTestingPackageGate.EvaluateVersion(version).Status.ToString(),
-                Is.EqualTo(expected));
+                decision.ContractId,
+                Is.EqualTo(PerformanceTestingCompatibility.GuardedContractId));
+            Assert.That(decision.AllowsStateMutation, Is.True);
+            Assert.That(
+                decision.Evidence.PackageVersion,
+                Is.EqualTo("3.5.0"));
         }
 
         [Test]
@@ -80,7 +103,7 @@ namespace Build.Pipeline.Editor.Tests
 
             PerformanceTestingBuildAssetTransaction.Begin(
                 projectRoot,
-                SupportedVersion,
+                CreateActiveDecision(),
                 preferences,
                 refreshAssets: false);
             Assert.That(
@@ -118,7 +141,7 @@ namespace Build.Pipeline.Editor.Tests
         {
             PerformanceTestingBuildAssetTransaction.Begin(
                 projectRoot,
-                SupportedVersion,
+                CreateActiveDecision(),
                 preferences,
                 refreshAssets: false);
             string resources = Path.Combine(projectRoot, "Assets", "Resources");
@@ -151,7 +174,7 @@ namespace Build.Pipeline.Editor.Tests
             string resources = CreatePreexistingResources();
             PerformanceTestingBuildAssetTransaction.Begin(
                 projectRoot,
-                SupportedVersion,
+                CreateActiveDecision(),
                 preferences,
                 refreshAssets: false);
             string runInfo = Path.Combine(resources, "PerformanceTestRunInfo.json");
@@ -180,7 +203,7 @@ namespace Build.Pipeline.Editor.Tests
         {
             PerformanceTestingBuildAssetTransaction.Begin(
                 projectRoot,
-                SupportedVersion,
+                CreateActiveDecision(),
                 preferences,
                 refreshAssets: false);
             string resources = Path.Combine(projectRoot, "Assets", "Resources");
@@ -210,14 +233,14 @@ namespace Build.Pipeline.Editor.Tests
             CreatePreexistingResources();
             PerformanceTestingBuildAssetTransaction.Begin(
                 projectRoot,
-                SupportedVersion,
+                CreateActiveDecision(),
                 preferences,
                 refreshAssets: false);
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
                 PerformanceTestingBuildAssetTransaction.Begin(
                     projectRoot,
-                    SupportedVersion,
+                    CreateActiveDecision(),
                     preferences,
                     refreshAssets: false));
             Assert.That(exception.Message, Does.Contain("explicitly"));
@@ -241,7 +264,7 @@ namespace Build.Pipeline.Editor.Tests
 
             PerformanceTestingBuildAssetTransaction.Begin(
                 projectRoot,
-                SupportedVersion,
+                CreateActiveDecision(),
                 preferences,
                 refreshAssets: false);
             Write(runInfo, "generated-run");

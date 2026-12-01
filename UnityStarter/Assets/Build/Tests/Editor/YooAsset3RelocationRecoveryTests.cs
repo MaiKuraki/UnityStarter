@@ -50,7 +50,7 @@ namespace Build.Pipeline.Tests.Editor
             }
         }
 
-        // The Mono runtime hosted by Unity 2022.3 fails Directory.Delete(recursive: true) with
+        // The Mono runtime used by this Editor fails Directory.Delete(recursive: true) with
         // UnauthorizedAccessException when the tree contains a directory junction: the recursive
         // removal follows the reparse point instead of removing it, and the junction test leaves
         // one behind. Remove every reparse point first with a non-recursive delete (which deletes

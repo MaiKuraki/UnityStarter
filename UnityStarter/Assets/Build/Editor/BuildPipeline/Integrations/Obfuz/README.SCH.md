@@ -2,7 +2,7 @@
 
 Obfuz Player Integration 是显式 `player` Extension。持久 Marker Configuration 选择 Vendor 的 Durable Player Pipeline；Adapter 则在 Unity 进入 `BuildPipeline.BuildPlayer` 前验证 Package Availability、可读取 Vendor Setting 与生成的 Encryption VM。
 
-> **当前 checkout：** 在 `Packages/manifest.json`、`Packages/packages-lock.json` 以及本模块扫描的本地 Package Manifest 中均未发现 Obfuz。Reflection Adapter 与 Missing-package Test 可编译，但本 checkout 未执行 Obfuz Provisioning、Obfuscated Player Build 或 Runtime Verification。
+> **可选集成：** 安装受支持版本的 `com.code-philosophy.obfuz`，完成 `ProjectSettings/Obfuz.asset` 的 Provisioning 并编译 Encryption VM，之后才能选中该 Extension。仅安装 Package 不会启用 Vendor 的 Player Pipeline。
 
 ## 职责与边界
 
@@ -37,17 +37,17 @@ Obfuz 缺失时，Player Extension Descriptor 不可用，已选择的现有 Con
 
 ## 强类型 Authoring
 
-1. 从 Asset 创建菜单或 BuildData Player Card 创建 **CycloneGames > Build > Player Extensions > Obfuz**。
-2. 将生成的 `ObfuzPlayerBuildExtensionConfiguration` 保存为 `Assets/` 下的 Main `.asset`。
-3. 创建或选择一个 `PlayerBuildConfiguration`。
-4. 在其有序 `Extensions` 列表中添加且仅添加一次 Obfuz Configuration。
-5. 将该 `PlayerBuildConfiguration` 分配给所选 `player` Invocation。
-6. 保存 BuildData、Player Configuration、Obfuz Marker 与 `ProjectSettings/Obfuz.asset`。
-7. 运行 Workspace Health 与 Preflight。
+1. 在 BuildData 的 `player` 卡片上创建或选择 `PlayerBuildConfiguration`。**不需要 Player 侧混淆时请整节跳过**：空 configuration 就是受支持的「未扩展 Player」路径。
+2. 在该配置的 Inspector 里使用扩展列表 **Add → Obfuz**。这一步会在 `Assets/` 下创建 `ObfuzPlayerBuildExtensionConfiguration` Main `.asset`，并在同一次原子操作中写入引用。
+3. 有序 `Extensions` 列表中保留且仅保留一项 Obfuz。
+4. 保存 BuildData、Player Configuration、Obfuz Marker 与 `ProjectSettings/Obfuz.asset`。
+5. 运行 Workspace Health 与 Preflight。
 
-Marker 有意不包含 Serialized Tuning Field。Obfuz Rule 与 Vendor Option 属于 Vendor-owned Project Settings；Pipeline Membership 属于 Marker Asset。该分离让选择在 BuildData 中可审查，并避免复制 Vendor Configuration。
+没有独立的 `CycloneGames/Build/Player Extensions/Obfuz` 右键创建入口。从扩展列表创建 Marker，引用会在同一次操作中写入。用 **Build > Pipeline > Configuration Assets** 查看归属链。
 
-Player Extension Provenance 包含稳定 Provider ID `obfuz`、Compatibility ID `obfuz-player`、Configuration Asset Path、GUID/Local File ID、File Hash、Size 与 Unity Dependency Hash。因此 Marker 必须保持为持久 Main Asset，不能是 Transient Object 或 Sub-asset。
+Marker 不包含 Serialized Tuning Field。Obfuz Rule 与 Vendor Option 属于 Vendor-owned Project Settings；Pipeline Membership 属于 Marker Asset。
+
+Player Extension Provenance 包含稳定 Provider ID `obfuz`、Compatibility ID `obfuz-player`、Configuration Asset Path、GUID/Local File ID、File Hash、Size 与 Unity Dependency Hash。Marker 必须保持为持久 Main Asset，不能是 Transient Object 或 Sub-asset。
 
 Player Extension List 最多允许 64 项，并拒绝重复 Provider ID。不要把 Secret 或 Key 放入 Marker Asset；它没有承载 Secret 的契约。
 
@@ -125,7 +125,7 @@ Preflight 执行两类相关检查：
 
 ## 验证边界
 
-当前 EditMode Evidence 验证通用 Player-extension Discovery/Fingerprinting 与 Missing-package Failure Path。源码审查验证精确 Reflection Type/Member Name 与 Setting-selection Consistency Logic。此 Adapter 不包含 On-disk Obfuz Settings Fingerprint。
+EditMode 测试覆盖 Player-extension Discovery、Fingerprinting 与 Missing-package Failure Path。Adapter 通过 Reflection 访问所列类型与成员，并把持久 Vendor Setting 与 BuildData Selection 比较。它不对 On-disk Obfuz Settings File 做 Hash。
 
 这些证据不证明兼容 Obfuz Package 已安装、Encryption VM 正确生成、Assembly 已转换、Runtime 执行成功，也不证明输出满足 Confidentiality、Integrity、Anti-tamper、IL2CPP、Stripping、Performance 或平台要求。
 
@@ -141,7 +141,10 @@ Release Qualification 必须使用已锁定 Vendor Package，并覆盖每个受�
 
 ## 源码索引
 
-- [ObfuzPlayerBuildExtension.cs](ObfuzPlayerBuildExtension.cs)
+- [ObfuzPlayerBuildExtensionConfiguration.cs](ObfuzPlayerBuildExtensionConfiguration.cs)
+- [ObfuzPlayerBuildExtensionAdapter.cs](ObfuzPlayerBuildExtensionAdapter.cs)
+- [ObfuzPlayerBuildExtensionIds.cs](ObfuzPlayerBuildExtensionIds.cs)
+- [BuildConfigurationAssetFactory.cs](../../Authoring/BuildConfigurationAssetFactory.cs)
 - [ObfuzIntegrator.cs](ObfuzIntegrator.cs)
 - [PlayerBuildConfiguration.cs](../../Authoring/Player/PlayerBuildConfiguration.cs)
 - [PlayerBuildExtensionContracts.cs](../../Core/Contracts/PlayerBuildExtensionContracts.cs)

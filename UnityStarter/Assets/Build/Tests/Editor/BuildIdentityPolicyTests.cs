@@ -7,7 +7,7 @@ namespace Build.Pipeline.Tests.Editor
     public sealed class BuildIdentityPolicyTests
     {
         [TestCase("com.cyclonegames.unitystarter")]
-        [TestCase("com.CycloneGames.UnityStarter2")]
+        [TestCase("com.CycloneGames.BuildFoundation2")]
         public void ValidateApplicationIdentifier_WithPortableSegments_Succeeds(
             string value)
         {

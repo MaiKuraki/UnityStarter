@@ -20,17 +20,21 @@ namespace Build.Pipeline.Editor
         Description = "Build and publish Unity Addressables content.",
         RequiredEditorTypeName = "UnityEditor.AddressableAssets.Settings.AddressableAssetSettings",
         Order = 100)]
-    [CreateAssetMenu(menuName = "CycloneGames/Build/Addressables Build Config")]
+    [BuildConfigurationAuthoring(
+        BuildConfigurationRole.StepConfiguration,
+        OwnerStepTypeId = "asset-content",
+        Purpose = "Configures how Unity Addressables content is built and published for one asset-content invocation.",
+        WiringHint = "Assign this asset to an enabled 'asset-content' invocation in a BuildData profile.")]
+    [CreateAssetMenu(
+        menuName = "CycloneGames/Build/Addressables Build Config",
+        fileName = "AddressablesBuildConfig")]
     public sealed class AddressablesBuildConfig : AssetContentBuildConfiguration
     {
         public const string ProviderIdValue = "addressables";
 
-        // "Bundles" is the Addressables term for its published content and stays
-        // short: the default publication layout adds an invocation-id segment and
-        // AddressablesBuilder.PublicationStagingPathReserve characters of staged-path
-        // reserve on top of this root, so long names push deep repository checkouts
-        // over the Win32 MAX_PATH budget. See BuildPathPolicy path budgets and the
-        // preflight staging budget validation in AddressablesBuilder.
+        // The default publication layout adds an invocation-id segment and
+        // PublicationStagingPathReserve on top of this root; long roots exceed
+        // Win32 MAX_PATH in deep checkouts. See BuildPathPolicy path budgets.
         internal const string DefaultBuildOutputBaseDirectory = "Build/Bundles";
 
         public override string ProviderId => ProviderIdValue;
@@ -41,11 +45,8 @@ namespace Build.Pipeline.Editor
         [HideInInspector]
         public bool copyToOutputDirectory = true;
 
-        // New configs start with a readable fixed publication root so a fresh
-        // project can build without touching this asset. An explicitly empty
-        // value opts into the invocation-isolated default layout instead
-        // (see DefaultBuildOutputBaseDirectory). Existing assets keep whatever
-        // they serialized; the initializer only applies at creation time.
+        // An empty value selects the invocation-isolated default layout
+        // (see DefaultBuildOutputBaseDirectory). The initializer runs at creation only.
         [HideInInspector]
         public string buildOutputDirectory = "Build/Addressables";
 

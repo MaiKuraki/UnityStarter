@@ -19,7 +19,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             sandboxRoot = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter-VersionControlTests",
+                "BuildFoundation-VersionControlTests",
                 Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(sandboxRoot, ".git"));
         }

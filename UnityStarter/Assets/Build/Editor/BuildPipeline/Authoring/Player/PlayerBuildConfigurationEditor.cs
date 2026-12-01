@@ -14,9 +14,12 @@ namespace Build.Pipeline.Editor
         private IReadOnlyList<PlayerBuildExtensionDescriptor> descriptors =
             Array.Empty<PlayerBuildExtensionDescriptor>();
         private string catalogError;
+        private readonly BuildConfigurationInspectorState wiring =
+            new BuildConfigurationInspectorState();
 
         private void OnEnable()
         {
+            wiring.Bind((ScriptableObject)target);
             extensions = serializedObject.FindProperty("extensions");
             extensionList = new ReorderableList(
                 serializedObject,
@@ -47,12 +50,10 @@ namespace Build.Pipeline.Editor
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-            EditorGUILayout.LabelField(
-                "Player Build Configuration",
-                EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox(
-                "Extensions run in this order around BuildPlayer. Keep the Player invocation configuration empty when no extension is required.",
-                MessageType.None);
+            wiring.Draw();
+            BuildInspectorUi.DrawMutedText(
+                "Extensions run in list order around BuildPlayer. Entries select providers; "
+                + "vendor parameters stay in vendor settings.");
 
             if (!string.IsNullOrWhiteSpace(catalogError))
             {
@@ -122,9 +123,12 @@ namespace Build.Pipeline.Editor
 
         private void CreateAndAssign(PlayerBuildExtensionDescriptor descriptor)
         {
+            string defaultName = BuildConfigurationAssetFactory.SuggestAssetName(
+                descriptor.DisplayName + " Player Extension",
+                descriptor.ConfigurationType.Name);
             string path = EditorUtility.SaveFilePanelInProject(
                 "Create Player Extension Configuration",
-                descriptor.DisplayName + " Player Extension",
+                defaultName,
                 "asset",
                 "Choose a version-controlled location for the Player extension configuration.");
             if (string.IsNullOrWhiteSpace(path))
@@ -132,23 +136,41 @@ namespace Build.Pipeline.Editor
                 return;
             }
 
-            var asset = (PlayerBuildExtensionConfiguration)
-                CreateInstance(descriptor.ConfigurationType);
-            asset.name = System.IO.Path.GetFileNameWithoutExtension(path);
-            AssetDatabase.CreateAsset(asset, path);
-            Undo.RegisterCreatedObjectUndo(asset, "Create Player Extension Configuration");
-            AssetDatabase.SaveAssetIfDirty(asset);
+            bool created = BuildConfigurationAssetFactory.TryCreateAndAssign(
+                descriptor.ConfigurationType,
+                path,
+                instance =>
+                {
+                    serializedObject.Update();
+                    int index = extensions.arraySize;
+                    extensions.InsertArrayElementAtIndex(index);
+                    extensions.GetArrayElementAtIndex(index)
+                        .objectReferenceValue = instance;
+                    serializedObject.ApplyModifiedProperties();
+                },
+                out ScriptableObject asset,
+                out string error);
 
-            serializedObject.Update();
-            int index = extensions.arraySize;
-            extensions.InsertArrayElementAtIndex(index);
-            extensions.GetArrayElementAtIndex(index).objectReferenceValue = asset;
-            serializedObject.ApplyModifiedProperties();
+            if (!created)
+            {
+                EditorUtility.DisplayDialog(
+                    "Cannot Create Player Extension",
+                    error,
+                    "OK");
+                return;
+            }
+
+            wiring.Refresh();
             EditorGUIUtility.PingObject(asset);
         }
 
         private void DrawValidation()
         {
+            if (extensions.arraySize > 0)
+            {
+                BuildInspectorUi.DrawSubsectionLabel("Provider details");
+            }
+
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int index = 0; index < extensions.arraySize; index++)
             {
@@ -195,6 +217,27 @@ namespace Build.Pipeline.Editor
                     EditorGUILayout.HelpBox(
                         $"Player extension '{descriptor.DisplayName}' is unavailable because its adapter or package dependency is missing.",
                         MessageType.Error);
+                }
+                else
+                {
+                    EditorGUILayout.LabelField(
+                        "[" + index + "]  " + descriptor.DisplayName + "  (" + providerId + ")",
+                        EditorStyles.miniBoldLabel);
+                    EditorGUILayout.LabelField(
+                        descriptor.Description,
+                        EditorStyles.wordWrappedMiniLabel);
+
+                    BuildConfigurationAuthoringAttribute contract =
+                        BuildConfigurationAuthoringIndex.GetContract(configuration.GetType());
+                    if (!string.IsNullOrWhiteSpace(contract?.ParameterSource))
+                    {
+                        int previousIndent = EditorGUI.indentLevel;
+                        EditorGUI.indentLevel = previousIndent + 1;
+                        EditorGUILayout.LabelField(
+                            "Parameters: " + contract.ParameterSource,
+                            EditorStyles.wordWrappedMiniLabel);
+                        EditorGUI.indentLevel = previousIndent;
+                    }
                 }
             }
         }

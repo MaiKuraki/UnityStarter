@@ -2,7 +2,7 @@
 
 `HybridCLRObfuzBuildConfig` 选择显式组合热更新 Provider：HybridCLR 先执行完整 Generation，再由 Obfuz4HybridCLR 处理热更新 DLL。标准 `HybridCLRBuildConfig` 绝不会隐式启用该行为。
 
-> **当前 checkout：** Unity Package Manifest 未安装 HybridCLR、Obfuz 或 Obfuz4HybridCLR。因此当前 Editor 状态下 Provider 不可用，也没有在此验证真实转换 DLL 或目标 Player。
+> **可选集成：** 安装兼容版本的 HybridCLR、Obfuz 与 Obfuz4HybridCLR，完成 Obfuz Provisioning 并编译 Encryption VM。所需 Editor Type 缺失时该 Provider 不可用。
 
 ## Provider 职责
 
@@ -116,7 +116,7 @@ Provider 只支持 Clean。经审计的 Obfuz4HybridCLR API 读取隐式 strippe
 | 多 HybridCLR invocation 被拒绝 | 拆分为不同 Unity Build Run |
 | Workspace 要求恢复 | 改变 Target 或 Package Set 前先恢复 |
 
-当前证据是源码检查与不依赖 Package 的 Validation Logic。它不证明 Obfuz 转换正确性、Runtime 行为、IL2CPP/AOT、Stripping、目标平台 Player Output 或 CI Reproducibility。必须使用精确安装包集执行真实 Clean Build。
+源码检查与不依赖 Package 的 Validation Logic 覆盖 Adapter 契约。Obfuz 转换正确性、Runtime 行为、IL2CPP/AOT、Stripping、目标平台 Player Output 与 CI Reproducibility 需要基于锁定包集执行 Clean Build 验证。
 
 ## 相关文档与源码
 
@@ -125,4 +125,5 @@ Provider 只支持 Clean。经审计的 Obfuz4HybridCLR API 读取隐式 strippe
 - `HybridCLRObfuzBuildConfig.cs`
 - `HybridCLRObfuzBuildAdapter.cs`
 - `../Obfuz/ObfuzIntegrator.cs`
-- `../Obfuz/ObfuzPlayerBuildExtension.cs`
+- `../Obfuz/ObfuzPlayerBuildExtensionConfiguration.cs`
+- `../Obfuz/ObfuzPlayerBuildExtensionAdapter.cs`

@@ -16,7 +16,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             sandboxRoot = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter-AddressablesContentUpdateTests",
+                "BuildFoundation-AddressablesContentUpdateTests",
                 Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(sandboxRoot);
         }
