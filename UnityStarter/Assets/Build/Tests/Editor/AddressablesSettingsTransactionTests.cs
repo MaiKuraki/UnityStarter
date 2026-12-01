@@ -24,7 +24,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             sandboxRoot = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter-AddressablesSettingsTests",
+                "BuildFoundation-AddressablesSettingsTests",
                 Guid.NewGuid().ToString("N"));
             projectRoot = Path.Combine(sandboxRoot, "UnityProject");
             string configurationDirectory = Path.Combine(

@@ -1,80 +1,77 @@
-# Performance Testing 构建资产守护
+# Performance Testing 构建资产 Guard
 
-此 Integration 保护 Unity Performance Testing 3.5.x 在 Player Build 前后临时创建和删除的项目文件。它快照精确 Pre-build State，接管 Package-generated Image，并在 Package Cleanup Callback 后恢复 User-owned File 与 Preference State。
+本集成保护 Unity Performance Testing 在 Player Build 前后写入 `Assets/Resources` 的临时文件。兼容决策选出受保护契约；其他契约不挂载 Guard。决策 API 见[集成兼容](../../../../COMPATIBILITY.SCH.md)。
 
-> **当前 checkout：** `Packages/manifest.json` 与 `packages-lock.json` 的 Direct Entry 均将 `com.unity.test-framework.performance` 锁定为 `3.5.0`。源码 Gate 审计 `3.5.x` 契约。仓库包含 Transaction Test，但本次文档改动未执行真实 Player Build 或 Package Callback Sequence。
+## 目录
 
-## 职责与边界
+- [1. 决策](#1-决策)
+- [2. 组件](#2-组件)
+- [3. 受保护状态](#3-受保护状态)
+- [4. 构建生命周期](#4-构建生命周期)
+- [5. Tooling API](#5-tooling-api)
+- [6. 持久化与恢复](#6-持久化与恢复)
+- [7. CI](#7-ci)
+- [8. 故障排查](#8-故障排查)
+- [9. 验证边界](#9-验证边界)
+- [10. 源码索引](#10-源码索引)
+
+## 1. 决策
+
+没有 Authoring 开关。`PerformanceTestingCompatibility.ResolveAndRecord` 解析决策并写出 `.buildpipeline/compatibility/active.json`。
+
+| 策略 | 状态写入 | Player Build | 条件 |
+| --- | --- | --- | --- |
+| `Active` | 是 | 继续 | 已验证的 `pt-editorprefs-resources` 契约 |
+| `Inert` | 无 | 继续 | 包缺失，或 vendor 自己管理清理 |
+| `Passive` | 无 | 继续，附诊断 | 该环境没有已验证规则 |
+| `Blocked` | 无 | 改动前失败 | Probe 解析失败 |
+
+矩阵位于 `PerformanceTestingIntegrationContract.Rules`。规则是对包发布号与 Unity Stream 的数值半开区间。`Active` 规则要求 `Qualified` 状态，且项目自有的资格目录中存在匹配记录，否则降级为 `Passive`。未匹配环境不阻塞 Player Build。
+
+## 2. 组件
 
 | 组件 | 职责 |
 | --- | --- |
-| `PerformanceTestingPackageGate` | 检测已安装 Package，并只允许已审计的 `3.5.x` Version Shape |
-| `PerformanceTestingBuildAssetEarlyProcessor` | 在 Package 的 Order-zero Preprocess Callback 前启动保护 |
-| `PerformanceTestingBuildAssetLateProcessor` | Preprocess 后接管 Generated Asset，并在 Package Cleanup 后恢复原始状态 |
-| `PerformanceTestingBuildAssetTransaction` | Journal、Snapshot、Verify、Restore，并公开 Readiness/Recovery API |
-| `PerformanceTestingBuildAssetRecoveryParticipant` | 向中央 Workspace Recovery 注册 Transaction Directory |
-| `PerformanceTestingBuildAssetReadiness` | 面向 Diagnostics 与 Tooling 的强类型只读状态 |
+| `PerformanceTestingIntegrationContract` | 探测已安装包，持有资格矩阵 |
+| `PerformanceTestingCompatibility` | 解析决策并归档兼容证据 |
+| `PerformanceTestingBuildAssetEarlyProcessor` | 在 vendor Preprocess Callback 前启动保护 |
+| `PerformanceTestingBuildAssetLateProcessor` | 接管 Generated Asset，并在 vendor Cleanup 后恢复原始状态 |
+| `PerformanceTestingBuildAssetTransaction` | Journal、Snapshot、Verify、Restore，以及 Readiness/Recovery API |
+| `PerformanceTestingBuildAssetRecoveryParticipant` | 向 Workspace Recovery 注册 Transaction Directory |
+| `PerformanceTestingBuildAssetReadiness` | 面向 Diagnostics 与 Tooling 的只读状态 |
 
-Guard 不创建或运行 Performance Test，不配置 Test Metadata，不选择 Scene，不收集 Measurement，不发布 Benchmark Result，也不修改 Performance Testing Package。它只保护该 Package 的临时 Player-build Asset 行为。
+Processor 实现 Unity 全局 Build Callback，因此每次 Player Build 都会求值决策，包括从可组合 BuildData Pipeline 之外发起的构建。只有 `Active` 会挂载 Transaction。Guard 不创建或运行测试、不配置元数据、不选择 Scene、不采集测量值、不发布 Benchmark Result，也不修改包。
 
-Processor 实现 Unity 全局 Build Callback，因此安装 Performance Testing 3.5.x 后，它会包围每次 Player Build，包括从 Composable BuildData Pipeline 之外启动的 Player Build。
+## 3. 受保护状态
 
-## 可用性与 Package Gate
+Transaction 保护以下路径：
 
-此 Integration 没有 Authoring 开关：
-
-- Package 缺失：两个 Callback 都是 No-op；
-- 已安装 `3.5.x`：Guard 自动启用；
-- 安装其他 Version Shape：Player Build 被阻止，直到重新审查契约并更新 Guard。
-
-当前 Direct Dependency 是 `3.5.0`。Gate 会剥离 Prerelease/Build Suffix，但仍要求恰好三个数字 Segment，且 Major 为 `3`、Minor 为 `5`。例如，源码 Gate 接受 `3.5.99-preview.1`，拒绝 `3.4.9`、`3.6.0`、`3.5` 与非版本文本。
-
-不要绕过 Version Gate。受保护的假设正是 Package Callback Ordering 与 Temporary Asset Behavior。
-
-## 强类型契约与配置
-
-此 Integration 有意不提供 `ScriptableObject`、BuildData Card、Serialized Field、Environment-variable Toggle 或自己的 Project Preference。安装处于已审计版本就是完整 Activation Contract。
-
-Tooling 可检查：
-
-| API | 含义 |
-| --- | --- |
-| `PerformanceTestingBuildAssetTransaction.InspectReadiness(projectRoot)` | State Directory 不存在时为 Zero-write Inspection |
-| `PerformanceTestingBuildAssetReadinessStatus.Clean` | 没有待处理 Recovery Evidence |
-| `PerformanceTestingBuildAssetReadinessStatus.RecoveryRequired` | Evidence 有效，可以执行显式 Recovery |
-| `PerformanceTestingBuildAssetReadinessStatus.Blocked` | 无法证明 Evidence 或当前文件可安全恢复 |
-| `PerformanceTestingBuildAssetTransaction.Recover(projectRoot)` | Registered Participant 使用的显式 Recovery Entry |
-
-正常项目配置仍位于版本控制的 BuildData 与 Package Manifest。`PT_ResourcesCleanup` Editor Preference 属于 Unity Performance Testing；Guard 只会快照、临时修改并恢复该 Vendor Key。它不是 Module Configuration，也不是 Build Intent 来源。
-
-## 受保护状态
-
-Transaction 保护以下精确路径：
-
-~~~text
+```text
 Assets/Resources/PerformanceTestRunInfo.json
 Assets/Resources/PerformanceTestRunInfo.json.meta
 Assets/Resources/PerformanceTestRunSettings.json
 Assets/Resources/PerformanceTestRunSettings.json.meta
 Assets/Resources.meta
-~~~
+```
 
-它还记录 `Assets/Resources/` 最初是否存在，以及 `PT_ResourcesCleanup` 最初是否存在和其 Boolean Value。
+它记录构建前 `Assets/Resources/` 是否存在，以及 `PT_ResourcesCleanup` Editor Preference 是否存在及其 Boolean Value。Journal 记录 `contractId` 与 `compatibilityFingerprint`；Recovery 要求 `pt-editorprefs-resources`。
 
-现有文件通过有界读取与 Identity Evidence 进行快照。实现限制每个受保护文件最多 1 MiB，原始 Snapshot 总量最多 4 MiB。遇到 Reparse Point、不安全 Root、无效 Journal Inventory、已变化 File Identity 或未知 Directory Entry 时，它会拒绝继续，而不会覆盖或删除。
+文件通过有界读取与 Identity Evidence 快照。每个受保护文件上限 1 MiB，原始 Snapshot 总量上限 4 MiB。遇到 Reparse Point、不安全 Root、无效 Journal Inventory、已变化 File Identity 或未知 Directory Entry 时，Transaction 会停止，而不是覆盖或删除。
 
-如果 `Assets/Resources/` 最初不存在，Transaction 会使用 Transaction-owned Meta GUID 创建它。只有在恢复能够证明该目录仍是由 Transaction 拥有的空目录时才会删除它。User-created 或未知 Entry 会阻止 Cleanup。
+当 `Assets/Resources/` 原本不存在时，Transaction 用自有 Meta GUID 创建它；只有恢复证明它仍是自有的空目录时才删除。User-created Entry 会阻止 Cleanup。
 
-## 构建生命周期
+`PT_ResourcesCleanup` 属于 vendor。Guard 只在 `Active` 下快照、临时修改并恢复该键。它不是模块配置，也不是 Build Intent 来源。
 
-~~~mermaid
+## 4. 构建生命周期
+
+```mermaid
 sequenceDiagram
     participant E as Early Guard (int.MinValue)
     participant P as Performance Testing (order 0)
     participant L as Late Guard (int.MaxValue)
     participant U as Unity Player Build
 
-    E->>E: Gate Package 并快照精确原始状态
+    E->>E: 解析决策；仅 Active 时快照原始状态
     E->>E: 设置 PT_ResourcesCleanup=false 并确保 Resources
     P->>P: 创建临时 Run-info/Settings Asset
     L->>L: 验证并接管 Generated File Identity
@@ -83,84 +80,90 @@ sequenceDiagram
     P->>P: 执行 Package Cleanup
     L->>L: 恢复原始文件、Preference 与 Owned Directory State
     L->>L: 验证恢复并移除 Journal Evidence
-~~~
+```
 
-Early Processor 使用 `callbackOrder = int.MinValue`。它重置 In-memory Ownership Flag、检查 Package Version、拒绝 Pending Evidence、写入 Durable Journal 与 Snapshot、临时把 `PT_ResourcesCleanup` 设为 `false`、确保 Resources Directory、刷新 Asset Database，并把当前 Build 标记为 Owned。
+Early Processor 使用 `callbackOrder = int.MinValue`。它重置 In-memory Ownership Flag、解析决策、归档 Evidence；除非策略为 `Active`，否则不写项目状态。`Active` 时拒绝 Pending Evidence、写入 Durable Journal 与 Snapshot、把 `PT_ResourcesCleanup` 设为 `false`、确保 Resources Directory、刷新 Asset Database，并把当前 Build 标记为 Owned。
 
-Late Preprocess Callback 使用 `int.MaxValue`。在 Package 的 Order-zero Callback 之后，它要求两个 Generated JSON File 都存在，捕获 Generated JSON/meta Identity，并将 Journal 推进到 `Adopted`。
+Late Preprocess Callback 使用 `int.MaxValue`。在 vendor Callback 之后，它要求两个 Generated JSON 都存在，捕获其 Identity，并把 Journal 推进到 `Adopted`。
 
-Late Postprocess Callback 同样使用 `int.MaxValue`。在 Package Cleanup 后，它恢复精确 Pre-build File、File Metadata、Resources-directory State 与 Vendor Preference；刷新 Asset；再次验证 Restored State；最后仅删除 Transaction-owned Evidence。
+Late Postprocess Callback 恢复 Pre-build File、File Metadata、Resources-directory State 与 Vendor Preference；刷新 Asset；验证 Restored State；最后删除 Transaction-owned Evidence。出现意外 Image 或无法证明恢复安全时，Build 失败并保留 Durable Evidence。
 
-如果 Package Callback 生成了意外 Image，或无法证明恢复安全，Build 会失败并保留 Durable Evidence。
+## 5. Tooling API
 
-## 持久化与恢复
+| API | 含义 |
+| --- | --- |
+| `IntegrationCompatibilityRegistry.Resolve("pt-build-assets")` | 已安装工具链对应的策略 |
+| `IntegrationCompatibilityEvidenceStore.Read(projectRoot)` | 带校验和的已归档决策 |
+| `PerformanceTestingBuildAssetTransaction.InspectReadiness(projectRoot)` | State Directory 不存在时的 Zero-write Inspection |
+| `PerformanceTestingBuildAssetReadinessStatus.Clean` | 没有待处理 Recovery Evidence |
+| `PerformanceTestingBuildAssetReadinessStatus.RecoveryRequired` | Evidence 有效，可执行显式 Recovery |
+| `PerformanceTestingBuildAssetReadinessStatus.Blocked` | 无法证明 Evidence 或文件可安全恢复 |
+| `PerformanceTestingBuildAssetTransaction.Recover(projectRoot)` | Registered Participant 使用的显式 Recovery Entry |
+
+## 6. 持久化与恢复
 
 | 数据 | 位置 | 生命周期 |
 | --- | --- | --- |
-| Protected User/Package File | 上文列出的精确 `Assets/Resources...` Path | 原本存在时按记录 Metadata 逐字节恢复 |
-| Vendor Cleanup Preference | Editor Preference Key `PT_ResourcesCleanup` | 临时设为 `false`；恢复原始存在性与 Value |
-| Durable Journal Root | `.buildpipeline/transactions/performance-testing/` | Active Journal、Lock、Owner 与 Snapshot Evidence；验证完成后删除 |
-| Transaction Snapshot | Journal Root 下由 Transaction 拥有的 Child | 临时持久 Recovery Input |
-| Committed Build Artifact | 无 | Guard 不发布 Content 或 Player Output |
+| Protected File | 第 3 节列出的路径 | 按记录 Metadata 逐字节恢复 |
+| Vendor Cleanup Preference | `PT_ResourcesCleanup` | 临时设为 `false`；恢复原始存在性与 Value |
+| Durable Journal Root | `.buildpipeline/transactions/performance-testing/` | Journal、Lock、Owner 与 Snapshot；验证完成后删除 |
+| 兼容证据 | `.buildpipeline/compatibility/active.json` | 每次 Player Build 的诊断决策；由 CI 归档 |
+| Transaction Snapshot | Journal Root 下的自有 Child | 临时 Recovery Input |
+| Committed Artifact | 无 | Guard 不发布 Content 或 Player Output |
 
-正常的新 Build 永远不会隐式恢复之前的 Evidence。Pending Evidence 会使下一个 `Begin` 失败，并要求显式 Workspace Operation。
+正常构建不会隐式恢复之前的 Evidence。Pending Evidence 会让下一个 `Begin` 失败，并要求显式 Workspace Operation。
 
 Editor Crash、Agent Termination 或机器中断后：
 
-1. 停止正常 Build Retry；
-2. 打开 **Build > Pipeline > Workspace Health** 并刷新 Snapshot；
-3. 检查 Participant 与 Evidence Path；
-4. 只有 Snapshot 报告 `RecoveryRequired` 且 `CanRecover` 时才运行 Recovery；
-5. 再次运行 Workspace Health，并在重新构建前要求 `Clean`。
+1. 停止正常 Build Retry。
+2. 打开 **Build > Pipeline > Workspace Health** 并刷新 Snapshot。
+3. 检查 Participant 与 Evidence Path。
+4. 只有 Snapshot 报告 `RecoveryRequired` 且 `CanRecover` 时才运行 Recovery。
+5. 再次运行 Workspace Health，重新构建前要求 `Clean`。
 
-CI 通过 `Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine` 加 `-pipelineRecoverOnly` 执行相同操作。不要手动删除 Journal 或 Protected File。`Blocked` 表示当前 File Image、Preference、Journal 或 Directory Inventory 无法安全协调；应保留 Workspace 供调查。
+CI 通过 `Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine` 加 `-pipelineRecoverOnly` 执行相同操作。不要手动删除 Journal 或 Protected File。`Blocked` 表示 File Image、Preference、Journal 或 Directory Inventory 无法安全协调，应保留 Workspace。
 
-## CI 工作流
+## 7. CI
 
-1. 恢复 Unity Project 与精确 Package Lock；
-2. 验证 Direct Performance Testing Dependency 仍位于已审计 `3.5.x` 范围；
-3. 在正常 Player Job 前运行 Workspace Health 或 Recovery-only Job；
-4. 使用版本控制的 `-pipelineProfile` 与必需 `-buildTarget` 调用规范 Build Entry Point；
-5. 将任意 Protection、Adoption、Restoration 或 Terminal Evidence Failure 视为 Player Job 失败；
-6. 成功后确认 Guard Journal Root 下没有非 Lock Transaction Evidence；
-7. 归档 Build Log 与 Terminal Result Evidence，不归档临时 Transaction Directory。
+1. 恢复 Unity Project 与锁定的包集。
+2. 确认 `.buildpipeline/compatibility/active.json` 报告预期的 Contract ID 与策略。
+3. 在 Player Job 前运行 Workspace Health 或 Recovery-only Job。
+4. 使用版本控制的 `-pipelineProfile` 与必需 `-buildTarget` 调用规范 Build Entry Point。
+5. 将 Protection、Adoption、Restoration 与 Terminal Evidence Failure 视为 Player Job 失败。
+6. 确认 Journal Root 下没有非 Lock Transaction Evidence。
+7. 归档 Build Log、Terminal Result Evidence 与兼容证据文档，不归档临时 Transaction Directory。
 
-Guard 自动运行；CI 不得自行创建 `PerformanceTestRunInfo.json` 或 `PerformanceTestRunSettings.json`，不得预设 `PT_ResourcesCleanup` 来替代 Transaction，也不得在 Build 后删除 `Assets/Resources`。
+CI 不得自行创建 `PerformanceTestRunInfo.json` 或 `PerformanceTestRunSettings.json`，不得预设 `PT_ResourcesCleanup` 替代 Transaction，也不得在构建后删除 `Assets/Resources`。这些约束针对 `Active`；`Inert` 与 `Passive` 不触碰这些文件。
 
-## 故障排查
+## 8. 故障排查
 
 | 现象 | 处理方式 |
 | --- | --- |
-| Unsupported Package Version 阻止 Build | 恢复已审计 `3.5.x` Package；升级前先审查并更新 Guard。 |
-| Early Protection 无法启动 | 检查 Pending Evidence、Reparse Point、File Size Limit 与 Resources/meta 一致性。 |
-| 预期 Generated Output 缺失 | 验证已安装 Package 的 Callback 行为并停止；不要伪造 JSON File。 |
-| Generated Image 被报告为不安全 | 检查 Callback 之间是否有并发 Tool 修改受保护文件。 |
-| Restoration 失败并保留 Evidence | 使用 Workspace Health；不要先 Retry 正常 Build。 |
-| Readiness 为 `Blocked` | 保留 Workspace，并对比 Journal、Snapshot、Protected File、Preference 与未知 Directory Entry。 |
-| `Assets/Resources.meta` 存在但目录不存在 | 启动 Build 前，有意识地修复 Orphaned Project Asset State。 |
-| Transaction-created Resources 中出现 User File | 手动移动或审查；Guard 会有意拒绝删除该目录。 |
+| 决策为 `Passive` | 添加矩阵规则并完成[集成兼容](../../../../COMPATIBILITY.SCH.md)中的资格验证；构建继续 |
+| 决策为 `Inert` | vendor 自己管理清理时的预期结果，不挂载 Guard |
+| 构建被兼容检查阻止 | 读取证据文档中的决策原因，修正 Probe 注册 |
+| Early Protection 无法启动 | 检查 Pending Evidence、Reparse Point、File Size Limit 与 Resources/meta 一致性 |
+| Generated Output 缺失 | 验证已安装包的 Callback 行为并停止；不要伪造 JSON File |
+| Generated Image 不安全 | 检查 Callback 之间是否有并发 Tool 修改受保护文件 |
+| Restoration 失败并保留 Evidence | 使用 Workspace Health；不要先 Retry 正常 Build |
+| Readiness 为 `Blocked` | 对比 Journal、Snapshot、Protected File、Preference 与未知 Directory Entry |
+| `Assets/Resources.meta` 存在但目录不存在 | 构建前修复 Orphaned Project Asset State |
+| Transaction-created Resources 中出现 User File | 手动移动或审查；Guard 不删除该目录 |
+| Recovery 拒绝 Journal | Journal 的 `contractId` 不一致或产生于该字段引入之前；替换模块前先恢复未完成证据 |
 
-## 验证边界
+## 9. 验证边界
 
-EditMode Test 覆盖 `3.5.x` Package Gate、精确 Round-trip Restoration、原本不存在的 Resources Ownership、Vendor Preference Restoration、Explicit Recovery、Pending-evidence Behavior、Unknown Concurrent File Image、Unknown Directory Entry、Callback Ordering、Participant Registration 与 Zero-write Clean Inspection。
+EditMode Test 覆盖资格矩阵、数值区间、四种策略、决策指纹、证据校验和、`Inert` 下拒绝运行 Transaction、精确 Round-trip Restoration、原本不存在的 Resources Ownership、Vendor Preference Restoration、Explicit Recovery、Pending-evidence Behavior、Unknown Concurrent File Image、Unknown Directory Entry、Callback Ordering、Participant Registration 与 Zero-write Clean Inspection。
 
-Transaction Logic Test 使用临时文件系统 Fixture 与 Fake Preference Store。已安装的 `3.5.0` Dependency 和静态 Callback Source 不证明真实 Unity Player Build、实际 Vendor Callback Sequence、Performance-test Execution、Result Collection、Target-platform Behavior、Domain Reload Behavior 或真实进程 Crash 后的 Recovery。
+Transaction 测试使用临时文件系统 Fixture 与 Fake Preference Store，不证明真实 Player Build 上的 Vendor Callback Sequence、测试执行、Result Collection、Target-platform Behavior、Domain Reload Behavior 或真实进程 Crash 后的 Recovery。每个受支持的 Unity Stream 与包发布号都需要执行[集成兼容](../../../../COMPATIBILITY.SCH.md)中的资格验证，包括确认 `Assets/Resources` 下 canary 文件的内容与 `.meta` GUID 在构建后未改变。
 
-每个受支持 Unity/Package 组合的 Qualification 都要求：
+## 10. 源码索引
 
-1. 安装 Performance Testing 后执行 Clean Player Build；
-2. 在 Disposable Project Copy 中执行 Pre-existing-file Round Trip；
-3. 使用不存在 `Assets/Resources` Directory 的项目；
-4. 在 Early Callback 后中断并执行显式 Recovery；
-5. 执行 Concurrent-change 负向用例，确认其保持 Blocked 且无数据丢失；
-6. 确认 Test-run Metadata 与 Benchmark Result 仍正确；
-7. 在每个受支持 Build Target 与 CI Agent OS 上重复。
-
-## 源码索引
-
+- [PerformanceTestingIntegrationContract.cs](PerformanceTestingIntegrationContract.cs)
 - [PerformanceTestingBuildAssetTransaction.cs](PerformanceTestingBuildAssetTransaction.cs)
-- [BuildWorkspaceService.cs](../../Core/Recovery/BuildWorkspaceService.cs)
-- [BuildWorkspaceHealthWindow.cs](../../Presentation/BuildWorkspaceHealthWindow.cs)
-- [BuildEntryPoints.cs](../../EntryPoints/BuildEntryPoints.cs)
+- [IntegrationCompatibilityRegistry.cs](../../Core/Compatibility/IntegrationCompatibilityRegistry.cs)
+- [IntegrationCompatibilityEvidenceStore.cs](../../Core/Compatibility/IntegrationCompatibilityEvidenceStore.cs)
 - [PerformanceTestingBuildAssetTransactionTests.cs](../../../../Tests/Editor/PerformanceTestingBuildAssetTransactionTests.cs)
-- [Build Pipeline 手册](../../../../README.SCH.md)
+- [IntegrationCompatibilityTests.cs](../../../../Tests/Editor/IntegrationCompatibilityTests.cs)
+- [集成兼容](../../../../COMPATIBILITY.SCH.md)
+- [Build 构建底座](../../../../README.SCH.md)

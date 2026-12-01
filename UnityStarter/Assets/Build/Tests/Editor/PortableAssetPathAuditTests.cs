@@ -29,7 +29,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             sandboxRoot = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter",
+                "BuildFoundation",
                 "PortablePathAuditTests",
                 "run-" + Guid.NewGuid().ToString("N"));
             projectRoot = Path.Combine(sandboxRoot, "UnityProject");

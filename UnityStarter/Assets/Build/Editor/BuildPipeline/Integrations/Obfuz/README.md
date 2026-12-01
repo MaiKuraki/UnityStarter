@@ -2,7 +2,7 @@
 
 The Obfuz Player integration is an explicit `player` extension. A persistent marker configuration selects the vendor's durable Player pipeline, while the adapter verifies package availability, the readable vendor setting, and the generated Encryption VM before Unity enters `BuildPipeline.BuildPlayer`.
 
-> **Current checkout:** Obfuz is not present in `Packages/manifest.json`, `Packages/packages-lock.json`, or the local package manifests scanned for this module. The reflection adapter and missing-package tests compile, but no Obfuz provisioning step, obfuscated Player, or runtime verification has been executed in this checkout.
+> **Optional integration:** install a supported `com.code-philosophy.obfuz` version, provision `ProjectSettings/Obfuz.asset`, and compile the Encryption VM before selecting this extension. Package presence alone does not enable the vendor Player pipeline.
 
 ## Responsibilities and boundaries
 
@@ -25,7 +25,7 @@ The Build assembly has no compile-time Obfuz dependency. Base availability requi
 - `Obfuz.Settings.ObfuzSettings`;
 - `Obfuz.Settings.BuildPipelineSettings`.
 
-Player readiness additionally requires:
+Player readiness requires:
 
 - a readable `ObfuzSettings.Instance.buildPipelineSettings` object, normally provisioned through `ProjectSettings/Obfuz.asset`;
 - `buildPipelineSettings.enable` set to `true` when the extension is selected;
@@ -37,17 +37,17 @@ If Obfuz is missing, the Player extension descriptor is unavailable and a select
 
 ## Typed authoring
 
-1. Create **CycloneGames > Build > Player Extensions > Obfuz** from the Asset creation menu or the BuildData Player card.
-2. Save the resulting `ObfuzPlayerBuildExtensionConfiguration` as a main `.asset` below `Assets/`.
-3. Create or select a `PlayerBuildConfiguration`.
-4. Add the Obfuz configuration to its ordered `Extensions` list exactly once.
-5. Assign that `PlayerBuildConfiguration` to the selected `player` invocation.
-6. Save BuildData, the Player configuration, the Obfuz marker, and `ProjectSettings/Obfuz.asset`.
-7. Run Workspace Health and Preflight.
+1. Create or select a `PlayerBuildConfiguration` on the BuildData `player` card. **Skip this section entirely when Player obfuscation is not required**: a null player configuration is the supported, unextended path.
+2. In that configuration's Inspector, use the extension list **Add → Obfuz**. This creates `ObfuzPlayerBuildExtensionConfiguration` as a main `.asset` below `Assets/` and wires it into the list in one atomic step.
+3. Keep exactly one Obfuz entry in the ordered `Extensions` list.
+4. Save BuildData, the Player configuration, the Obfuz marker, and `ProjectSettings/Obfuz.asset`.
+5. Run Workspace Health and Preflight.
 
-The marker intentionally has no serialized tuning fields. Obfuz rules and vendor options belong to the vendor-owned project settings; pipeline membership belongs to the marker asset. This separation makes selection reviewable in BuildData and avoids duplicating vendor configuration.
+There is no standalone `CycloneGames/Build/Player Extensions/Obfuz` creation menu entry. Create the marker from the extension list so the reference is written in the same operation. Use **Build > Pipeline > Configuration Assets** to inspect the ownership chain.
 
-Player extension provenance includes the stable provider ID `obfuz`, compatibility ID `obfuz-player`, configuration asset path, GUID/local file ID, file hash, size, and Unity dependency hash. The marker must therefore remain a persistent main asset, not a transient object or sub-asset.
+The marker has no serialized tuning fields. Obfuz rules and vendor options belong to the vendor-owned project settings; pipeline membership belongs to the marker asset.
+
+Player extension provenance includes the stable provider ID `obfuz`, compatibility ID `obfuz-player`, configuration asset path, GUID/local file ID, file hash, size, and Unity dependency hash. Keep the marker as a persistent main asset, not a transient object or sub-asset.
 
 The Player extension list permits at most 64 entries and rejects duplicate provider IDs. Do not place secrets or keys in the marker asset; it has no secret-bearing contract.
 
@@ -125,7 +125,7 @@ A hard interruption may still leave standard Build workspace evidence. Use **Bui
 
 ## Validation boundary
 
-Current EditMode evidence verifies generic Player-extension discovery/fingerprinting and the missing-package failure path. Source inspection verifies the exact reflection type/member names and the setting-selection consistency logic. There is no on-disk Obfuz settings fingerprint in this adapter.
+EditMode tests cover Player-extension discovery, fingerprinting and the missing-package failure path. The adapter uses reflection against the named types and members and compares the durable vendor setting with BuildData selection. It does not hash the on-disk Obfuz settings file.
 
 It does not prove that a compatible Obfuz package is installed, that the Encryption VM was generated correctly, that assemblies were transformed, that runtime execution succeeds, or that the output meets confidentiality, integrity, anti-tamper, IL2CPP, stripping, performance, or platform requirements.
 
@@ -141,7 +141,10 @@ Release qualification must use the locked vendor package and each supported targ
 
 ## Source index
 
-- [ObfuzPlayerBuildExtension.cs](ObfuzPlayerBuildExtension.cs)
+- [ObfuzPlayerBuildExtensionConfiguration.cs](ObfuzPlayerBuildExtensionConfiguration.cs)
+- [ObfuzPlayerBuildExtensionAdapter.cs](ObfuzPlayerBuildExtensionAdapter.cs)
+- [ObfuzPlayerBuildExtensionIds.cs](ObfuzPlayerBuildExtensionIds.cs)
+- [BuildConfigurationAssetFactory.cs](../../Authoring/BuildConfigurationAssetFactory.cs)
 - [ObfuzIntegrator.cs](ObfuzIntegrator.cs)
 - [PlayerBuildConfiguration.cs](../../Authoring/Player/PlayerBuildConfiguration.cs)
 - [PlayerBuildExtensionContracts.cs](../../Core/Contracts/PlayerBuildExtensionContracts.cs)

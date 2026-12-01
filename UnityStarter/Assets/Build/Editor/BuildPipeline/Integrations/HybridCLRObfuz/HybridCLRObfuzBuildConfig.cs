@@ -15,7 +15,15 @@ namespace Build.Pipeline.Editor
             "Obfuz4HybridCLR.PrebuildCommandExt"
         },
         Order = 110)]
-    [CreateAssetMenu(menuName = "CycloneGames/Build/Hot Update/HybridCLR + Obfuz")]
+    [BuildConfigurationAuthoring(
+        BuildConfigurationRole.StepConfiguration,
+        OwnerStepTypeId = "hot-update",
+        Purpose = "Selects the combined HybridCLR + Obfuz4HybridCLR hot-update provider, which obfuscates hot-update DLLs after generation. Clean incrementality only.",
+        ParameterSource = "ProjectSettings/Obfuz.asset, the generated Encryption VM, and ProjectSettings/HybridCLRSettings.asset.",
+        WiringHint = "Assign this asset to an enabled 'hot-update' invocation with Clean incrementality. A run cannot combine this provider with another HybridCLR-family invocation. Player obfuscation uses a separate Player extension marker.")]
+    [CreateAssetMenu(
+        menuName = "CycloneGames/Build/Hot Update/HybridCLR + Obfuz",
+        fileName = "HybridCLRObfuzBuildConfig")]
     public sealed class HybridCLRObfuzBuildConfig : HybridCLRBuildConfig
     {
         public override string ProviderId => HybridCLRHotUpdateProviderIds.Obfuz;

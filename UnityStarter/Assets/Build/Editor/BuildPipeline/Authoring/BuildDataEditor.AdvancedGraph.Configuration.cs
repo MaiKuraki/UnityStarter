@@ -95,7 +95,9 @@ namespace Build.Pipeline.Editor
             Type configurationType,
             string displayName)
         {
-            string defaultName = displayName.Replace(" ", string.Empty) + "BuildConfig";
+            string defaultName = BuildConfigurationAssetFactory.SuggestAssetName(
+                displayName,
+                configurationType.Name);
             string path = EditorUtility.SaveFilePanelInProject(
                 "Create " + displayName + " Configuration",
                 defaultName,
@@ -115,16 +117,31 @@ namespace Build.Pipeline.Editor
                 return;
             }
 
-            var instance = ScriptableObject.CreateInstance(configurationType);
-            AssetDatabase.CreateAsset(instance, path);
-            Undo.RegisterCreatedObjectUndo(instance, "Create Build Step Configuration");
-            serializedObject.Update();
-            recipeInvocations.GetArrayElementAtIndex(stepIndex)
-                .FindPropertyRelative("configuration")
-                .objectReferenceValue = instance;
-            serializedObject.ApplyModifiedProperties();
-            Selection.activeObject = instance;
-            EditorGUIUtility.PingObject(instance);
+            bool created = BuildConfigurationAssetFactory.TryCreateAndAssign(
+                configurationType,
+                path,
+                instance =>
+                {
+                    serializedObject.Update();
+                    recipeInvocations.GetArrayElementAtIndex(stepIndex)
+                        .FindPropertyRelative("configuration")
+                        .objectReferenceValue = instance;
+                    serializedObject.ApplyModifiedProperties();
+                },
+                out ScriptableObject asset,
+                out string error);
+
+            if (!created)
+            {
+                EditorUtility.DisplayDialog(
+                    "Cannot Create Configuration",
+                    error,
+                    "OK");
+                return;
+            }
+
+            Selection.activeObject = asset;
+            EditorGUIUtility.PingObject(asset);
         }
     }
 }

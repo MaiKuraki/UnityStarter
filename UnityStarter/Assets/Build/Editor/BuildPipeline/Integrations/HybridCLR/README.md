@@ -2,7 +2,7 @@
 
 The HybridCLR integration implements the generic `hot-update` provider contract. It compiles configured hot-update assemblies, publishes runtime DLL and AOT metadata inputs transactionally, and manages the Release baseline required by safe Incremental jobs.
 
-> **Current checkout:** HybridCLR is not installed in `Packages/manifest.json`. The adapter and configuration compile through a reflection boundary, but no HybridCLR toolchain or target Player has been executed in this checkout. Local reference source is static API evidence only.
+> **Optional integration:** install and provision a supported `com.code-philosophy.hybridclr` version to enable this provider. The adapter uses reflection, so the core build assembly has no compile-time dependency on the package.
 
 ## Responsibilities and boundaries
 
@@ -72,7 +72,7 @@ Baselines use:
       *.dll
 ```
 
-The release key derives from application identifier, application version, and hot-update invocation ID. The manifest additionally binds target/backend, exact Unity version, HybridCLR package identity, authoring and vendor-settings hashes, AOT-relevant Player settings, hot-update assembly inventory, source provenance, and the exact AOT DLL inventory.
+The release key derives from application identifier, application version, and hot-update invocation ID. The manifest binds target/backend, exact Unity version, HybridCLR package identity, authoring and vendor-settings hashes, AOT-relevant Player settings, hot-update assembly inventory, source provenance, and the exact AOT DLL inventory.
 
 Changing application version or invocation ID selects a different release key. Changing any compatibility input invalidates the prior baseline for the request.
 

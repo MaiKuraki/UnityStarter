@@ -2,12 +2,16 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    /// <summary>
-    /// Authoring for the <c>data-table-validation</c> step. The step runs the
-    /// DataTable pipeline's own <c>check</c> command so a manual verification and a
-    /// build gate share one definition of "consistent".
-    /// </summary>
-    [CreateAssetMenu(menuName = "CycloneGames/Build/Data Table Validation Config")]
+    // The step runs the DataTable pipeline check command.
+    [BuildConfigurationAuthoring(
+        BuildConfigurationRole.StepConfiguration,
+        OwnerStepTypeId = "data-table-validation",
+        Purpose = "Optional tuning for the Luban/DataTable consistency check that gates Player builds against stale generated tables.",
+        ParameterSource = "The DataTable/Luban workbooks, schema and generated outputs; this asset only selects the profile and launcher.",
+        WiringHint = "Assign this asset to an enabled 'data-table-validation' invocation, then make 'asset-content' depend on that invocation.")]
+    [CreateAssetMenu(
+        menuName = "CycloneGames/Build/Data Table Validation Config",
+        fileName = "DataTableValidationConfig")]
     public sealed class DataTableValidationConfiguration : ScriptableObject
     {
         public const string DefaultLauncherRelativePath =

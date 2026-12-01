@@ -71,7 +71,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             string externalOutput = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter",
+                "BuildFoundation",
                 "BuildPipelineTests",
                 Guid.NewGuid().ToString("N"),
                 "deep",

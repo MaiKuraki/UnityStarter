@@ -50,7 +50,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             sandboxRoot = Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter-BuildEvidenceTests",
+                "BuildFoundation-BuildEvidenceTests",
                 Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(sandboxRoot, "Assets"));
             Directory.CreateDirectory(Path.Combine(sandboxRoot, "ProjectSettings"));

@@ -18,7 +18,7 @@ define, so the build step enables/disables itself automatically:
 > Prefer the UPM form even for "vendored into the project" workflows: an embedded
 > package (a folder under `Packages/` with a `package.json`) is committed with the
 > repo, needs no registry, and keeps the integration fully automatic.
-> Do not keep both a `Packages/` copy and an `Assets/` copy of the pipeline —
+> Do not keep both a `Packages/` copy and an `Assets/` copy of the pipeline;
 > duplicate assembly names will conflict.
 
 ## Re-enabling after mode switches

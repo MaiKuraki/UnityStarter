@@ -1,28 +1,8 @@
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    public static class ObfuzPlayerBuildExtensionIds
-    {
-        public const string Provider = "obfuz";
-        public const string EnvironmentGuard = "obfuz-player-settings";
-        public const string Compatibility = "obfuz-player";
-    }
-
-    [CreateAssetMenu(menuName = "CycloneGames/Build/Player Extensions/Obfuz")]
-    [PlayerBuildExtensionAuthoring(
-        ObfuzPlayerBuildExtensionIds.Provider,
-        DisplayName = "Obfuz",
-        Description = "Uses the durable Obfuz Player pipeline and validates its generated Encryption VM.",
-        RequiredEditorTypeName = "Obfuz.Settings.ObfuzSettings")]
-    public sealed class ObfuzPlayerBuildExtensionConfiguration :
-        PlayerBuildExtensionConfiguration
-    {
-        public override string ProviderId => ObfuzPlayerBuildExtensionIds.Provider;
-    }
-
     [PlayerBuildExtensionAdapterRegistration(
         ObfuzPlayerBuildExtensionIds.Provider,
         ObfuzPlayerBuildExtensionIds.Compatibility,

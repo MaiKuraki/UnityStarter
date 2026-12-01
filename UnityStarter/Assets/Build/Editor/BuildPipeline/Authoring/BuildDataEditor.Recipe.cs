@@ -328,13 +328,19 @@ namespace Build.Pipeline.Editor
             bool missingConfiguration = enabled.boolValue
                 && descriptor?.ConfigurationRequired == true
                 && configuration.objectReferenceValue == null;
+            bool optionalEmpty = enabled.boolValue
+                && descriptor?.ConfigurationRequired == false
+                && descriptor?.ConfigurationType != null
+                && configuration.objectReferenceValue == null;
             BuildInspectorUi.DrawStatusRow(
                 label,
                 missingConfiguration
                     ? "Config required"
-                    : enabled.boolValue
-                        ? "Included"
-                        : "Retained",
+                    : optionalEmpty
+                        ? "Included / no config"
+                        : enabled.boolValue
+                            ? "Included"
+                            : "Retained",
                 missingConfiguration
                     ? BuildInspectorTone.Warning
                     : enabled.boolValue
@@ -342,24 +348,33 @@ namespace Build.Pipeline.Editor
                         : BuildInspectorTone.Disabled,
                 missingConfiguration
                     ? "This included invocation requires a configuration asset before it can build."
-                    : enabled.boolValue
-                        ? "Included in the saved recipe."
-                        : "Retained in the profile and available to focused builds, but not included in the saved recipe.");
+                    : optionalEmpty
+                        ? "Optional configuration. An empty slot is valid; a player invocation with no configuration builds an unextended Player."
+                        : enabled.boolValue
+                            ? "Included in the saved recipe."
+                            : "Retained in the profile and available to focused builds, but not included in the saved recipe.");
 
             if (descriptor?.ConfigurationType != null)
             {
+                BuildConfigurationAuthoringAttribute contract =
+                    BuildConfigurationAuthoringIndex.GetContract(descriptor.ConfigurationType);
+                string purpose = string.IsNullOrWhiteSpace(contract?.Purpose)
+                    ? descriptor.ConfigurationType.Name
+                    : contract.Purpose;
+                bool required = descriptor.ConfigurationRequired;
                 var actions = new[]
                 {
                     new BuildInspectorCommand(
                         0,
                         new GUIContent(
-                            "Create",
-                            $"Create and assign a {descriptor.ConfigurationType.Name} asset."),
+                            required ? "Create" : "Add optional",
+                            (required ? "Required. " : "Optional. ")
+                            + purpose),
                         role: BuildInspectorActionRole.Accessory)
                 };
                 BuildInspectorObjectFieldResult result =
                     BuildInspectorUi.DrawObjectFieldWithActions(
-                    new GUIContent("Configuration", descriptor.ConfigurationType.Name),
+                    new GUIContent("Configuration", purpose),
                     configuration.objectReferenceValue,
                     descriptor.ConfigurationType,
                     allowSceneObjects: false,

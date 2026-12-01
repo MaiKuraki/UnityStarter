@@ -128,7 +128,7 @@ namespace Build.Pipeline.Tests.Editor
             HybridCLRReleaseBaselineExpectation original = PublishBaseline();
             HybridCLRReleaseBaselineExpectation changed = CreateExpectation(
                 finalDirectory: original.FinalDirectory,
-                unityVersion: changedField == "UnityVersion" ? "different-unity" : "2022.3.62f3",
+                unityVersion: changedField == "UnityVersion" ? "different-unity" : "test-editor-version",
                 scriptingBackend: changedField == "Backend" ? "Mono2x" : "IL2CPP",
                 compatibilityHash: changedField == "Configuration"
                     ? new string('f', 64)
@@ -303,7 +303,7 @@ namespace Build.Pipeline.Tests.Editor
             string finalDirectory = null,
             string buildTarget = "StandaloneWindows64",
             string scriptingBackend = "IL2CPP",
-            string unityVersion = "2022.3.62f3",
+            string unityVersion = "test-editor-version",
             string compatibilityHash = null)
         {
             string releaseKey = new string('d', 64);

@@ -2,7 +2,7 @@
 
 `HybridCLRObfuzBuildConfig` selects the explicit combined hot-update provider: HybridCLR performs a full generation, then Obfuz4HybridCLR processes the hot-update DLLs. Standard `HybridCLRBuildConfig` never enables this behavior implicitly.
 
-> **Current checkout:** HybridCLR, Obfuz, and Obfuz4HybridCLR are not installed in the Unity package manifest. The provider is therefore unavailable in the current Editor state, and no real transformed DLL or target Player has been validated here.
+> **Optional integration:** install compatible HybridCLR, Obfuz and Obfuz4HybridCLR packages, then provision Obfuz and compile the Encryption VM. The provider is unavailable until the required editor types are present.
 
 ## What this provider does
 
@@ -116,7 +116,7 @@ After interruption, use Workspace Health and explicit recovery before retrying, 
 | Multiple HybridCLR invocations are rejected | Split them into separate Unity build runs |
 | Workspace requires recovery | Recover before changing target or package set |
 
-Current evidence is source inspection and package-independent validation logic. It does not prove Obfuz transformation correctness, runtime behavior, IL2CPP/AOT, stripping, target-platform Player output, or CI reproducibility. Qualify the exact installed package set with real Clean builds.
+Static source inspection and package-independent validation logic cover the adapter contract. Obfuz transformation correctness, runtime behavior, IL2CPP/AOT, stripping, target-platform Player output, and CI reproducibility require Clean builds against the locked package set.
 
 ## Related documentation and source
 
@@ -125,4 +125,5 @@ Current evidence is source inspection and package-independent validation logic. 
 - `HybridCLRObfuzBuildConfig.cs`
 - `HybridCLRObfuzBuildAdapter.cs`
 - `../Obfuz/ObfuzIntegrator.cs`
-- `../Obfuz/ObfuzPlayerBuildExtension.cs`
+- `../Obfuz/ObfuzPlayerBuildExtensionConfiguration.cs`
+- `../Obfuz/ObfuzPlayerBuildExtensionAdapter.cs`
