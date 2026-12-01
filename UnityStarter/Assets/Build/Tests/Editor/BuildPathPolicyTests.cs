@@ -19,7 +19,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             sandboxBaseRoot = Path.GetFullPath(Path.Combine(
                 Path.GetTempPath(),
-                "UnityStarter",
+                "BuildFoundation",
                 "BuildPipelineTests"));
             sandboxRunRoot = Path.Combine(sandboxBaseRoot, "run-" + Guid.NewGuid().ToString("N"));
             projectRoot = Path.Combine(sandboxRunRoot, "deep", "nested", "UnityProject");
@@ -621,7 +621,7 @@ namespace Build.Pipeline.Tests.Editor
         public void EnsureSafeDeleteTarget_TopLevelVolumeEntry_Throws()
         {
             string volumeRoot = Path.GetPathRoot(projectRoot);
-            string topLevelEntry = Path.Combine(volumeRoot, "UnityStarterBuildPipelineTopLevelTest");
+            string topLevelEntry = Path.Combine(volumeRoot, "BuildFoundationBuildPipelineTopLevelTest");
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
                 () => BuildPathPolicy.EnsureSafeDeleteTarget(

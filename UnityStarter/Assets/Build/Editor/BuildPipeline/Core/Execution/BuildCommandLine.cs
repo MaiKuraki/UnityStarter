@@ -599,7 +599,7 @@ namespace Build.Pipeline.Editor
         }
 
         /// <summary>
-        /// Returns the Unity Editor 2022.3 native command-line token for a supported target.
+        /// Returns the Editor native command-line token for a supported target.
         /// </summary>
         public static string GetUnityBuildTargetArgument(BuildTarget target)
         {

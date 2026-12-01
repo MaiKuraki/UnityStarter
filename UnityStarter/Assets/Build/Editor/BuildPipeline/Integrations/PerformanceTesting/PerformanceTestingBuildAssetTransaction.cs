@@ -9,7 +9,6 @@ using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
-using PackageManagerInfo = UnityEditor.PackageManager.PackageInfo;
 
 namespace Build.Pipeline.Editor
 {
@@ -40,81 +39,6 @@ namespace Build.Pipeline.Editor
         public string EvidencePath { get; }
     }
 
-    internal enum PerformanceTestingPackageGateStatus
-    {
-        Missing,
-        Supported,
-        Unsupported
-    }
-
-    internal readonly struct PerformanceTestingPackageGateResult
-    {
-        public PerformanceTestingPackageGateResult(
-            PerformanceTestingPackageGateStatus status,
-            string version,
-            string message)
-        {
-            Status = status;
-            Version = version ?? string.Empty;
-            Message = message ?? string.Empty;
-        }
-
-        public PerformanceTestingPackageGateStatus Status { get; }
-        public string Version { get; }
-        public string Message { get; }
-    }
-
-    internal static class PerformanceTestingPackageGate
-    {
-        internal const string PackageName = "com.unity.test-framework.performance";
-
-        public static PerformanceTestingPackageGateResult InspectInstalledPackage()
-        {
-            PackageManagerInfo[] packages = PackageManagerInfo.GetAllRegisteredPackages();
-            PackageManagerInfo package = packages?.SingleOrDefault(candidate =>
-                string.Equals(candidate.name, PackageName, StringComparison.Ordinal));
-            return EvaluateVersion(package?.version);
-        }
-
-        internal static PerformanceTestingPackageGateResult EvaluateVersion(string version)
-        {
-            if (string.IsNullOrEmpty(version))
-            {
-                return new PerformanceTestingPackageGateResult(
-                    PerformanceTestingPackageGateStatus.Missing,
-                    string.Empty,
-                    "Unity Performance Testing is not installed; its build-asset guard is inactive.");
-            }
-
-            string coreVersion = version;
-            int suffixIndex = coreVersion.IndexOfAny(new[] { '-', '+' });
-            if (suffixIndex >= 0)
-            {
-                coreVersion = coreVersion.Substring(0, suffixIndex);
-            }
-
-            string[] segments = coreVersion.Split('.');
-            if (segments.Length == 3
-                && int.TryParse(segments[0], NumberStyles.None, CultureInfo.InvariantCulture, out int major)
-                && int.TryParse(segments[1], NumberStyles.None, CultureInfo.InvariantCulture, out int minor)
-                && int.TryParse(segments[2], NumberStyles.None, CultureInfo.InvariantCulture, out _)
-                && major == 3
-                && minor == 5)
-            {
-                return new PerformanceTestingPackageGateResult(
-                    PerformanceTestingPackageGateStatus.Supported,
-                    version,
-                    $"Unity Performance Testing {version} uses the guarded 3.5.x build-asset contract.");
-            }
-
-            return new PerformanceTestingPackageGateResult(
-                PerformanceTestingPackageGateStatus.Unsupported,
-                version,
-                $"Installed Unity Performance Testing version '{version}' is outside the audited 3.5.x range. " +
-                "The build is blocked until this guard is reviewed for that package version.");
-        }
-    }
-
     internal interface IPerformanceTestingPreferenceStore
     {
         bool HasKey(string key);
@@ -134,10 +58,17 @@ namespace Build.Pipeline.Editor
     internal static class PerformanceTestingBuildAssetBuildSession
     {
         public static bool OwnsCurrentBuild { get; private set; }
+        public static IntegrationCompatibilityDecision Decision { get; private set; }
 
         public static void Reset()
         {
             OwnsCurrentBuild = false;
+            Decision = null;
+        }
+
+        public static void SetDecision(IntegrationCompatibilityDecision decision)
+        {
+            Decision = decision;
         }
 
         public static void MarkStarted()
@@ -165,9 +96,7 @@ namespace Build.Pipeline.Editor
         }
     }
 
-    /// <summary>
-    /// Runs before Unity Performance Testing 3.5.x creates its temporary Resources assets.
-    /// </summary>
+    // The resolved decision controls whether the transaction is mounted.
     public sealed class PerformanceTestingBuildAssetEarlyProcessor : IPreprocessBuildWithReport
     {
         public int callbackOrder => int.MinValue;
@@ -175,23 +104,25 @@ namespace Build.Pipeline.Editor
         public void OnPreprocessBuild(BuildReport report)
         {
             PerformanceTestingBuildAssetBuildSession.Reset();
-            PerformanceTestingPackageGateResult gate =
-                PerformanceTestingPackageGate.InspectInstalledPackage();
-            if (gate.Status == PerformanceTestingPackageGateStatus.Missing)
+            string projectRoot =
+                PerformanceTestingBuildAssetTransaction.GetCurrentProjectRoot();
+            IntegrationCompatibilityDecision decision =
+                PerformanceTestingCompatibility.ResolveAndRecord(projectRoot);
+            PerformanceTestingBuildAssetBuildSession.SetDecision(decision);
+
+            if (decision.BlocksBuild)
+            {
+                throw new BuildFailedException(decision.Reason);
+            }
+
+            if (!decision.AllowsStateMutation)
             {
                 return;
             }
 
-            if (gate.Status != PerformanceTestingPackageGateStatus.Supported)
-            {
-                throw new BuildFailedException(gate.Message);
-            }
-
             try
             {
-                PerformanceTestingBuildAssetTransaction.Begin(
-                    PerformanceTestingBuildAssetTransaction.GetCurrentProjectRoot(),
-                    gate.Version);
+                PerformanceTestingBuildAssetTransaction.Begin(projectRoot, decision);
                 PerformanceTestingBuildAssetBuildSession.MarkStarted();
             }
             catch (Exception exception)
@@ -215,16 +146,16 @@ namespace Build.Pipeline.Editor
 
         public void OnPreprocessBuild(BuildReport report)
         {
-            PerformanceTestingPackageGateResult gate =
-                PerformanceTestingPackageGate.InspectInstalledPackage();
-            if (gate.Status == PerformanceTestingPackageGateStatus.Missing)
+            IntegrationCompatibilityDecision decision =
+                PerformanceTestingBuildAssetBuildSession.Decision;
+            if (decision != null && decision.BlocksBuild)
             {
-                return;
+                throw new BuildFailedException(decision.Reason);
             }
 
-            if (gate.Status != PerformanceTestingPackageGateStatus.Supported)
+            if (decision == null || !decision.AllowsStateMutation)
             {
-                throw new BuildFailedException(gate.Message);
+                return;
             }
 
             if (!PerformanceTestingBuildAssetBuildSession.OwnsCurrentBuild)
@@ -278,11 +209,7 @@ namespace Build.Pipeline.Editor
         }
     }
 
-    /// <summary>
-    /// Protects the two temporary Resources JSON assets written and deleted by
-    /// Unity Performance Testing 3.5.x. Normal builds never recover prior evidence;
-    /// recovery is an explicit workspace operation.
-    /// </summary>
+    // Normal builds never recover prior evidence; recovery is explicit.
     public static class PerformanceTestingBuildAssetTransaction
     {
         internal const string StateRelativePath =
@@ -333,18 +260,20 @@ namespace Build.Pipeline.Editor
                 ShouldRefreshAssetDatabase(projectRoot));
         }
 
-        internal static void Begin(string projectRoot, string packageVersion)
+        internal static void Begin(
+            string projectRoot,
+            IntegrationCompatibilityDecision decision)
         {
             Begin(
                 projectRoot,
-                packageVersion,
+                decision,
                 new EditorPerformanceTestingPreferenceStore(),
                 ShouldRefreshAssetDatabase(projectRoot));
         }
 
         internal static void Begin(
             string projectRoot,
-            string packageVersion,
+            IntegrationCompatibilityDecision decision,
             IPerformanceTestingPreferenceStore preferences,
             bool refreshAssets)
         {
@@ -353,11 +282,20 @@ namespace Build.Pipeline.Editor
                 throw new ArgumentNullException(nameof(preferences));
             }
 
-            PerformanceTestingPackageGateResult gate =
-                PerformanceTestingPackageGate.EvaluateVersion(packageVersion);
-            if (gate.Status != PerformanceTestingPackageGateStatus.Supported)
+            if (decision == null)
             {
-                throw new InvalidOperationException(gate.Message);
+                throw new ArgumentNullException(nameof(decision));
+            }
+
+            if (!decision.AllowsStateMutation
+                || !string.Equals(
+                    decision.ContractId,
+                    PerformanceTestingCompatibility.GuardedContractId,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "The Performance Testing transaction requires the guarded EditorPrefs " +
+                    "contract. Resolve a compatibility decision before starting it.");
             }
 
             string root = NormalizeProjectRoot(projectRoot);
@@ -378,7 +316,9 @@ namespace Build.Pipeline.Editor
                     documentType = JournalDocumentType,
                     transactionId = transactionId,
                     projectRoot = NormalizePortablePath(root),
-                    packageVersion = packageVersion,
+                    packageVersion = decision.Evidence.PackageVersion,
+                    contractId = decision.ContractId,
+                    compatibilityFingerprint = decision.Fingerprint,
                     phase = PreparingPhase,
                     transactionDirectoryName = "transaction-" + transactionId,
                     resourcesDirectoryOriginallyExisted = Directory.Exists(GetResourcesDirectory(root)),
@@ -603,7 +543,7 @@ namespace Build.Pipeline.Editor
                     return new PerformanceTestingBuildAssetReadiness(
                         PerformanceTestingBuildAssetReadinessStatus.RecoveryRequired,
                         true,
-                        "A Performance Testing 3.5.x build-asset transaction requires explicit recovery.",
+                        "A Performance Testing build-asset transaction requires explicit recovery.",
                         GetJournalEvidencePath(stateRoot));
                 }
             }
@@ -1317,8 +1257,11 @@ namespace Build.Pipeline.Editor
                     journal.projectRoot,
                     NormalizePortablePath(projectRoot),
                     PathComparison)
-                || PerformanceTestingPackageGate.EvaluateVersion(journal.packageVersion).Status
-                    != PerformanceTestingPackageGateStatus.Supported
+                || !string.Equals(
+                    journal.contractId,
+                    PerformanceTestingCompatibility.GuardedContractId,
+                    StringComparison.Ordinal)
+                || !IsSha256(journal.compatibilityFingerprint)
                 || !string.Equals(
                     journal.transactionDirectoryName,
                     "transaction-" + journal.transactionId,
@@ -2133,7 +2076,8 @@ namespace Build.Pipeline.Editor
             foreach (char character in value)
             {
                 if (!((character >= '0' && character <= '9')
-                      || (character >= 'A' && character <= 'F')))
+                      || (character >= 'A' && character <= 'F')
+                      || (character >= 'a' && character <= 'f')))
                 {
                     return false;
                 }
@@ -2218,6 +2162,8 @@ namespace Build.Pipeline.Editor
             public string transactionId;
             public string projectRoot;
             public string packageVersion;
+            public string contractId;
+            public string compatibilityFingerprint;
             public string phase;
             public string transactionDirectoryName;
             public bool resourcesDirectoryOriginallyExisted;

@@ -2,7 +2,7 @@
 
 The Addressables integration implements the generic `asset-content` provider contract. It drives supported Unity Addressables Editor APIs, binds content to the pipeline-owned version, publishes a verified artifact tree, and protects both Addressables settings and publication output with durable transactions.
 
-> **Current checkout:** `com.unity.addressables` is not present in `Packages/manifest.json` or `Packages/packages-lock.json`. The integration compiles through a reflection boundary, but no Addressables content build, Player build, or runtime load has been executed for this checkout. The behavior below is the current source contract and static test evidence.
+> **Optional integration:** install `com.unity.addressables` to enable this provider. The core build assembly has no compile-time dependency on it; selecting an unavailable provider fails preflight before mutation.
 
 ## Responsibilities and boundaries
 
@@ -129,7 +129,7 @@ For CI:
 
 ~~~text
 "<UnityEditor>" -batchmode -quit \
-  -projectPath "<repo-root>/UnityStarter" \
+  -projectPath "<UnityProject>" \
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine \
   -buildTarget "<BuildTarget>" \
   -pipelineProfile "Assets/<path-to-BuildData>.asset"

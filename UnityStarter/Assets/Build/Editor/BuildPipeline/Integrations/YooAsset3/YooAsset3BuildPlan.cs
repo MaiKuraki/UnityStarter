@@ -107,7 +107,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
         /// <summary>
         /// The Scriptable Build Pipeline validates the CURRENT Build Settings state through
         /// DesktopStandaloneBuildWindowExtension.EnabledBuildButton, which fails SILENTLY (the
-        /// SBP package does not define STANDALONE_BUILD_ERROR_CHECK on Unity 2022.3, so the
+        /// SBP package does not define STANDALONE_BUILD_ERROR_CHECK in this configuration, so the
         /// actionable error message is never logged) and surfaces only as the generic
         /// "Unable to build with the current configuration, please check the Build Settings."
         /// This check reproduces the known silent-failure conditions up front so the failure is

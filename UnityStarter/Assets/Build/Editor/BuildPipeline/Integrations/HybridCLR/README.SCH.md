@@ -2,7 +2,7 @@
 
 HybridCLR Integration 实现通用 `hot-update` Provider Contract。它编译配置的热更新程序集，事务化发布 Runtime DLL 与 AOT Metadata 输入，并管理安全 Incremental Job 所需的 Release Baseline。
 
-> **当前 checkout：** `Packages/manifest.json` 未安装 HybridCLR。Adapter 与配置通过反射边界保持可编译，但本 checkout 没有执行 HybridCLR 工具链或目标 Player。本地参考源码只属于静态 API 证据。
+> **可选集成：** 安装并初始化受支持版本的 `com.code-philosophy.hybridclr` 后该 Provider 才可用。Adapter 使用反射，Build 核心程序集不依赖该包的编译期类型。
 
 ## 职责与边界
 

@@ -62,9 +62,9 @@
 6. 构建失败、强制中断或切换平台：先阅读[安全、恢复与证据](#8-安全恢复与证据)，再查阅[故障排查](#11-故障排查)。
 7. 编写新 Step、Provider 或 Player Extension：阅读[扩展构建管线](#9-扩展构建管线)。
 
-**当前验证边界**
+**验证边界**
 
-当前 checkout 的 Package Manifest 未安装 Addressables、YooAsset、HybridCLR 或 Obfuz。仓库中的 integration 源码和第三方源码副本只能用于静态 API 核对，不能证明真实 Vendor 构建、目标 Player、IL2CPP/AOT 或发布链路已经通过。特别是 YooAsset 可选测试程序集仍有一个待随当前 **AssetContentBuildRequest** 构造签名更新的 version-gated publication test；安装 YooAsset 后必须先保证该程序集编译，再运行测试和真实 Package Build。
+仓库中的 integration 源码与第三方源码副本只用于静态 API 核对，不证明真实 Vendor 构建、目标 Player、IL2CPP/AOT 或发布链路已经通过。每个目标平台需独立完成集成编译与资格构建。
 
 核心 EditMode 测试与静态审查能够证明 authoring、图编译、事务、所有权和证据契约，但每个消费项目仍必须在自己的包版本、目标平台、构建 Agent 和签名环境中完成 Clean、Incremental、恢复与发布验证。
 
@@ -168,17 +168,27 @@ Preset 是 authoring helper，不是另一套 runner。它会写入 Saved Recipe
 
 ### 分配强类型配置资产
 
-标准 Player、Asset Content、Hot Update 卡片都支持拖拽引用和 **Create** 操作。
+配置资产是 `Assets/` 下持久化的 `ScriptableObject`，由 `BuildData` Profile 通过序列化引用选中。从持有该引用的卡片创建。完整流程、创建规则、验证步骤与排错见[配置资产](CONFIGURATION.SCH.md)。
 
-| 内置 Step | Configuration | Multiplicity |
-| --- | --- | --- |
-| `player` | 可选 `PlayerBuildConfiguration`；空引用表示构建未扩展 Player | Single |
-| `asset-content` | 必需的 provider-specific `AssetContentBuildConfiguration` | Multiple |
-| `hot-update` | 必需的 provider-specific `HotUpdateBuildConfiguration` | Multiple |
+| 内置 Step | Configuration | 是否必需 | Multiplicity |
+| --- | --- | --- | --- |
+| `player` | `PlayerBuildConfiguration` | 否 | Single |
+| `asset-content` | Provider 特定的 `AssetContentBuildConfiguration` | 是 | Multiple |
+| `hot-update` | Provider 特定的 `HotUpdateBuildConfiguration` | 是 | Multiple |
 
-当基础配置类型是 abstract 时，**Create** 会列出当前 Editor Registry 中的具体 provider。没有安装兼容 provider 时，菜单会保持不可用，而不是创建无法运行的资产。
+1. **无扩展 Player。** `player` 卡片的 `Configuration` 保持为空，卡片显示 `Included / no config`，构建未扩展的 Player。
+2. **必需的 Step 配置。** 点击所属卡片的 **Create**。基础类型为 abstract 时选择已注册的具体 Provider，再选择纳入版本控制的 `.asset` 路径。资产创建与引用写入在同一次操作中完成；也可以把已有资产拖入字段。
+3. **Player Extension。** 在 `player` 卡片点击 **Add optional** 创建 `PlayerBuildConfiguration`，打开后从 **Ordered Player Extensions** 列表添加 Provider 标记。列表顺序即执行顺序，参数留在 Vendor 设置中。
 
-配置创建操作拒绝覆盖已有路径。Build 前必须保存新配置资产和被修改的 Profile。
+全局 `Assets/Create` 菜单只提供可独立生效的 Profile 与配置类型。Provider 标记声明 `AllowStandaloneCreation = false`，只能从扩展列表创建。
+
+所有卡片创建路径都经过 `BuildConfigurationAssetFactory`：类型必须是同名 `.cs` 文件的主类，保存后的 YAML 必须包含 `MonoScript` GUID，校验或接线失败时回滚已创建资产。`Build > Pipeline > Configuration Assets` 提供全项目只读审计，报告 `ROOT`、`WIRED`、`ORPHAN`、`BROKEN` 状态以及可达每个资产的 Profile。同样的信息显示在每个配置资产的 Inspector 头部。
+
+| 关联关系 | 含义 |
+| --- | --- |
+| `BuildData` → invocation `configuration` | 某个步骤使用哪份强类型配置 |
+| `PlayerBuildConfiguration` → `extensions` | `BuildPlayer` 前后有序的 provider 选中项 |
+| 扩展标记 → vendor 设置 | 选中状态在资产里，调参留在 vendor 侧 |
 
 ### 读取 Readiness 并保存 Authoring
 
@@ -227,7 +237,7 @@ Windows 最小示例：
 "<Unity.exe>" ^
   -batchmode ^
   -nographics ^
-  -projectPath "<Repository>\UnityStarter" ^
+  -projectPath "<UnityProject>" ^
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
   -buildTarget Win64 ^
   -pipelineProfile Assets/Settings/Build/WindowsRelease.asset ^
@@ -259,9 +269,9 @@ Local Optimized Preview 始终忽略外部输出覆盖，并使用：
 每次命令行调用都会先在 Unity 项目根目录建立：
 
 ```text
-.buildpipeline/results/<run-id>.started.json
-.buildpipeline/results/<run-id>.log
-.buildpipeline/results/<run-id>.json
+<UnityProject>/.buildpipeline/results/<run-id>.started.json
+<UnityProject>/.buildpipeline/results/<run-id>.log
+<UnityProject>/.buildpipeline/results/<run-id>.json
 ```
 
 应将 terminal manifest 与 provider-owned publication metadata 随输出一起归档。Result evidence 是诊断历史；durable transaction journal 才是 Recovery 的事实来源。
@@ -284,13 +294,13 @@ Inspector 和聚焦 EditMode 测试验证 authoring contract、dependency compil
 
 ## 3. 架构与执行模型
 
-本文说明 Build 模块如何把编辑器中配置的 Recipe 转换为经过验证、可恢复且具有完整证据的构建。这里仅描述当前 Checkout 中的实现与契约。
+本文说明 Build 模块如何把编辑器中配置的 Recipe 转换为经过验证、可恢复且具有完整证据的构建。
 
 ### 分层与所有权
 
 模块将配置、编排、Provider 集成、事务、恢复和结果证据分离。一个构建 recipe 可以生成 Player、资源内容、热更新代码，或生成这些输出的依赖感知组合。可选包通过窄 Adapter 接入，因此核心步骤契约不会暴露 Addressables、YooAsset、HybridCLR 或 Obfuz 类型。
 
-编排器刻意保持串行。它编译确定性的 DAG，并在 Unity Editor 线程上逐个执行 invocation。Unity 和具体 Provider 可以在内部并行，但管线不会并发调度互相独立的 DAG 节点。
+编排器串行执行。它编译确定性的 DAG，并在 Unity Editor 线程上逐个执行 invocation。Unity 和具体 Provider 可以在内部并行，但管线不会并发调度互相独立的 DAG 节点。
 
 **架构分层**
 
@@ -404,7 +414,7 @@ flowchart TD
 
 `IBuildStep` 是 Command 边界：`IsApplicable`、`Validate` 与 `Execute`。注册信息声明稳定 type ID、配置类型、配置是否必需，以及 `Single` 或 `Multiple` multiplicity。
 
-内置步骤刻意保持轻量：
+内置步骤职责如下：
 
 - `PlayerBuildStep` 负责 Player 验证、环境/session 组合、Unity `BuildPipeline.BuildPlayer` 以及事务性 Player 输出。
 - `AssetContentBuildStep` 解析 `IAssetContentBuildAdapter`、验证独占输出 claim、记录 package 结果，并把 Provider publication 所有权转交 Runner。
@@ -437,7 +447,7 @@ Full Result Manifest 记录编译顺序、步骤结果、有效版本身份、bu
 
 该策略只适用于 Build 自有且可重建的状态：result、journal、ownership marker、publication manifest 与 release baseline。它不会替代应用版本、package 版本、source revision、provider compatibility identity 或 Unity 强制要求的 `.meta` 文件格式。升级 Build 模块前，Workspace Health 必须为 `Clean`；待恢复事务和过期的可重建输出必须由创建它们的 checkout 及 ownership-aware 工具完成恢复或清理。升级后若仍残留旧证据，当前管线只会零修改地拒绝它；应回到原 checkout 恢复或清理，或者在明确完成人工 ownership 审查后将其隔离，再执行一次 Clean build。不得原地解释或接管旧制品。
 
-### 当前架构限制
+### 架构限制
 
 - 普通构建不会隐式恢复或删除持久事务证据。
 - 管线不会切换 active build target。Editor 必须已经处于请求目标；CI 应用匹配的 `-buildTarget` 启动 Unity。
@@ -685,7 +695,7 @@ Core graph 的安全预算是 256 个 invocation 和 4,096 条 dependency edge�
 
 本教程介绍通用 `asset-content` Step 如何选择可选 Provider，如何配置 Addressables 与 YooAsset 3，以及它们的输出如何参与 Player 构建或独立内容 CI Job。
 
-> **当前 checkout：** `Packages/manifest.json` 没有安装 Addressables 或 YooAsset。缺少它们时，Build 核心程序集仍然可以编译；如果选中的配置依赖不可用 Provider，Preflight 必须失败，不能回退到其他 Provider，也不能静默跳过内容构建。
+> **缺包行为：** 未安装 Addressables 或 YooAsset 时，Build 核心程序集仍可编译。选中依赖不可用 Provider 的配置时，Preflight 必须失败，不得回退到其他 Provider 或静默跳过内容构建。
 
 ### Provider 中立模型与可用性
 
@@ -776,7 +786,7 @@ Build/Bundles/<invocation-id>/<BuildTarget>/
   .buildpipeline-owner.json
 ```
 
-Windows MAX_PATH 说明：暂存发布布局在发布根之下预留 174 字符——目标平台目录、`.stage-<transaction id>` 后缀，以及最深的产物相对路径，逐项构成见 `AddressablesBuilder.PublicationStagingPathReserve`。保持仓库 checkout 足够浅，使 `项目根 + Publication Root + 174` 不超过 259 字符；否则 preflight 会直接失败并给出该机器的精确预算与可用发布根上限。checkout 较深时请配置更短的 `Publication Root`（例如 `Build/Bundles`）。
+Windows MAX_PATH 说明：暂存发布布局在发布根之下为目标平台目录、`.stage-<transaction id>` 后缀，以及最深的产物相对路径预留 174 字符，逐项构成见 `AddressablesBuilder.PublicationStagingPathReserve`。保持仓库 checkout 足够浅，使 `项目根 + Publication Root + 174` 不超过 259 字符；否则 preflight 会直接失败并给出该机器的精确预算与可用发布根上限。checkout 较深时请配置更短的 `Publication Root`（例如 `Build/Bundles`）。
 
 `AddressablesArtifacts.json` 记录 target、incrementality、Unity 与 Addressables player version、Profile 身份、Remote Catalog 信息，以及 size/SHA-256 清单。这些 hash 用于事务完整性和来源追踪，不是数字签名。
 
@@ -838,7 +848,7 @@ Incremental Addressables invocation 不能向 Player 提供依赖。内容更新
 | `Bundled Copy Option` | `None`、`ClearAndCopyAll`、`ClearAndCopyByTags`、`OnlyCopyAll` 或 `OnlyCopyByTags` |
 | `Bundled Copy Tags` | Tag 模式使用的分号分隔 Tag |
 | 依赖、共享与验证选项 | 仅在选定原生 Pipeline 支持时传递 |
-| `Version Collision Policy` | 默认 `FailIfVersionExists`；有意执行受保护替换时使用 `ReplaceExactVersion` |
+| `Version Collision Policy` | 默认 `FailIfVersionExists`；执行受保护替换时使用 `ReplaceExactVersion` |
 
 Package 与 Version Token 是可移植标识：长度 1–128，只允许 ASCII 字母、数字、点、连字符和下划线；首尾必须是字母或数字，拒绝连续点，并拒绝 Windows 保留设备名。
 
@@ -861,13 +871,13 @@ Bundled Copy 模式具有明确的 Player 语义：
 
 只有启用了 Bundled Copy 的配置会开启临时 Player Session。失败时会恢复此前的内置 Package 状态。
 
-`ReplaceExactVersion` 只能替换带有效 Build 所有权证据的精确 Package-Version 目录。正常 Release CI 应使用新版本；替换只应用于有意的 retry 或 republication。
+`ReplaceExactVersion` 只能替换带有效 Build 所有权证据的精确 Package-Version 目录。正常 Release CI 应使用新版本；替换只用于 retry 或 republication。
 
 **Clean 与 Incremental 语义**
 
-两种模式都保留 YooAsset 原生 Build Cache。Integration 刻意不调用 `ClearBuildCacheFiles`，因为该 API 会删除所有历史 Package Version。
+两种模式都保留 YooAsset 原生 Build Cache。Integration 不调用 `ClearBuildCacheFiles`；该 API 会删除所有历史 Package Version。
 
-当前 Clean 与 Incremental 传入相同的原生 Package Build 参数。因此 Incremental 是 Pipeline Policy 和 Cache Reuse 请求，不是“YooAsset 保证只输出变化 Bundle”或“原生 Patch Set”的文档承诺。实际输出行为必须结合已安装包和项目 Collector 规则进行资格验证。
+Clean 与 Incremental 传入相同的原生 Package Build 参数。Incremental 是 Pipeline Policy 与 Cache Reuse 请求，不是 YooAsset 的增量输出或原生 Patch Set 保证。实际输出行为必须结合已安装包与项目 Collector 规则进行资格验证。
 
 **加密扩展**
 
@@ -928,9 +938,9 @@ Provider 发布物先进入暂存区，只有整个 Pipeline 达到终局提交�
 | Workspace 要求恢复 | 切换平台或卸载 Integration 包前先恢复 |
 | Runtime 无法加载或解密产物 | 检查独立 Runtime Provider 与 Decrypt Contract 实现 |
 
-当前 checkout 不会编译或执行可选 Addressables 与 YooAsset 包。本地第三方源码检查只属于静态 API 证据。现有事务测试主要验证文件所有权和回滚行为，不证明 CDN 发布、Runtime 加载、解密、IL2CPP 或目标平台 Player。
+第三方包的源码检查属于静态 API 核对。事务测试覆盖文件所有权与回滚行为；CDN 发布、Runtime 加载、解密、IL2CPP 与目标平台 Player 需要在真实构建中验证。
 
-`YooAsset3PublicationTransactionTests` 还存在一个已知源码级测试问题：其中一次 `AssetContentBuildRequest` 构造仍未传入现在必需的 invocation ID。由于 YooAsset 测试程序集受版本门控且当前未激活，在修复该调用点并安装受支持包运行测试前，文档不能宣称 YooAsset Integration Test Assembly 已通过。
+YooAsset 测试程序集受包版本门控。安装受支持的 YooAsset 包、完成干净编译并运行 EditMode 测试后，才能把该集成视为已验证；静态 API 核对不等同于测试通过。
 
 **源码索引**
 
@@ -949,11 +959,11 @@ Provider 发布物先进入暂存区，只有整个 Pipeline 达到终局提交�
 
 本教程介绍通用 `hot-update` Step、标准 HybridCLR Provider、显式 HybridCLR + Obfuz Provider，以及独立的 Obfuz Player Extension，并说明安全 Incremental 热更新 Job 所需的 Clean Release Baseline。
 
-> **当前 checkout：** Unity Package Manifest 没有安装 HybridCLR、Obfuz 或 Obfuz4HybridCLR。它们的 Adapter 使用反射，因此 Build Core 仍可编译；如果选择了缺少所需 Editor API 的 Provider，Preflight 必须失败。本地第三方源码副本只用于参考，不是已安装包或 Player 构建证据。
+> **缺包行为：** HybridCLR、Obfuz 与 Obfuz4HybridCLR 的 Adapter 使用反射，Build Core 无需这些包即可编译。选中缺少所需 Editor API 的 Provider 时，Preflight 必须失败。
 
 ### 独立能力
 
-Build 模块刻意把以下职责相互独立：
+Build 模块把以下职责分开：
 
 | 能力 | 配置 | 效果 |
 | --- | --- | --- |
@@ -1081,19 +1091,18 @@ Provider 要求：
 
 Player 混淆通过独立 `PlayerBuildConfiguration` 选择：
 
-1. 创建 `CycloneGames/Build/Player Build Configuration`。
-2. 创建 `CycloneGames/Build/Player Extensions/Obfuz`。
-3. 把 Obfuz Extension 资产加入有序 Extension List。
-4. 将 Player Configuration 分配给 BuildData 的 Player 卡片。
-5. 在 `ProjectSettings/Obfuz.asset` 中启用并保存持久 Obfuz Player Pipeline。
-6. 在 Preflight 前编译 Obfuz Encryption VM。
+1. 在 BuildData 的 Player 卡片上创建或选择 `PlayerBuildConfiguration`（不需要 Player 混淆时留空即可）。
+2. 在该配置的 Inspector 里用扩展列表 **Add → Obfuz**：创建 Marker 并原子接线，Marker 没有独立右键创建入口。
+3. 把 Player Configuration 分配给 BuildData 的 Player 卡片（若已在卡片上创建则自动完成）。
+4. 在 `ProjectSettings/Obfuz.asset` 中启用并保存持久 Obfuz Player Pipeline。
+5. 在 Preflight 前编译 Obfuz Encryption VM。
 
-Build Pipeline 刻意不切换持久 Obfuz 设置。Environment Guard 要求严格一致：
+Build Pipeline 不修改持久 Obfuz 设置。Environment Guard 要求严格一致：
 
 - 选择 Extension：持久 Obfuz Player Pipeline 必须启用；
 - 未选择 Extension：如果安装了 Obfuz，持久 Pipeline 必须关闭。
 
-该 fail-closed 规则可以防止仅因为开发者机器的全局第三方设置不同，就意外混淆 Player。
+两种情况之外的组合在 Preflight 失败。创作路径见[配置资产](CONFIGURATION.SCH.md)。
 
 ### Provider 约束与 Performance Testing
 
@@ -1128,9 +1137,9 @@ Core Hot Update Step 允许多个 invocation，但当前 HybridCLR Editor API �
 
 **Performance Testing Player Guard**
 
-Unity Performance Testing Integration 是自动 BuildPlayer Processor，不是 Recipe invocation。当前 checkout 安装了 `com.unity.test-framework.performance` 3.5.0，Guard 刻意只识别已审计的 3.5.x 契约。缺包时为空操作；如果安装非 3.5.x 版本，则 Player Build 会被阻止，直到 Guard 完成重新审计或包回到已审计版本。
+Unity Performance Testing Integration 是自动 BuildPlayer Processor，不是 Recipe invocation。兼容决策从四种策略中选择：`Active` 运行受保护契约的事务化保护；`Inert` 不挂载 Guard；`Passive` 零写入并附诊断；`Blocked` 在改动前失败。未匹配的 Unity 与包版本解析为 `Passive`。见[集成兼容](COMPATIBILITY.SCH.md)。
 
-早期和晚期 Player Callback 会事务化保护：
+仅 `Active` 策略下，早期和晚期 Player Callback 会事务化保护：
 
 ```text
 Assets/Resources/PerformanceTestRunInfo.json
@@ -1138,7 +1147,7 @@ Assets/Resources/PerformanceTestRunSettings.json
 Assets/Resources.meta
 ```
 
-对应 `.meta` 文件与 package-owned `PT_ResourcesCleanup` Editor Preference 也会精确恢复。如果 `Assets/Resources` 原本不存在，事务会在构建后删除自己创建的临时目录。Content-only 与 Hot-update-only Job 不触发此 Guard。
+对应 `.meta` 文件与 package-owned `PT_ResourcesCleanup` Editor Preference 也会精确恢复。如果 `Assets/Resources` 原本不存在，事务会在构建后删除自己创建的临时目录。Content-only 与 Hot-update-only Job 不触发此 Guard。`Inert` 与 `Passive` 不写入这些路径。
 
 **CI 与 Release 检查表**
 
@@ -1161,7 +1170,7 @@ Assets/Resources.meta
 | 多 HybridCLR Provider 被拒绝 | 拆成多个 Build Run；它们共享进程全局 Vendor State |
 | Workspace 要求恢复 | Retry、切换 Target 或改变 Optional Package 前先恢复 |
 
-当前证据是静态源码检查，以及不依赖可选包的 Transaction 和 Adapter Test。它不证明目标 Player、IL2CPP/AOT 行为、Managed Stripping、Runtime 热更新加载、Obfuz 转换正确性、签名或 Clean-Agent CI。这些结论需要使用精确 Optional Package 集，对每个支持 Target 进行真实构建。
+静态源码检查与不依赖可选包的 Transaction、Adapter 测试覆盖 Adapter 契约。目标 Player、IL2CPP/AOT 行为、Managed Stripping、Runtime 热更新加载、Obfuz 转换正确性、签名与 Clean-Agent CI 需要对每个受支持 Target 使用锁定的 Optional Package 集执行真实构建验证。
 
 **源码索引**
 
@@ -1172,7 +1181,9 @@ Assets/Resources.meta
 - `Editor/BuildPipeline/Integrations/HybridCLR/HybridCLRBuilder.cs`
 - `Editor/BuildPipeline/Integrations/HybridCLR/HybridCLRReleaseBaseline.cs`
 - `Editor/BuildPipeline/Integrations/HybridCLRObfuz/HybridCLRObfuzBuildConfig.cs`
-- `Editor/BuildPipeline/Integrations/Obfuz/ObfuzPlayerBuildExtension.cs`
+- `Editor/BuildPipeline/Integrations/Obfuz/ObfuzPlayerBuildExtensionConfiguration.cs`
+- `Editor/BuildPipeline/Integrations/Obfuz/ObfuzPlayerBuildExtensionAdapter.cs`
+- `Editor/BuildPipeline/Integrations/Obfuz/ObfuzPlayerBuildExtensionIds.cs`
 - `Editor/BuildPipeline/Authoring/Player/PlayerBuildConfiguration.cs`
 - `Editor/BuildPipeline/Integrations/PerformanceTesting/PerformanceTestingBuildAssetTransaction.cs`
 
@@ -1234,10 +1245,10 @@ Windows 示例：
 ```bat
 "%UNITY_EDITOR%" ^
   -batchmode -nographics ^
-  -projectPath "<repo-root>\UnityStarter" ^
+  -projectPath "<UnityProject>" ^
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
   -buildTarget Win64 ^
-  -pipelineProfile "Assets/UnityStarter/Editor/Build/BuildData.asset" ^
+  -pipelineProfile "Assets/Settings/Build/BuildData.asset" ^
   -pipelineBuildNumber 1204 ^
   -pipelineCiProvider GenericCI ^
   -pipelineCiRunId run-1204 ^
@@ -1269,27 +1280,27 @@ Profile 是 authoring 基线，CLI 按以下顺序覆盖：
 运行已保存 Recipe：
 
 ```text
--pipelineProfile Assets/UnityStarter/Editor/Build/BuildData.asset
+-pipelineProfile Assets/Settings/Build/BuildData.asset
 ```
 
 只构建资源内容：
 
 ```text
--pipelineProfile Assets/UnityStarter/Editor/Build/BuildData.asset
+-pipelineProfile Assets/Settings/Build/BuildData.asset
 -pipelineSelect asset-content
 ```
 
 只构建热更新输出：
 
 ```text
--pipelineProfile Assets/UnityStarter/Editor/Build/BuildData.asset
+-pipelineProfile Assets/Settings/Build/BuildData.asset
 -pipelineSelect hot-update
 ```
 
 构建资源内容和热更新输出：
 
 ```text
--pipelineProfile Assets/UnityStarter/Editor/Build/BuildData.asset
+-pipelineProfile Assets/Settings/Build/BuildData.asset
 -pipelineSelect asset-content
 -pipelineSelect hot-update
 ```
@@ -1318,7 +1329,7 @@ Profile 是 authoring 基线，CLI 按以下顺序覆盖：
 
 ```text
 -pipelineOutputRoot Build
--pipelineOutput Build/CI/Win64/UnityStarter.exe
+-pipelineOutput Build/CI/Win64/<Product>.exe
 ```
 
 外部输出必须显式增加 `-pipelineAllowExternalOutput` 安全开关。优先将输出留在工作区，再由 CI Agent 发布。
@@ -1362,22 +1373,22 @@ Application Version 必须是恰好三个无符号整数段且不能有前导零
 
 ### TeamCity 示例
 
-在 checkout 和验证后创建 Windows Command Line Build Step，并将 `env.UNITY_EDITOR` 定义为 Editor 可执行文件的绝对路径。下面是普通 Git checkout 示例，因此刻意不传源码覆盖：
+在 checkout 和验证后创建 Windows Command Line Build Step，并将 `env.UNITY_EDITOR` 定义为 Editor 可执行文件的绝对路径。下面是普通 Git checkout 示例，不传源码覆盖：
 
 ```bat
 "%env.UNITY_EDITOR%" ^
   -batchmode -nographics ^
-  -projectPath "%teamcity.build.checkoutDir%\UnityStarter" ^
+  -projectPath "%teamcity.build.checkoutDir%" ^
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
   -buildTarget Win64 ^
-  -pipelineProfile "Assets/UnityStarter/Editor/Build/BuildData.asset" ^
+  -pipelineProfile "Assets/Settings/Build/BuildData.asset" ^
   -pipelineBuildNumber "%build.counter%" ^
   -pipelineCiProvider TeamCity ^
   -pipelineCiRunId "%teamcity.build.id%" ^
   -logFile -
 ```
 
-任何非零进程退出都应令 Step 失败。不要使用在必需参数为空时会静默跳过 Unity 的条件包裹调用。将配置的构建根目录与 `UnityStarter/.buildpipeline/results/**` 发布为制品。不要让两个平台配置复用同一个 checkout 目录。
+任何非零进程退出都应令 Step 失败。不要使用在必需参数为空时会静默跳过 Unity 的条件包裹调用。将配置的构建根目录与 `.buildpipeline/results/**` 发布为制品。不要让两个平台配置复用同一个 checkout 目录。
 
 ### Jenkins 示例
 
@@ -1389,10 +1400,10 @@ stage('Build Win64') {
         bat '''
         "%UNITY_EDITOR%" ^
           -batchmode -nographics ^
-          -projectPath "%WORKSPACE%\UnityStarter" ^
+          -projectPath "%WORKSPACE%" ^
           -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
           -buildTarget Win64 ^
-          -pipelineProfile "Assets/UnityStarter/Editor/Build/BuildData.asset" ^
+          -pipelineProfile "Assets/Settings/Build/BuildData.asset" ^
           -pipelineBuildNumber "%BUILD_NUMBER%" ^
           -pipelineCiProvider Jenkins ^
           -pipelineCiRunId "%BUILD_TAG%" ^
@@ -1401,11 +1412,11 @@ stage('Build Win64') {
     }
     post {
         always {
-            archiveArtifacts artifacts: 'UnityStarter/.buildpipeline/results/**',
+            archiveArtifacts artifacts: '.buildpipeline/results/**',
                              allowEmptyArchive: true
         }
         success {
-            archiveArtifacts artifacts: 'UnityStarter/Build/**',
+            archiveArtifacts artifacts: 'Build/**',
                              fingerprint: true
         }
     }
@@ -1426,9 +1437,9 @@ stage('Build Win64') {
 每次调用都会尝试在解析构建参数前建立证据：
 
 ```text
-UnityStarter/.buildpipeline/results/<run-id>.started.json
-UnityStarter/.buildpipeline/results/<run-id>.log
-UnityStarter/.buildpipeline/results/<run-id>.json
+<UnityProject>/.buildpipeline/results/<run-id>.started.json
+<UnityProject>/.buildpipeline/results/<run-id>.log
+<UnityProject>/.buildpipeline/results/<run-id>.json
 ```
 
 终态 Manifest 记录最终阶段、成功状态、进程退出码、解析后的请求、Recipe 来源、步骤结果、输出与制品证据以及失败详情。参数或 Profile 很早失败时仍会尝试写终态证据。即使进程看似成功，没有有效终态证据的构建也不得发布。
@@ -1440,7 +1451,7 @@ Editor 或 Agent 被强制中断后，在下一次构建前运行恢复：
 ```bat
 "%UNITY_EDITOR%" ^
   -batchmode -nographics ^
-  -projectPath "<repo-root>\UnityStarter" ^
+  -projectPath "<UnityProject>" ^
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
   -pipelineRecoverOnly ^
   -logFile -
@@ -1632,7 +1643,7 @@ Content 与 hot-update Provider 对各自输出根实现等价的 staging 和 re
 
 Started marker 只有在终态 manifest 持久写入、反序列化、契约验证且日志 flush 后才删除。Full terminal manifest 记录 request 身份、target/backend、版本和 CI 身份、已选 recipe 与配置 provenance、编译后步骤结果、Provider package 结果、警告、输出路径、规范化失败及源码工作区快照。
 
-Full result document 包含 `buildPurpose`、`releaseBaselinePolicyEligible` 与 `sourceWorkspace` envelope。Baseline eligibility 只表示 request purpose 与 source policy 是否允许参与正式 Release baseline，不表示已经请求、生成或耐久发布 HybridCLR baseline；实际 baseline 必须以 provider-specific publication evidence 为准。`sourceWorkspace` 包含 `policy`、`required`、`overallStatus`、`failureCode`，以及 `trackedChanges`、`untrackedChanges`、`submodules`、`gitLfs` 四个 component。每个 component 记录稳定的 `status`，并用 `hasChangeCount` 与 `changeCount` 表达可选汇总数量。Manifest 刻意不记录变更路径、文件内容、命令行、环境变量或 stderr，避免形成源码或凭据泄露通道。
+Full result document 包含 `buildPurpose`、`releaseBaselinePolicyEligible` 与 `sourceWorkspace` envelope。Baseline eligibility 只表示 request purpose 与 source policy 是否允许参与正式 Release baseline，不表示已经请求、生成或耐久发布 HybridCLR baseline；实际 baseline 必须以 provider-specific publication evidence 为准。`sourceWorkspace` 包含 `policy`、`required`、`overallStatus`、`failureCode`，以及 `trackedChanges`、`untrackedChanges`、`submodules`、`gitLfs` 四个 component。每个 component 记录稳定的 `status`，并用 `hasChangeCount` 与 `changeCount` 表达可选汇总数量。Manifest 不记录变更路径、文件内容、命令行、环境变量或 stderr。
 
 Full manifest 会与 Runner 使用的冻结快照比对。在 request 或 source capture 之前创建的 `partial = true` early terminal manifest 会省略 `sourceWorkspace`，因为此时 `policy` 与 `required` 尚不可知；消费方必须把字段缺失视为 `Unknown` 并 fail closed。Request 已存在但工作区捕获不可用时，Runner terminal manifest 会记录 `Unknown/MetadataUnavailable`。自动化决策只接受当前 `build-result` 文档契约。
 
@@ -1661,7 +1672,7 @@ Evidence failure 具有更高优先级。即使 artifact 已提交，终态 mani
 
 代表性的硬预算包括 256 个 invocation、4096 条依赖边、512 个 deferred publication、4096 个独占输出 claim、4096 个事务根条目、每个 participant 16 个 recovery claim、64 MiB 结果 JSON，以及每个 evidence event 32 KiB。Provider、文件树条目、文件大小、路径长度和 provenance 还有额外预算。
 
-仓库包含可处理失败和中断状态恢复测试。本文不声称当前环境已经验证每个文件系统指令处的断电、每个 Provider 版本或每种目标 Player 构建。Release readiness 仍要求在真实 CI agent 上运行 batchmode 验证与代表性构建。
+仓库包含用于失败与中断状态恢复的测试。断电点覆盖、Provider 版本矩阵与目标 Player 资格验证需要在真实 CI agent 上通过 batchmode 调用与代表性 Clean/Incremental 构建完成。
 
 另见[架构与执行模型](#3-架构与执行模型)与[参考手册](#10-参考手册)。
 
@@ -1971,7 +1982,7 @@ CI 通常应通过版本控制中的 Profile 选择扩展。只有明确需要�
 | `hot-update` | 必需 `HotUpdateBuildConfiguration` | `Multiple` | Adapter 定义 |
 | `asset-path-audit` | 可选 `AssetPathAuditConfiguration` | `Single` | 无 |
 
-**当前模块中的 Provider ID**
+**模块中的 Provider ID**
 
 | 能力 | Provider ID | 配置 |
 | --- | --- | --- |
@@ -2115,6 +2126,8 @@ Android 显式 package 路径必须以 `.apk` 或 `.aab` 结尾。Android projec
 | 路径 | Owner 与生命周期 |
 | --- | --- |
 | `.buildpipeline/transactions` | 待处理持久事务；显式检查与恢复 |
+| `.buildpipeline/compatibility/<runId>.json` | 已归档且带校验和的兼容决策；与结果证据一起收集 |
+| `.buildpipeline/compatibility/active.json` | 供 Tooling 读取的最新决策文档 |
 | `.buildpipeline/results/<runId>.json` | 必需终态 manifest；保留 |
 | `.buildpipeline/results/<runId>.started.json` | 中断 marker；只在终态证据确认后删除 |
 | `.buildpipeline/results/<runId>.log` | 每次运行事件日志；保留 |
@@ -2169,22 +2182,33 @@ Compatibility 错误表示应让该 invocation 使用 Clean。Clean 对每个 Pr
 ### 源码地图与补充文档
 
 ```text
+Assets/Build/Runtime/Data/
 Assets/Build/Editor/BuildPipeline/Authoring/
+Assets/Build/Editor/BuildPipeline/Authoring/Content/
+Assets/Build/Editor/BuildPipeline/Authoring/Player/
+Assets/Build/Editor/BuildPipeline/Authoring/Validation/
+Assets/Build/Editor/BuildPipeline/Core/Capabilities/
+Assets/Build/Editor/BuildPipeline/Core/Compatibility/
 Assets/Build/Editor/BuildPipeline/Core/Contracts/
 Assets/Build/Editor/BuildPipeline/Core/Discovery/
 Assets/Build/Editor/BuildPipeline/Core/Execution/
 Assets/Build/Editor/BuildPipeline/Core/Policies/
 Assets/Build/Editor/BuildPipeline/Core/Recovery/
 Assets/Build/Editor/BuildPipeline/Core/Results/
+Assets/Build/Editor/BuildPipeline/Core/State/
 Assets/Build/Editor/BuildPipeline/Core/Transactions/
 Assets/Build/Editor/BuildPipeline/Core/Validation/
 Assets/Build/Editor/BuildPipeline/EntryPoints/
+Assets/Build/Editor/BuildPipeline/Presentation/
 Assets/Build/Editor/BuildPipeline/Steps/
+Assets/Build/Editor/BuildPipeline/Steps/Player/
 Assets/Build/Editor/BuildPipeline/Integrations/
 Assets/Build/Tests/Editor/
 ```
 
-**当前限制**
+配套文档：[English](README.md)、[配置资产（中文）](CONFIGURATION.SCH.md)、[Configuration assets (English)](CONFIGURATION.md)、[集成兼容（中文）](COMPATIBILITY.SCH.md)、[Integration compatibility (English)](COMPATIBILITY.md)。各 Provider 的接入说明位于 `Editor/BuildPipeline/Integrations/*/README.md`。
+
+**限制**
 
 - Invocation 串行执行；没有并行 DAG scheduler。
 - 没有协作式步骤 cancellation API。
@@ -2196,7 +2220,7 @@ Assets/Build/Tests/Editor/
 
 **验证边界**
 
-源码树包含针对 authoring、request 构建、图编译、workspace lease/recovery、全局状态恢复、VersionInfo 清理、publication、输出所有权、provenance 与结果证据的聚焦测试。本文陈述这些已实现契约，但不证明当前环境已经构建目标 Player 或所有可选 integration。把某个平台视为已验证前，必须在每个 release agent 上运行规范 batchmode 命令以及代表性的 Clean/Incremental 构建。
+源码树包含针对 authoring、request 构建、图编译、workspace lease/recovery、全局状态恢复、VersionInfo 清理、publication、输出所有权、provenance 与结果证据的聚焦测试。这些测试覆盖已实现的契约；目标 Player 与全部可选 integration 的资格验证必须在每个 release agent 上运行规范 batchmode 命令以及代表性的 Clean/Incremental 构建。
 
 ## 11. 故障排查
 
@@ -2245,13 +2269,13 @@ Assets/Build/Tests/Editor/
 - 强制中断：Global-state Journal 保留，由 Workspace Recovery 负责清理。
 - Content-only 与 Hot-update-only Selection 不创建该 Asset。
 
-如果目录残留，先检查 Workspace Health。Unknown File、被修改的 Meta 或 Ownership Mismatch 都会有意阻止自动删除。只有确认 Owner 并保留 Recovery Evidence 后，才可以人工移动或删除数据。
+如果目录残留，先检查 Workspace Health。Unknown File、被修改的 Meta 或 Ownership Mismatch 都会阻止自动删除。只有确认 Owner 并保留 Recovery Evidence 后，才可以人工移动或删除数据。
 
 ### Addressables
 
 **Provider 不可用**
 
-当前项目 Manifest 可能没有安装 Addressables；Core Build Compilation 不会自动安装它。请在消费项目中加入受支持的 Addressables 包，等待干净编译，然后检查 Addressables Settings 与强类型 Config。
+Core Build 程序集不依赖 Addressables，也不会自动安装包。在消费项目的 Manifest 中加入受支持的 Addressables 包，等待干净编译，然后检查 Addressables Settings 与强类型 Config。
 
 **Content Update 被拒绝**
 
@@ -2290,9 +2314,9 @@ OnlyCopy Mode 从当前受管 Bundled Snapshot 继承。请恢复包含 `.yoo-pu
 
 Build Integration 只绑定已注册的 YooAsset Encryption/Decryption Service，并记录 Adapter 与 Runtime Contract Identity。它不提供算法、密钥、Secret Management 或 Player Runtime Decryptor。请确认 Player 中包含与 `RuntimeDecryptContractId` 对应的 Decryptor。
 
-**当前验证边界**
+**验证边界**
 
-当前 Checkout 未安装 YooAsset。此外，在声明 Optional Test Assembly 已编译前，还需要把一个 Version-gated Publication Test 更新到当前 `AssetContentBuildRequest` Constructor。在实际安装包、Test Assembly 编译成功并生成真实 Package Output 前，YooAsset 结论应视为静态 API 验证。
+YooAsset 测试程序集受包版本门控。安装受支持的 YooAsset 包、完成干净编译、运行 EditMode 测试并生成真实 Package Output 后，才能把 YooAsset 结论从静态 API 核对升级为集成验证。
 
 ### HybridCLR 与 Obfuz
 
@@ -2339,7 +2363,7 @@ Player Extension 不会切换持久化 Obfuz Settings。选中 Extension 时，`
 | 单段长度 | 单个段超过 255 个 UTF-8 字节 |
 | 路径长度 | 组合后的绝对路径超过 Win32 MAX_PATH 的 259 字符预算 |
 
-Unity 自身在导入时忽略的名字——以 `.` 开头或以 `~` 结尾，例如 UPM 的 `Samples~` 目录——会被单独计数，永远不会作为 finding 上报。符号链接与 junction 不会被跟随，因为检查必须留在声明的 scope 内；它们只以计数形式报告。
+Unity 自身在导入时忽略的名字（以 `.` 开头或以 `~` 结尾，例如 UPM 的 `Samples~` 目录）会被单独计数，永远不会作为 finding 上报。符号链接与 junction 不会被跟随，因为检查必须留在声明的 scope 内；它们只以计数形式报告。
 
 审计是有界的：达到条目预算即停止；达到 finding 预算后只统计不再收集细节；条目按 ordinal 排序以保证 CI 报告可复现；不可读目录按权限问题处理，不会伪装成命名问题。
 
@@ -2347,7 +2371,7 @@ Unity 自身在导入时忽略的名字——以 `.` 开头或以 `~` 结尾，�
 
 排除项按 scope 声明，并以项目相对路径书写；计划层会把它翻译到每个 scope 自己的坐标空间，因此一个 scope 的排除项不会波及另一个 scope。宽范围的资源树 scope 始终跳过 `StreamingAssets`，由它自己的严格 scope 扫描，同一个名字不会以两种结论被报告两次。把 `Assets/StreamingAssets` 本身写进排除项会作为配置错误报出而不是被接受：Player Preflight 执行同样的规则，在这里静默放开只会把失败推迟。
 
-严重级别刻意分成两级：`AssetPathAuditConfiguration` 的 `Fail Build On Violation` 可以把该 Step 的 finding 降级为警告，便于项目分批整改；但它不会关闭 Player Preflight，因为 `Assets/StreamingAssets` 的名字是原样发布的，该项不可配置。
+严重级别分为两级：`AssetPathAuditConfiguration` 的 `Fail Build On Violation` 可以把该 Step 的 finding 降级为警告；它不会关闭 Player Preflight，因为 `Assets/StreamingAssets` 的名字原样发布，该项不可配置。
 
 ### CI Identity 与磁盘证据
 
@@ -2376,9 +2400,9 @@ Unity 自身在导入时忽略的名字——以 `.` 开头或以 `~` 结尾，�
 必需 Evidence 包含：
 
 ```text
-<BuildRoot>/.buildpipeline/results/<run-id>.started.json
-<BuildRoot>/.buildpipeline/results/<run-id>.log
-<BuildRoot>/.buildpipeline/results/<run-id>.json
+<UnityProject>/.buildpipeline/results/<run-id>.started.json
+<UnityProject>/.buildpipeline/results/<run-id>.log
+<UnityProject>/.buildpipeline/results/<run-id>.json
 ```
 
 Terminal Manifest 会经过容量检查、写入、重新读取，并与冻结的期望结果比较。Disk Full、Permission、Path Occupation、Serialization Capacity 或 Confirmation Failure 都会产生 Exit Code `2`。源码工作区只记录状态、稳定 failure code 与汇总数量，不包含变更路径、文件内容、stderr、命令参数或凭据。
@@ -2409,6 +2433,7 @@ Terminal Manifest 会经过容量检查、写入、重新读取，并与冻结�
 - [HybridCLR + Obfuz 集成说明](Editor/BuildPipeline/Integrations/HybridCLRObfuz/README.SCH.md)
 - [Obfuz Player Extension 说明](Editor/BuildPipeline/Integrations/Obfuz/README.SCH.md)
 - [Performance Testing 集成说明](Editor/BuildPipeline/Integrations/PerformanceTesting/README.SCH.md)
-- [OMM 架构资料](../../../.omm/config.yaml)
+- [配置资产](CONFIGURATION.SCH.md)
+- [集成兼容](COMPATIBILITY.SCH.md)
 
 复制 **Assets/Build** 到其他项目时，只复制源码、程序集定义、Runtime 数据和就地集成说明；不要把 **.buildpipeline**、**Build**、**Library**、**Temp**、Provider 输出或其他项目的配置资产当作模块模板。为新项目创建自己的 **BuildData** 与 Provider 配置，纳入版本控制，并在目标平台完成至少一次 Clean Build、一次适用的 Incremental Build、一次强中断恢复和一次 CI Artifact Restore 验证。

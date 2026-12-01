@@ -139,7 +139,7 @@ namespace Build.Pipeline.Editor
                 BuildWorkspaceService.EnsureReady(request.ProjectRoot);
                 projectSettingsGuard = ProjectSettingsStateGuard.Capture(
                     request.ProjectRoot);
-                ValidateRequestBoundary(request);
+                ValidateRequestBoundary(request, runId);
                 BuildRecipeProvenanceCapture preflightProvenance =
                     BuildRecipeProvenanceCapture.Capture(request);
                 context.SetRecipeProvenance(preflightProvenance.Entries);
@@ -543,6 +543,46 @@ namespace Build.Pipeline.Editor
             }
         }
 
+        // Capture once at the build boundary and
+        // archive the decisions under the same run id as the result manifest.
+        private static void ValidateIntegrationCompatibility(BuildRequest request, string runId)
+        {
+            IReadOnlyList<IntegrationCompatibilityDecision> decisions;
+            try
+            {
+                decisions = IntegrationCompatibilityRegistry.BeginBuildEnvironment();
+            }
+            catch (Exception exception)
+            {
+                throw new BuildFailedException(
+                    "Integration compatibility resolution failed: " + exception.Message);
+            }
+
+            for (int index = 0; index < decisions.Count; index++)
+            {
+                if (decisions[index].BlocksBuild)
+                {
+                    throw new BuildFailedException(
+                        "Integration compatibility check failed for '"
+                        + decisions[index].ProbeId + "': "
+                        + decisions[index].Reason);
+                }
+            }
+
+            try
+            {
+                IntegrationCompatibilityEvidenceStore.Write(
+                    request.ProjectRoot,
+                    decisions,
+                    runId);
+            }
+            catch (Exception)
+            {
+                // Compatibility evidence is diagnostic. The decisions above are
+                // already enforced by each integration's own build callbacks.
+            }
+        }
+
         private static bool PathsEqual(string left, string right)
         {
             return string.Equals(
@@ -553,9 +593,10 @@ namespace Build.Pipeline.Editor
                     : StringComparison.Ordinal);
         }
 
-        private void ValidateRequestBoundary(BuildRequest request)
+        private void ValidateRequestBoundary(BuildRequest request, string runId)
         {
             EnsureEditorIsIdle();
+            ValidateIntegrationCompatibility(request, runId);
 
             if (!BuildCommandLine.IsSupportedBuildTarget(request.Target))
             {

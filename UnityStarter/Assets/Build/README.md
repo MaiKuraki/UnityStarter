@@ -6,7 +6,7 @@
 
 The module is provider-neutral. Addressables, YooAsset, HybridCLR, Obfuz, and other optional products are connected through typed configuration assets and isolated adapters. Removing an optional package must not break the core build assembly; selecting an unavailable provider must instead produce an actionable preflight error before mutation.
 
-> **Current checkout:** the package manifest does not install Addressables, YooAsset, HybridCLR, Obfuz, or Obfuz4HybridCLR. Their behavior described below is based on the current integration source and static API review. It is not evidence that those optional assemblies compile, that a vendor build succeeds, or that a target Player can load the result. The installed Performance Testing package is handled separately by its Player guard.
+> **Optional integrations:** Addressables, YooAsset, HybridCLR, Obfuz and Obfuz4HybridCLR are discovered at runtime. Removing a package must not break the core assembly; selecting an unavailable provider fails preflight before any state change. Each supported target still needs vendor build and runtime qualification.
 
 ## Contents
 
@@ -39,7 +39,7 @@ The module gives Editor users and CI agents one source of truth for product iden
 
 These are selections over one pipeline. There is no separate content-only runner or CI-specific recipe format.
 
-The pipeline deliberately stops at validated local artifacts. Store upload, CDN deployment, code signing, credential management, environment promotion, and live rollback orchestration belong to subsequent release stages that consume a successful terminal manifest.
+The pipeline stops at validated local artifacts. Upload to a store, CDN deployment, code signing, credential management, environment promotion, and live rollback orchestration belong to subsequent release stages that consume a successful terminal manifest.
 
 ## 2. Getting started
 
@@ -122,15 +122,27 @@ Use **Advanced DAG & CI** for multiple providers, multiple hot-update channels, 
 
 ### Assign typed configuration assets
 
-The standard cards accept drag-and-drop references and provide **Create** actions.
+Configuration assets are persistent `ScriptableObject` assets selected by a `BuildData` profile through serialized references. Create them from the card that owns the reference. The full procedure, creation rules, verification steps and diagnostics are in [Configuration assets](CONFIGURATION.md).
 
-| Built-in step | Configuration | Multiplicity |
-| --- | --- | --- |
-| `player` | Optional `PlayerBuildConfiguration`; null builds an unextended Player | Single |
-| `asset-content` | Required provider-specific `AssetContentBuildConfiguration` | Multiple |
-| `hot-update` | Required provider-specific `HotUpdateBuildConfiguration` | Multiple |
+| Built-in step | Configuration | Required | Multiplicity |
+| --- | --- | --- | --- |
+| `player` | `PlayerBuildConfiguration` | No | Single |
+| `asset-content` | Provider-specific `AssetContentBuildConfiguration` | Yes | Multiple |
+| `hot-update` | Provider-specific `HotUpdateBuildConfiguration` | Yes | Multiple |
 
-When a base configuration is abstract, **Create** lists only concrete providers registered in the current Editor. If no compatible adapter is available, the menu stays unavailable instead of producing an invalid asset. Creation refuses to overwrite an existing path.
+1. **Player without extensions.** Leave the `player` card `Configuration` field empty. The card reports `Included / no config` and the build produces an unextended Player.
+2. **Required step configuration.** Click **Create** on the owning card. When the base type is abstract, select a concrete registered provider, then choose a version-controlled `.asset` path. The asset and its reference are written in one operation. An existing asset can be dragged into the field instead.
+3. **Player extensions.** Click **Add optional** on the `player` card to create a `PlayerBuildConfiguration`, then open it and add provider markers from the **Ordered Player Extensions** list. List order is execution order; vendor parameters stay in vendor settings.
+
+The global `Assets/Create` menu exposes profiles and configuration types that are valid on their own. Provider markers set `AllowStandaloneCreation = false` and are created from the extension list only.
+
+Every card creation path runs through `BuildConfigurationAssetFactory`: the type must be the primary class of a same-named `.cs` file, the saved YAML must contain a `MonoScript` GUID, and the created asset is rolled back if validation or assignment fails. Use `Build > Pipeline > Configuration Assets` for a read-only project-wide audit; it reports `ROOT`, `WIRED`, `ORPHAN` and `BROKEN` and lists the profiles that reach each asset. The same information appears in each configuration Inspector header.
+
+| Relationship | Meaning |
+| --- | --- |
+| `BuildData` → invocation `configuration` | Which typed config one step uses |
+| `PlayerBuildConfiguration` → `extensions` | Ordered provider opt-ins around `BuildPlayer` |
+| extension marker → vendor settings | Selection lives in the asset; tuning stays with the vendor |
 
 ### Read readiness and save authoring
 
@@ -169,7 +181,7 @@ Minimal Windows example:
 ```bat
 "<Unity.exe>" ^
   -batchmode -nographics ^
-  -projectPath "<Repository>\UnityStarter" ^
+  -projectPath "<UnityProject>" ^
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
   -buildTarget Win64 ^
   -pipelineProfile Assets/Settings/Build/WindowsRelease.asset ^
@@ -241,7 +253,7 @@ flowchart LR
 
 The graph compiler validates invocation IDs, configuration types, step multiplicity, missing dependency targets, duplicate edges, self-dependencies, selected `Required` membership, and cycles. It performs a stable topological sort; independent ready nodes are ordered by Invocation ID. The serialized list is an authoring container, not execution order.
 
-Execution is intentionally serial. Unity global state, `AssetDatabase`, PlayerSettings, most provider settings, and publication decisions are process-global or main-thread-affine. Hardware utilization inside individual builds is delegated to Unity and the selected provider. Scale platform/profile matrices horizontally across isolated Unity workspaces rather than running two mutating pipelines in one checkout.
+Execution is serial. Unity global state, `AssetDatabase`, PlayerSettings, most provider settings, and publication decisions are process-global or main-thread-affine. Hardware utilization inside individual builds is delegated to Unity and the selected provider. Scale platform/profile matrices horizontally across isolated Unity workspaces rather than running two mutating pipelines in one checkout.
 
 ### Dynamic run requirements
 
@@ -295,11 +307,11 @@ Preflight captures invocation ID, step type, incrementality, dependencies, confi
 
 The full result manifest records the compiled order, request identity, build purpose, release-baseline policy eligibility, step outcomes, provider results, warnings, outputs, normalized failures, source/CI identity, and a redacted source-workspace snapshot.
 
-All Build-owned JSON uses one current-only document contract. Each document begins with an exact `documentType`, rejects duplicate or unknown members, comments, invalid token types, excessive depth, and trailing content, and additionally carries ownership checksums or tree identities where recovery or deletion authorization requires them. The pipeline contains no historical readers, numeric wire versions, automatic migration, or compatibility DTOs. An artifact that does not match the current contract is rejected without mutation.
+Each Build-owned evidence family uses one document contract. Each document begins with an exact `documentType`, rejects duplicate or unknown members, comments, invalid token types, excessive depth, and trailing content, and carries ownership checksums or tree identities where recovery or deletion authorization requires them. The pipeline contains no historical readers, numeric wire versions, automatic migration, or compatibility DTOs. An artifact that does not match the current contract is rejected without mutation.
 
-This policy applies only to Build-owned, reproducible state: results, journals, ownership markers, publication manifests, and release baselines. It does not replace application versions, package versions, source revisions, provider compatibility identities, or Unity's required `.meta` file format. Before updating the Build module, Workspace Health must be `Clean`; recover pending transactions and remove obsolete reproducible outputs with the checkout and ownership-aware tools that created them. If obsolete evidence remains after the update, the current pipeline rejects it without mutation. Return to the originating checkout to recover or clean it, or quarantine it only after an explicit ownership review, then perform a Clean build. Never reinterpret or adopt old artifacts in place.
+This policy applies only to Build-owned, reproducible state: results, journals, ownership markers, publication manifests, and release baselines. It does not replace application versions, package versions, source revisions, provider compatibility identities, or Unity's required `.meta` file format. Before updating the Build module, Workspace Health must be `Clean`; recover pending transactions and remove stale reproducible outputs with the ownership-aware tools that created them. If stale evidence remains after the update, the pipeline rejects it without mutation. Return to the originating checkout to recover or clean it, or quarantine it only after an explicit ownership review, then perform a Clean build. Never reinterpret or adopt old artifacts in place.
 
-### Current architectural limits
+### Architectural limits
 
 - There is no parallel DAG scheduler or cooperative step cancellation token.
 - The pipeline does not synchronously switch the active build target.
@@ -483,7 +495,7 @@ Build/Bundles/<invocation-id>/<BuildTarget>/
   .buildpipeline-owner.json
 ```
 
-Windows MAX_PATH note: the staged publication layout reserves 174 characters below the publication root — the build-target directory, the `.stage-<transaction id>` suffix, and the deepest artifact path — with the per-layout breakdown documented on `AddressablesBuilder.PublicationStagingPathReserve`. Keep the repository checkout shallow so `project root + Publication Root + 174` stays within 259 characters; otherwise preflight fails fast with the exact per-machine budget and the largest usable configured root. Configure a shorter `Publication Root` (for example `Build/Bundles`) when a checkout is deep.
+Windows MAX_PATH note: the staged publication layout reserves 174 characters below the publication root for the build-target directory, the `.stage-<transaction id>` suffix, and the deepest artifact path. The per-layout breakdown is documented on `AddressablesBuilder.PublicationStagingPathReserve`. Keep the repository checkout shallow so `project root + Publication Root + 174` stays within 259 characters; otherwise preflight fails fast with the exact per-machine budget and the largest usable configured root. Configure a shorter `Publication Root` (for example `Build/Bundles`) when a checkout is deep.
 
 
 `AddressablesArtifacts.json` records target, mode, versions, profile, catalog identity, and a size/SHA-256 inventory. Hashes support integrity and provenance; they are not signatures. A Clean invocation may feed Player, and the Player session suppresses Addressables' automatic duplicate content hook. Player Only also installs the transactional suppression guard when Addressables is available, so Unity cannot silently build stale or unselected Addressables content.
@@ -528,7 +540,7 @@ Bundled modes:
 
 Only a package with a bundled copy mode opens a temporary Player session. `ReplaceExactVersion` may replace only the exact build-owned package-version destination; use a new version for normal release CI.
 
-Both modes retain YooAsset's native cache and deliberately avoid `ClearBuildCacheFiles`, which deletes historical versions. The current adapter passes the same native parameters for Clean and Incremental. Incremental is therefore a cache-reuse policy, not a guarantee of a provider-native delta package.
+Both modes retain YooAsset's native cache and do not call `ClearBuildCacheFiles`, which deletes historical versions. The adapter passes the same native parameters for Clean and Incremental. Incremental is therefore a cache-reuse policy, not a guarantee of a provider-native delta package.
 
 The Build module provides cryptography contracts, not algorithms or secrets. A product extension derives `YooAssetCryptographyConfiguration`, registers a stable adapter/runtime decrypt contract, implements `IYooAsset3CryptographyAdapter`, and ships the matching runtime decryptor. Do not store keys in `EditorPrefs`, class-name strings, BuildData, logs, or committed configuration assets.
 
@@ -543,7 +555,7 @@ The Build module provides cryptography contracts, not algorithms or secrets. A p
 
 Provider journals live under `.buildpipeline/transactions/addressables*` and `.buildpipeline/transactions/yooasset3/<invocation-id>`. After interruption, recover before switching target, changing packages, or retrying. Addressables file recovery does not require Addressables to remain installed; YooAsset recovery is in its version-gated assembly, so retain or reinstall a compatible package until recovery completes.
 
-The current checkout has not compiled or executed either optional provider. A YooAsset version-gated publication test also contains an `AssetContentBuildRequest` call that omits the required invocation ID; the optional test assembly must not be reported as passing until that call is corrected and tests run with the supported package.
+Optional test assemblies compile only when their gated package is installed. Run them against the supported package version and a target build before treating provider behavior as verified.
 
 Detailed integration manuals:
 
@@ -626,13 +638,12 @@ The combined hot-update provider shares HybridCLR output ownership and recovery,
 
 Player obfuscation is an ordered Player extension:
 
-1. Create `PlayerBuildConfiguration`.
-2. Create `CycloneGames/Build/Player Extensions/Obfuz`.
-3. Add the extension to the ordered list and assign the Player config.
-4. Save and enable the durable vendor Player pipeline in `ProjectSettings/Obfuz.asset`.
-5. Generate the Encryption VM before preflight.
+1. Create or select a `PlayerBuildConfiguration` on the `player` card. Leave the player configuration null when Player obfuscation is not required.
+2. In that configuration's Inspector, use the extension list **Add → Obfuz**. This creates the marker and writes the reference in one operation. The marker has no standalone `CreateAssetMenu`.
+3. Save and enable the durable vendor Player pipeline in `ProjectSettings/Obfuz.asset`.
+4. Generate the Encryption VM before preflight.
 
-The pipeline does not toggle the vendor's durable setting. When the extension is selected, the setting must be enabled; when it is not selected, an installed Obfuz Player pipeline must be disabled. This prevents machine-local vendor state from changing an undocumented build.
+The pipeline does not toggle the vendor's durable setting. An enabled setting with no selected extension fails preflight; a selected extension with a disabled setting fails preflight. See [Configuration assets](CONFIGURATION.md) for the authoring path.
 
 | Hot Update config | Player extension | Hot DLLs | Player |
 | --- | --- | --- | --- |
@@ -643,11 +654,11 @@ The pipeline does not toggle the vendor's durable setting. When the extension is
 
 ### Provider constraints and Performance Testing
 
-Current HybridCLR APIs use one process-global generation/output state. A run containing more than one HybridCLR-family invocation is rejected. The current API also cannot consume invocation-local `ENABLE_CHEAT` for a dependent Player, so HybridCLR + Player + Cheat is rejected. Hot Update Only does not consume the Player Cheat request.
+HybridCLR APIs use one process-global generation/output state. A run containing more than one HybridCLR-family invocation is rejected. The API also cannot consume invocation-local `ENABLE_CHEAT` for a dependent Player, so HybridCLR + Player + Cheat is rejected. Hot Update Only does not consume the Player Cheat request.
 
-Performance Testing is an automatic Player guard, not a recipe invocation. The current checkout installs `com.unity.test-framework.performance` 3.5.0; the guard recognizes the audited 3.5.x contract. It transactionally protects its two generated `Assets/Resources/*.json` files, their meta files, `Assets/Resources.meta`, and the package cleanup preference. A missing package is a no-op; an installed non-3.5.x version blocks Player builds pending review. Non-Player jobs do not activate this guard.
+Performance Testing is an automatic Player guard, not a recipe invocation. A compatibility decision selects one of four policies: `Active` runs the guarded transaction that protects the generated `Assets/Resources/*.json` files, their meta files, `Assets/Resources.meta`, and the package cleanup preference; `Inert` mounts no guard; `Passive` is zero-write with a diagnostic; `Blocked` fails before mutation. Unmatched Unity and package versions resolve to `Passive`. See [Integration compatibility](COMPATIBILITY.md). Non-Player jobs do not activate this guard.
 
-HybridCLR, Obfuz, and Obfuz4HybridCLR are not installed in the current manifest. Static source inspection and package-independent transaction tests do not prove IL2CPP/AOT behavior, runtime loading, transformations, stripping, signing, or clean-agent CI.
+Static source inspection and package-independent transaction tests do not prove IL2CPP/AOT behavior, runtime loading, transformations, stripping, signing, or clean-agent CI.
 
 Detailed manuals:
 
@@ -655,6 +666,8 @@ Detailed manuals:
 - [HybridCLR + Obfuz](Editor/BuildPipeline/Integrations/HybridCLRObfuz/README.md)
 - [Obfuz Player](Editor/BuildPipeline/Integrations/Obfuz/README.md)
 - [Performance Testing](Editor/BuildPipeline/Integrations/PerformanceTesting/README.md)
+- [Configuration assets](CONFIGURATION.md)
+- [Integration compatibility](COMPATIBILITY.md)
 
 ## 7. CI/CD
 
@@ -683,10 +696,10 @@ This shell check is defense in depth, not the release gate. The pipeline capture
 ```bat
 "%UNITY_EDITOR%" ^
   -batchmode -nographics ^
-  -projectPath "<repo-root>\UnityStarter" ^
+  -projectPath "<UnityProject>" ^
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
   -buildTarget Win64 ^
-  -pipelineProfile "Assets/UnityStarter/Editor/Build/BuildData.asset" ^
+  -pipelineProfile "Assets/Settings/Build/BuildData.asset" ^
   -pipelineBuildNumber 1204 ^
   -pipelineCiProvider GenericCI ^
   -pipelineCiRunId run-1204 ^
@@ -706,20 +719,20 @@ Resolution order:
 Saved recipe:
 
 ```text
--pipelineProfile Assets/UnityStarter/Editor/Build/BuildData.asset
+-pipelineProfile Assets/Settings/Build/BuildData.asset
 ```
 
 Content only:
 
 ```text
--pipelineProfile Assets/UnityStarter/Editor/Build/BuildData.asset
+-pipelineProfile Assets/Settings/Build/BuildData.asset
 -pipelineSelect asset-content
 ```
 
 Content plus hot update:
 
 ```text
--pipelineProfile Assets/UnityStarter/Editor/Build/BuildData.asset
+-pipelineProfile Assets/Settings/Build/BuildData.asset
 -pipelineSelect hot-update
 -pipelineSelect asset-content
 ```
@@ -740,7 +753,7 @@ Config paths must refer to persistent main assets below `Assets/`; sub-assets, t
 
 ```text
 -pipelineOutputRoot Build
--pipelineOutput Build/CI/Win64/UnityStarter.exe
+-pipelineOutput Build/CI/Win64/<Product>.exe
 ```
 
 External output requires `-pipelineAllowExternalOutput` and still passes path, redirection, ownership, and deletion-boundary validation. Workspace-local output is preferred; let CI publish it afterward.
@@ -775,17 +788,17 @@ The application version is exactly `major.minor.patch`; the package version appe
 ```bat
 "%env.UNITY_EDITOR%" ^
   -batchmode -nographics ^
-  -projectPath "%teamcity.build.checkoutDir%\UnityStarter" ^
+  -projectPath "%teamcity.build.checkoutDir%" ^
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
   -buildTarget Win64 ^
-  -pipelineProfile "Assets/UnityStarter/Editor/Build/BuildData.asset" ^
+  -pipelineProfile "Assets/Settings/Build/BuildData.asset" ^
   -pipelineBuildNumber "%build.counter%" ^
   -pipelineCiProvider TeamCity ^
   -pipelineCiRunId "%teamcity.build.id%" ^
   -logFile -
 ```
 
-Fail on every non-zero exit. Publish configured outputs on success and `UnityStarter/.buildpipeline/results/**` always. Do not run platform configurations against the same checkout.
+Fail on every non-zero exit. Publish configured outputs on success and `.buildpipeline/results/**` always. Do not run platform configurations against the same checkout.
 
 ### Jenkins example
 
@@ -795,10 +808,10 @@ stage('Build Win64') {
         bat '''
         "%UNITY_EDITOR%" ^
           -batchmode -nographics ^
-          -projectPath "%WORKSPACE%\UnityStarter" ^
+          -projectPath "%WORKSPACE%" ^
           -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
           -buildTarget Win64 ^
-          -pipelineProfile "Assets/UnityStarter/Editor/Build/BuildData.asset" ^
+          -pipelineProfile "Assets/Settings/Build/BuildData.asset" ^
           -pipelineBuildNumber "%BUILD_NUMBER%" ^
           -pipelineCiProvider Jenkins ^
           -pipelineCiRunId "%BUILD_TAG%" ^
@@ -807,11 +820,11 @@ stage('Build Win64') {
     }
     post {
         always {
-            archiveArtifacts artifacts: 'UnityStarter/.buildpipeline/results/**',
+            archiveArtifacts artifacts: '.buildpipeline/results/**',
                              allowEmptyArchive: true
         }
         success {
-            archiveArtifacts artifacts: 'UnityStarter/Build/**',
+            archiveArtifacts artifacts: 'Build/**',
                              fingerprint: true
         }
     }
@@ -832,7 +845,7 @@ After a hard interruption:
 ```bat
 "%UNITY_EDITOR%" ^
   -batchmode -nographics ^
-  -projectPath "<repo-root>\UnityStarter" ^
+  -projectPath "<UnityProject>" ^
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
   -pipelineRecoverOnly ^
   -logFile -
@@ -937,7 +950,7 @@ Compatibility includes an automatically derived pipeline-implementation fingerpr
 
 The started marker is removed only after the terminal manifest is durably written, deserialized, validated, and the log is flushed. Evidence begins before option parsing, so early failures still attempt a terminal result.
 
-The full result document includes `buildPurpose`, `releaseBaselinePolicyEligible`, and the `sourceWorkspace` envelope. Baseline eligibility reports only whether the request purpose and source policy may participate in a formal Release baseline; it does not claim that a HybridCLR baseline was requested, produced, or durably published. Provider-specific publication evidence remains the authority for an actual baseline. `sourceWorkspace` contains `policy`, `required`, `overallStatus`, `failureCode`, and the `trackedChanges`, `untrackedChanges`, `submodules`, and `gitLfs` components. Each component has a stable `status` plus an optional aggregate count represented by `hasChangeCount` and `changeCount`. The manifest intentionally excludes changed paths, file contents, command lines, environment values, and stderr, so it cannot become a source or credential disclosure channel.
+The full result document includes `buildPurpose`, `releaseBaselinePolicyEligible`, and the `sourceWorkspace` envelope. Baseline eligibility reports only whether the request purpose and source policy may participate in a formal Release baseline; it does not claim that a HybridCLR baseline was requested, produced, or durably published. Provider-specific publication evidence remains the authority for an actual baseline. `sourceWorkspace` contains `policy`, `required`, `overallStatus`, `failureCode`, and the `trackedChanges`, `untrackedChanges`, `submodules`, and `gitLfs` components. Each component has a stable `status` plus an optional aggregate count represented by `hasChangeCount` and `changeCount`. The manifest excludes changed paths, file contents, command lines, environment values, and stderr.
 
 The full manifest is validated against the frozen snapshot used by the runner. A `partial = true` early terminal manifest created before request or source capture omits `sourceWorkspace` because neither `policy` nor `required` is known; consumers must treat the missing field as `Unknown` and fail closed. A Runner terminal manifest whose request exists but whose workspace capture was unavailable records `Unknown/MetadataUnavailable`. Only the current `build-result` document contract is accepted for automated decisions.
 
@@ -1179,6 +1192,8 @@ Android explicit packages end in `.apk` or `.aab`; project export is a directory
 | Path | Owner and lifecycle |
 | --- | --- |
 | `.buildpipeline/transactions` | Pending durable transaction state; inspect/recover explicitly |
+| `.buildpipeline/compatibility/<runId>.json` | Archived, checksummed compatibility decisions; collect with result evidence |
+| `.buildpipeline/compatibility/active.json` | Latest decision document for tooling |
 | `.buildpipeline/results/<runId>.json` | Required retained terminal manifest |
 | `.buildpipeline/results/<runId>.started.json` | Removed only after terminal evidence confirmation |
 | `.buildpipeline/results/<runId>.log` | Retained bounded event log |
@@ -1204,21 +1219,29 @@ Result history has no automatic pruning. Transaction state and ownership sidecar
 ```text
 Assets/Build/Runtime/Data/
 Assets/Build/Editor/BuildPipeline/Authoring/
+Assets/Build/Editor/BuildPipeline/Authoring/Content/
+Assets/Build/Editor/BuildPipeline/Authoring/Player/
+Assets/Build/Editor/BuildPipeline/Authoring/Validation/
+Assets/Build/Editor/BuildPipeline/Core/Capabilities/
+Assets/Build/Editor/BuildPipeline/Core/Compatibility/
 Assets/Build/Editor/BuildPipeline/Core/Contracts/
 Assets/Build/Editor/BuildPipeline/Core/Discovery/
 Assets/Build/Editor/BuildPipeline/Core/Execution/
 Assets/Build/Editor/BuildPipeline/Core/Policies/
 Assets/Build/Editor/BuildPipeline/Core/Recovery/
 Assets/Build/Editor/BuildPipeline/Core/Results/
+Assets/Build/Editor/BuildPipeline/Core/State/
 Assets/Build/Editor/BuildPipeline/Core/Transactions/
 Assets/Build/Editor/BuildPipeline/Core/Validation/
 Assets/Build/Editor/BuildPipeline/EntryPoints/
+Assets/Build/Editor/BuildPipeline/Presentation/
 Assets/Build/Editor/BuildPipeline/Steps/
+Assets/Build/Editor/BuildPipeline/Steps/Player/
 Assets/Build/Editor/BuildPipeline/Integrations/
 Assets/Build/Tests/Editor/
 ```
 
-The synchronized Chinese manual is [README.SCH.md](README.SCH.md). The architecture scan starts at [`.omm/overall-architecture/diagram.mmd`](../../../.omm/overall-architecture/diagram.mmd).
+The synchronized Chinese manual is [README.SCH.md](README.SCH.md). Configuration asset authoring is documented in [CONFIGURATION.md](CONFIGURATION.md) and [CONFIGURATION.SCH.md](CONFIGURATION.SCH.md). Integration compatibility is documented in [COMPATIBILITY.md](COMPATIBILITY.md) and [COMPATIBILITY.SCH.md](COMPATIBILITY.SCH.md). Provider-specific setup is documented in the `Editor/BuildPipeline/Integrations/*/README.md` files.
 
 ## 11. Troubleshooting
 
@@ -1256,7 +1279,7 @@ A platform switch does not make earlier durable state safe. The next run inspect
 
 ### VersionInfo or Resources remains
 
-Normal success/handled failure restores prior asset/meta and removes only transaction-created empty folders. Hard interruption leaves the journal for recovery. Unknown files, changed meta identity, or competing edits intentionally stop cleanup. Inspect Workspace Health before moving or deleting anything.
+Normal success/handled failure restores prior asset/meta and removes only transaction-created empty folders. Hard interruption leaves the journal for recovery. Unknown files, changed meta identity, or competing edits stop cleanup. Inspect Workspace Health before moving or deleting anything.
 
 ### Addressables
 
@@ -1281,7 +1304,7 @@ Normal success/handled failure restores prior asset/meta and removes only transa
 
 ### Unportable asset names
 
-A name can be legal in the working copy and still fail after the build. Unity copies `Assets/StreamingAssets` verbatim into the Player, so those names become part of the shipped artifact and are addressed by name at runtime; Android reads them through the APK zip index, WebGL through a URL, and Windows build agents still reach MAX_PATH-limited Win32 APIs. A name authored on a case-insensitive volume can additionally collide or disappear on a case-sensitive checkout.
+A name can be legal in the working copy and still fail after the build. Unity copies `Assets/StreamingAssets` verbatim into the Player, so those names become part of the shipped artifact and are addressed by name at runtime; Android reads them through the APK zip index, WebGL through a URL, and Windows build agents still reach MAX_PATH-limited Win32 APIs. A name authored on a case-insensitive volume can collide or disappear on a case-sensitive checkout.
 
 Two checks cover this, at different scopes:
 
@@ -1304,7 +1327,7 @@ The segment rules are:
 | Segment length | More than 255 UTF-8 bytes in one segment |
 | Path length | A composed absolute path beyond the 259-character Win32 MAX_PATH budget |
 
-Names Unity itself ignores during import — anything starting with `.` or ending with `~`, such as a UPM `Samples~` folder — are counted separately and never reported as findings. Symbolic links and junctions are not followed, because the check must stay inside the declared scope; they are reported as a count instead.
+Names Unity itself ignores during import, such as entries starting with `.` or ending with `~` (a UPM `Samples~` folder), are counted separately and never reported as findings. Symbolic links and junctions are not followed, because the check must stay inside the declared scope; they are reported as a count instead.
 
 The audit is bounded: it stops at an entry budget, caps details at a finding budget while still counting the remainder, sorts entries ordinally for reproducible CI reports, and treats an unreadable directory as a permissions problem rather than a naming problem.
 

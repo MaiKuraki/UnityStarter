@@ -2,7 +2,7 @@
 
 Addressables Integration 实现通用 `asset-content` Provider Contract。它调用受支持的 Unity Addressables Editor API，将内容绑定到 Pipeline 拥有的版本，发布经过验证的 Artifact Tree，并通过持久事务保护 Addressables Settings 与 Publication Output。
 
-> **当前 checkout：** `Packages/manifest.json` 与 `Packages/packages-lock.json` 均未包含 `com.unity.addressables`。Integration 通过反射边界保持可编译，但本 checkout 未执行 Addressables Content Build、Player Build 或 Runtime Load。下文描述的是当前源码契约与静态测试证据。
+> **可选集成：** 安装 `com.unity.addressables` 后该 Provider 才可用。Build 核心程序集不依赖该包的编译期类型；选中不可用的 Provider 会在状态修改前由 Preflight 拒绝。
 
 ## 职责与边界
 
@@ -129,7 +129,7 @@ CI 流程：
 
 ~~~text
 "<UnityEditor>" -batchmode -quit \
-  -projectPath "<repo-root>/UnityStarter" \
+  -projectPath "<UnityProject>" \
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine \
   -buildTarget "<BuildTarget>" \
   -pipelineProfile "Assets/<path-to-BuildData>.asset"
