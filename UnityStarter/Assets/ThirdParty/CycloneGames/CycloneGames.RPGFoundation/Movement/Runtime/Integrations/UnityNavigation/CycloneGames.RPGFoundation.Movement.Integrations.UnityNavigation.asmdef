@@ -2,9 +2,10 @@
     "name": "CycloneGames.RPGFoundation.Movement.Integrations.UnityNavigation",
     "rootNamespace": "CycloneGames.RPGFoundation.Movement.Integrations.UnityNavigation",
     "references": [
+        "Unity.Mathematics",
+        "Unity.AI.Navigation",
         "CycloneGames.RPGFoundation.Movement.Core",
         "CycloneGames.RPGFoundation.Movement.Runtime",
-        "Unity.AI.Navigation",
         "CycloneGames.Logging.Core"
     ],
     "includePlatforms": [],
