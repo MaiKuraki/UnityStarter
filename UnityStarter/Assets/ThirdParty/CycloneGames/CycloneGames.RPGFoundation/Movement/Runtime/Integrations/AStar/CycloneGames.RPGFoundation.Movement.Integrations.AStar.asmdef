@@ -2,12 +2,13 @@
     "name": "CycloneGames.RPGFoundation.Movement.Integrations.AStar",
     "rootNamespace": "CycloneGames.RPGFoundation.Movement.Integrations.AStar",
     "references": [
+        "Unity.Mathematics",
+        "CycloneGames.Logging.Core",
         "CycloneGames.RPGFoundation.Movement.Core",
         "CycloneGames.RPGFoundation.Movement.Runtime",
         "AstarPathfindingProject",
-        "PackageTools",
         "Drawing",
-        "CycloneGames.Logging.Core"
+        "PackageTools"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

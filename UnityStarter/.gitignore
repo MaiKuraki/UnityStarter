@@ -97,6 +97,10 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
 
+# YooAsset built-in bundle copy output
+/[Aa]ssets/[Ss]treamingAssets/yoo.meta
+/[Aa]ssets/[Ss]treamingAssets/yoo/
+
 # Package lock
 /[Pp]ackages/packages-lock.json
 
@@ -177,3 +181,6 @@ AppLog.txt
 # DataTable local .NET tool build cache
 /Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/bin/
 /Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/obj/
+
+# BuildPipeline
+.buildpipeline/
