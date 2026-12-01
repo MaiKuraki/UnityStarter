@@ -170,7 +170,7 @@ namespace CycloneGames.RPGFoundation.Movement.Integrations.AStar
                 return;
 
             Vector3 targetWaypoint = _currentPath.vectorPath[_currentWaypoint];
-            Vector3 direction = CurrentDirection;
+            Vector3 direction = CurrentDirection.ToVector3();
 
             float waypointDist = is2DMode
                 ? Vector2.Distance(transform.position, targetWaypoint)
