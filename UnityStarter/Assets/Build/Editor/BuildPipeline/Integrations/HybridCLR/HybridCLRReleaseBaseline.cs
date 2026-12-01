@@ -1013,11 +1013,12 @@ namespace Build.Pipeline.Editor
 
         private static string ComputeHybridCLRSettingsHash()
         {
-            Type settingsUtilType = ReflectionCache.GetType("HybridCLR.Editor.SettingsUtil");
+            Type settingsUtilType = HybridCLRPackageApi.SettingsUtil;
             if (settingsUtilType == null)
             {
                 throw new InvalidOperationException(
-                    "HybridCLR SettingsUtil is unavailable while computing release-baseline compatibility.");
+                    "HybridCLR SettingsUtil is unavailable while computing release-baseline compatibility. "
+                    + HybridCLRPackageApi.DescribeResolution());
             }
 
             PropertyInfo property = ReflectionCache.GetProperty(
@@ -1042,11 +1043,12 @@ namespace Build.Pipeline.Editor
 
         private static string GetHybridCLRPackageIdentity()
         {
-            Type settingsUtilType = ReflectionCache.GetType("HybridCLR.Editor.SettingsUtil");
+            Type settingsUtilType = HybridCLRPackageApi.SettingsUtil;
             if (settingsUtilType == null)
             {
                 throw new InvalidOperationException(
-                    "HybridCLR SettingsUtil is unavailable while computing package identity.");
+                    "HybridCLR SettingsUtil is unavailable while computing package identity. "
+                    + HybridCLRPackageApi.DescribeResolution());
             }
 
             Assembly assembly = settingsUtilType.Assembly;

@@ -189,7 +189,6 @@ namespace Build.Pipeline.Tests.Editor
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    "HybridCLR.Editor.Commands.PrebuildCommand",
                     "Obfuz.Settings.ObfuzSettings",
                     "Obfuz4HybridCLR.PrebuildCommandExt"
                 },
