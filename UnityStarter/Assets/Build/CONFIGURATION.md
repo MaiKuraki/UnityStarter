@@ -75,9 +75,11 @@ The most specific `[CustomEditor]` owns the layout. Open provider base types use
 | --- | --- |
 | `HotUpdateBuildConfiguration` | Generic provider fallback |
 | `AssetContentBuildConfiguration` | Generic provider fallback |
+| `AtlasPipelineBuildConfiguration` | Generic provider fallback |
 | `PlayerBuildExtensionConfiguration` | Shared marker Inspector |
 | `YooAssetCryptographyConfiguration` | Generic cryptography fallback |
 | `HybridCLRBuildConfiguration` | Specialized Inspector plus provider-specific fields |
+| `CycloneGamesAtlasPipelineBuildConfiguration` | Atlas mode, package API readiness, project assets, and processing guidance |
 
 Specialized Editors declare fields they draw. `BuildInspectorSerializedFields` draws every remaining visible serialized field once, including inherited and subclass `[SerializeField]` members. It ignores `[HideInInspector]` and `m_Script`.
 

@@ -1,0 +1,22 @@
+{
+    "name": "Build.Pipeline.Integrations.AtlasPipeline.Tests.Editor",
+    "rootNamespace": "Build.Pipeline.Editor.Integrations.AtlasPipeline.Tests",
+    "references": [
+        "Build.Pipeline.Editor",
+        "Build.Pipeline.Integrations.AtlasPipeline.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

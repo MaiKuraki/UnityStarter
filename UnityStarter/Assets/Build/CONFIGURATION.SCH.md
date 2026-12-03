@@ -75,9 +75,11 @@ Extension Adapter 按 Selection 顺序启动，并在 `BuildPlayer` 后按相反
 | --- | --- |
 | `HotUpdateBuildConfiguration` | Provider 通用 fallback |
 | `AssetContentBuildConfiguration` | Provider 通用 fallback |
+| `AtlasPipelineBuildConfiguration` | Provider 通用 fallback |
 | `PlayerBuildExtensionConfiguration` | Marker 共享 Inspector |
 | `YooAssetCryptographyConfiguration` | Cryptography 通用 fallback |
 | `HybridCLRBuildConfiguration` | 专用 Inspector 与 Provider-Specific Fields |
+| `CycloneGamesAtlasPipelineBuildConfiguration` | Atlas 模式、Package API 状态、项目资产与处理说明 |
 
 专用 Editor 声明自己负责的字段；`BuildInspectorSerializedFields` 再从当前具体类型中发现其余可见 Serialized Field 并只绘制一次，包括父类与子类 `[SerializeField]`。`[HideInInspector]` 与 `m_Script` 会被排除。
 

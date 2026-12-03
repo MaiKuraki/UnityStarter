@@ -19,16 +19,38 @@ namespace CycloneGames.AtlasPipeline.Tests
     [TestFixture]
     public sealed class AtlasRuleLifecycleTests
     {
+        private const string TestRoot = "Assets/__AtlasRuleLifecycleTests__";
+        private const string TestSettingsPath =
+            TestRoot + "/AtlasPipelineSettings.asset";
+        private const string TestRuleFolder = TestRoot + "/AtlasRules";
+
         private readonly List<string> _createdAssetPaths = new List<string>();
         private readonly List<string> _tempFolders = new List<string>();
         private Func<bool> _originalBatchModeProvider;
+        private string _originalSettingsPathOverride;
+        private string _originalSettingsSearchRootOverride;
+        private string _originalRuleFolderOverride;
 
         [SetUp]
         public void SetUp()
         {
             // The test runner executes in batch mode; these tests exercise interactive creation.
             _originalBatchModeProvider = AtlasPipeline.BatchModeProvider;
+            _originalSettingsPathOverride = AtlasPipeline.SettingsAssetPathOverride;
+            _originalSettingsSearchRootOverride =
+                AtlasPipeline.SettingsSearchRootOverride;
+            _originalRuleFolderOverride = AtlasPipeline.DefaultRuleFolderOverride;
             AtlasPipeline.BatchModeProvider = () => false;
+            AtlasPipeline.SettingsAssetPathOverride = TestSettingsPath;
+            AtlasPipeline.SettingsSearchRootOverride = TestRoot;
+            AtlasPipeline.DefaultRuleFolderOverride = TestRuleFolder;
+            if (AssetDatabase.IsValidFolder(TestRoot))
+            {
+                AssetDatabase.DeleteAsset(TestRoot);
+            }
+
+            AssetDatabase.CreateFolder("Assets", "__AtlasRuleLifecycleTests__");
+            AtlasPipeline.InvalidateCache();
             AtlasPipeline.CreateDefaultSettingsAsset();
         }
 
@@ -77,9 +99,19 @@ namespace CycloneGames.AtlasPipeline.Tests
             }
 
             _tempFolders.Clear();
+
+            if (AssetDatabase.IsValidFolder(TestRoot))
+            {
+                AssetDatabase.DeleteAsset(TestRoot);
+            }
+
             AssetDatabase.Refresh();
 
             AtlasPipeline.BatchModeProvider = _originalBatchModeProvider;
+            AtlasPipeline.SettingsAssetPathOverride = _originalSettingsPathOverride;
+            AtlasPipeline.SettingsSearchRootOverride =
+                _originalSettingsSearchRootOverride;
+            AtlasPipeline.DefaultRuleFolderOverride = _originalRuleFolderOverride;
             AtlasPipeline.InvalidateCache();
         }
 
