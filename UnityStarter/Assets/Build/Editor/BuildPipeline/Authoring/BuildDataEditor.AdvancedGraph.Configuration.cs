@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using Build.Data;
 using UnityEditor;
 using UnityEditorInternal;
@@ -18,10 +17,19 @@ namespace Build.Pipeline.Editor
                 return null;
             }
 
-            return stepDescriptors.FirstOrDefault(descriptor => string.Equals(
-                descriptor.StepTypeId,
-                stepTypeId,
-                StringComparison.OrdinalIgnoreCase));
+            for (int index = 0; index < stepDescriptors.Count; index++)
+            {
+                BuildStepDescriptor descriptor = stepDescriptors[index];
+                if (string.Equals(
+                        descriptor.StepTypeId,
+                        stepTypeId,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return descriptor;
+                }
+            }
+
+            return null;
         }
 
         private void ShowCreateStepConfigurationMenu(

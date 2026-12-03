@@ -64,7 +64,8 @@ Quick Setup creates the common invocation sets:
 | `Content + Hot Update` | Hot Update, then Content |
 | `Hot Update Only` | Hot Update |
 
-Use `Advanced DAG & CI` only for custom step types, multiple provider instances, or non-standard dependencies.
+`Build Steps & Routing` is the only invocation editing surface. Use it to assign configurations
+and to handle custom step types, multiple provider instances, or non-standard dependencies.
 
 ### 5. Assign step configurations
 
@@ -81,10 +82,12 @@ Create configuration assets from the owning invocation card. The reference and a
 
 Inspector actions:
 
-- **Run Saved Recipe** runs every enabled invocation.
-- **Release** and **Development** apply the corresponding Player options.
-- **Focused Output** runs a non-Player root and its `Required` closure.
-- **Exact Invocation** runs one selected invocation and its `Required` closure.
+- **Run Saved Recipe / Distributable** contains `Qualified Release` and platform export actions.
+- **Run Saved Recipe / Local Validation** contains `Development` and `Local Release Preview`.
+- **Focused Builds** is collapsed by default and runs a bounded output without modifying the profile.
+- **Exact Invocation** expands its `Required` closure and leaves `If Selected` dependencies optional.
+
+Unsaved profile or configuration assets block every build action. Save those authoring assets first.
 
 Command-line entry point:
 

@@ -8,6 +8,9 @@ namespace Build.Pipeline.Editor
 {
     public sealed partial class BuildDataEditor
     {
+        private readonly List<string> dependencyPopupIdBuffer =
+            new List<string>();
+
         private bool HasAvailableDependency(int ownerIndex)
         {
             return FindAvailableDependencyId(ownerIndex) != null;
@@ -59,26 +62,23 @@ namespace Build.Pipeline.Editor
             EditorGUI.PropertyField(modeRect, mode, GUIContent.none);
 
             string current = targetId.stringValue?.Trim() ?? string.Empty;
-            IReadOnlyList<string> available = GetRecipeGraphSnapshot()
-                .GetAvailableDependencyIds(ownerIndex, current);
-            var ids = new List<string>(available);
-            int selected = ids.FindIndex(id => string.Equals(
-                id,
-                current,
-                StringComparison.OrdinalIgnoreCase));
-            if (selected < 0)
+            BuildDependencyPopupPresentation presentation =
+                GetDependencyPopupPresentation(
+                    ownerIndex,
+                    dependencyIndex,
+                    current);
+            int next = EditorGUI.Popup(
+                targetRect,
+                presentation.SelectedIndex,
+                presentation.Ids);
+            if (next >= 0
+                && next < presentation.Ids.Length
+                && next != presentation.SelectedIndex
+                && !presentation.Ids[next].StartsWith(
+                    "<",
+                    StringComparison.Ordinal))
             {
-                ids.Add(string.IsNullOrWhiteSpace(current)
-                    ? "<Select invocation>"
-                    : "<Missing: " + current + ">");
-                selected = ids.Count - 1;
-            }
-
-            int next = EditorGUI.Popup(targetRect, selected, ids.ToArray());
-            if (next >= 0 && next < ids.Count && next != selected
-                && !ids[next].StartsWith("<", StringComparison.Ordinal))
-            {
-                targetId.stringValue = ids[next];
+                targetId.stringValue = presentation.Ids[next];
                 InvalidateRecipeGraphSnapshot();
             }
 
@@ -87,6 +87,85 @@ namespace Build.Pipeline.Editor
                 dependencies.DeleteArrayElementAtIndex(dependencyIndex);
                 InvalidateRecipeGraphSnapshot();
             }
+        }
+
+        private BuildDependencyPopupPresentation
+            GetDependencyPopupPresentation(
+                int ownerIndex,
+                int dependencyIndex,
+                string currentInvocationId)
+        {
+            long key =
+                ((long)ownerIndex << 32)
+                | (uint)dependencyIndex;
+            if (dependencyPopupPresentations.TryGetValue(
+                    key,
+                    out BuildDependencyPopupPresentation presentation)
+                && string.Equals(
+                    presentation.CurrentInvocationId,
+                    currentInvocationId,
+                    StringComparison.Ordinal))
+            {
+                return presentation;
+            }
+
+            IReadOnlyList<string> available =
+                GetRecipeGraphSnapshot().GetAvailableDependencyIds(
+                    ownerIndex,
+                    currentInvocationId);
+            dependencyPopupIdBuffer.Clear();
+            for (int index = 0; index < available.Count; index++)
+            {
+                dependencyPopupIdBuffer.Add(available[index]);
+            }
+
+            int selected = -1;
+            for (int index = 0;
+                 index < dependencyPopupIdBuffer.Count;
+                 index++)
+            {
+                if (string.Equals(
+                        dependencyPopupIdBuffer[index],
+                        currentInvocationId,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    selected = index;
+                    break;
+                }
+            }
+
+            if (selected < 0)
+            {
+                dependencyPopupIdBuffer.Add(
+                    string.IsNullOrWhiteSpace(currentInvocationId)
+                        ? "<Select invocation>"
+                        : "<Missing: " + currentInvocationId + ">");
+                selected = dependencyPopupIdBuffer.Count - 1;
+            }
+
+            presentation = new BuildDependencyPopupPresentation(
+                currentInvocationId,
+                dependencyPopupIdBuffer.ToArray(),
+                selected);
+            dependencyPopupPresentations[key] = presentation;
+            return presentation;
+        }
+
+        private sealed class BuildDependencyPopupPresentation
+        {
+            public BuildDependencyPopupPresentation(
+                string currentInvocationId,
+                string[] ids,
+                int selectedIndex)
+            {
+                CurrentInvocationId = currentInvocationId;
+                Ids = ids;
+                SelectedIndex = selectedIndex;
+            }
+
+            public string CurrentInvocationId { get; }
+            public string[] Ids { get; }
+            public int SelectedIndex { get; }
         }
 
         private bool WouldCreateDependencyCycle(int ownerIndex, string candidateId)

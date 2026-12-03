@@ -298,18 +298,22 @@ namespace Build.Pipeline.Editor
                 showSourceQualification,
                 BuildInspectorUi.SafetyColor,
                 GetSourceQualificationInspectorStatus(),
-                "Read-only source-control evidence and the effective Release, Development, and Local Optimized Preview policies.");
+                "Read-only source-control evidence and the effective Release, Development, and Local Release Preview policies.");
             if (!showSourceQualification)
             {
                 return;
             }
 
             BuildInspectorUi.BeginPanel();
+            BuildInspectorUi.DrawSubsectionLabel(
+                "Policy",
+                addTopSpacing: false);
             BuildInspectorUi.DrawResponsivePropertyField(
                 sourceCleanlinessPolicy,
                 SourceCleanlinessPolicyLabel);
             RefreshSourceWorkspaceDecisionsIfRequired();
 
+            BuildInspectorUi.DrawSubsectionLabel("Workspace Evidence");
             BuildInspectorUi.DrawStatusRow(
                 "Provider",
                 sourceWorkspaceProviderLabel,
@@ -346,7 +350,7 @@ namespace Build.Pipeline.Editor
                         "Qualified Release",
                         releaseSourceWorkspaceDecision);
                     DrawSourceWorkspaceDecision(
-                        "Local Dirty Release",
+                        "Local Release Preview",
                         localPreviewSourceWorkspaceDecision);
                 }
                 else
@@ -358,7 +362,7 @@ namespace Build.Pipeline.Editor
                 if (!IsDirtyLocalReleasePolicy())
                 {
                     DrawSourceWorkspaceDecision(
-                        "Local Optimized Preview",
+                        "Local Release Preview",
                         localPreviewSourceWorkspaceDecision);
                 }
             }
@@ -373,9 +377,7 @@ namespace Build.Pipeline.Editor
                     "Runner validation",
                     BuildInspectorTone.Warning);
                 BuildInspectorUi.DrawStatusRow(
-                    IsDirtyLocalReleasePolicy()
-                        ? "Local Dirty Release"
-                        : "Local Optimized Preview",
+                    "Local Release Preview",
                     "Local only",
                     BuildInspectorTone.Warning);
             }
@@ -397,11 +399,9 @@ namespace Build.Pipeline.Editor
             }
 
             BuildInspectorUi.DrawMutedText(
-                "Qualified Release, focused non-Development actions, and batch-mode builds require a fresh " +
-                "verified-clean source workspace. Allow Dirty Development is an explicit local exception. " +
-                "Allow Dirty Local Release routes the interactive Release action to an isolated, " +
-                "non-distributable Clean Player. The build runner captures authoritative " +
-                "evidence at preflight and requalifies protected builds again before publication.");
+                "Qualified Release and protected focused builds require verified-clean source. " +
+                "Development and Local Release Preview are explicit local-only exceptions; " +
+                "the runner requalifies protected builds again before publication.");
             BuildInspectorUi.EndPanel();
         }
 

@@ -11,6 +11,21 @@ namespace Build.Pipeline.Editor
 {
     public sealed partial class BuildDataEditor
     {
+        private static readonly BuildInspectorCommand[]
+            WorkspaceHealthCommands =
+            {
+                new BuildInspectorCommand(
+                    0,
+                    new GUIContent(
+                        "Refresh Status",
+                        "Inspect durable transaction evidence again without changing the workspace.")),
+                new BuildInspectorCommand(
+                    1,
+                    new GUIContent(
+                        "Open Workspace Health",
+                        "Open detailed recovery evidence and explicit recovery actions."))
+            };
+
         private bool DrawWorkspaceHealth()
         {
             BuildInspectorStatus status = GetWorkspaceInspectorStatus();
@@ -40,7 +55,7 @@ namespace Build.Pipeline.Editor
             {
                 BuildInspectorUi.DrawStatusRow(
                     "Transaction Evidence",
-                    "Clean",
+                    "No pending transactions",
                     BuildInspectorTone.Ready);
                 BuildInspectorUi.DrawMutedText(workspaceSnapshot.Summary);
             }
@@ -55,20 +70,9 @@ namespace Build.Pipeline.Editor
                             : BuildInspectorTone.Warning);
             }
 
-            var commands = new[]
-            {
-                new BuildInspectorCommand(
-                    0,
-                    new GUIContent(
-                        "Refresh Status",
-                        "Inspect durable transaction evidence again without changing the workspace.")),
-                new BuildInspectorCommand(
-                    1,
-                    new GUIContent(
-                        "Open Workspace Health",
-                        "Open detailed recovery evidence and explicit recovery actions."))
-            };
-            int clicked = BuildInspectorUi.DrawCommandGrid(commands, maximumColumns: 2);
+            int clicked = BuildInspectorUi.DrawCommandGrid(
+                WorkspaceHealthCommands,
+                maximumColumns: 2);
             if (clicked == 0)
             {
                 RefreshWorkspaceSnapshot();
