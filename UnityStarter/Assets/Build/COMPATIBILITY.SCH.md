@@ -13,7 +13,17 @@
 | `Passive` | 禁止 | 不挂载 Guard，继续 |
 | `Blocked` | 禁止 | 修改前失败 |
 
-未匹配环境解析为 `Passive`。只有项目资格目录中存在匹配 Contract、Unity Stream 和 Package Release 时，`Active` 规则才保持有效；否则降级为 `Passive`。
+未匹配环境解析为 `Passive`。`Active` 规则要求 Agent 资格目录中存在匹配 Contract、Unity Stream 和 Package Release。Batch Mode 构建缺少资格记录时解析为 `Blocked`；交互式 Editor 构建缺少资格记录时使用 `Passive`，因此本地打包不依赖手工恢复 Agent 状态。
+
+Build Profile 选择执行策略：
+
+| 策略 | Batch 缺少资格 | 交互式缺少资格 |
+| --- | --- | --- |
+| `RequireQualifiedInBatch` | `Blocked` | `Passive` |
+| `AllowPassive` | `Passive` | `Passive` |
+| `RequireQualifiedAlways` | `Blocked` | `Blocked` |
+
+`RequireQualifiedInBatch` 是默认值。`AllowPassive` 适用于明确接受未挂载 Guard 的项目。`RequireQualifiedAlways` 适用于要求交互式构建也必须有 Guard 的团队。
 
 ## Build Callback
 
@@ -96,10 +106,40 @@ Probe ID 重复、构造失败或 Probe 抛异常都会产生 `Blocked`。
 ```text
 .buildpipeline/compatibility/<runId>.json
 .buildpipeline/compatibility/active.json
-.buildpipeline/compatibility/qualification.json
+<agent-config>/qualification.json                          # 通过 BUILD_PIPELINE_QUALIFICATION_PATH
+<project>/.buildpipeline/compatibility/qualification.json  # 本地回退
 ```
 
 `Write(projectRoot, decisions, runId)` 只序列化一次，并把相同字节写入归档路径和 active 路径。文档包含 `documentType`、每个 Probe 一条记录、聚合指纹和规范化校验和。
+
+Qualification Catalog 描述 Build Agent 的能力，不属于项目源码，不应提交。CI Agent 应把 `BUILD_PIPELINE_QUALIFICATION_PATH` 设置为 Checkout 之外的绝对路径。变量未设置时，本地开发使用被忽略的工作区回退路径。变量已设置但路径无效时直接失败，不回退。
+
+TeamCity 构建配置示例：
+
+```text
+BUILD_PIPELINE_QUALIFICATION_PATH=E:\Software\TeamCity\BuildAgent\conf\build-pipeline\qualification.json
+```
+
+Catalog 结构：
+
+```json
+{
+    "documentType": "integration-compatibility-qualification",
+    "schemaVersion": 1,
+    "entries": [
+        {
+            "contractId": "<contract id>",
+            "unityStream": "2022.3",
+            "packageRelease": "<package version>",
+            "evidenceSha256": "<归档资格证据的 sha256>"
+        }
+    ]
+}
+```
+
+`.buildpipeline` 本地回退路径已被 Source Qualification 忽略。
+
+BuildData Inspector 会把每个已注册集成的状态显示为 `ACTIVE`、`PASSIVE / GUARD OFF`、`INERT` 或 `BLOCKED`。构建结果 Manifest 会记录所选策略和每个集成决策，字段为 `integrations`。
 
 Evidence 与 Journal 使用无 BOM 的 UTF-8。文档内路径使用 `/`。受保护写入前拒绝 Symbolic Link 与 Junction。
 
@@ -115,16 +155,17 @@ Guarded Journal 记录 `contractId` 和 `compatibilityFingerprint`。Recovery �
 4. 验证 Canary 内容、`.meta` GUID 和输出树。
 5. `Active` 还需验证无测试程序集构建、中断恢复和 Content-only 构建。
 6. 归档 Decision Document、Terminal Manifest、Unity Log 和 Package Lock。
-7. 在 `qualification.json` 中写入匹配记录。
+7. 通过 Build Agent 的 Qualification Catalog 提供匹配记录。
 
-没有资格记录时，所有 `Active` 规则都会解析为 `Passive`。
+没有资格记录时，匹配的 `Active` 规则在 Batch Mode 下解析为 `Blocked`，在交互式 Editor 下解析为 `Passive`。
 
 ## 故障排查
 
 | 现象 | 处理 |
 | --- | --- |
 | 兼容检查失败 | 读取 `decision.Reason`，修正 Probe Registration |
-| 决策为 `Passive` | 添加匹配规则并完成资格验证 |
+| `Active` 规则的 Batch Build 为 `Blocked` | 提供匹配的 Agent Catalog Entry |
+| 无 Catalog 时交互式构建为 `Passive` | 本地打包继续但不挂载 Guard；提供 Catalog Entry 后启用 |
 | 决策为 `Inert` 但资产发生变化 | 把所有状态写入移到 `AllowsStateMutation` 之后 |
 | Evidence 校验失败 | 保留文件，并使用相同输入复现 |
 | Recovery 拒绝 Journal | 恢复所需 Package 或 Contract 后再执行恢复 |

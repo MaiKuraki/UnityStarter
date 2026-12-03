@@ -286,6 +286,7 @@ namespace Build.Pipeline.Editor
 
             ValidateStageAnchor(stageAnchorPath, transactionId);
             EnsureStageContainerLayout(stageRoot, finalRoot, requirePayload: true);
+            ValidateRequiredOutputArtifact();
             TreeIdentity newIdentity = ComputeTreeIdentity(stagePayloadRoot, null);
 
             ValidateReplaceableFinalRoot(finalRoot, publishedOwnerPath);
@@ -390,6 +391,35 @@ namespace Build.Pipeline.Editor
             faultInjector?.Invoke(StagePromotedCheckpoint);
 
             published = true;
+        }
+
+        private void ValidateRequiredOutputArtifact()
+        {
+            string expected = StageOutputPath;
+            if (request.OutputIsFolder)
+            {
+                if (!Directory.Exists(expected))
+                {
+                    throw new UnityEditor.Build.BuildFailedException(
+                        $"Player build reported success, but the expected output folder was not produced: '{request.OutputPath}'.");
+                }
+
+                return;
+            }
+
+            if (!File.Exists(expected))
+            {
+                throw new UnityEditor.Build.BuildFailedException(
+                    $"Player build reported success, but the expected executable was not produced: '{request.OutputPath}'. " +
+                    "Disable Create Visual Studio Solution for Standalone builds before retrying.");
+            }
+
+            FileAttributes attributes = File.GetAttributes(expected);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            {
+                throw new UnityEditor.Build.BuildFailedException(
+                    $"Player output must be a regular file: '{request.OutputPath}'.");
+            }
         }
 
         public void Complete()

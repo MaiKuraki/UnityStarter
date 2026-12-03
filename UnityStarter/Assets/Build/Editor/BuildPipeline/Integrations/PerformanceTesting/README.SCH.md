@@ -4,7 +4,7 @@
 
 Unity Performance Testing 会在 Player Build 前后写入 `Assets/Resources` 下的临时资产。该集成保护这些文件、其 `.meta`、`Assets/Resources.meta` 以及 `PT_ResourcesCleanup` Editor Preference。
 
-Guard 使用共享的[集成兼容](../../../../COMPATIBILITY.SCH.md) Contract。`Active` 挂载 Transaction；`Inert` 与 `Passive` 不挂载 Guard；`Blocked` 在修改前失败。
+Guard 使用共享的[集成兼容](../../../../COMPATIBILITY.SCH.md) Contract。`Active` 挂载 Transaction；`Inert` 与 `Passive` 不挂载 Guard；`Blocked` 在修改前失败。Batch Build 缺少 Agent 资格记录时解析为 `Blocked`；交互式 Editor 缺少资格记录时使用 `Passive`，本地打包不依赖手工恢复机器状态。
 
 ## 组件
 

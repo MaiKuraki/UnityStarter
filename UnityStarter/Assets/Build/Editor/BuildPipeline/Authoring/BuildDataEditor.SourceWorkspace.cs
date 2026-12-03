@@ -49,6 +49,11 @@ namespace Build.Pipeline.Editor
         private BuildSourceWorkspaceDecision releaseSourceWorkspaceDecision;
         private BuildSourceWorkspaceDecision developmentSourceWorkspaceDecision;
         private BuildSourceWorkspaceDecision localPreviewSourceWorkspaceDecision;
+        private IReadOnlyList<IntegrationCompatibilityDecision>
+            integrationCompatibilityPreview =
+                Array.Empty<IntegrationCompatibilityDecision>();
+        private int integrationCompatibilityPreviewPolicyValue = int.MinValue;
+        private string integrationCompatibilityPreviewError;
 
         private void InitializeSourceWorkspaceMonitor()
         {
@@ -119,6 +124,7 @@ namespace Build.Pipeline.Editor
             sourceWorkspaceInspectionError = null;
             sourceWorkspaceCapturedAtLabel = "Refresh pending";
             sourceWorkspaceDecisionsValid = false;
+            InvalidateIntegrationCompatibilityPreview();
             Repaint();
         }
 
@@ -311,6 +317,10 @@ namespace Build.Pipeline.Editor
             BuildInspectorUi.DrawResponsivePropertyField(
                 sourceCleanlinessPolicy,
                 SourceCleanlinessPolicyLabel);
+            BuildInspectorUi.DrawResponsivePropertyField(
+                integrationQualificationPolicy,
+                IntegrationQualificationPolicyLabel);
+            DrawIntegrationCompatibilityPreview();
             RefreshSourceWorkspaceDecisionsIfRequired();
 
             BuildInspectorUi.DrawSubsectionLabel("Workspace Evidence");
@@ -618,6 +628,106 @@ namespace Build.Pipeline.Editor
                     return BuildInspectorTone.Neutral;
                 default:
                     return BuildInspectorTone.Error;
+            }
+        }
+
+        private void InvalidateIntegrationCompatibilityPreview()
+        {
+            integrationCompatibilityPreview =
+                Array.Empty<IntegrationCompatibilityDecision>();
+            integrationCompatibilityPreviewPolicyValue = int.MinValue;
+            integrationCompatibilityPreviewError = null;
+        }
+
+        private void DrawIntegrationCompatibilityPreview()
+        {
+            var profile = (BuildData)target;
+            int policyValue = (int)profile.IntegrationQualificationPolicy;
+            if (integrationCompatibilityPreviewPolicyValue != policyValue)
+            {
+                integrationCompatibilityPreviewPolicyValue = policyValue;
+                integrationCompatibilityPreviewError = null;
+                try
+                {
+                    integrationCompatibilityPreview =
+                        IntegrationCompatibilityRegistry.ResolveAll(
+                            BuildEnvironmentSnapshot.Capture(
+                                profile.IntegrationQualificationPolicy));
+                }
+                catch (Exception exception)
+                {
+                    integrationCompatibilityPreview =
+                        Array.Empty<IntegrationCompatibilityDecision>();
+                    integrationCompatibilityPreviewError =
+                        "Integration compatibility could not be resolved: "
+                        + exception.Message;
+                }
+            }
+
+            BuildInspectorUi.DrawSubsectionLabel("Integration Safety");
+            if (!string.IsNullOrEmpty(integrationCompatibilityPreviewError))
+            {
+                BuildInspectorUi.DrawNotice(
+                    integrationCompatibilityPreviewError,
+                    BuildInspectorTone.Error);
+                return;
+            }
+
+            if (integrationCompatibilityPreview.Count == 0)
+            {
+                BuildInspectorUi.DrawStatusRow(
+                    "Registered integrations",
+                    "NONE",
+                    BuildInspectorTone.Neutral);
+                return;
+            }
+
+            for (int index = 0;
+                 index < integrationCompatibilityPreview.Count;
+                 index++)
+            {
+                IntegrationCompatibilityDecision decision =
+                    integrationCompatibilityPreview[index];
+                BuildInspectorUi.DrawStatusRow(
+                    decision.ProbeId,
+                    GetIntegrationCompatibilityStatus(decision),
+                    GetIntegrationCompatibilityTone(decision),
+                    decision.Reason);
+            }
+        }
+
+        private static string GetIntegrationCompatibilityStatus(
+            IntegrationCompatibilityDecision decision)
+        {
+            switch (decision.Policy)
+            {
+                case IntegrationCompatibilityPolicy.Active:
+                    return "ACTIVE";
+                case IntegrationCompatibilityPolicy.Passive:
+                    return "PASSIVE / GUARD OFF";
+                case IntegrationCompatibilityPolicy.Inert:
+                    return "INERT";
+                case IntegrationCompatibilityPolicy.Blocked:
+                    return "BLOCKED";
+                default:
+                    return decision.Policy.ToString();
+            }
+        }
+
+        private static BuildInspectorTone GetIntegrationCompatibilityTone(
+            IntegrationCompatibilityDecision decision)
+        {
+            switch (decision.Policy)
+            {
+                case IntegrationCompatibilityPolicy.Active:
+                    return BuildInspectorTone.Ready;
+                case IntegrationCompatibilityPolicy.Passive:
+                    return BuildInspectorTone.Warning;
+                case IntegrationCompatibilityPolicy.Blocked:
+                    return BuildInspectorTone.Error;
+                case IntegrationCompatibilityPolicy.Inert:
+                default:
+                    return BuildInspectorTone.Neutral;
             }
         }
 

@@ -19,6 +19,13 @@ namespace Build.Pipeline.Editor
         AllowDirtyLocalRelease = 2
     }
 
+    public enum IntegrationQualificationPolicy
+    {
+        RequireQualifiedInBatch = 0,
+        AllowPassive = 1,
+        RequireQualifiedAlways = 2
+    }
+
     [Serializable]
     public sealed class BuildRecipeInvocation
     {
@@ -163,6 +170,10 @@ namespace Build.Pipeline.Editor
         [Tooltip("Controls whether ENABLE_CHEAT is applied during player builds.")]
         [SerializeField] private CheatBuildMode cheatBuildMode = CheatBuildMode.Disabled;
 
+        [Tooltip("Controls missing agent qualification. Require Qualified in Batch blocks only batch builds; Allow Passive never blocks; Require Qualified Always blocks interactive and batch builds.")]
+        [SerializeField] private IntegrationQualificationPolicy integrationQualificationPolicy =
+            IntegrationQualificationPolicy.RequireQualifiedInBatch;
+
         [Tooltip("Controls local interactive source qualification. Require Clean blocks dirty builds. Allow Dirty Development relaxes only Development. Allow Dirty Local Release also lets the Inspector Release action run an isolated, non-distributable Local Release Player. Batch-mode and qualified Release builds always require verified-clean source.")]
         [SerializeField] private BuildSourceCleanlinessPolicy sourceCleanlinessPolicy =
             BuildSourceCleanlinessPolicy.RequireClean;
@@ -248,6 +259,8 @@ namespace Build.Pipeline.Editor
         }
 
         public CheatBuildMode CheatBuildMode => cheatBuildMode;
+        public IntegrationQualificationPolicy IntegrationQualificationPolicy =>
+            integrationQualificationPolicy;
         public BuildSourceCleanlinessPolicy SourceCleanlinessPolicy => sourceCleanlinessPolicy;
     }
 
