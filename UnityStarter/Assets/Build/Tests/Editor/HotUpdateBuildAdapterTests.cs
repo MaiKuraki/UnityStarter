@@ -200,6 +200,19 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void ObfuzAssemblyCoverage_ReportsMissingConfiguredAssemblies()
+        {
+            IReadOnlyList<string> missing =
+                ObfuzIntegrator.FindMissingObfuscationAssemblies(
+                    new[] { "HotUpdate.Main", "HotUpdate.Cheat", "HotUpdate.Main" },
+                    new[] { "HotUpdate.Cheat" });
+
+            CollectionAssert.AreEqual(
+                new[] { "HotUpdate.Main" },
+                missing);
+        }
+
+        [Test]
         public void PlayerValidation_DoesNotApplyHybridCLRPolicyToAnotherProvider()
         {
             RecordingHotUpdateBuildConfiguration configuration =

@@ -1,6 +1,6 @@
 using System;
 using System.Linq;
-using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationConstants;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationProtocol;
 
 namespace Build.Pipeline.Integrations.YooAsset3.Publication
 {

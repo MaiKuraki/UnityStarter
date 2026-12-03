@@ -79,6 +79,86 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void Commit_WhenAssemblyInventoryChanges_RemovesLegacyDllsAndMetas()
+        {
+            HybridCLROutputTarget[] targets = CreateTargets();
+            string hotUpdateRole =
+                HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output");
+            using (HybridCLROutputTransaction transaction =
+                   HybridCLROutputTransaction.Begin(projectRoot, targets))
+            {
+                StageSingleArtifact(
+                    transaction,
+                    hotUpdateRole,
+                    "Legacy.HotUpdate.dll.bytes",
+                    "legacy-hot");
+                StageSingleArtifact(
+                    transaction,
+                    HybridCLRBuilder.AOTOutputRole,
+                    "Legacy.AOT.dll.bytes",
+                    "legacy-aot");
+                transaction.Commit();
+            }
+
+            using (HybridCLROutputTransaction transaction =
+                   HybridCLROutputTransaction.Begin(projectRoot, targets))
+            {
+                StageSingleArtifact(
+                    transaction,
+                    hotUpdateRole,
+                    "Current.HotUpdate.dll.bytes",
+                    "current-hot");
+                StageSingleArtifact(
+                    transaction,
+                    HybridCLRBuilder.AOTOutputRole,
+                    "Current.AOT.dll.bytes",
+                    "current-aot");
+                transaction.Commit();
+            }
+
+            Assert.That(
+                File.Exists(Path.Combine(
+                    hotUpdateDirectory,
+                    "Current.HotUpdate.dll.bytes")),
+                Is.True);
+            Assert.That(
+                File.Exists(Path.Combine(
+                    aotDirectory,
+                    "Current.AOT.dll.bytes")),
+                Is.True);
+            Assert.That(
+                File.Exists(Path.Combine(
+                    hotUpdateDirectory,
+                    "Legacy.HotUpdate.dll.bytes")),
+                Is.False);
+            Assert.That(
+                File.Exists(Path.Combine(
+                    hotUpdateDirectory,
+                    "Legacy.HotUpdate.dll.bytes.meta")),
+                Is.False);
+            Assert.That(
+                File.Exists(Path.Combine(
+                    aotDirectory,
+                    "Legacy.AOT.dll.bytes")),
+                Is.False);
+            Assert.That(
+                File.Exists(Path.Combine(
+                    aotDirectory,
+                    "Legacy.AOT.dll.bytes.meta")),
+                Is.False);
+            StringAssert.DoesNotContain(
+                "Legacy",
+                File.ReadAllText(Path.Combine(
+                    hotUpdateDirectory,
+                    HybridCLROutputTransaction.OwnershipManifestFileName)));
+            StringAssert.DoesNotContain(
+                "Legacy",
+                File.ReadAllText(Path.Combine(
+                    aotDirectory,
+                    HybridCLROutputTransaction.OwnershipManifestFileName)));
+        }
+
+        [Test]
         public void Commit_PublishesArbitraryAssemblyOutputGroupRoles()
         {
             string firstDirectory = Path.Combine(
@@ -410,6 +490,30 @@ namespace Build.Pipeline.Tests.Editor
                 InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
                     HybridCLROutputTransaction.Begin(projectRoot, targets));
                 StringAssert.Contains("Another HybridCLR output transaction is active", exception.Message);
+            }
+        }
+
+        [Test]
+        public void ValidateExistingOutputs_WhileTransactionOwnsLock_ReadsPublishedOutputs()
+        {
+            HybridCLROutputTarget[] targets = CreateTargets();
+            using (HybridCLROutputTransaction transaction =
+                   HybridCLROutputTransaction.Begin(projectRoot, targets))
+            {
+                StageSingleArtifact(
+                    transaction,
+                    HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"),
+                    "Game.dll.bytes",
+                    "hot-current");
+                StageSingleArtifact(
+                    transaction,
+                    HybridCLRBuilder.AOTOutputRole,
+                    "mscorlib.dll.bytes",
+                    "aot-current");
+                transaction.ActivateForDownstream();
+
+                Assert.DoesNotThrow(() =>
+                    HybridCLROutputTransaction.ValidateExistingOutputs(targets));
             }
         }
 

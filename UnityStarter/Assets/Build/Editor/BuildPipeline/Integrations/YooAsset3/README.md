@@ -46,10 +46,11 @@ Package and version tokens are 1-128 portable ASCII characters. They start and e
 ```mermaid
 flowchart LR
     A["Validate collector catalog"] --> B["Create build plan"]
-    B --> C["YooAsset build"]
-    C --> D["Verify package output"]
-    D --> E["Stage publication"]
-    E --> F["Terminal publication decision"]
+    B --> C["Prune obsolete bundled packages"]
+    C --> D["YooAsset build"]
+    D --> E["Verify package output"]
+    E --> F["Stage publication"]
+    F --> G["Terminal publication decision"]
 ```
 
 Output layout:
@@ -58,6 +59,10 @@ Output layout:
 <BuildOutputRoot>/<BuildTarget>/<Package>/<PackageVersion>/
 ```
 
+Before creating a publication journal, the transaction reconciles the configured bundled package set with the direct package directories below `Bundled File Root`. A directory omitted from the current plan is deleted with its sibling `.meta` only when its `.yoo-pub.json` marker proves build ownership. A non-empty directory without valid ownership evidence fails the build and is left untouched.
+
+This reconciliation changes only built-in copies below `Assets/StreamingAssets`. It does not delete historical versions below `Build Output Root`.
+
 An enabled `OnlyCopy...` profile can open a temporary Player session. The session stages bundled files below `Assets/StreamingAssets`, and restores the prior state when the Player build fails.
 
 ## Clean and Incremental
@@ -65,6 +70,8 @@ An enabled `OnlyCopy...` profile can open a temporary Player session. The sessio
 Both modes keep YooAsset's native build cache. The adapter always passes `ClearBuildCacheFiles = false`; that option is tied to deleting the package root and all historical versions.
 
 `Clean` creates a new package version. `Incremental` reuses a compatible pipeline-owned publication created with the same native parameters. Incremental eligibility depends on the provider compatibility fingerprint; it is not a native delta guarantee.
+
+Both modes remove obsolete build-owned bundled packages that are no longer present in the current configuration. This keeps the Player StreamingAssets tree aligned with the active package plan without deleting retained package-version history.
 
 ## Cryptography
 
@@ -77,7 +84,7 @@ The runtime must ship the decryptor identified by the cryptography configuration
 1. Restore the locked YooAsset package and Bundle Collector Settings.
 2. Restore the required previous package publication for Incremental.
 3. Run the canonical batch-mode build entry point.
-4. Archive the complete package-version and bundled-package directories.
+4. Archive the complete current package-version and bundled-package directories.
 5. Archive the terminal result manifest and provider ownership evidence.
 
 ## Recovery

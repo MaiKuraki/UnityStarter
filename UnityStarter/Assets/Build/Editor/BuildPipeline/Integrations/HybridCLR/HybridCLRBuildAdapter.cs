@@ -423,7 +423,7 @@ namespace Build.Pipeline.Editor
                     string.Join("\n", missing));
             }
 
-            HybridCLRBuilder.ValidateManagedOutputOwnership(
+            HybridCLRBuilder.ValidateActiveManagedOutputOwnership(
                 config,
                 request.ProjectRoot);
         }

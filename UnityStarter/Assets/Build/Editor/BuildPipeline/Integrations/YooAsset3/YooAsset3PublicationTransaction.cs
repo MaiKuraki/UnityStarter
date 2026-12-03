@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using Build.Pipeline.Integrations.YooAsset3.Publication;
-using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationConstants;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationProtocol;
 
 namespace Build.Pipeline.Editor.Integrations.YooAsset3
 {
@@ -43,7 +42,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             publicationId = PublicationPaths.GetPublicationId(this.invocationId);
             stateRelativePath = PublicationPaths.GetStateRelativePath(this.invocationId);
             stateRoot = PublicationPaths.GetStateRoot(projectRoot, this.invocationId);
-            activeJournalPath = Path.Combine(stateRoot, ActiveJournalFileName);
+            activeJournalPath = PublicationPaths.GetActiveJournalPath(stateRoot);
             this.journal = journal;
             this.packages = packages;
             this.finalPlans = finalPlans;
@@ -60,6 +59,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             package.BundledOperation != null && package.BundledOperation.managesSiblingMeta);
         internal string PublicationId => publicationId;
         internal string StateRelativePath => stateRelativePath;
+        internal string BundledFileRoot => bundledFileRoot;
 
         internal YooAsset3PackageBuildPlan GetFinalPlan(PackagePublication publication)
         {
@@ -132,14 +132,14 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             string stateRoot = GetStateRoot(
                 plan.ProjectRoot,
                 normalizedInvocationId);
-            string workRoot = Path.GetFullPath(Path.Combine(stateRoot, "work", transactionId));
+            string workRoot = PublicationPaths.GetWorkRoot(stateRoot, transactionId);
             var operations = new List<PublicationJournalOperation>(plan.Packages.Length * 2);
             var publications = new PackagePublication[plan.Packages.Length];
 
             for (int index = 0; index < plan.Packages.Length; index++)
             {
                 YooAsset3PackageBuildPlan packagePlan = plan.Packages[index];
-                string suffix = transactionId + "-" + index.ToString("D3", CultureInfo.InvariantCulture);
+                string suffix = PublicationPaths.GetOperationSuffix(transactionId, index);
                 PublicationJournalOperation outputOperation = CreateOperation(
                     plan.ProjectRoot,
                     PublicationOwnership.PackageOutputKind,
@@ -167,10 +167,9 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                         packagePlan.BundledPackageDirectory,
                         suffix);
                     operations.Add(bundledOperation);
-                    bundledWorkDirectory = Path.GetFullPath(Path.Combine(
+                    bundledWorkDirectory = PublicationPaths.GetBundledWorkDirectory(
                         workRoot,
-                        "bundled",
-                        index.ToString("D3", CultureInfo.InvariantCulture)));
+                        index);
                 }
 
                 publications[index] = new PackagePublication(
@@ -224,6 +223,20 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
 
         public void Prepare(Action<string> checkpoint = null)
         {
+            PrepareCore(refreshAssets: null, checkpoint);
+        }
+
+        public void Prepare(
+            Action refreshAssets,
+            Action<string> checkpoint = null)
+        {
+            PrepareCore(refreshAssets, checkpoint);
+        }
+
+        private void PrepareCore(
+            Action refreshAssets,
+            Action<string> checkpoint)
+        {
             ThrowIfDisposed();
             if (prepared)
             {
@@ -253,6 +266,14 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 CaptureOriginalPublication(operation);
             }
 
+            BundledPackageReconciler.Prune(
+                projectRoot,
+                bundledFileRoot,
+                packages
+                    .Where(package => package.BundledOperation != null)
+                    .Select(package => package.BundledOperation.target),
+                UnityJournalSerializer.Instance,
+                refreshAssets);
             PublicationJournalStore.WriteJournal(journal, activeJournalPath, createNew: true, UnityJournalSerializer.Instance);
             prepared = true;
             checkpoint?.Invoke("Prepared");
@@ -295,7 +316,9 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 finalPlan.BundledCopyParams,
                 publication.OutputOperation.stage,
                 publication.BundledOperation == null
-                    ? Path.Combine(journal.workRoot, "unused-bundled", finalPlan.PackageName)
+                    ? PublicationPaths.GetUnusedBundledWorkDirectory(
+                        journal.workRoot,
+                        finalPlan.PackageName)
                     : publication.BundledWorkDirectory);
             if (!string.Equals(
                     executionPlan.CryptographyAdapterId,
@@ -788,7 +811,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
 
             string stage = Path.Combine(parent, StagePrefix + suffix);
             string backup = Path.Combine(parent, BackupPrefix + suffix);
-            string streamingAssetsRoot = Path.GetFullPath(Path.Combine(projectRoot, "Assets", "StreamingAssets"));
+            string streamingAssetsRoot = PublicationPaths.GetStreamingAssetsRoot(projectRoot);
             bool managesSiblingMeta =
                 string.Equals(kind, PublicationOwnership.BundledPackageKind, StringComparison.Ordinal) &&
                 (PublicationSafety.PathsEqual(streamingAssetsRoot, normalizedTarget) ||

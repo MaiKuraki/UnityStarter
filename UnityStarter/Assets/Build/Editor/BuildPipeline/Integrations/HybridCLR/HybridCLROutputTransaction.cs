@@ -2285,7 +2285,10 @@ namespace Build.Pipeline.Editor
             }
             else
             {
-                File.Replace(temporaryPath, journalPath, null);
+                DurableFileReplacement.Replace(
+                    temporaryPath,
+                    journalPath,
+                    "the HybridCLR output journal");
             }
         }
 

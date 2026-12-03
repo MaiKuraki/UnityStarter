@@ -102,14 +102,14 @@ namespace Build.Pipeline.Tests.Editor
                 installedContentIdentity = installed.ContentIdentity,
                 installedEntryCount = installed.EntryCount,
                 managesSiblingMeta = false,
-                state = PublicationConstants.InstalledState
+                state = PublicationProtocol.InstalledState
             };
             var journal = new PublicationJournal
             {
-                documentType = PublicationConstants.JournalDocumentType,
+                documentType = PublicationProtocol.JournalDocumentType,
                 invocationId = InvocationId,
                 transactionId = transactionId,
-                phase = PublicationConstants.CommittingPhase,
+                phase = PublicationProtocol.CommittingPhase,
                 projectRoot = Path.GetFullPath(projectRoot),
                 buildOutputRoot = Path.GetFullPath(buildOutputRoot),
                 bundledFileRoot = Path.GetFullPath(bundledFileRoot),
@@ -177,14 +177,14 @@ namespace Build.Pipeline.Tests.Editor
                 installedContentIdentity = installed.ContentIdentity,
                 installedEntryCount = installed.EntryCount,
                 managesSiblingMeta = false,
-                state = PublicationConstants.PreparedState
+                state = PublicationProtocol.PreparedState
             };
             var journal = new PublicationJournal
             {
-                documentType = PublicationConstants.JournalDocumentType,
+                documentType = PublicationProtocol.JournalDocumentType,
                 invocationId = InvocationId,
                 transactionId = transactionId,
-                phase = PublicationConstants.PreparedPhase,
+                phase = PublicationProtocol.PreparedPhase,
                 projectRoot = Path.GetFullPath(projectRoot),
                 buildOutputRoot = Path.GetFullPath(buildOutputRoot),
                 bundledFileRoot = Path.GetFullPath(bundledFileRoot),

@@ -32,6 +32,27 @@ namespace Build.Pipeline.Editor
                 errors.Add(
                     "Obfuz Encryption VM is not compiled. Run provisioning before the build.");
             }
+            else
+            {
+                try
+                {
+                    IReadOnlyList<string> missing =
+                        ObfuzIntegrator.GetMissingObfuscationAssemblies(
+                            configuration.AssemblyNames);
+                    if (missing.Count > 0)
+                    {
+                        errors.Add(
+                            "ObfuzSettings.AssemblySettings.assembliesToObfuscate is missing "
+                            + $"configured hot-update assemblies: [{string.Join(", ", missing)}].");
+                    }
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(
+                        "Failed to validate Obfuz assembly settings: "
+                        + exception.Message);
+                }
+            }
 
             if (request.Invocation.Incrementality ==
                 BuildIncrementality.Incremental)

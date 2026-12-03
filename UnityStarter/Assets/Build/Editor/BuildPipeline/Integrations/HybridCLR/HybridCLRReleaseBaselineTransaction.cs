@@ -785,7 +785,10 @@ namespace Build.Pipeline.Editor
                         journalPath);
                 }
 
-                File.Replace(temporaryPath, journalPath, null);
+                DurableFileReplacement.Replace(
+                    temporaryPath,
+                    journalPath,
+                    "the HybridCLR release-baseline journal");
             }
         }
 

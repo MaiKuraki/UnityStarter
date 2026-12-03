@@ -588,12 +588,36 @@ namespace Build.Pipeline.Editor
 
         internal static void ValidateManagedOutputOwnership(HybridCLRBuildConfiguration config, string projectRoot)
         {
+            ValidateManagedOutputOwnershipCore(
+                config,
+                projectRoot,
+                ensureNoPendingRecovery: true);
+        }
+
+        internal static void ValidateActiveManagedOutputOwnership(
+            HybridCLRBuildConfiguration config,
+            string projectRoot)
+        {
+            ValidateManagedOutputOwnershipCore(
+                config,
+                projectRoot,
+                ensureNoPendingRecovery: false);
+        }
+
+        private static void ValidateManagedOutputOwnershipCore(
+            HybridCLRBuildConfiguration config,
+            string projectRoot,
+            bool ensureNoPendingRecovery)
+        {
             if (config == null)
             {
                 throw new ArgumentNullException(nameof(config));
             }
 
-            HybridCLROutputTransaction.EnsureNoPendingRecovery(projectRoot);
+            if (ensureNoPendingRecovery)
+            {
+                HybridCLROutputTransaction.EnsureNoPendingRecovery(projectRoot);
+            }
 
             IReadOnlyList<HybridCLROutputTarget> targets = CreateManagedOutputTargets(config, projectRoot);
             HybridCLROutputTransaction.ValidateExistingOutputs(targets);

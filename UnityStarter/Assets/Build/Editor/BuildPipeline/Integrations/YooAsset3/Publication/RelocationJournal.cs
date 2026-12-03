@@ -5,7 +5,8 @@ using System.Linq;
 using Build.Pipeline.Editor;
 using System.Security.Cryptography;
 using System.Text;
-using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationConstants;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationBudgets;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationProtocol;
 
 namespace Build.Pipeline.Integrations.YooAsset3.Publication
 {
@@ -211,7 +212,10 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
 
                 if (File.Exists(journalPath))
                 {
-                    File.Replace(temporaryPath, journalPath, null);
+                    DurableFileReplacement.Replace(
+                        temporaryPath,
+                        journalPath,
+                        "the YooAsset relocation journal");
                 }
                 else
                 {

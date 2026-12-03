@@ -46,10 +46,11 @@ Package 与 Version Token 必须为 1-128 个可移植 ASCII 字符，首尾为�
 ```mermaid
 flowchart LR
     A["验证 Collector Catalog"] --> B["生成 Build Plan"]
-    B --> C["YooAsset Build"]
-    C --> D["验证 Package 输出"]
-    D --> E["Stage Publication"]
-    E --> F["统一终态发布决策"]
+    B --> C["清理失效的 Bundled Package"]
+    C --> D["YooAsset Build"]
+    D --> E["验证 Package 输出"]
+    E --> F["Stage Publication"]
+    F --> G["统一终态发布决策"]
 ```
 
 输出布局：
@@ -58,6 +59,10 @@ flowchart LR
 <BuildOutputRoot>/<BuildTarget>/<Package>/<PackageVersion>/
 ```
 
+创建 Publication Journal 前，事务会比较当前配置的 Bundled Package 集合与 `Bundled File Root` 下的直接包子目录。当前 Build Plan 未声明的目录，只有在 `.yoo-pub.json` 能证明其归构建管线所有时，才会连同同级 `.meta` 一起删除。没有有效 Ownership Evidence 的非空目录会使构建失败，并保持原样。
+
+该清理只修改 `Assets/StreamingAssets` 下的内置副本，不会删除 `Build Output Root` 下的历史版本。
+
 启用 `OnlyCopy...` 的 Profile 可以打开临时 Player Session。Session 会把 Bundled Files 暂存到 `Assets/StreamingAssets`，并在 Player 构建失败时恢复原状态。
 
 ## Clean 与 Incremental
@@ -65,6 +70,8 @@ flowchart LR
 两种模式都保留 YooAsset 原生 Build Cache。Adapter 始终传入 `ClearBuildCacheFiles = false`，因为该选项会删除 Package Root 及全部历史版本。
 
 `Clean` 创建新的 Package Version。`Incremental` 复用兼容且由管线所有的既有 Publication；资格由 Provider Compatibility Fingerprint 决定，不保证 Provider 原生 Delta。
+
+两种模式都会移除当前配置已不再声明的、归构建管线所有的 Bundled Package，使 Player StreamingAssets 目录与有效 Package Plan 保持一致，同时保留 Package-Version 历史。
 
 ## Cryptography
 
@@ -77,7 +84,7 @@ Runtime 必须提供 `RuntimeDecryptContractId` 对应的解密实现。不要�
 1. 恢复锁定的 YooAsset Package 与 Bundle Collector Settings。
 2. Incremental 构建恢复所需的既有 Package Publication。
 3. 调用规范 Batch Mode Entry Point。
-4. 归档完整 Package-Version 与 Bundled-Package 目录。
+4. 归档当前完整的 Package-Version 与 Bundled-Package 目录。
 5. 归档 Terminal Result Manifest 与 Provider Ownership Evidence。
 
 ## 恢复
