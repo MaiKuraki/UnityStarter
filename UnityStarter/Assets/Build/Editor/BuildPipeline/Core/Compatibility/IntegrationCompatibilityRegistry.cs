@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    // Unmatched environments resolve to Passive: a guard that writes project
-    // state must not run against behaviour it has never been qualified against.
+    // Unmatched environments resolve to Passive. Missing qualification follows
+    // the project's batch or interactive enforcement policy.
     public static class IntegrationCompatibilityRegistry
     {
         public const string UnauditedContractId = "unaudited";
@@ -38,7 +38,14 @@ namespace Build.Pipeline.Editor
 
         public static IReadOnlyList<IntegrationCompatibilityDecision> BeginBuildEnvironment()
         {
-            cachedEnvironment = BuildEnvironmentSnapshot.Capture();
+            return BeginBuildEnvironment(
+                IntegrationQualificationPolicy.RequireQualifiedInBatch);
+        }
+
+        public static IReadOnlyList<IntegrationCompatibilityDecision> BeginBuildEnvironment(
+            IntegrationQualificationPolicy qualificationPolicy)
+        {
+            cachedEnvironment = BuildEnvironmentSnapshot.Capture(qualificationPolicy);
             cachedDecisions = EvaluateAll(cachedEnvironment);
             return cachedDecisions;
         }
@@ -229,6 +236,8 @@ namespace Build.Pipeline.Editor
             }
 
             evidence.ProbeId = probe.ProbeId;
+            evidence.BatchMode = environment.BatchMode;
+            evidence.QualificationPolicy = environment.QualificationPolicy;
             IReadOnlyList<IntegrationCompatibilityRule> rules = probe.Rules;
             for (int index = 0; index < (rules?.Count ?? 0); index++)
             {
@@ -242,7 +251,7 @@ namespace Build.Pipeline.Editor
                 IntegrationQualificationStatus qualification = rule.Qualification;
                 string reason = rule.Reason;
 
-                // Active requires project-owned qualification evidence.
+                // Active requires agent-owned qualification evidence.
                 if (policy == IntegrationCompatibilityPolicy.Active
                     && (qualification != IntegrationQualificationStatus.Qualified
                         || !IntegrationQualificationCatalog.IsQualified(
@@ -250,11 +259,21 @@ namespace Build.Pipeline.Editor
                             evidence.UnityStream,
                             evidence.PackageVersion)))
                 {
-                    policy = IntegrationCompatibilityPolicy.Passive;
+                    policy = RequiresQualifiedIntegration(evidence)
+                        ? IntegrationCompatibilityPolicy.Blocked
+                        : IntegrationCompatibilityPolicy.Passive;
                     qualification = IntegrationQualificationStatus.Unqualified;
                     reason = $"Rule '{rule.RuleId}' has no qualification evidence for Unity " +
                              $"{evidence.UnityStream} with package {evidence.PackageVersion}. " +
-                             "The guard stays zero-write until the qualification catalog is updated.";
+                             (policy == IntegrationCompatibilityPolicy.Blocked
+                                 ? "The integration is known to mutate project state. Configure " +
+                                   $"{IntegrationQualificationCatalog.AgentPathEnvironmentVariable} " +
+                                   "on the build agent or change the integration qualification policy."
+                                 : evidence.BatchMode
+                                     ? "The build profile allows Passive batch builds without a qualification catalog. " +
+                                       "The integration guard remains disabled for this build."
+                                     : "Interactive Editor builds use Passive without a qualification catalog. " +
+                                       "The integration guard remains disabled for this local build.");
                 }
 
                 return Create(
@@ -349,6 +368,8 @@ namespace Build.Pipeline.Editor
                 evidence.UnityVersion ?? string.Empty,
                 evidence.UnityStream ?? string.Empty,
                 evidence.ActiveBuildTarget ?? string.Empty,
+                evidence.BatchMode ? "batch" : "interactive",
+                evidence.QualificationPolicy.ToString(),
                 evidence.PackageName ?? string.Empty,
                 evidence.PackageVersion ?? string.Empty,
                 evidence.PackageSource ?? string.Empty,
@@ -367,6 +388,27 @@ namespace Build.Pipeline.Editor
                 }
 
                 return builder.ToString();
+            }
+        }
+
+        private static bool RequiresQualifiedIntegration(
+            IntegrationCapabilityEvidence evidence)
+        {
+            if (evidence == null)
+            {
+                return true;
+            }
+
+            switch (evidence.QualificationPolicy)
+            {
+                case IntegrationQualificationPolicy.AllowPassive:
+                    return false;
+                case IntegrationQualificationPolicy.RequireQualifiedAlways:
+                    return true;
+                case IntegrationQualificationPolicy.RequireQualifiedInBatch:
+                    return evidence.BatchMode;
+                default:
+                    return true;
             }
         }
     }

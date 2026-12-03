@@ -61,12 +61,12 @@ namespace Build.Pipeline.Editor.Tests
         [TestCase("2022.3.10f1", "3.5.0", IntegrationCompatibilityPolicy.Active, "pt-editorprefs-resources")]
         [TestCase("6000.0.23f1", "3.5.0", IntegrationCompatibilityPolicy.Active, "pt-editorprefs-resources")]
         [TestCase("6000.3.4f1", "3.5.0", IntegrationCompatibilityPolicy.Active, "pt-editorprefs-resources")]
-        [TestCase("6000.2.1f1", "3.5.0", IntegrationCompatibilityPolicy.Passive, "pt-editorprefs-resources")]
+        [TestCase("6000.2.1f1", "3.5.0", IntegrationCompatibilityPolicy.Blocked, "pt-editorprefs-resources")]
         [TestCase("6000.0.23f1", "3.6.0", IntegrationCompatibilityPolicy.Inert, "pt-sessionstate-cleanup")]
         [TestCase("6000.3.4f1", "3.7.0", IntegrationCompatibilityPolicy.Inert, "pt-sessionstate-cleanup")]
         [TestCase("6000.6.1f1", "6.6.0", IntegrationCompatibilityPolicy.Inert, "pt-core-package")]
         [TestCase("6000.7.0b1", "6.7.0", IntegrationCompatibilityPolicy.Inert, "pt-core-package")]
-        [TestCase("6000.7.0b1", "3.5.0", IntegrationCompatibilityPolicy.Passive, "pt-editorprefs-resources")]
+        [TestCase("6000.7.0b1", "3.5.0", IntegrationCompatibilityPolicy.Blocked, "pt-editorprefs-resources")]
         [TestCase("2022.3.10f1", "3.4.9", IntegrationCompatibilityPolicy.Passive, "pt-unaudited")]
         [TestCase("6000.3.4f1", "9.9.9", IntegrationCompatibilityPolicy.Passive, "unaudited")]
         public void Matrix_ResolvesPoliciesForUnityStreams(
@@ -81,7 +81,8 @@ namespace Build.Pipeline.Editor.Tests
             Assert.That(decision.ContractId, Is.EqualTo(expectedContractId));
             Assert.That(decision.AllowsStateMutation, Is.EqualTo(
                 expectedPolicy == IntegrationCompatibilityPolicy.Active));
-            Assert.That(decision.BlocksBuild, Is.False);
+            Assert.That(decision.BlocksBuild, Is.EqualTo(
+                expectedPolicy == IntegrationCompatibilityPolicy.Blocked));
             Assert.That(decision.Fingerprint, Has.Length.EqualTo(64));
         }
 
@@ -98,6 +99,197 @@ namespace Build.Pipeline.Editor.Tests
             Assert.That(decision.Policy, Is.EqualTo(IntegrationCompatibilityPolicy.Inert));
             Assert.That(decision.ContractId, Is.EqualTo("pt-absent"));
             Assert.That(decision.Evidence.PackageRegistered, Is.False);
+        }
+
+        [Test]
+        public void Matrix_ActiveRuleWithoutQualification_BlocksBuild()
+        {
+            BuildEnvironmentSnapshot environment = BuildEnvironmentSnapshot.Create(
+                "6000.2.1f1",
+                "Win64",
+                new InstalledPackageSnapshot(PackageName, "3.5.0", "Registry"));
+            IntegrationCompatibilityDecision decision =
+                IntegrationCompatibilityRegistry.Resolve(
+                    new PerformanceTestingIntegrationContract(),
+                    environment);
+
+            Assert.That(decision.Policy, Is.EqualTo(IntegrationCompatibilityPolicy.Blocked));
+            Assert.That(decision.BlocksBuild, Is.True);
+            Assert.That(decision.AllowsStateMutation, Is.False);
+            Assert.That(decision.Reason, Does.Contain("known to mutate project state"));
+        }
+
+        [Test]
+        public void Matrix_InteractiveWithoutQualification_UsesPassive()
+        {
+            IntegrationQualificationCatalog.SetForTest();
+            BuildEnvironmentSnapshot environment = BuildEnvironmentSnapshot.Create(
+                "2022.3.10f1",
+                "Win64",
+                batchMode: false,
+                new InstalledPackageSnapshot(PackageName, "3.5.0", "Registry"));
+
+            IntegrationCompatibilityDecision decision =
+                IntegrationCompatibilityRegistry.Resolve(
+                    new PerformanceTestingIntegrationContract(),
+                    environment);
+
+            Assert.That(decision.Policy, Is.EqualTo(IntegrationCompatibilityPolicy.Passive));
+            Assert.That(decision.BlocksBuild, Is.False);
+            Assert.That(decision.AllowsStateMutation, Is.False);
+            Assert.That(decision.Reason, Does.Contain("Interactive Editor builds use Passive"));
+        }
+
+        [Test]
+        public void Matrix_AllowPassive_ContinuesWithoutQualificationInBatch()
+        {
+            IntegrationQualificationCatalog.SetForTest();
+            BuildEnvironmentSnapshot environment = BuildEnvironmentSnapshot.Create(
+                "2022.3.10f1",
+                "Win64",
+                true,
+                IntegrationQualificationPolicy.AllowPassive,
+                new InstalledPackageSnapshot(PackageName, "3.5.0", "Registry"));
+
+            IntegrationCompatibilityDecision decision =
+                IntegrationCompatibilityRegistry.Resolve(
+                    new PerformanceTestingIntegrationContract(),
+                    environment);
+
+            Assert.That(decision.Policy, Is.EqualTo(IntegrationCompatibilityPolicy.Passive));
+            Assert.That(decision.BlocksBuild, Is.False);
+            Assert.That(decision.AllowsStateMutation, Is.False);
+        }
+
+        [Test]
+        public void Matrix_RequireQualifiedAlways_BlocksInteractiveWithoutQualification()
+        {
+            IntegrationQualificationCatalog.SetForTest();
+            BuildEnvironmentSnapshot environment = BuildEnvironmentSnapshot.Create(
+                "2022.3.10f1",
+                "Win64",
+                false,
+                IntegrationQualificationPolicy.RequireQualifiedAlways,
+                new InstalledPackageSnapshot(PackageName, "3.5.0", "Registry"));
+
+            IntegrationCompatibilityDecision decision =
+                IntegrationCompatibilityRegistry.Resolve(
+                    new PerformanceTestingIntegrationContract(),
+                    environment);
+
+            Assert.That(decision.Policy, Is.EqualTo(IntegrationCompatibilityPolicy.Blocked));
+            Assert.That(decision.BlocksBuild, Is.True);
+            Assert.That(decision.AllowsStateMutation, Is.False);
+        }
+
+        [Test]
+        public void QualificationPath_WithAgentOverride_UsesExternalFile()
+        {
+            string agentPath = Path.Combine(
+                projectRoot,
+                "agent-config",
+                "qualification.json");
+
+            Assert.That(
+                IntegrationQualificationCatalog.ResolveCatalogPath(projectRoot, agentPath),
+                Is.EqualTo(Path.GetFullPath(agentPath)));
+        }
+
+        [Test]
+        public void QualificationPath_ReadsAgentEnvironmentVariable()
+        {
+            string agentPath = Path.Combine(
+                projectRoot,
+                "agent-config",
+                "qualification.json");
+            string previous = Environment.GetEnvironmentVariable(
+                IntegrationQualificationCatalog.AgentPathEnvironmentVariable);
+            try
+            {
+                Environment.SetEnvironmentVariable(
+                    IntegrationQualificationCatalog.AgentPathEnvironmentVariable,
+                    agentPath);
+
+                Assert.That(
+                    IntegrationQualificationCatalog.ResolveCatalogPath(projectRoot),
+                    Is.EqualTo(Path.GetFullPath(agentPath)));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(
+                    IntegrationQualificationCatalog.AgentPathEnvironmentVariable,
+                    previous);
+            }
+        }
+
+        [Test]
+        public void AgentCatalog_WithValidFile_EnablesActiveDecision()
+        {
+            string catalogPath = Path.Combine(
+                projectRoot,
+                "agent-config",
+                "qualification.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(catalogPath));
+            File.WriteAllText(
+                catalogPath,
+                @"{
+    ""documentType"": ""integration-compatibility-qualification"",
+    ""schemaVersion"": 1,
+    ""entries"": [
+        {
+            ""contractId"": ""pt-editorprefs-resources"",
+            ""unityStream"": ""2022.3"",
+            ""packageRelease"": ""3.5.0"",
+            ""evidenceSha256"": ""aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""
+        }
+    ]
+}");
+            string previous = Environment.GetEnvironmentVariable(
+                IntegrationQualificationCatalog.AgentPathEnvironmentVariable);
+            try
+            {
+                Environment.SetEnvironmentVariable(
+                    IntegrationQualificationCatalog.AgentPathEnvironmentVariable,
+                    catalogPath);
+                IntegrationQualificationCatalog.Reset();
+
+                IntegrationCompatibilityDecision decision =
+                    Resolve("2022.3.10f1", "3.5.0");
+
+                Assert.That(decision.Policy, Is.EqualTo(IntegrationCompatibilityPolicy.Active));
+                Assert.That(decision.AllowsStateMutation, Is.True);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(
+                    IntegrationQualificationCatalog.AgentPathEnvironmentVariable,
+                    previous);
+                IntegrationQualificationCatalog.Reset();
+            }
+        }
+
+        [Test]
+        public void QualificationPath_WithRelativeAgentOverride_IsRejected()
+        {
+            Assert.That(
+                () => IntegrationQualificationCatalog.ResolveCatalogPath(
+                    projectRoot,
+                    Path.Combine("agent-config", "qualification.json")),
+                Throws.InstanceOf<InvalidOperationException>());
+        }
+
+        [Test]
+        public void QualificationPath_WithoutAgentOverride_UsesIgnoredWorkspaceFallback()
+        {
+            string expected = Path.GetFullPath(Path.Combine(
+                projectRoot,
+                ".buildpipeline",
+                "compatibility",
+                "qualification.json"));
+
+            Assert.That(
+                IntegrationQualificationCatalog.ResolveCatalogPath(projectRoot, null),
+                Is.EqualTo(expected));
         }
 
         [Test]

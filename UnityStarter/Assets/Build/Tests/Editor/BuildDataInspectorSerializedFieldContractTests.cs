@@ -35,6 +35,7 @@ namespace Build.Pipeline.Tests.Editor
                     "additionalScenes",
                     "recipeInvocations",
                     "sourceCleanlinessPolicy",
+                    "integrationQualificationPolicy",
                     "cheatBuildMode"
                 },
                 BuildDataInspectorFieldNames.Profile.All);

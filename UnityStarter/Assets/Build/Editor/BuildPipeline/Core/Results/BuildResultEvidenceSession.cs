@@ -533,6 +533,7 @@ namespace Build.Pipeline.Editor
                 (manifest.outputPath, "outputPath"),
                 (manifest.outputDirectory, "outputDirectory"),
                 (manifest.versionInfoAssetPath, "versionInfoAssetPath"),
+                (manifest.integrationQualificationPolicy, "integrationQualificationPolicy"),
                 (manifest.cheatBuildMode, "cheatBuildMode"));
             RequireStrings(
                 violations,
@@ -548,6 +549,7 @@ namespace Build.Pipeline.Editor
             RequireArray(manifest.recipeInvocations, "recipeInvocations", violations);
             RequireArray(manifest.steps, "steps", violations);
             RequireArray(manifest.content, "content", violations);
+            RequireArray(manifest.integrations, "integrations", violations);
             ValidateNestedCollections(manifest, violations);
             BuildResultEvidencePolicy.DiagnosticBudget diagnosticBudget =
                 BuildResultEvidencePolicy.CreateDiagnosticBudget();
@@ -635,6 +637,11 @@ namespace Build.Pipeline.Editor
                 "applicationVersion",
                 violations);
             RequireEqual(
+                manifest.integrationQualificationPolicy,
+                request.IntegrationQualificationPolicy.ToString(),
+                "integrationQualificationPolicy",
+                violations);
+            RequireEqual(
                 manifest.packageVersion,
                 version?.PackageVersion ?? string.Empty,
                 "packageVersion",
@@ -668,6 +675,11 @@ namespace Build.Pipeline.Editor
             ValidateSourceWorkspace(
                 manifest.sourceWorkspace,
                 BuildResultManifestWriter.CreateSourceWorkspaceEntry(request, version),
+                violations);
+            ValidateIntegrationCompatibility(
+                manifest.integrations,
+                BuildResultManifestWriter.CreateIntegrationCompatibilityEntries(
+                    terminalContext.IntegrationCompatibilityDecisions),
                 violations);
             RequireEqual(
                 manifest.playerExtensionFingerprint,
@@ -1041,6 +1053,36 @@ namespace Build.Pipeline.Editor
                     manifest.sourceWorkspace.gitLfs,
                     "sourceWorkspace.gitLfs",
                     violations);
+            }
+
+            if (manifest.integrations != null)
+            {
+                for (int index = 0; index < manifest.integrations.Length; index++)
+                {
+                    BuildResultManifestFormat.IntegrationCompatibilityEntry entry =
+                        manifest.integrations[index];
+                    if (entry == null)
+                    {
+                        violations.Add($"integrations[{index}] is null");
+                        continue;
+                    }
+
+                    string prefix = $"integrations[{index}]";
+                    RequireNonEmptyStrings(
+                        violations,
+                        (entry.probeId, prefix + ".probeId"),
+                        (entry.contractId, prefix + ".contractId"),
+                        (entry.ruleId, prefix + ".ruleId"),
+                        (entry.policy, prefix + ".policy"),
+                        (entry.qualification, prefix + ".qualification"),
+                        (entry.fingerprint, prefix + ".fingerprint"));
+                    RequireStrings(
+                        violations,
+                        (entry.packageName, prefix + ".packageName"),
+                        (entry.packageVersion, prefix + ".packageVersion"),
+                        (entry.packageSource, prefix + ".packageSource"),
+                        (entry.reason, prefix + ".reason"));
+                }
             }
 
             if (manifest.recipeInvocations != null)
@@ -1541,6 +1583,55 @@ namespace Build.Pipeline.Editor
                 expected.gitLfs,
                 "sourceWorkspace.gitLfs",
                 violations);
+        }
+
+        private static void ValidateIntegrationCompatibility(
+            BuildResultManifestFormat.IntegrationCompatibilityEntry[] actual,
+            BuildResultManifestFormat.IntegrationCompatibilityEntry[] expected,
+            ICollection<string> violations)
+        {
+            actual ??= Array.Empty<
+                BuildResultManifestFormat.IntegrationCompatibilityEntry>();
+            expected ??= Array.Empty<
+                BuildResultManifestFormat.IntegrationCompatibilityEntry>();
+            if (actual.Length != expected.Length)
+            {
+                violations.Add(
+                    "integrations does not match the in-memory build result");
+                return;
+            }
+
+            for (int index = 0; index < actual.Length; index++)
+            {
+                BuildResultManifestFormat.IntegrationCompatibilityEntry
+                    actualEntry = actual[index];
+                BuildResultManifestFormat.IntegrationCompatibilityEntry
+                    expectedEntry = expected[index];
+                if (actualEntry == null || expectedEntry == null)
+                {
+                    if (!ReferenceEquals(actualEntry, expectedEntry))
+                    {
+                        violations.Add(
+                            $"integrations[{index}] does not match the in-memory build result");
+                    }
+
+                    continue;
+                }
+
+                string prefix = $"integrations[{index}]";
+                RequireEqual(actualEntry.probeId, expectedEntry.probeId, prefix + ".probeId", violations);
+                RequireEqual(actualEntry.contractId, expectedEntry.contractId, prefix + ".contractId", violations);
+                RequireEqual(actualEntry.ruleId, expectedEntry.ruleId, prefix + ".ruleId", violations);
+                RequireEqual(actualEntry.policy, expectedEntry.policy, prefix + ".policy", violations);
+                RequireEqual(actualEntry.qualification, expectedEntry.qualification, prefix + ".qualification", violations);
+                RequireEqual(actualEntry.batchMode, expectedEntry.batchMode, prefix + ".batchMode", violations);
+                RequireEqual(actualEntry.guardEnabled, expectedEntry.guardEnabled, prefix + ".guardEnabled", violations);
+                RequireEqual(actualEntry.packageName, expectedEntry.packageName, prefix + ".packageName", violations);
+                RequireEqual(actualEntry.packageVersion, expectedEntry.packageVersion, prefix + ".packageVersion", violations);
+                RequireEqual(actualEntry.packageSource, expectedEntry.packageSource, prefix + ".packageSource", violations);
+                RequireEqual(actualEntry.reason, expectedEntry.reason, prefix + ".reason", violations);
+                RequireEqual(actualEntry.fingerprint, expectedEntry.fingerprint, prefix + ".fingerprint", violations);
+            }
         }
 
         private static void ValidateWorkspaceComponent(

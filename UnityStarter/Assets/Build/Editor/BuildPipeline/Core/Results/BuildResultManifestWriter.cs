@@ -250,6 +250,10 @@ namespace Build.Pipeline.Editor
                     runId = version?.CiRunId ?? string.Empty
                 },
                 sourceWorkspace = CreateSourceWorkspaceEntry(context.Request, version),
+                integrationQualificationPolicy =
+                    context.Request.IntegrationQualificationPolicy.ToString(),
+                integrations = CreateIntegrationCompatibilityEntries(
+                    context.IntegrationCompatibilityDecisions),
                 buildRoot = context.Request.BuildRoot,
                 outputPath = provisionalResult.OutputPath,
                 outputDirectory = context.Request.OutputDirectory,
@@ -302,6 +306,48 @@ namespace Build.Pipeline.Editor
                 submodules = CreateWorkspaceComponentEntry(evidence.Submodules),
                 gitLfs = CreateWorkspaceComponentEntry(evidence.GitLfs)
             };
+        }
+
+        internal static BuildResultManifestFormat.IntegrationCompatibilityEntry[]
+            CreateIntegrationCompatibilityEntries(
+                IReadOnlyList<IntegrationCompatibilityDecision> decisions)
+        {
+            if (decisions == null || decisions.Count == 0)
+            {
+                return Array.Empty<
+                    BuildResultManifestFormat.IntegrationCompatibilityEntry>();
+            }
+
+            var entries =
+                new BuildResultManifestFormat.IntegrationCompatibilityEntry[
+                    decisions.Count];
+            for (int index = 0; index < decisions.Count; index++)
+            {
+                IntegrationCompatibilityDecision decision = decisions[index]
+                    ?? throw new ArgumentException(
+                        $"Integration compatibility decision at index {index} is null.",
+                        nameof(decisions));
+                IntegrationCapabilityEvidence evidence = decision.Evidence;
+                entries[index] =
+                    new BuildResultManifestFormat.IntegrationCompatibilityEntry
+                    {
+                        probeId = decision.ProbeId,
+                        contractId = decision.ContractId,
+                        ruleId = decision.RuleId,
+                        policy = decision.Policy.ToString(),
+                        qualification = decision.Qualification.ToString(),
+                        batchMode = evidence?.BatchMode ?? false,
+                        guardEnabled = decision.AllowsStateMutation,
+                        packageName = evidence?.PackageName ?? string.Empty,
+                        packageVersion = evidence?.PackageVersion ?? string.Empty,
+                        packageSource = evidence?.PackageSource ?? string.Empty,
+                        reason = BuildResultEvidencePolicy.NormalizeDiagnosticText(
+                            decision.Reason),
+                        fingerprint = decision.Fingerprint
+                    };
+            }
+
+            return entries;
         }
 
         private static BuildResultManifestFormat.WorkspaceComponentEntry CreateWorkspaceComponentEntry(

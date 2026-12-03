@@ -45,19 +45,31 @@ namespace Build.Pipeline.Editor
             string unityVersion,
             string unityStream,
             string activeBuildTarget,
+            bool batchMode,
+            IntegrationQualificationPolicy qualificationPolicy,
             Dictionary<string, InstalledPackageSnapshot> packages)
         {
             UnityVersion = unityVersion;
             UnityStream = unityStream;
             ActiveBuildTarget = activeBuildTarget;
+            BatchMode = batchMode;
+            QualificationPolicy = qualificationPolicy;
             this.packages = packages;
         }
 
         public string UnityVersion { get; }
         public string UnityStream { get; }
         public string ActiveBuildTarget { get; }
+        public bool BatchMode { get; }
+        public IntegrationQualificationPolicy QualificationPolicy { get; }
 
         public static BuildEnvironmentSnapshot Capture()
+        {
+            return Capture(IntegrationQualificationPolicy.RequireQualifiedInBatch);
+        }
+
+        public static BuildEnvironmentSnapshot Capture(
+            IntegrationQualificationPolicy qualificationPolicy)
         {
             string unityVersion = Application.unityVersion ?? string.Empty;
             var registered = new Dictionary<string, InstalledPackageSnapshot>(
@@ -84,6 +96,8 @@ namespace Build.Pipeline.Editor
                 unityVersion,
                 IntegrationCompatibilityRange.ParseUnityStream(unityVersion),
                 EditorUserBuildSettings.activeBuildTarget.ToString(),
+                Application.isBatchMode,
+                qualificationPolicy,
                 registered);
         }
 
@@ -92,9 +106,48 @@ namespace Build.Pipeline.Editor
             string activeBuildTarget,
             params InstalledPackageSnapshot[] installedPackages)
         {
+            return Create(
+                unityVersion,
+                activeBuildTarget,
+                batchMode: true,
+                qualificationPolicy: IntegrationQualificationPolicy.RequireQualifiedInBatch,
+                installedPackages: installedPackages);
+        }
+
+        internal static BuildEnvironmentSnapshot Create(
+            string unityVersion,
+            string activeBuildTarget,
+            bool batchMode,
+            params InstalledPackageSnapshot[] installedPackages)
+        {
+            return Create(
+                unityVersion,
+                activeBuildTarget,
+                batchMode,
+                IntegrationQualificationPolicy.RequireQualifiedInBatch,
+                installedPackages);
+        }
+
+        internal static BuildEnvironmentSnapshot Create(
+            string unityVersion,
+            string activeBuildTarget,
+            bool batchMode,
+            IntegrationQualificationPolicy qualificationPolicy,
+            params InstalledPackageSnapshot[] installedPackages)
+        {
             if (string.IsNullOrWhiteSpace(unityVersion))
             {
                 throw new ArgumentException("A Unity version is required.", nameof(unityVersion));
+            }
+
+            if (qualificationPolicy != IntegrationQualificationPolicy.RequireQualifiedInBatch
+                && qualificationPolicy != IntegrationQualificationPolicy.AllowPassive
+                && qualificationPolicy != IntegrationQualificationPolicy.RequireQualifiedAlways)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(qualificationPolicy),
+                    qualificationPolicy,
+                    "Unsupported integration qualification policy.");
             }
 
             var registered = new Dictionary<string, InstalledPackageSnapshot>(
@@ -117,6 +170,8 @@ namespace Build.Pipeline.Editor
                 unityVersion,
                 IntegrationCompatibilityRange.ParseUnityStream(unityVersion),
                 activeBuildTarget ?? string.Empty,
+                batchMode,
+                qualificationPolicy,
                 registered);
         }
 
@@ -142,6 +197,8 @@ namespace Build.Pipeline.Editor
         public string UnityVersion { get; internal set; } = string.Empty;
         public string UnityStream { get; internal set; } = string.Empty;
         public string ActiveBuildTarget { get; internal set; } = string.Empty;
+        public bool BatchMode { get; internal set; }
+        public IntegrationQualificationPolicy QualificationPolicy { get; internal set; }
         public bool VendorEditorApiPresent { get; internal set; }
         public string[] Capabilities { get; internal set; } = Array.Empty<string>();
     }
