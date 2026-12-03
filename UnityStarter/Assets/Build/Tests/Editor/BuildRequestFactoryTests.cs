@@ -568,6 +568,38 @@ namespace Build.Pipeline.Tests.Editor
                 Is.EqualTo(2));
         }
 
+        [TestCase(IntegrationQualificationPolicy.RequireQualifiedInBatch)]
+        [TestCase(IntegrationQualificationPolicy.AllowPassive)]
+        [TestCase(IntegrationQualificationPolicy.RequireQualifiedAlways)]
+        public void IntegrationQualificationPolicy_ComesFromProfile(
+            IntegrationQualificationPolicy policy)
+        {
+            var serialized = new SerializedObject(buildData);
+            serialized.FindProperty("integrationQualificationPolicy").enumValueIndex =
+                (int)policy;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            BuildRequest request = BuildRequestFactory.CreateForCommandLine(
+                buildData,
+                ParseCommandLine());
+
+            Assert.That(request.IntegrationQualificationPolicy, Is.EqualTo(policy));
+        }
+
+        [Test]
+        public void IntegrationQualificationPolicy_SerializedValuesRemainStable()
+        {
+            Assert.That(
+                (int)IntegrationQualificationPolicy.RequireQualifiedInBatch,
+                Is.Zero);
+            Assert.That(
+                (int)IntegrationQualificationPolicy.AllowPassive,
+                Is.EqualTo(1));
+            Assert.That(
+                (int)IntegrationQualificationPolicy.RequireQualifiedAlways,
+                Is.EqualTo(2));
+        }
+
         [Test]
         public void BuildPurpose_PublicValuesRemainStable()
         {

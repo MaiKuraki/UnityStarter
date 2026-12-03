@@ -130,6 +130,22 @@ namespace Build.Pipeline.Tests.Editor
             AssertNoTransactionScratch();
         }
 
+        [Test]
+        public void Publish_WhenExpectedExecutableIsMissing_FailsBeforePublication()
+        {
+            BuildRequest request = CreateRequest(BuildIncrementality.Clean);
+
+            using (PlayerOutputTransaction transaction = BeginTransaction(request))
+            {
+                Assert.That(File.Exists(transaction.StageOutputPath), Is.False);
+                Assert.Throws<BuildFailedException>(
+                    transaction.Publish);
+            }
+
+            Assert.That(File.Exists(outputPath), Is.False);
+            Assert.That(File.Exists(GetOwnerPath()), Is.False);
+        }
+
         [TestCase("BuildTarget", "BuildTarget")]
         [TestCase("NamedBuildTarget", "NamedBuildTarget")]
         [TestCase("ScriptingBackend", "ScriptingBackend")]

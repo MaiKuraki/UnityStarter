@@ -39,5 +39,6 @@ MonoBehaviour:
     configuration: {fileID: 0}
     incrementality: 0
     dependencies: []
+  integrationQualificationPolicy: 0
   cheatBuildMode: 0
   sourceCleanlinessPolicy: 2

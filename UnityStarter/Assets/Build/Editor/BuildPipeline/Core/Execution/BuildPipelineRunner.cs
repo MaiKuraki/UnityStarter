@@ -139,7 +139,7 @@ namespace Build.Pipeline.Editor
                 BuildWorkspaceService.EnsureReady(request.ProjectRoot);
                 projectSettingsGuard = ProjectSettingsStateGuard.Capture(
                     request.ProjectRoot);
-                ValidateRequestBoundary(request, runId);
+                ValidateRequestBoundary(request, context, runId);
                 BuildRecipeProvenanceCapture preflightProvenance =
                     BuildRecipeProvenanceCapture.Capture(request);
                 context.SetRecipeProvenance(preflightProvenance.Entries);
@@ -545,12 +545,16 @@ namespace Build.Pipeline.Editor
 
         // Capture once at the build boundary and
         // archive the decisions under the same run id as the result manifest.
-        private static void ValidateIntegrationCompatibility(BuildRequest request, string runId)
+        private static void ValidateIntegrationCompatibility(
+            BuildRequest request,
+            BuildExecutionContext context,
+            string runId)
         {
             IReadOnlyList<IntegrationCompatibilityDecision> decisions;
             try
             {
-                decisions = IntegrationCompatibilityRegistry.BeginBuildEnvironment();
+                decisions = IntegrationCompatibilityRegistry.BeginBuildEnvironment(
+                    request.IntegrationQualificationPolicy);
             }
             catch (Exception exception)
             {
@@ -558,6 +562,7 @@ namespace Build.Pipeline.Editor
                     "Integration compatibility resolution failed: " + exception.Message);
             }
 
+            context.SetIntegrationCompatibilityDecisions(decisions);
             for (int index = 0; index < decisions.Count; index++)
             {
                 if (decisions[index].BlocksBuild)
@@ -593,10 +598,13 @@ namespace Build.Pipeline.Editor
                     : StringComparison.Ordinal);
         }
 
-        private void ValidateRequestBoundary(BuildRequest request, string runId)
+        private void ValidateRequestBoundary(
+            BuildRequest request,
+            BuildExecutionContext context,
+            string runId)
         {
             EnsureEditorIsIdle();
-            ValidateIntegrationCompatibility(request, runId);
+            ValidateIntegrationCompatibility(request, context, runId);
 
             if (!BuildCommandLine.IsSupportedBuildTarget(request.Target))
             {

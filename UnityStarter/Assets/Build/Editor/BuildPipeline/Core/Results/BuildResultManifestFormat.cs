@@ -35,6 +35,8 @@ namespace Build.Pipeline.Editor
             public string identityOrigin;
             public CiIdentityEntry ciIdentity;
             public SourceWorkspaceEntry sourceWorkspace;
+            public string integrationQualificationPolicy;
+            public IntegrationCompatibilityEntry[] integrations;
             public string buildRoot;
             public string outputPath;
             public string outputDirectory;
@@ -142,6 +144,23 @@ namespace Build.Pipeline.Editor
             public string status;
             public bool hasChangeCount;
             public int changeCount;
+        }
+
+        [Serializable]
+        internal sealed class IntegrationCompatibilityEntry
+        {
+            public string probeId;
+            public string contractId;
+            public string ruleId;
+            public string policy;
+            public string qualification;
+            public bool batchMode;
+            public bool guardEnabled;
+            public string packageName;
+            public string packageVersion;
+            public string packageSource;
+            public string reason;
+            public string fingerprint;
         }
     }
 }

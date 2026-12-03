@@ -22,6 +22,8 @@ namespace Build.Pipeline.Editor
             public const string AdditionalScenes = "additionalScenes";
             public const string RecipeInvocations = "recipeInvocations";
             public const string SourceCleanlinessPolicy = "sourceCleanlinessPolicy";
+            public const string IntegrationQualificationPolicy =
+                "integrationQualificationPolicy";
             public const string CheatBuildMode = "cheatBuildMode";
 
             public static readonly IReadOnlyList<string> All = Array.AsReadOnly(new[]
@@ -36,6 +38,7 @@ namespace Build.Pipeline.Editor
                 AdditionalScenes,
                 RecipeInvocations,
                 SourceCleanlinessPolicy,
+                IntegrationQualificationPolicy,
                 CheatBuildMode
             });
         }

@@ -107,6 +107,12 @@ Inspector 操作：
 
 `-buildTarget` 同时是 Unity 启动目标和管线目标。Entry Point 负责进程退出码，不需要附加 `-quit`。
 
+### Standalone 输出
+
+Standalone Player 构建期间会临时关闭 Unity 的 **Create Visual Studio Solution**，构建后恢复原值。如果声明的可执行文件或输出文件夹没有生成，发布阶段会失败。
+
+CI Artifact Rule 只应发布最终 Player 输出。如果输出文件数超过 Server 的 Artifact 数量限制，应把输出目录发布为单个压缩包，而不是逐个发布文件。
+
 ## 核心模型
 
 ### Invocation
