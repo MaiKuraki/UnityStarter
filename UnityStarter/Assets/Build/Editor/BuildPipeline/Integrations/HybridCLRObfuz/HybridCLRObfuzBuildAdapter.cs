@@ -5,18 +5,18 @@ namespace Build.Pipeline.Editor
 {
     [HotUpdateAdapterRegistration(
         HybridCLRHotUpdateProviderIds.Obfuz,
-        typeof(HybridCLRObfuzBuildConfig))]
+        typeof(HybridCLRObfuzBuildConfiguration))]
     public sealed class HybridCLRObfuzBuildAdapter : HybridCLRBuildAdapter
     {
         public override string ProviderId =>
             HybridCLRHotUpdateProviderIds.Obfuz;
 
         public override Type ConfigurationType =>
-            typeof(HybridCLRObfuzBuildConfig);
+            typeof(HybridCLRObfuzBuildConfiguration);
 
         protected override void ValidateProvider(
             HotUpdateBuildRequest request,
-            HybridCLRBuildConfig configuration,
+            HybridCLRBuildConfiguration configuration,
             ICollection<string> errors)
         {
             base.ValidateProvider(request, configuration, errors);

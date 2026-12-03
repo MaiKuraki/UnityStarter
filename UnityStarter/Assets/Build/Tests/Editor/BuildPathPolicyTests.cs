@@ -458,7 +458,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void AddressablesPublication_SourceCasingAliasOfDestination_ReportsOverlap()
         {
-            var config = UnityEngine.ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var config = UnityEngine.ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             try
             {
                 config.copyToOutputDirectory = true;
@@ -469,7 +469,7 @@ namespace Build.Pipeline.Tests.Editor
                     destinationFolder = "AdditionalContent"
                 });
 
-                Type builderType = typeof(AddressablesBuildConfig).Assembly.GetType(
+                Type builderType = typeof(AddressablesBuildConfiguration).Assembly.GetType(
                     "Build.Pipeline.Editor.AddressablesBuilder",
                     throwOnError: true);
                 MethodInfo validateMethod = builderType.GetMethod(

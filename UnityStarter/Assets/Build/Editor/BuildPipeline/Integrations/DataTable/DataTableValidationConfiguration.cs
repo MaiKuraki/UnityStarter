@@ -10,8 +10,8 @@ namespace Build.Pipeline.Editor
         ParameterSource = "The DataTable/Luban workbooks, schema and generated outputs; this asset only selects the profile and launcher.",
         WiringHint = "Assign this asset to an enabled 'data-table-validation' invocation, then make 'asset-content' depend on that invocation.")]
     [CreateAssetMenu(
-        menuName = "CycloneGames/Build/Data Table Validation Config",
-        fileName = "DataTableValidationConfig")]
+        menuName = "CycloneGames/Build/Validation/Data Table",
+        fileName = "DataTableValidationConfiguration")]
     public sealed class DataTableValidationConfiguration : ScriptableObject
     {
         public const string DefaultLauncherRelativePath =

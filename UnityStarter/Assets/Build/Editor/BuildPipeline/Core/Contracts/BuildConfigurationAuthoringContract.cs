@@ -11,7 +11,9 @@ namespace Build.Pipeline.Editor
 
         StepConfiguration,
 
-        PlayerExtension,
+        PlayerExtensionSelection,
+
+        PlayerExtensionMarker,
 
         Support
     }

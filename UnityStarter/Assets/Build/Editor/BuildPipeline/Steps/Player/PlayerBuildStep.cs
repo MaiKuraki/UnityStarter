@@ -15,7 +15,7 @@ namespace Build.Pipeline.Editor
         DisplayName = "Player",
         Description = "Build the Unity Player into a transaction stage for post-restore publication.",
         Category = "Player",
-        ConfigurationType = typeof(PlayerBuildConfiguration),
+        ConfigurationType = typeof(PlayerBuildExtensionSelection),
         ConfigurationRequired = false)]
     public sealed partial class PlayerBuildStep : IBuildStep, IBuildStepRequirementsProvider
     {

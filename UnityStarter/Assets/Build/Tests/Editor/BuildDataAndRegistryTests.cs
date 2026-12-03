@@ -115,6 +115,38 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void Compile_DirectAndTransitivePathsToSameInvocation_DoNotDuplicateStep()
+        {
+            BuildExecutionContext context = CreatePlanContext(
+                CreateMultipleInvocation("hot"),
+                CreateMultipleInvocation(
+                    "content",
+                    new BuildInvocationDependency(
+                        "hot",
+                        BuildDependencyMode.Required)),
+                CreateMultipleInvocation(
+                    "player",
+                    new BuildInvocationDependency(
+                        "content",
+                        BuildDependencyMode.Required),
+                    new BuildInvocationDependency(
+                        "hot",
+                        BuildDependencyMode.IfSelected)));
+
+            IReadOnlyList<CompiledBuildStep> plan = BuildPlanCompiler.Compile(context);
+
+            CollectionAssert.AreEqual(
+                new[] { "hot", "content", "player" },
+                plan.Select(step => step.Invocation.InvocationId));
+            Assert.That(
+                plan.Count(step => string.Equals(
+                    step.Invocation.InvocationId,
+                    "hot",
+                    StringComparison.Ordinal)),
+                Is.EqualTo(1));
+        }
+
+        [Test]
         public void Compile_IndependentInvocations_IsInvariantToSerializedOrder()
         {
             BuildExecutionContext first = CreatePlanContext(
@@ -372,16 +404,16 @@ namespace Build.Pipeline.Tests.Editor
             AssetContentProviderDescriptor addressables = descriptors.Single(
                 descriptor => string.Equals(
                     descriptor.ProviderId,
-                    AddressablesBuildConfig.ProviderIdValue,
+                    AddressablesBuildConfiguration.ProviderIdValue,
                     StringComparison.Ordinal));
             AssetContentProviderDescriptor yooAsset = descriptors.Single(
                 descriptor => string.Equals(
                     descriptor.ProviderId,
-                    YooAssetBuildConfig.ProviderIdValue,
+                    YooAssetBuildConfiguration.ProviderIdValue,
                     StringComparison.Ordinal));
 
-            Assert.That(addressables.ConfigurationType, Is.EqualTo(typeof(AddressablesBuildConfig)));
-            Assert.That(yooAsset.ConfigurationType, Is.EqualTo(typeof(YooAssetBuildConfig)));
+            Assert.That(addressables.ConfigurationType, Is.EqualTo(typeof(AddressablesBuildConfiguration)));
+            Assert.That(yooAsset.ConfigurationType, Is.EqualTo(typeof(YooAssetBuildConfiguration)));
             Assert.That(
                 descriptors.All(descriptor =>
                     typeof(AssetContentBuildConfiguration).IsAssignableFrom(
@@ -485,7 +517,7 @@ namespace Build.Pipeline.Tests.Editor
             Assert.Throws<ArgumentException>(
                 () => new HotUpdateAdapterRegistrationAttribute(
                     "Hot Adapter",
-                    typeof(HybridCLRBuildConfig)));
+                    typeof(HybridCLRBuildConfiguration)));
         }
 
         [Test]
@@ -648,7 +680,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void HybridClrAndCheatConflict_IsOwnedOnlyByThePlayerStep()
         {
-            var hybridConfig = ScriptableObject.CreateInstance<HybridCLRBuildConfig>();
+            var hybridConfig = ScriptableObject.CreateInstance<HybridCLRBuildConfiguration>();
             string configurationPath =
                 $"Assets/Build/Tests/Editor/HybridCLR-{Guid.NewGuid():N}.asset";
             AssetDatabase.CreateAsset(hybridConfig, configurationPath);
@@ -762,7 +794,7 @@ namespace Build.Pipeline.Tests.Editor
         public void AddressablesAdapter_DefaultPublicationRoot_IsScopedByInvocation()
         {
             string projectRoot = GetCurrentProjectRoot();
-            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             try
             {
                 configuration.copyToOutputDirectory = true;
@@ -817,7 +849,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void AddressablesPublicationConfiguration_PreflightAcceptsCheckoutWithinStagingBudget()
         {
-            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             try
             {
                 configuration.copyToOutputDirectory = true;
@@ -841,7 +873,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void AddressablesPublicationConfiguration_PreflightRejectsDeepCheckoutStagingBudget()
         {
-            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             try
             {
                 configuration.copyToOutputDirectory = true;

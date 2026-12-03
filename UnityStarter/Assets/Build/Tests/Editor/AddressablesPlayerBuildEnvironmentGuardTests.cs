@@ -114,12 +114,12 @@ namespace Build.Pipeline.Tests.Editor
 
         private sealed class EnvironmentRequestFixture : IDisposable
         {
-            private readonly AddressablesBuildConfig contentConfiguration;
+            private readonly AddressablesBuildConfiguration contentConfiguration;
 
             private EnvironmentRequestFixture(
                 string projectRoot,
                 PlayerBuildEnvironmentRequest request,
-                AddressablesBuildConfig contentConfiguration)
+                AddressablesBuildConfiguration contentConfiguration)
             {
                 ProjectRoot = projectRoot;
                 Request = request;
@@ -164,12 +164,12 @@ namespace Build.Pipeline.Tests.Editor
                     sourceCleanlinessPolicy: BuildSourceCleanlinessPolicy.RequireClean,
                     purpose: BuildPurpose.Release);
 
-                AddressablesBuildConfig configuration = null;
+                AddressablesBuildConfiguration configuration = null;
                 AssetContentBuildRequest[] contentRequests;
                 if (includeAddressables)
                 {
                     configuration = UnityEngine.ScriptableObject
-                        .CreateInstance<AddressablesBuildConfig>();
+                        .CreateInstance<AddressablesBuildConfiguration>();
                     contentRequests = new[]
                     {
                         new AssetContentBuildRequest(

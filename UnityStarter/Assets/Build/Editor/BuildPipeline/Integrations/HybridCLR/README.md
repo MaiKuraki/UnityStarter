@@ -1,164 +1,107 @@
-# HybridCLR Build Integration
+# HybridCLR Integration
 
-The HybridCLR integration implements the generic `hot-update` provider contract. It compiles configured hot-update assemblies, publishes runtime DLL and AOT metadata inputs transactionally, and manages the Release baseline required by safe Incremental jobs.
+[简体中文](README.SCH.md)
 
-> **Optional integration:** install and provision a supported `com.code-philosophy.hybridclr` version to enable this provider. The adapter uses reflection, so the core build assembly has no compile-time dependency on the package.
+The HybridCLR provider implements the `hot-update` step. It compiles configured assemblies, stages runtime DLLs and shared AOT metadata, and publishes output through the pipeline transaction barrier.
 
-## Responsibilities and boundaries
+Current project package: `com.code-philosophy.hybridclr` `9.1.0`.
 
-| Component | Responsibility |
+## Configuration
+
+Create `CycloneGames/Build/Hot Update/HybridCLR` and assign it to an enabled `hot-update` invocation.
+
+| Field | Contract |
 | --- | --- |
-| `HybridCLRBuildConfig` | Typed authoring for assemblies and build-exclusive output folders |
-| `HybridCLRBuildAdapter` | Availability, preflight, output claims, execution, and Player-consumer compatibility |
-| `HybridCLRBuilder` | Reflection boundary around supported HybridCLR Editor commands |
-| `HybridCLRGenerationTransaction` | Protects vendor generation inputs and temporary nested-Player state |
-| `HybridCLROutputTransaction` | Stages and restores runtime DLL/AOT output folders below `Assets` |
-| `HybridCLRReleaseBaselineTransaction` | Stages, publishes, restores, and recovers durable Release baselines |
+| `Assembly Output Groups` | One or more deployment groups |
+| `Deployment Group ID` | Stable group identity used by downstream content configuration |
+| `Assembly Definitions` | Project asmdef main assets below `Assets/` |
+| `DLL Output Directory` | Build-exclusive folder below `Assets/` |
+| `AOT Metadata Directory` | Shared build-exclusive folder below `Assets/` |
+| `Auto-Provision Toolchain` | Allows preflight to install or repair the HybridCLR toolchain |
 
-The integration does not install HybridCLR, initialize its native toolchain, choose project assemblies automatically, upload outputs, or implement the runtime DLL loader.
+Every group output and the AOT directory must be different and non-overlapping. Existing non-empty folders require valid `.buildpipeline-owner.json` evidence.
 
-The provider catalog requires `HybridCLR.Editor.Commands.PrebuildCommand`. If that API is absent, the core module still compiles and an existing selected configuration fails Preflight.
+Package asmdefs are rejected. The Build module does not hard-code business group names such as Cheat or LiveContent.
 
-## Setup and authoring
+## Artifacts
 
-1. Install and lock a compatible HybridCLR package.
-2. Run the vendor initialization and platform provisioning appropriate to the current Unity version.
-3. Configure the target for IL2CPP and save HybridCLR project settings.
-4. Create `CycloneGames/Build/Hot Update/HybridCLR` through BuildData or the Project menu.
-5. Drag at least one project-owned asmdef below `Assets/` into `Hot Update Assemblies`.
-6. Drag two different project folders below `Assets/` into the Hot Update DLL and AOT DLL output fields.
-7. Assign the configuration to the `hot-update` invocation, select incrementality, and save all authoring assets.
-8. Run Workspace Health and Preflight before invoking the provider.
+```text
+<group-output>/
+  <AssemblyName>.dll.bytes
+  HotUpdate.bytes
 
-Package asmdefs are rejected. The two output folders must be different and non-overlapping. Any existing non-empty folder must carry valid `.buildpipeline-owner.json` evidence; Build never assumes that arbitrary files are disposable.
+<aot-output>/
+  <AssemblyName>.dll.bytes
+  AOT.bytes
+```
 
-## Clean execution
+`.bytes` identifies a downloadable byte payload. `HotUpdate.bytes` and `AOT.bytes` are JSON manifests listing binary assembly payloads.
+
+## Clean
 
 ```mermaid
 flowchart LR
-    P["Clean preflight"] --> G["PrebuildCommand.GenerateAll"]
-    G --> H["Stage hot-update .dll.bytes"]
-    G --> A["Stage AOT .dll.bytes"]
-    H --> C["Optional content consumer"]
-    A --> C
-    H --> T["Shared terminal barrier"]
-    A --> T
-    T -->|"success"| K["Commit Assets outputs"]
-    T -->|"failure"| R["Restore exact previous outputs"]
+    A["Validate groups"] --> B["Provision toolchain"]
+    B --> C["Generate HybridCLR output"]
+    C --> D["Verify manifests and DLLs"]
+    D --> E["Stage output transaction"]
+    E --> F["Unified terminal decision"]
 ```
 
-Clean stages selected hot-update assemblies, `HotUpdate.bytes`, stripped AOT assemblies, and `AOT.bytes`. It temporarily activates the staged `Assets` folders so an explicitly dependent content invocation can package them.
+Clean calls the HybridCLR generation APIs and stages every enabled group. Output folders are activated for dependent content builds but remain transaction-owned until the full pipeline reaches its terminal decision.
 
-The output transaction remains pending until every selected build step and deferred publication reaches the same terminal commit decision. A later content or Player failure restores the old output folders.
+## Release baseline
 
-## Release baseline eligibility
+A successful Clean Release can publish a HybridCLR release baseline only when:
 
-Clean output alone is not an Incremental baseline. A baseline is staged only when all of these are true:
+- the request is a qualified Release build
+- incrementality is Clean
+- exactly one Player invocation directly depends on the hot-update invocation
+- all steps, publications, and terminal evidence succeed
 
-1. the request is Release, not Development;
-2. the HybridCLR invocation is Clean;
-3. exactly one selected Player invocation directly depends on it;
-4. the complete pipeline succeeds.
-
-The standard Full Player preset supplies the direct `hot-update -> player` edge. Hot Update Only, Content + Hot Update, Development Player, and transitive-only Player consumption do not publish a baseline.
-
-Baselines use:
+The baseline directory is:
 
 ```text
 <BuildRoot>/.buildpipeline/baselines/hybridclr/
   <BuildTarget>/<ScriptingBackend>/<release-key>/
     baseline.json
-    AOT/
-      *.dll
+    AOT/*.dll
 ```
 
-The release key derives from application identifier, application version, and hot-update invocation ID. The manifest binds target/backend, exact Unity version, HybridCLR package identity, authoring and vendor-settings hashes, AOT-relevant Player settings, hot-update assembly inventory, source provenance, and the exact AOT DLL inventory.
+`release-key` binds application ID, application version, and invocation ID. The manifest also binds target, backend, Unity version, HybridCLR identity, settings hashes, Player settings, assembly inventory, source provenance, sizes, and SHA-256 hashes.
 
-Changing application version or invocation ID selects a different release key. Changing any compatibility input invalidates the prior baseline for the request.
+## Incremental
 
-## Incremental execution
+Incremental compiles hot-update DLLs against a validated pipeline-owned Release baseline. It never uses the current global stripped-AOT directory as a substitute.
 
-Incremental is Release-only. It performs this sequence:
-
-1. resolve the expected baseline from current request identity;
-2. require exactly `baseline.json` and the `AOT` directory;
-3. validate manifest checksum, compatibility fields, inventory count, portable file names, lengths, and SHA-256 hashes;
-4. call `CompileDllCommand.CompileDll(target)` for hot-update DLLs only;
-5. publish those hot DLL outputs with AOT metadata sourced from the validated baseline.
-
-The adapter never consumes the current global stripped-AOT folder as an Incremental substitute. Missing, modified, mismatched, or incomplete evidence fails closed.
-
-## Recipe guidance
-
-| Goal | Recommended recipe | Incrementality | Baseline effect |
-| --- | --- | --- | --- |
-| Produce a release Player and future baseline | Full Player, Release | Clean | Publishes baseline after terminal success |
-| Build new content with fresh HybridCLR inputs but no Player | Content + Hot Update | Clean | Does not publish baseline |
-| Publish only fresh hot-update outputs | Hot Update Only | Clean | Does not publish baseline |
-| Compile hot-update DLLs against an archived release | Hot Update Only or focused/exact hot invocation | Incremental | Consumes existing baseline |
-| Development Player | Full Player, Development | Clean | Never publishes or consumes a Release baseline |
-
-Keep the invocation ID stable across Release and later Incremental jobs.
+Missing, modified, incomplete, cross-target, or incompatible baseline evidence fails preflight.
 
 ## Provider limits
 
-The generic hot-update step permits multiple providers, but current HybridCLR Editor APIs own one process-global generation session and output set. A selected run containing more than one HybridCLR-family invocation is rejected, including standard HybridCLR plus HybridCLR + Obfuz.
+- One process-global HybridCLR generation session is supported per run.
+- Multiple HybridCLR-family invocations in one run are rejected.
+- Use Assembly Output Groups instead of separate HybridCLR invocations.
+- HybridCLR and per-build `ENABLE_CHEAT` cannot be combined for a Player build with the current provider API.
+- `Auto-Provision Toolchain` requires Git and network access to the configured repositories.
 
-The current API cannot accept the Player's invocation-local extra compiler defines for per-build `ENABLE_CHEAT`. HybridCLR + Player + Cheat mode is rejected rather than modifying global scripting defines. A Hot Update Only run does not consume the Player Cheat request.
+## CI
 
-`HybridCLRObfuzBuildConfig` is a separate provider. It shares Clean output transactions but rejects Incremental because the audited Obfuz4HybridCLR API cannot consume an explicit validated baseline AOT directory. See the [combined-provider manual](../HybridCLRObfuz/README.md).
+1. Restore the exact Unity Editor, HybridCLR package, settings, platform SDK, and generated native data.
+2. Provision the toolchain or enable `Auto-Provision Toolchain`.
+3. Run the canonical batch-mode build entry point.
+4. Archive hot-update output, AOT metadata, terminal result evidence, and a qualifying baseline.
 
-## CI artifact flow
+## Recovery
 
-Release job:
+After interruption, **Build > Pipeline > Workspace Health** blocks normal builds until recovery completes. Do not delete journals, ownership markers, output folders, or baselines manually.
 
-1. provision the exact HybridCLR package, settings, platform SDK, and generated native data;
-2. run a Clean Release Full Player build;
-3. archive Player/content outputs and the complete matching baseline directory;
-4. archive the terminal pipeline result manifest.
+## Troubleshooting
 
-Incremental job:
-
-1. restore the complete baseline to the same configured Build Root;
-2. preserve target/backend/release-key layout;
-3. reproduce application version, invocation ID, Unity version, package identity, settings, and AOT-relevant Player configuration;
-4. run a Release Incremental hot-update-only or focused invocation;
-5. archive the published hot-update outputs and result evidence.
-
-Do not synthesize a baseline, move it to an unconfigured environment-variable path, or reuse it across targets. Upload and deployment remain external CI stages.
-
-## Persistence and recovery
-
-| Data | Location | Lifecycle |
-| --- | --- | --- |
-| Runtime hot/AOT outputs | Configured build-exclusive folders below `Assets` | Transactionally staged and restored |
-| Release baseline | `<BuildRoot>/.buildpipeline/baselines/hybridclr/...` | Durable release artifact |
-| Generation journal | `.buildpipeline/transactions/hybridclr-generation/` | Durable interruption evidence |
-| Output journal | `.buildpipeline/transactions/hybridclr/` | Durable interruption evidence |
-| Baseline journal | `.buildpipeline/transactions/hybridclr-release-baseline/` | Durable interruption evidence |
-
-After a hard interruption, Workspace Health blocks the next normal build. Run explicit recovery before retrying or switching target. Do not manually delete journals or ownership markers.
-
-Deleting a committed baseline is recoverable by a new qualifying Clean Release Player build, but Incremental jobs remain unavailable until that build succeeds.
-
-## Validation boundary
-
-Relevant EditMode tests cover adapter validation, output transactions, generation transactions, and baseline compatibility rules. They do not prove IL2CPP, AOT metadata loading, managed stripping, runtime hot-update execution, platform SDK integration, or a clean-agent Player build.
-
-Release qualification requires the exact optional package set and, for every supported target:
-
-1. a Clean Release Full Player build;
-2. archived baseline restoration in a clean CI workspace;
-3. a Release Incremental hot-update build;
-4. negative checks showing that modified DLLs, settings, Unity version, target, backend, and build configuration are rejected.
-
-## Related documentation and source
-
-- [Build Foundation](../../../../README.md)
-- `HybridCLRBuildConfig.cs`
-- `HybridCLRBuildAdapter.cs`
-- `HybridCLRBuilder.cs`
-- `HybridCLRGenerationTransaction.cs`
-- `HybridCLROutputTransaction.cs`
-- `HybridCLRReleaseBaseline.cs`
-- `HybridCLRReleaseBaselineTransaction.cs`
+| Symptom | Action |
+| --- | --- |
+| Toolchain missing | Provision it or enable Auto-Provision |
+| Output ownership mismatch | Use a new output root or recover the owning transaction |
+| Release baseline not published | Verify Clean Release and one direct Player consumer |
+| Incremental baseline rejected | Restore the matching complete baseline |
+| Multiple HybridCLR invocations | Consolidate into one invocation with output groups |
+| Cheat Player rejected | Disable per-build Cheat or use a provider supporting invocation defines |

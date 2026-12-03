@@ -536,10 +536,8 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         /// <summary>
-        /// Regression: the asset-tree scope must skip StreamingAssets, and the strict
-        /// StreamingAssets scope must keep scanning. Sharing one project-relative
-        /// exclusion list between the two scopes used to drop the strict scope
-        /// entirely, which silently removed the check instead of reporting it.
+        /// The broad Assets scope skips StreamingAssets; the strict StreamingAssets
+        /// scope remains active and independently applies project-relative exclusions.
         /// </summary>
         [Test]
         public void Plan_AssetTreeSkipsStreamingAssetsWithoutDisablingTheStrictScope()

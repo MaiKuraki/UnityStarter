@@ -13,7 +13,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
     /// <summary>
     /// Version-gated YooAsset 3.x content build adapter discovered by the core pipeline through TypeCache.
     /// </summary>
-    [AssetContentAdapterRegistration(YooAssetBuildConfig.ProviderIdValue)]
+    [AssetContentAdapterRegistration(YooAssetBuildConfiguration.ProviderIdValue)]
     public sealed class YooAsset3BuildAdapter :
         IAssetContentBuildAdapter,
         IAssetContentBuildOutputClaimProvider,
@@ -26,7 +26,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
         private YooAsset3DeferredPublication pendingPublication;
         private string pendingInvocationId;
 
-        public string ProviderId => YooAssetBuildConfig.ProviderIdValue;
+        public string ProviderId => YooAssetBuildConfiguration.ProviderIdValue;
         public string ExclusivePlayerSessionKey => string.Empty;
 
         public IReadOnlyList<string> GetExclusiveOutputPaths(
@@ -404,11 +404,11 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 throw new ArgumentNullException(nameof(request));
             }
 
-            if (!(request.Configuration is YooAssetBuildConfig configuration))
+            if (!(request.Configuration is YooAssetBuildConfiguration configuration))
             {
                 string actualType = request.Configuration == null ? "null" : request.Configuration.GetType().FullName;
                 throw new InvalidOperationException(
-                    $"YooAsset provider requires {nameof(YooAssetBuildConfig)} configuration, but received '{actualType}'.");
+                    $"YooAsset provider requires {nameof(YooAssetBuildConfiguration)} configuration, but received '{actualType}'.");
             }
 
             if (request.BuildTarget == BuildTarget.NoTarget)
@@ -528,11 +528,11 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 throw new ArgumentNullException(nameof(request));
             }
 
-            if (!(request.Configuration is YooAssetBuildConfig configuration))
+            if (!(request.Configuration is YooAssetBuildConfiguration configuration))
             {
                 string actualType = request.Configuration == null ? "null" : request.Configuration.GetType().FullName;
                 throw new InvalidOperationException(
-                    $"YooAsset provider requires {nameof(YooAssetBuildConfig)} configuration, but received '{actualType}'.");
+                    $"YooAsset provider requires {nameof(YooAssetBuildConfiguration)} configuration, but received '{actualType}'.");
             }
 
             projectRoot = PublicationSafety.NormalizeProjectRoot(request.ProjectRoot);

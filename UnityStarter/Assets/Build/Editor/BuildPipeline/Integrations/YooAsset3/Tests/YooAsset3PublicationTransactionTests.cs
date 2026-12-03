@@ -962,7 +962,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
         public void Registry_WhenYooAsset305IsInstalled_ResolvesTypedAdapterByRegistrationMetadata()
         {
             IAssetContentBuildAdapter adapter = BuildPipelineRegistry.ResolveContentAdapter(
-                YooAssetBuildConfig.ProviderIdValue);
+                YooAssetBuildConfiguration.ProviderIdValue);
 
             Assert.That(adapter, Is.InstanceOf<YooAsset3BuildAdapter>());
         }

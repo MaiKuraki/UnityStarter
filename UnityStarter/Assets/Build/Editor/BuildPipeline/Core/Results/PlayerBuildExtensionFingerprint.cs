@@ -37,7 +37,7 @@ namespace Build.Pipeline.Editor
             }
 
             return Compute(
-                playerInvocations[0].GetConfiguration<PlayerBuildConfiguration>());
+                playerInvocations[0].GetConfiguration<PlayerBuildExtensionSelection>());
         }
 
         internal static string ComputeForEvidence(BuildRequest request)
@@ -66,7 +66,7 @@ namespace Build.Pipeline.Editor
                 : ComputeForEvidence(context.Request);
         }
 
-        internal static string Compute(PlayerBuildConfiguration configuration)
+        internal static string Compute(PlayerBuildExtensionSelection configuration)
         {
             var builder = new StringBuilder(1024);
             Append(builder, "player-build-extensions");
@@ -246,8 +246,8 @@ namespace Build.Pipeline.Editor
                     BuildStepInvocation invocation = invocations[invocationIndex];
                     Append(builder, invocation?.InvocationId ?? string.Empty);
                     Append(builder, invocation?.StepTypeId ?? string.Empty);
-                    PlayerBuildConfiguration configuration =
-                        invocation?.Configuration as PlayerBuildConfiguration;
+                    PlayerBuildExtensionSelection configuration =
+                        invocation?.Configuration as PlayerBuildExtensionSelection;
                     Append(
                         builder,
                         configuration?.GetType().FullName ?? string.Empty);

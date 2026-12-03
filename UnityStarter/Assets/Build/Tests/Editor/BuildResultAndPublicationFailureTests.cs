@@ -297,7 +297,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void ManifestWriter_PersistentConfiguration_RecordsStableAssetIdentityAndHashes()
         {
-            AddressablesBuildConfig configuration = CreatePersistentConfiguration();
+            AddressablesBuildConfiguration configuration = CreatePersistentConfiguration();
             SetRecipe(new[]
             {
                 new BuildRecipeInvocation(
@@ -356,8 +356,8 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(
                 entry.configurationType,
                 Is.EqualTo(
-                    typeof(AddressablesBuildConfig).FullName + ", " +
-                    typeof(AddressablesBuildConfig).Assembly.GetName().Name));
+                    typeof(AddressablesBuildConfiguration).FullName + ", " +
+                    typeof(AddressablesBuildConfiguration).Assembly.GetName().Name));
             Assert.That(entry.configurationAssetSha256, Is.EqualTo(expectedAssetHash));
             Assert.That(
                 entry.configurationDependencyHash,
@@ -370,7 +370,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void ManifestWriter_NonPersistentConfiguration_FailsBeforeWritingManifest()
         {
-            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             try
             {
                 string manifestPath = Path.Combine(sandboxRoot, "transient.json");
@@ -402,7 +402,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void ManifestWriter_SubAssetConfiguration_FailsBeforeWritingManifest()
         {
-            AddressablesBuildConfig configuration =
+            AddressablesBuildConfiguration configuration =
                 CreatePersistentSubAssetConfiguration();
             BuildRequest request = CreateContentOnlyRequest(configuration);
             var context = new BuildExecutionContext(
@@ -428,7 +428,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void ManifestWriter_DirtyConfiguration_FailsWithoutSavingIt()
         {
-            AddressablesBuildConfig configuration = CreatePersistentConfiguration();
+            AddressablesBuildConfiguration configuration = CreatePersistentConfiguration();
             SetRecipe(new[]
             {
                 new BuildRecipeInvocation(
@@ -789,7 +789,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void Runner_NonPersistentConfiguration_FailsPreflightAndRecordsInvalidProvenance()
         {
-            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             try
             {
                 BuildRequest request = CreateContentOnlyRequest(configuration);
@@ -852,13 +852,13 @@ namespace Build.Pipeline.Tests.Editor
             return new BuildExecutionContext(request, "test-run", new NoOpEventSink());
         }
 
-        private AddressablesBuildConfig CreatePersistentConfiguration()
+        private AddressablesBuildConfiguration CreatePersistentConfiguration()
         {
             string assetPath =
                 "Assets/Build/Tests/Editor/BuildResultProvenance-" +
                 Guid.NewGuid().ToString("N") +
                 ".asset";
-            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             AssetDatabase.CreateAsset(configuration, assetPath);
             AssetDatabase.SaveAssetIfDirty(configuration);
             createdAssetPaths.Add(assetPath);
@@ -866,10 +866,10 @@ namespace Build.Pipeline.Tests.Editor
             return configuration;
         }
 
-        private AddressablesBuildConfig CreatePersistentSubAssetConfiguration()
+        private AddressablesBuildConfiguration CreatePersistentSubAssetConfiguration()
         {
-            AddressablesBuildConfig mainAsset = CreatePersistentConfiguration();
-            var subAsset = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            AddressablesBuildConfiguration mainAsset = CreatePersistentConfiguration();
+            var subAsset = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             subAsset.name = "SubAssetConfiguration";
             AssetDatabase.AddObjectToAsset(subAsset, mainAsset);
             AssetDatabase.SaveAssetIfDirty(subAsset);

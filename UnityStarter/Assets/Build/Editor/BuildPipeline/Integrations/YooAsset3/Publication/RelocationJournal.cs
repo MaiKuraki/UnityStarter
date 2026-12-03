@@ -223,7 +223,7 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
             }
             catch (Exception exception)
             {
-                // Delete only OUR temporary file, and only when it was never fully written
+                // Delete only the temporary file owned by this writer when it was never fully written
                 // durably. A cleanup failure must not be swallowed silently: the orphaned
                 // candidate is kept as diagnostic evidence (later removed by
                 // DeleteIfClean/Delete stale-temporary cleanup) and both failures propagate.

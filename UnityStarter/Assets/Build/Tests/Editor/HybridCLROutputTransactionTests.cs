@@ -54,7 +54,7 @@ namespace Build.Pipeline.Tests.Editor
             using (HybridCLROutputTransaction transaction =
                    HybridCLROutputTransaction.Begin(projectRoot, targets))
             {
-                StageSingleArtifact(transaction, HybridCLRBuilder.HotUpdateOutputRole, "Game.dll.bytes", "hot-current");
+                StageSingleArtifact(transaction, HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"), "Game.dll.bytes", "hot-current");
                 StageSingleArtifact(transaction, HybridCLRBuilder.AOTOutputRole, "mscorlib.dll.bytes", "aot-current");
                 transaction.Commit();
             }
@@ -79,6 +79,63 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void Commit_PublishesArbitraryAssemblyOutputGroupRoles()
+        {
+            string firstDirectory = Path.Combine(
+                projectRoot,
+                "Assets",
+                "Generated",
+                "AssemblyOutput");
+            string secondDirectory = Path.Combine(
+                projectRoot,
+                "Assets",
+                "Generated",
+                "OptionalContent");
+            string firstRole =
+                HybridCLROutputRolePolicy.GetAssemblyOutputRole("live-content");
+            string secondRole =
+                HybridCLROutputRolePolicy.GetAssemblyOutputRole("optional-content");
+            var targets = new[]
+            {
+                new HybridCLROutputTarget(firstRole, firstDirectory),
+                new HybridCLROutputTarget(secondRole, secondDirectory),
+                new HybridCLROutputTarget(
+                    HybridCLROutputRolePolicy.AOTOutputRole,
+                    aotDirectory)
+            };
+
+            using (HybridCLROutputTransaction transaction =
+                   HybridCLROutputTransaction.Begin(projectRoot, targets))
+            {
+                StageSingleArtifact(
+                    transaction,
+                    firstRole,
+                    "Main.dll.bytes",
+                    "main");
+                StageSingleArtifact(
+                    transaction,
+                    secondRole,
+                    "Optional.dll.bytes",
+                    "optional");
+                StageSingleArtifact(
+                    transaction,
+                    HybridCLROutputRolePolicy.AOTOutputRole,
+                    "mscorlib.dll.bytes",
+                    "aot");
+                transaction.Commit();
+            }
+
+            Assert.That(
+                File.ReadAllText(Path.Combine(firstDirectory, "Main.dll.bytes")),
+                Is.EqualTo("main"));
+            Assert.That(
+                File.ReadAllText(Path.Combine(secondDirectory, "Optional.dll.bytes")),
+                Is.EqualTo("optional"));
+            Assert.DoesNotThrow(() =>
+                HybridCLROutputTransaction.ValidateExistingOutputs(targets));
+        }
+
+        [Test]
         public void Commit_PreservesMetaForSameNamedArtifact()
         {
             HybridCLROutputTarget[] targets = CreateTargets();
@@ -89,7 +146,7 @@ namespace Build.Pipeline.Tests.Editor
             using (HybridCLROutputTransaction transaction =
                    HybridCLROutputTransaction.Begin(projectRoot, targets))
             {
-                StageSingleArtifact(transaction, HybridCLRBuilder.HotUpdateOutputRole, "Game.dll.bytes", "replacement");
+                StageSingleArtifact(transaction, HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"), "Game.dll.bytes", "replacement");
                 StageSingleArtifact(transaction, HybridCLRBuilder.AOTOutputRole, "mscorlib.dll.bytes", "replacement");
                 transaction.Commit();
             }
@@ -291,7 +348,7 @@ namespace Build.Pipeline.Tests.Editor
             using (HybridCLROutputTransaction transaction =
                    HybridCLROutputTransaction.Begin(projectRoot, targets))
             {
-                StageSingleArtifact(transaction, HybridCLRBuilder.HotUpdateOutputRole, "Game.dll.bytes", "new");
+                StageSingleArtifact(transaction, HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"), "Game.dll.bytes", "new");
                 StageSingleArtifact(transaction, HybridCLRBuilder.AOTOutputRole, "mscorlib.dll.bytes", "new");
 
                 IOException exception = Assert.Throws<IOException>(() => transaction.Commit(role =>
@@ -319,7 +376,7 @@ namespace Build.Pipeline.Tests.Editor
                    HybridCLROutputTransaction.Begin(projectRoot, targets))
             {
                 Assert.Throws<InvalidOperationException>(() => transaction.CompleteStaging(
-                    HybridCLRBuilder.HotUpdateOutputRole,
+                    HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"),
                     new[] { "Missing.dll.bytes" }));
             }
 
@@ -332,7 +389,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             var targets = new[]
             {
-                new HybridCLROutputTarget(HybridCLRBuilder.HotUpdateOutputRole, hotUpdateDirectory),
+                new HybridCLROutputTarget(HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"), hotUpdateDirectory),
                 new HybridCLROutputTarget(
                     HybridCLRBuilder.AOTOutputRole,
                     Path.Combine(hotUpdateDirectory, "Nested"))
@@ -382,7 +439,7 @@ namespace Build.Pipeline.Tests.Editor
                    HybridCLROutputTransaction.Begin(projectRoot, CreateTargets()))
             {
                 Assert.Throws<InvalidOperationException>(() => transaction.GetStagingFilePath(
-                    HybridCLRBuilder.HotUpdateOutputRole,
+                    HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"),
                     "CON.dll.bytes"));
             }
         }
@@ -404,7 +461,7 @@ namespace Build.Pipeline.Tests.Editor
             {
                 Assert.Throws<PathTooLongException>(() =>
                     transaction.GetFinalFilePath(
-                        HybridCLRBuilder.HotUpdateOutputRole,
+                        HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"),
                         fileName));
             }
         }
@@ -421,7 +478,7 @@ namespace Build.Pipeline.Tests.Editor
                 StageOutputs(transaction, "new");
                 Assert.Catch<IOException>(() => transaction.CommitForTesting((checkpoint, role) =>
                     checkpoint == HybridCLROutputTransaction.CrashCheckpoint.AfterBackupMoveBeforeJournal
-                    && role == HybridCLRBuilder.HotUpdateOutputRole));
+                    && role == HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output")));
             }
 
             string journalPath = HybridCLROutputTransaction.GetActiveJournalPathForTesting(projectRoot);
@@ -456,7 +513,7 @@ namespace Build.Pipeline.Tests.Editor
                 StageOutputs(transaction, "new");
                 Assert.Catch<IOException>(() => transaction.CommitForTesting((checkpoint, role) =>
                     checkpoint == HybridCLROutputTransaction.CrashCheckpoint.AfterBackupMoveBeforeJournal
-                    && role == HybridCLRBuilder.HotUpdateOutputRole));
+                    && role == HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output")));
             }
 
             Assert.That(Directory.Exists(hotUpdateDirectory), Is.False);
@@ -478,7 +535,7 @@ namespace Build.Pipeline.Tests.Editor
                 StageOutputs(transaction, "new");
                 Assert.Catch<IOException>(() => transaction.CommitForTesting((checkpoint, role) =>
                     checkpoint == HybridCLROutputTransaction.CrashCheckpoint.AfterRootMetaInstallMoveBeforeJournal
-                    && role == HybridCLRBuilder.HotUpdateOutputRole));
+                    && role == HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output")));
             }
 
             Assert.That(Directory.Exists(hotUpdateDirectory), Is.False);
@@ -524,7 +581,7 @@ namespace Build.Pipeline.Tests.Editor
             {
                 StageOutputs(transaction, "new");
                 stagedArtifact = transaction.GetStagingFilePath(
-                    HybridCLRBuilder.HotUpdateOutputRole,
+                    HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"),
                     "Game.dll.bytes");
                 File.WriteAllText(stagedArtifact, "external replacement");
 
@@ -557,7 +614,7 @@ namespace Build.Pipeline.Tests.Editor
             var newTargets = new[]
             {
                 new HybridCLROutputTarget(
-                    HybridCLRBuilder.HotUpdateOutputRole,
+                    HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"),
                     Path.Combine(projectRoot, "Assets", "GeneratedV2", "HotUpdate")),
                 new HybridCLROutputTarget(
                     HybridCLRBuilder.AOTOutputRole,
@@ -640,7 +697,7 @@ namespace Build.Pipeline.Tests.Editor
                 StageOutputs(transaction, "new");
                 Assert.Catch<IOException>(() => transaction.CommitForTesting((checkpoint, role) =>
                     checkpoint == HybridCLROutputTransaction.CrashCheckpoint.AfterInstallMoveBeforeJournal
-                    && role == HybridCLRBuilder.HotUpdateOutputRole));
+                    && role == HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output")));
             }
 
             Assert.That(Directory.Exists(hotUpdateDirectory), Is.True);
@@ -806,7 +863,7 @@ namespace Build.Pipeline.Tests.Editor
             string scratchRoot = GetTransactionDirectories().Single();
             string hotStage = Directory.GetDirectories(
                 scratchRoot,
-                "staging-000-HotUpdate",
+                "staging-000-*",
                 SearchOption.TopDirectoryOnly).Single();
             CopyDirectory(hotStage, hotUpdateDirectory);
 
@@ -849,7 +906,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             return new[]
             {
-                new HybridCLROutputTarget(HybridCLRBuilder.HotUpdateOutputRole, hotUpdateDirectory),
+                new HybridCLROutputTarget(HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"), hotUpdateDirectory),
                 new HybridCLROutputTarget(HybridCLRBuilder.AOTOutputRole, aotDirectory)
             };
         }
@@ -859,7 +916,7 @@ namespace Build.Pipeline.Tests.Editor
             using (HybridCLROutputTransaction transaction =
                    HybridCLROutputTransaction.Begin(projectRoot, targets))
             {
-                StageSingleArtifact(transaction, HybridCLRBuilder.HotUpdateOutputRole, "Game.dll.bytes", content);
+                StageSingleArtifact(transaction, HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"), "Game.dll.bytes", content);
                 StageSingleArtifact(transaction, HybridCLRBuilder.AOTOutputRole, "mscorlib.dll.bytes", content);
                 transaction.Commit();
             }
@@ -873,7 +930,7 @@ namespace Build.Pipeline.Tests.Editor
                 StageOutputs(transaction, "new");
                 Assert.Catch<IOException>(() => transaction.CommitForTesting((checkpoint, role) =>
                     checkpoint == HybridCLROutputTransaction.CrashCheckpoint.AfterBackupMoveBeforeJournal
-                    && role == HybridCLRBuilder.HotUpdateOutputRole));
+                    && role == HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output")));
             }
         }
 
@@ -881,7 +938,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             StageSingleArtifact(
                 transaction,
-                HybridCLRBuilder.HotUpdateOutputRole,
+                HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"),
                 "Game.dll.bytes",
                 content);
             StageSingleArtifact(
@@ -929,9 +986,9 @@ namespace Build.Pipeline.Tests.Editor
             string content)
         {
             File.WriteAllText(transaction.GetStagingFilePath(role, fileName), content);
-            string listFileName = role == HybridCLRBuilder.HotUpdateOutputRole
-                ? "HotUpdate.bytes"
-                : "AOT.bytes";
+            string listFileName = role == HybridCLROutputRolePolicy.AOTOutputRole
+                ? HybridCLRArtifactContracts.AOTManifestFileName
+                : HybridCLRArtifactContracts.HotUpdateManifestFileName;
             File.WriteAllText(transaction.GetStagingFilePath(role, listFileName), "{}");
             transaction.CompleteStaging(role, new[] { fileName, listFileName });
         }

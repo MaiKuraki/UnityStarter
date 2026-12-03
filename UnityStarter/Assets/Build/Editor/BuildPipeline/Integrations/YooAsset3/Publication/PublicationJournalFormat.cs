@@ -6,8 +6,8 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
 {
     /// <summary>
     /// Pure journal wire-format predicates: token shapes, known phases and operation states.
-    /// A dependency leaf by design — Store, Validator, MetaGuard and Ownership all consume these,
-    /// so this class must not call back into any of them (that was the CG0048 cycle).
+    /// Dependency leaf for serialization formats. Store, Validator, MetaGuard and
+    /// Ownership consume these types; this layer must not reference their implementations.
     /// </summary>
     internal static class PublicationJournalFormat
     {

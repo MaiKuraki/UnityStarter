@@ -79,7 +79,7 @@ namespace Build.Pipeline.Editor
             }
 
             return !request.HasAssetContentProvider(
-                AddressablesBuildConfig.ProviderIdValue);
+                AddressablesBuildConfiguration.ProviderIdValue);
         }
 
         private sealed class NoOpScope : IDisposable

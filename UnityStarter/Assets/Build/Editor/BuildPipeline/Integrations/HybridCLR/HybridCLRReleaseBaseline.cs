@@ -30,7 +30,7 @@ namespace Build.Pipeline.Editor
             string hybridCLRSettingsHash,
             string playerConfigurationHash,
             string compatibilityHash,
-            IReadOnlyList<string> hotUpdateAssemblies)
+            IReadOnlyList<string> assemblyDefinitions)
         {
             ProjectRoot = Path.GetFullPath(projectRoot);
             BuildRoot = Path.GetFullPath(buildRoot);
@@ -62,14 +62,14 @@ namespace Build.Pipeline.Editor
             CompatibilityHash = HybridCLRReleaseBaselineStore.RequireSha256(
                 compatibilityHash,
                 nameof(compatibilityHash));
-            HotUpdateAssemblies = (hotUpdateAssemblies
-                    ?? throw new ArgumentNullException(nameof(hotUpdateAssemblies)))
+            HotUpdateAssemblies = (assemblyDefinitions
+                    ?? throw new ArgumentNullException(nameof(assemblyDefinitions)))
                 .ToArray();
             if (HotUpdateAssemblies.Count == 0)
             {
                 throw new ArgumentException(
                     "At least one hot-update assembly is required for a release baseline.",
-                    nameof(hotUpdateAssemblies));
+                    nameof(assemblyDefinitions));
             }
         }
 
@@ -217,7 +217,7 @@ namespace Build.Pipeline.Editor
             public string hybridCLRSettingsHash;
             public string playerConfigurationHash;
             public string compatibilityHash;
-            public string[] hotUpdateAssemblies;
+            public string[] assemblyDefinitions;
             public AOTAssembly[] aotAssemblies;
             public string createdUtc;
             public long sourceBuildNumber;
@@ -250,7 +250,7 @@ namespace Build.Pipeline.Editor
         internal static HybridCLRReleaseBaselineExpectation CreateExpectation(
             BuildExecutionContext context,
             BuildStepInvocation invocation,
-            HybridCLRBuildConfig configuration)
+            HybridCLRBuildConfiguration configuration)
         {
             if (context == null)
             {
@@ -285,7 +285,7 @@ namespace Build.Pipeline.Editor
             string buildRoot = BuildPathPolicy.EnsureSafeBuildRoot(
                 projectRoot,
                 request.BuildRoot);
-            string[] assemblyNames = configuration.GetHotUpdateAssemblyNames()
+            string[] assemblyNames = configuration.AssemblyNames
                 .OrderBy(value => value, StringComparer.Ordinal)
                 .ToArray();
             if (assemblyNames.Length == 0)
@@ -473,7 +473,7 @@ namespace Build.Pipeline.Editor
                 hybridCLRSettingsHash = expectation.HybridCLRSettingsHash,
                 playerConfigurationHash = expectation.PlayerConfigurationHash,
                 compatibilityHash = expectation.CompatibilityHash,
-                hotUpdateAssemblies = expectation.HotUpdateAssemblies.ToArray(),
+                assemblyDefinitions = expectation.HotUpdateAssemblies.ToArray(),
                 aotAssemblies = (aotAssemblies
                         ?? throw new ArgumentNullException(nameof(aotAssemblies)))
                     .ToArray(),
@@ -850,8 +850,8 @@ namespace Build.Pipeline.Editor
                     "HybridCLR release baseline has an invalid source build number.");
             }
 
-            if (manifest.hotUpdateAssemblies == null
-                || manifest.hotUpdateAssemblies.Length == 0)
+            if (manifest.assemblyDefinitions == null
+                || manifest.assemblyDefinitions.Length == 0)
             {
                 throw new InvalidDataException(
                     "HybridCLR release baseline has no hot-update assembly inventory.");
@@ -887,7 +887,7 @@ namespace Build.Pipeline.Editor
                 manifest.compatibilityHash,
                 expectation.CompatibilityHash,
                 "release compatibility hash");
-            if (!manifest.hotUpdateAssemblies.SequenceEqual(
+            if (!manifest.assemblyDefinitions.SequenceEqual(
                     expectation.HotUpdateAssemblies,
                     StringComparer.Ordinal))
             {
@@ -981,21 +981,35 @@ namespace Build.Pipeline.Editor
 
         private static string ComputeAuthoringConfigurationHash(
             string projectRoot,
-            HybridCLRBuildConfig configuration,
+            HybridCLRBuildConfiguration configuration,
             IReadOnlyList<string> assemblyNames)
         {
             var builder = new StringBuilder(2048);
             Append(builder, "hybridclr-authoring");
             Append(builder, configuration.Variant.ToString());
-            Append(builder, configuration.GetHotUpdateDllOutputDirectoryPath());
-            Append(builder, configuration.GetAOTDllOutputDirectoryPath());
+            Append(builder, configuration.AOTDllOutputDirectoryPath);
             foreach (string assemblyName in assemblyNames)
             {
                 Append(builder, assemblyName);
             }
 
+            foreach (HybridCLRAssemblyOutputGroup group in configuration
+                         .AssemblyOutputGroups
+                         .OrderBy(value => value.DeploymentGroupId, StringComparer.Ordinal))
+            {
+                Append(builder, "live-content-group");
+                Append(builder, group.DeploymentGroupId);
+                Append(builder, group.DllOutputDirectoryPath);
+                foreach (string assemblyName in group
+                             .AssemblyNames
+                             .OrderBy(value => value, StringComparer.Ordinal))
+                {
+                    Append(builder, assemblyName);
+                }
+            }
+
             string assetsRoot = Path.Combine(projectRoot, "Assets");
-            foreach (string assetPath in configuration.GetHotUpdateAssemblyAssetPaths()
+            foreach (string assetPath in configuration.AssemblyAssetPaths
                          .OrderBy(value => value, StringComparer.Ordinal))
             {
                 BuildPathPolicy.ValidatePortableProjectRelativePath(

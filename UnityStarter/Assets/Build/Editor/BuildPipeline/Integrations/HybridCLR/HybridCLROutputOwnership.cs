@@ -789,13 +789,13 @@ namespace Build.Pipeline.Editor
             IReadOnlyCollection<string> artifacts)
         {
             string listFileName;
-            if (role == HybridCLRBuilder.HotUpdateOutputRole)
+            if (HybridCLROutputRolePolicy.IsAssemblyOutputRole(role))
             {
-                listFileName = "HotUpdate.bytes";
+                listFileName = HybridCLRArtifactContracts.HotUpdateManifestFileName;
             }
-            else if (role == HybridCLRBuilder.AOTOutputRole)
+            else if (role == HybridCLROutputRolePolicy.AOTOutputRole)
             {
-                listFileName = "AOT.bytes";
+                listFileName = HybridCLRArtifactContracts.AOTManifestFileName;
             }
             else
             {
@@ -803,7 +803,9 @@ namespace Build.Pipeline.Editor
             }
 
             if (!artifacts.Contains(listFileName, StringComparer.Ordinal)
-                || !artifacts.Any(fileName => fileName.EndsWith(".dll.bytes", StringComparison.Ordinal)))
+                || !artifacts.Any(fileName => fileName.EndsWith(
+                    HybridCLRArtifactContracts.ManagedAssemblyArtifactSuffix,
+                    StringComparison.Ordinal)))
             {
                 throw new InvalidOperationException(
                     $"HybridCLR '{role}' ownership manifest must declare '{listFileName}' and at least one DLL artifact.");
@@ -812,7 +814,9 @@ namespace Build.Pipeline.Editor
             foreach (string artifact in artifacts)
             {
                 if (!artifact.Equals(listFileName, StringComparison.Ordinal)
-                    && !artifact.EndsWith(".dll.bytes", StringComparison.Ordinal))
+                    && !artifact.EndsWith(
+                        HybridCLRArtifactContracts.ManagedAssemblyArtifactSuffix,
+                        StringComparison.Ordinal))
                 {
                     throw new InvalidOperationException(
                         $"HybridCLR '{role}' ownership manifest declares an unsupported artifact: '{artifact}'.");

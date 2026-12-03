@@ -132,10 +132,10 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void HybridCLRAdapter_RejectsMultipleGlobalGenerationInvocations()
         {
-            HybridCLRBuildConfig firstConfiguration =
-                CreateConfiguration<HybridCLRBuildConfig>();
-            HybridCLRBuildConfig secondConfiguration =
-                CreateConfiguration<HybridCLRBuildConfig>();
+            HybridCLRBuildConfiguration firstConfiguration =
+                CreateConfiguration<HybridCLRBuildConfiguration>();
+            HybridCLRBuildConfiguration secondConfiguration =
+                CreateConfiguration<HybridCLRBuildConfiguration>();
             BuildStepInvocation first = CreateInvocation(
                 "hybridclr-first",
                 firstConfiguration);
@@ -170,20 +170,20 @@ namespace Build.Pipeline.Tests.Editor
 
             Assert.That(
                 hybridClr.ConfigurationType,
-                Is.EqualTo(typeof(HybridCLRBuildConfig)));
+                Is.EqualTo(typeof(HybridCLRBuildConfiguration)));
             Assert.That(
                 hybridClr.AdapterType,
                 Is.EqualTo(typeof(HybridCLRBuildAdapter)));
             Assert.That(
                 hybridClrObfuz.ConfigurationType,
-                Is.EqualTo(typeof(HybridCLRObfuzBuildConfig)));
+                Is.EqualTo(typeof(HybridCLRObfuzBuildConfiguration)));
             Assert.That(
                 hybridClrObfuz.AdapterType,
                 Is.EqualTo(typeof(HybridCLRObfuzBuildAdapter)));
 
             HotUpdateProviderAuthoringAttribute combinedRegistration =
                 (HotUpdateProviderAuthoringAttribute)Attribute.GetCustomAttribute(
-                    typeof(HybridCLRObfuzBuildConfig),
+                    typeof(HybridCLRObfuzBuildConfiguration),
                     typeof(HotUpdateProviderAuthoringAttribute),
                     inherit: false);
             CollectionAssert.AreEqual(
