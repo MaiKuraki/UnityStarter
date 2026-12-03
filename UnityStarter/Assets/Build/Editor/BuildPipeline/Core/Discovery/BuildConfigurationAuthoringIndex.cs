@@ -475,8 +475,10 @@ namespace Build.Pipeline.Editor
                     return "Build profile";
                 case BuildConfigurationRole.StepConfiguration:
                     return "Build step configuration";
-                case BuildConfigurationRole.PlayerExtension:
+                case BuildConfigurationRole.PlayerExtensionSelection:
                     return "Player extension selection";
+                case BuildConfigurationRole.PlayerExtensionMarker:
+                    return "Player extension marker";
                 case BuildConfigurationRole.Support:
                     return "Supporting configuration";
                 default:
@@ -493,10 +495,16 @@ namespace Build.Pipeline.Editor
                 return "Pass this profile to the Inspector or -pipelineProfile in CI.";
             }
 
-            if (role == BuildConfigurationRole.PlayerExtension)
+            if (role == BuildConfigurationRole.PlayerExtensionSelection)
             {
-                return "Attach this asset to a PlayerBuildConfiguration, then assign that "
+                return "Attach this asset to a PlayerBuildExtensionSelection, then assign that "
                        + "configuration to the player invocation in a BuildData profile.";
+            }
+
+            if (role == BuildConfigurationRole.PlayerExtensionMarker)
+            {
+                return "Add this marker to a PlayerBuildExtensionSelection, then assign that "
+                       + "selection to the player invocation in a BuildData profile.";
             }
 
             return "Assign this asset to the matching " + roleLabel

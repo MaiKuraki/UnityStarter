@@ -7,15 +7,15 @@ namespace Build.Pipeline.Editor
     /// asset serializes a class-identifier fallback instead of a script GUID.
     /// </remarks>
     [BuildConfigurationAuthoring(
-        BuildConfigurationRole.PlayerExtension,
-        Purpose = "Selects Obfuz for the Player build. Contains no settings.",
-        ParameterSource = "ProjectSettings/Obfuz.asset (buildPipelineSettings.enable) and the generated Encryption VM.",
+        BuildConfigurationRole.PlayerExtensionMarker,
+        Purpose = "Selects Player assembly obfuscation through the persisted Obfuz BuildPipeline integration. Contains no tuning settings.",
+        ParameterSource = "ProjectSettings/Obfuz.asset (buildPipelineSettings.enable), assembly rules, and the generated Encryption VM.",
         AllowStandaloneCreation = false,
-        WiringHint = "Add to a PlayerBuildConfiguration extension list, then assign that configuration to a BuildData 'player' invocation. Leave the invocation configuration empty when Player obfuscation is not needed.")]
+        WiringHint = "Add to a PlayerBuildExtensionSelection, then assign that selection to a BuildData 'player' invocation. Leave the invocation configuration empty when Player assembly obfuscation is not needed.")]
     [PlayerBuildExtensionAuthoring(
         ObfuzPlayerBuildExtensionIds.Provider,
         DisplayName = "Obfuz",
-        Description = "Uses the durable Obfuz Player pipeline and validates its generated Encryption VM.",
+        Description = "Uses the persisted Obfuz BuildPipeline integration and validates its generated Encryption VM.",
         RequiredEditorTypeName = "Obfuz.Settings.ObfuzSettings")]
     public sealed class ObfuzPlayerBuildExtensionConfiguration :
         PlayerBuildExtensionConfiguration

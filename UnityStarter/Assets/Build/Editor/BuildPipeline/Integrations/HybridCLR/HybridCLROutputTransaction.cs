@@ -155,7 +155,8 @@ namespace Build.Pipeline.Editor
         private const string DirectoryRestoredState = "DirectoryRestored";
         private const string MetaRestoreMovePendingState = "MetaRestoreMovePending";
         private const string RestoredState = "Restored";
-        private const int MaximumOutputCount = 3;
+        private const int MaximumOutputCount =
+            HybridCLRBuildConfiguration.MaximumAssemblyOutputGroupCount + 1;
         private const int MaximumStateRootEntryCount = 32;
         private const int MaximumJournalTemporaryFileCount = 8;
         private const long MaximumJournalSequence = 999;
@@ -2284,7 +2285,10 @@ namespace Build.Pipeline.Editor
             }
             else
             {
-                File.Replace(temporaryPath, journalPath, null);
+                DurableFileReplacement.Replace(
+                    temporaryPath,
+                    journalPath,
+                    "the HybridCLR output journal");
             }
         }
 
@@ -2901,8 +2905,8 @@ namespace Build.Pipeline.Editor
 
         private static bool IsKnownRole(string role)
         {
-            return role == HybridCLRBuilder.HotUpdateOutputRole
-                || role == HybridCLRBuilder.AOTOutputRole;
+            return role == HybridCLROutputRolePolicy.AOTOutputRole
+                || HybridCLROutputRolePolicy.IsAssemblyOutputRole(role);
         }
 
         private static void ValidateTargetLocations(
@@ -2991,7 +2995,27 @@ namespace Build.Pipeline.Editor
                     : '_');
             }
 
-            return builder.Length == 0 ? "output" : builder.ToString();
+            if (builder.Length == 0)
+            {
+                return "output";
+            }
+
+            const int MaximumRolePathCharacters = 9;
+            if (builder.Length <= MaximumRolePathCharacters)
+            {
+                return builder.ToString();
+            }
+
+            byte[] hash;
+            using (SHA256 sha256 = SHA256.Create())
+            {
+                hash = sha256.ComputeHash(Encoding.UTF8.GetBytes(role));
+            }
+
+            return "r"
+                   + BitConverter
+                       .ToString(hash, 0, 4)
+                       .Replace("-", string.Empty);
         }
 
         private static bool HasUtf8Bom(byte[] bytes)

@@ -146,7 +146,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void CreateForCommandLine_ProfileSelection_ExpandsRequiredClosureAndRetainsAuthoredState()
         {
-            var contentConfiguration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var contentConfiguration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             string configurationPath = CreateAsset(contentConfiguration);
             try
             {
@@ -244,8 +244,8 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void CreateForCommandLine_ExplicitRecipe_AllowsRepeatedStepTypesAndAppliesInvocationOverrides()
         {
-            var firstConfiguration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
-            var secondConfiguration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var firstConfiguration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
+            var secondConfiguration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             string firstPath = CreateAsset(firstConfiguration);
             string secondPath = CreateAsset(secondConfiguration);
             try
@@ -290,7 +290,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void CreateForCommandLine_ExplicitRecipe_DoesNotImplicitlyInheritAuthoredState()
         {
-            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             string configurationPath = CreateAsset(configuration);
             try
             {
@@ -339,7 +339,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void CreateForCommandLine_WhenSelectedConfigurationIsNotPersistent_FailsClosed()
         {
-            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             try
             {
                 SetRecipe(new[]
@@ -363,7 +363,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void CreateInteractive_FocusedSelection_IgnoresDirtyConfigurationOutsideSelection()
         {
-            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             string configurationPath = CreateAsset(configuration);
             AssetDatabase.SaveAssetIfDirty(configuration);
             try
@@ -397,7 +397,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void CreateInteractive_WhenRequiredConfigurationIsDirty_FailsWithoutSavingIt()
         {
-            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             string configurationPath = CreateAsset(configuration);
             AssetDatabase.SaveAssetIfDirty(configuration);
             try

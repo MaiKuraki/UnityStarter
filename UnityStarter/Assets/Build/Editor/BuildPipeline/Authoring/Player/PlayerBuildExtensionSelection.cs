@@ -5,18 +5,21 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    /// <summary>Optional ordered selection of Player build extensions.</summary>
+    /// <summary>
+    /// Persistent ordered selection of Player build extension markers. This asset selects
+    /// and orders extensions; Player-wide build settings remain on BuildData.
+    /// </summary>
     [BuildConfigurationAuthoring(
-        BuildConfigurationRole.PlayerExtension,
-        Purpose = "Optional ordered selection of Player build extensions. A player invocation with no configuration still builds a normal, unextended Player.",
+        BuildConfigurationRole.PlayerExtensionSelection,
+        Purpose = "Persistent ordered selection of Player build extension markers. A player invocation with no selection still builds a normal, unextended Player.",
         ParameterSource = "Vendor-owned settings. This asset records selection and order only.",
         WiringHint = "Assign to a BuildData 'player' invocation. Add provider markers from the extension list. Leave the invocation configuration empty when no extension is needed.")]
     [CreateAssetMenu(
-        menuName = "CycloneGames/Build/Player Build Configuration",
-        fileName = "PlayerBuildConfig")]
-    public sealed class PlayerBuildConfiguration : ScriptableObject
+        menuName = "CycloneGames/Build/Player Extensions/Selection",
+        fileName = "PlayerBuildExtensionSelection")]
+    public sealed class PlayerBuildExtensionSelection : ScriptableObject
     {
-        [Tooltip("Ordered, provider-owned extensions applied around the Unity Player build. An empty list builds an unextended Player.")]
+        [Tooltip("Provider-owned extensions around the Unity Player build. They begin in list order and are disposed in reverse order after BuildPlayer. An empty list builds an unextended Player.")]
         [SerializeField] private PlayerBuildExtensionConfiguration[] extensions =
             Array.Empty<PlayerBuildExtensionConfiguration>();
 

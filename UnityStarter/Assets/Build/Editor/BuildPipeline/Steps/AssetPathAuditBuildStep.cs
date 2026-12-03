@@ -4,20 +4,8 @@ using UnityEngine;
 namespace Build.Pipeline.Editor
 {
     /// <summary>
-    /// Zero-write preflight that rejects file and folder names a supported Player
-    /// target, archive index, CDN host, or case-sensitive checkout cannot carry.
-    ///
-    /// The step is optional because it walks a whole asset tree. The subset that is
-    /// never optional — <c>Assets/StreamingAssets</c>, which Unity copies verbatim
-    /// into the Player — is enforced by <see cref="PlayerBuildStep"/> instead, so a
-    /// project that never selects this step still cannot ship an unportable
-    /// StreamingAssets name.
-    ///
-    /// The step owns only two things: mapping the authoring asset onto an
-    /// <see cref="AssetPathAuditPlanRequest"/>, and reporting the result. Scope
-    /// construction lives in <see cref="AssetPathAuditPlan"/> so the wiring can be
-    /// tested without an Editor, and scanning lives in
-    /// <see cref="PortableAssetPathAudit"/>.
+    /// Write-free path audit. <see cref="PlayerBuildStep"/> always validates
+    /// <c>Assets/StreamingAssets</c>; this step adds the broader configured scopes.
     /// </summary>
     [BuildStepRegistration(
         AssetPathAuditBuildStep.StepTypeIdValue,
@@ -68,11 +56,7 @@ namespace Build.Pipeline.Editor
             return errors;
         }
 
-        /// <summary>
-        /// Reports only. The audit exists to gate the build, and re-running it here
-        /// keeps the step write-free and idempotent; findings cannot change between
-        /// preflight and execution because the step itself never mutates the tree.
-        /// </summary>
+        /// <summary>Repeats the write-free audit during execution.</summary>
         public void Execute(
             BuildExecutionContext context,
             BuildStepInvocation invocation)

@@ -132,10 +132,10 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void HybridCLRAdapter_RejectsMultipleGlobalGenerationInvocations()
         {
-            HybridCLRBuildConfig firstConfiguration =
-                CreateConfiguration<HybridCLRBuildConfig>();
-            HybridCLRBuildConfig secondConfiguration =
-                CreateConfiguration<HybridCLRBuildConfig>();
+            HybridCLRBuildConfiguration firstConfiguration =
+                CreateConfiguration<HybridCLRBuildConfiguration>();
+            HybridCLRBuildConfiguration secondConfiguration =
+                CreateConfiguration<HybridCLRBuildConfiguration>();
             BuildStepInvocation first = CreateInvocation(
                 "hybridclr-first",
                 firstConfiguration);
@@ -170,20 +170,20 @@ namespace Build.Pipeline.Tests.Editor
 
             Assert.That(
                 hybridClr.ConfigurationType,
-                Is.EqualTo(typeof(HybridCLRBuildConfig)));
+                Is.EqualTo(typeof(HybridCLRBuildConfiguration)));
             Assert.That(
                 hybridClr.AdapterType,
                 Is.EqualTo(typeof(HybridCLRBuildAdapter)));
             Assert.That(
                 hybridClrObfuz.ConfigurationType,
-                Is.EqualTo(typeof(HybridCLRObfuzBuildConfig)));
+                Is.EqualTo(typeof(HybridCLRObfuzBuildConfiguration)));
             Assert.That(
                 hybridClrObfuz.AdapterType,
                 Is.EqualTo(typeof(HybridCLRObfuzBuildAdapter)));
 
             HotUpdateProviderAuthoringAttribute combinedRegistration =
                 (HotUpdateProviderAuthoringAttribute)Attribute.GetCustomAttribute(
-                    typeof(HybridCLRObfuzBuildConfig),
+                    typeof(HybridCLRObfuzBuildConfiguration),
                     typeof(HotUpdateProviderAuthoringAttribute),
                     inherit: false);
             CollectionAssert.AreEqual(
@@ -197,6 +197,19 @@ namespace Build.Pipeline.Tests.Editor
                 hybridClrObfuz.DependencyAvailable,
                 Is.EqualTo(combinedRegistration.RequiredEditorTypeNames.All(
                     typeName => ReflectionCache.GetType(typeName) != null)));
+        }
+
+        [Test]
+        public void ObfuzAssemblyCoverage_ReportsMissingConfiguredAssemblies()
+        {
+            IReadOnlyList<string> missing =
+                ObfuzIntegrator.FindMissingObfuscationAssemblies(
+                    new[] { "HotUpdate.Main", "HotUpdate.Cheat", "HotUpdate.Main" },
+                    new[] { "HotUpdate.Cheat" });
+
+            CollectionAssert.AreEqual(
+                new[] { "HotUpdate.Main" },
+                missing);
         }
 
         [Test]

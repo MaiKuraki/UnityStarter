@@ -6,7 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Build.Pipeline.Editor;
-using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationConstants;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationBudgets;
 namespace Build.Pipeline.Integrations.YooAsset3.Publication
 {
     internal static class PublicationFileOps

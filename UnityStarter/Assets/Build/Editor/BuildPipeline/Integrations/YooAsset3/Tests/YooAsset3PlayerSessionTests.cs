@@ -181,6 +181,50 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
             }
         }
 
+        [Test]
+        public void PlayerBuildSession_HidesOrphanedPublicationMarkers()
+        {
+            YooAsset3BuildPlan plan = CreatePlan(CreatePackage("PackageOne", EBundledCopyOption.OnlyCopyAll));
+            WriteOwnedPublication(plan.Packages[0], true, "payload.txt", "old-bundle");
+            YooAsset3PublicationTransaction transaction = YooAsset3PublicationTransaction.Create(plan, InvocationId);
+            try
+            {
+                transaction.Prepare();
+                PublicationJournalOperation output = transaction.Packages[0].OutputOperation;
+                PublicationJournalOperation bundled = transaction.Packages[0].BundledOperation;
+                WriteFile(output.stage, "payload.txt", "new-output");
+                WriteFile(bundled.stage, "payload.txt", "new-bundle");
+                transaction.SealReadyDirectories();
+                transaction.ActivateDownstreamInputs(NoOp);
+
+                var deferred = new YooAsset3BuildAdapter.YooAsset3DeferredPublication(transaction, NoOp);
+                string orphanDirectory = Path.Combine(bundledFileRoot, "OrphanPackage");
+                string orphanMarker = Path.Combine(
+                    orphanDirectory,
+                    PublicationOwnership.MarkerFileName);
+                Directory.CreateDirectory(orphanDirectory);
+                File.WriteAllText(orphanMarker, "orphaned ownership marker");
+
+                using (new YooAsset3BuildAdapter.YooAsset3DeferredPublication.PlayerBuildSession(deferred))
+                {
+                    Assert.That(File.Exists(orphanMarker), Is.False);
+                }
+
+                Assert.That(File.Exists(orphanMarker), Is.True);
+            }
+            finally
+            {
+                try
+                {
+                    transaction.Abort(NoOp);
+                }
+                catch (Exception abortFailure)
+                {
+                    TestContext.WriteLine($"Abort during cleanup failed: {abortFailure}");
+                }
+            }
+        }
+
         private static bool IsOwnershipMarker(string path)
         {
             string content = File.ReadAllText(path);

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using UnityEditor;
 using UnityEngine;
@@ -57,6 +59,51 @@ namespace Build.Pipeline.Editor
         {
             return IsBaseObfuzAvailable()
                 && ReflectionCache.GetType(EncryptionVirtualMachineTypeName) != null;
+        }
+
+        internal static IReadOnlyList<string> FindMissingObfuscationAssemblies(
+            IEnumerable<string> requiredAssemblyNames,
+            IEnumerable<string> configuredAssemblyNames)
+        {
+            if (requiredAssemblyNames == null)
+            {
+                throw new ArgumentNullException(nameof(requiredAssemblyNames));
+            }
+
+            var configured = new HashSet<string>(
+                configuredAssemblyNames ?? Array.Empty<string>(),
+                StringComparer.Ordinal);
+            return requiredAssemblyNames
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.Ordinal)
+                .Where(name => !configured.Contains(name))
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+        }
+
+        internal static IReadOnlyList<string> GetMissingObfuscationAssemblies(
+            IEnumerable<string> requiredAssemblyNames)
+        {
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            PropertyInfo instanceProperty = RequireProperty(
+                settingsType,
+                "Instance",
+                BindingFlags.Public | BindingFlags.Static);
+            FieldInfo assemblySettingsField = RequireField(
+                settingsType,
+                "assemblySettings",
+                BindingFlags.Public | BindingFlags.Instance);
+            object settings = instanceProperty.GetValue(null)
+                ?? throw new InvalidOperationException("ObfuzSettings.Instance returned null.");
+            object assemblySettings = assemblySettingsField.GetValue(settings)
+                ?? throw new InvalidOperationException(
+                    "ObfuzSettings.assemblySettings returned null.");
+            FieldInfo assembliesField = RequireField(
+                assemblySettings.GetType(),
+                "assembliesToObfuscate",
+                BindingFlags.Public | BindingFlags.Instance);
+            string[] configured = assembliesField.GetValue(assemblySettings) as string[];
+            return FindMissingObfuscationAssemblies(requiredAssemblyNames, configured);
         }
 
         internal static bool TryGetObfuzBuildPipelineEnabled(out bool enabled)
@@ -213,6 +260,37 @@ namespace Build.Pipeline.Editor
             }
 
             return method;
+        }
+
+        private static PropertyInfo RequireProperty(
+            Type type,
+            string propertyName,
+            BindingFlags bindingFlags)
+        {
+            PropertyInfo property = ReflectionCache.GetProperty(
+                type,
+                propertyName,
+                bindingFlags);
+            if (property == null || !property.CanRead)
+            {
+                throw new MissingMemberException(type.FullName, propertyName);
+            }
+
+            return property;
+        }
+
+        private static FieldInfo RequireField(
+            Type type,
+            string fieldName,
+            BindingFlags bindingFlags)
+        {
+            FieldInfo field = ReflectionCache.GetField(type, fieldName, bindingFlags);
+            if (field == null)
+            {
+                throw new MissingFieldException(type.FullName, fieldName);
+            }
+
+            return field;
         }
 
         private static object InvokeStatic(MethodInfo method, object[] arguments)
