@@ -220,7 +220,7 @@ namespace Build.Pipeline.Editor
                 {
                     reason =
                         $"More than one '{template.StepTypeId}' invocation could supply canonical ID " +
-                        $"'{template.InvocationId}'. Re-key the intended invocation in Advanced DAG before applying this preset.";
+                        $"'{template.InvocationId}'. Re-key the intended invocation in Build Steps & Routing before applying this preset.";
                     return false;
                 }
             }

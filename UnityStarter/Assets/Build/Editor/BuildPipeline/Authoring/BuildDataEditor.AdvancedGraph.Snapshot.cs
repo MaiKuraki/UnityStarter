@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEditor;
 
 namespace Build.Pipeline.Editor
@@ -6,10 +7,17 @@ namespace Build.Pipeline.Editor
     public sealed partial class BuildDataEditor
     {
         private BuildRecipeAuthoringGraphSnapshot recipeGraphSnapshot;
+        private readonly List<BuildStepRowPresentation>
+            stepRowPresentations = new List<BuildStepRowPresentation>();
+        private readonly Dictionary<long, BuildDependencyPopupPresentation>
+            dependencyPopupPresentations =
+                new Dictionary<long, BuildDependencyPopupPresentation>();
 
         private void InvalidateRecipeGraphSnapshot()
         {
             recipeGraphSnapshot = null;
+            stepRowPresentations.Clear();
+            dependencyPopupPresentations.Clear();
         }
 
         private void RefreshRecipeGraphSnapshotValidity()

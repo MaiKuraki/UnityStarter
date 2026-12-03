@@ -64,7 +64,8 @@ Quick Setup 提供常用 Invocation 组合：
 | `Content + Hot Update` | Hot Update，然后 Content |
 | `Hot Update Only` | Hot Update |
 
-只有需要自定义 Step Type、多个 Provider 实例或非标准依赖时才使用 `Advanced DAG & CI`。
+`Build Steps & Routing` 是唯一的 Invocation 编辑入口，用于分配配置，并处理自定义 Step Type、
+多个 Provider 实例或非标准依赖。
 
 ### 5. 分配 Step 配置
 
@@ -81,10 +82,12 @@ Quick Setup 提供常用 Invocation 组合：
 
 Inspector 操作：
 
-- **Run Saved Recipe**：执行所有 enabled Invocation。
-- **Release** / **Development**：应用对应 Player 选项。
-- **Focused Output**：运行非 Player Root 及其 `Required` 闭包。
-- **Exact Invocation**：运行指定 Invocation 及其 `Required` 闭包。
+- **Run Saved Recipe / Distributable**：包含 `Qualified Release` 与平台导出操作。
+- **Run Saved Recipe / Local Validation**：包含 `Development` 与 `Local Release Preview`。
+- **Focused Builds**：默认折叠，运行有界输出且不修改 Profile。
+- **Exact Invocation**：展开 `Required` 闭包，`If Selected` 依赖仍保持可选。
+
+未保存的 Profile 或配置资产会阻止所有构建操作，应先保存这些 Authoring 资产。
 
 命令行入口：
 

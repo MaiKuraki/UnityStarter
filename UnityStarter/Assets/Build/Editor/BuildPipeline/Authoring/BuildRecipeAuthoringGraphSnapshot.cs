@@ -88,7 +88,7 @@ namespace Build.Pipeline.Editor
     }
 
     /// <summary>
-    /// Immutable, case-insensitive graph index shared by every Advanced DAG row in one
+    /// Immutable, case-insensitive graph index shared by every Build Steps row in one
     /// Inspector pass. Construction performs the serialized graph scan and reverse
     /// reachability traversal once; popup and cycle queries never rescan SerializedProperty.
     /// </summary>
