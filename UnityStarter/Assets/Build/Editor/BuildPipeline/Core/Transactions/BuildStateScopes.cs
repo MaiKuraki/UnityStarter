@@ -1070,7 +1070,7 @@ namespace Build.Pipeline.Editor
         {
             bool localPreview = request.Purpose == BuildPurpose.LocalReleasePreview;
             string displayName = localPreview
-                ? "Local Optimized Preview"
+                ? "Local Release Preview"
                 : "local Development";
             Debug.LogWarning(
                 "[BuildPipeline] Using explicit " + displayName +
