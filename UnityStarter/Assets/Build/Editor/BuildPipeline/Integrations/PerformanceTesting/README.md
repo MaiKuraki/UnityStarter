@@ -4,7 +4,7 @@
 
 Unity Performance Testing writes temporary assets below `Assets/Resources` around Player builds. This integration protects those files, their `.meta` files, `Assets/Resources.meta`, and the `PT_ResourcesCleanup` Editor preference.
 
-The guard uses the shared [integration compatibility](../../../../COMPATIBILITY.md) contract. `Active` mounts the transaction; `Inert` and `Passive` mount no guard; `Blocked` fails before mutation.
+The guard uses the shared [integration compatibility](../../../../COMPATIBILITY.md) contract. `Active` mounts the transaction; `Inert` and `Passive` mount no guard; `Blocked` fails before mutation. Batch builds without agent qualification are `Blocked`; interactive Editor builds without qualification use `Passive`, allowing local packaging to continue without manually restoring machine state.
 
 ## Components
 

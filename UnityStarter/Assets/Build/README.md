@@ -107,6 +107,12 @@ Command-line entry point:
 
 `-buildTarget` is both Unity's startup target and the requested pipeline target. The entry point owns the process exit code, so `-quit` is not required.
 
+### Standalone output
+
+Standalone Player builds temporarily disable Unity's **Create Visual Studio Solution** setting and restore the previous value after the build. Publication fails if the declared executable or output folder is not produced.
+
+CI artifact rules should publish only the final Player output. If the server artifact-count limit is below the output file count, publish the output directory as one archive instead of every file.
+
 ## Core model
 
 ### Invocation

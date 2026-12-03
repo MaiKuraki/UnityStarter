@@ -42,6 +42,20 @@ namespace Build.Pipeline.Editor.Tests
             }
         }
 
+        [TestCase(BuildTarget.StandaloneWindows64, true)]
+        [TestCase(BuildTarget.StandaloneOSX, true)]
+        [TestCase(BuildTarget.StandaloneLinux64, true)]
+        [TestCase(BuildTarget.Android, false)]
+        [TestCase(BuildTarget.iOS, false)]
+        public void StandaloneSolutionSetting_IsScopedByBuildTarget(
+            BuildTarget target,
+            bool expected)
+        {
+            Assert.That(
+                BuildGlobalStateScope.UsesStandaloneSolutionSetting(target),
+                Is.EqualTo(expected));
+        }
+
         [Test]
         public void InterruptedGlobalMutation_IsRestoredExactlyByExplicitRecovery()
         {
@@ -666,6 +680,12 @@ namespace Build.Pipeline.Editor.Tests
             FileAttributes originalAttributes = File.GetAttributes(actualPlayerSettingsPath);
             BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
             bool originalDevelopmentBuild = EditorUserBuildSettings.development;
+            string standaloneSettingPlatform =
+                BuildRequestFactory.GetNamedBuildTarget(target).TargetName;
+            string originalCreateSolution =
+                EditorUserBuildSettings.GetPlatformSettings(
+                    standaloneSettingPlatform,
+                    "CreateSolution");
             NamedBuildTarget namedTarget = BuildRequestFactory.GetNamedBuildTarget(target);
             string applicationVersion = PlayerSettings.bundleVersion;
             long buildNumber = target == BuildTarget.Android
@@ -722,6 +742,11 @@ namespace Build.Pipeline.Editor.Tests
                 Assert.That(
                     EditorUserBuildSettings.development,
                     Is.EqualTo(request.DebugBuild));
+                Assert.That(
+                    EditorUserBuildSettings.GetPlatformSettings(
+                        standaloneSettingPlatform,
+                        "CreateSolution"),
+                    Is.EqualTo("False").IgnoreCase);
                 PlayerSettings.companyName = request.CompanyName + ".ForeignMutation";
                 Exception exception = Assert.Catch<Exception>(
                     BuildGlobalStateScope.EnsureCurrentPlayerSettingsOwned);
@@ -737,6 +762,11 @@ namespace Build.Pipeline.Editor.Tests
             Assert.That(
                 EditorUserBuildSettings.development,
                 Is.EqualTo(originalDevelopmentBuild));
+            Assert.That(
+                EditorUserBuildSettings.GetPlatformSettings(
+                    standaloneSettingPlatform,
+                    "CreateSolution"),
+                Is.EqualTo(originalCreateSolution));
 
             Assert.That(File.ReadAllBytes(actualPlayerSettingsPath), Is.EqualTo(originalBytes));
             Assert.That(File.GetLastWriteTimeUtc(actualPlayerSettingsPath), Is.EqualTo(originalTime));

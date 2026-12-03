@@ -13,7 +13,17 @@ Optional integrations resolve a compatibility decision before they mutate projec
 | `Passive` | None | Continues without the guard |
 | `Blocked` | None | Fails before mutation |
 
-Unmatched environments resolve to `Passive`. An `Active` rule becomes `Passive` unless the project qualification catalog contains a matching contract, Unity stream, and package release.
+Unmatched environments resolve to `Passive`. An `Active` rule requires a matching contract, Unity stream, and package release in the agent qualification catalog. Batch-mode builds without qualification resolve to `Blocked`. Interactive Editor builds without qualification use `Passive`, so local packaging does not depend on manually restoring agent state.
+
+The Build Profile selects the enforcement policy:
+
+| Policy | Batch without qualification | Interactive without qualification |
+| --- | --- | --- |
+| `RequireQualifiedInBatch` | `Blocked` | `Passive` |
+| `AllowPassive` | `Passive` | `Passive` |
+| `RequireQualifiedAlways` | `Blocked` | `Blocked` |
+
+`RequireQualifiedInBatch` is the default. `AllowPassive` is intended for projects that accept unguarded integration execution. `RequireQualifiedAlways` is intended for teams that require the guard even during interactive builds.
 
 ## Build callback
 
@@ -96,10 +106,40 @@ Duplicate probe IDs, construction failures, and probe exceptions produce `Blocke
 ```text
 .buildpipeline/compatibility/<runId>.json
 .buildpipeline/compatibility/active.json
-.buildpipeline/compatibility/qualification.json
+<agent-config>/qualification.json                          # via BUILD_PIPELINE_QUALIFICATION_PATH
+<project>/.buildpipeline/compatibility/qualification.json  # local fallback
 ```
 
 `Write(projectRoot, decisions, runId)` serializes one document and publishes identical bytes to the archived and active paths. Documents contain a `documentType`, one entry per probe, an aggregate fingerprint, and a canonical checksum.
+
+The qualification catalog describes capabilities of the build agent. It is not project source and should not be committed. CI agents should set `BUILD_PIPELINE_QUALIFICATION_PATH` to an absolute path outside the checkout. When the variable is unset, the ignored workspace fallback is used for local development. A configured but invalid path fails closed without falling back.
+
+Example TeamCity build configuration:
+
+```text
+BUILD_PIPELINE_QUALIFICATION_PATH=E:\Software\TeamCity\BuildAgent\conf\build-pipeline\qualification.json
+```
+
+Catalog shape:
+
+```json
+{
+    "documentType": "integration-compatibility-qualification",
+    "schemaVersion": 1,
+    "entries": [
+        {
+            "contractId": "<contract id>",
+            "unityStream": "2022.3",
+            "packageRelease": "<package version>",
+            "evidenceSha256": "<sha256 of archived qualification evidence>"
+        }
+    ]
+}
+```
+
+The `.buildpipeline` fallback is already ignored by Source Qualification.
+
+The BuildData Inspector shows every registered integration as `ACTIVE`, `PASSIVE / GUARD OFF`, `INERT`, or `BLOCKED`. Terminal result manifests record the selected policy and each integration decision under `integrations`.
 
 Evidence and journals use UTF-8 without BOM. Paths inside documents use `/`. Symbolic links and junctions are rejected before guarded writes.
 
@@ -115,16 +155,17 @@ An `Active` rule is valid only after a real Player build on the supported Unity 
 4. Verify the canary content, `.meta` GUID, and output tree.
 5. For `Active`, test a build without test assemblies, interruption recovery, and a content-only build.
 6. Archive the decision document, terminal manifest, Unity log, and package lock.
-7. Add the matching entry to `qualification.json`.
+7. Provision the matching entry through the build agent's qualification catalog.
 
-Without a catalog entry, every `Active` rule resolves to `Passive`.
+Without a catalog entry, matching `Active` rules resolve to `Blocked` in batch mode and `Passive` in the interactive Editor.
 
 ## Troubleshooting
 
 | Symptom | Action |
 | --- | --- |
 | Compatibility check failed | Read `decision.Reason` and fix the probe registration |
-| Decision is `Passive` | Add a matching rule and complete qualification |
+| Batch build is `Blocked` for an `Active` rule | Provision the matching agent catalog entry |
+| Interactive build uses `Passive` without a catalog | Local packaging continues without the guard; provision a catalog entry to enable it |
 | Decision is `Inert` but assets change | Move state writes behind `AllowsStateMutation` |
 | Evidence validation fails | Keep the file and reproduce with the same inputs |
 | Recovery rejects a journal | Restore the required package or contract before recovery |

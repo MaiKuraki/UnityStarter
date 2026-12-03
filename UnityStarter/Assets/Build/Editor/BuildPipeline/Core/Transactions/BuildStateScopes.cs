@@ -13,6 +13,8 @@ namespace Build.Pipeline.Editor
     internal sealed class BuildGlobalStateScope : IDisposable
     {
         private const string PlayerSettingsAssetPath = BuildPipelineAssetSaveFilter.PlayerSettingsAssetPath;
+        private const string CreateSolutionSettingName = "CreateSolution";
+        private const string DisabledSettingValue = "False";
 
         private static BuildGlobalStateScope activeScope;
 
@@ -26,6 +28,8 @@ namespace Build.Pipeline.Editor
         private readonly string originalIosBuildNumber;
         private readonly bool originalExportAndroidProject;
         private readonly bool originalDevelopmentBuild;
+        private readonly string originalStandaloneCreateSolution;
+        private readonly bool standaloneSolutionSettingCaptured;
         private readonly EditorBuildSceneState[] originalEditorBuildScenes;
         private readonly PlayerSettingsSplashState originalSplashState;
         private readonly string[] originalPreloadedAssetIds;
@@ -73,6 +77,14 @@ namespace Build.Pipeline.Editor
             originalIosBuildNumber = PlayerSettings.iOS.buildNumber;
             originalExportAndroidProject = EditorUserBuildSettings.exportAsGoogleAndroidProject;
             originalDevelopmentBuild = EditorUserBuildSettings.development;
+            standaloneSolutionSettingCaptured =
+                UsesStandaloneSolutionSetting(request.Target);
+            originalStandaloneCreateSolution =
+                standaloneSolutionSettingCaptured
+                    ? EditorUserBuildSettings.GetPlatformSettings(
+                        request.NamedTarget.TargetName,
+                        CreateSolutionSettingName)
+                    : string.Empty;
             originalEditorBuildScenes = CaptureEditorBuildScenes();
             originalSplashState = PlayerSettingsLicensePolicy.Capture(playerSettingsAsset);
             originalPreloadedAssetIds = PlayerSettingsPreloadedAssetPolicy.Capture();
@@ -289,6 +301,13 @@ namespace Build.Pipeline.Editor
             EditorUserBuildSettings.exportAsGoogleAndroidProject =
                 originalExportAndroidProject;
             EditorUserBuildSettings.development = originalDevelopmentBuild;
+            if (standaloneSolutionSettingCaptured)
+            {
+                EditorUserBuildSettings.SetPlatformSettings(
+                    request.NamedTarget.TargetName,
+                    CreateSolutionSettingName,
+                    originalStandaloneCreateSolution ?? string.Empty);
+            }
             EditorBuildSettings.scenes = CreateEditorBuildSettingsScenes(
                 originalEditorBuildScenes);
         }
@@ -367,6 +386,13 @@ namespace Build.Pipeline.Editor
 
             EditorUserBuildSettings.exportAsGoogleAndroidProject = request.ExportAndroidProject;
             EditorUserBuildSettings.development = request.DebugBuild;
+            if (UsesStandaloneSolutionSetting(request.Target))
+            {
+                EditorUserBuildSettings.SetPlatformSettings(
+                    request.NamedTarget.TargetName,
+                    CreateSolutionSettingName,
+                    DisabledSettingValue);
+            }
             if (RequiresRecipeScenes(request))
             {
                 EditorBuildSettings.scenes = CreateRequestedEditorBuildScenes(
@@ -434,6 +460,20 @@ namespace Build.Pipeline.Editor
             if (EditorUserBuildSettings.development != request.DebugBuild)
             {
                 failures.Add("Development build setting");
+            }
+
+            if (UsesStandaloneSolutionSetting(request.Target))
+            {
+                string createSolution = EditorUserBuildSettings.GetPlatformSettings(
+                    request.NamedTarget.TargetName,
+                    CreateSolutionSettingName);
+                if (!string.Equals(
+                        createSolution,
+                        DisabledSettingValue,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    failures.Add("Standalone CreateSolution setting");
+                }
             }
 
             if (RequiresRecipeScenes(request)
@@ -567,6 +607,14 @@ namespace Build.Pipeline.Editor
             }
 
             return false;
+        }
+
+        internal static bool UsesStandaloneSolutionSetting(BuildTarget target)
+        {
+            return target == BuildTarget.StandaloneWindows
+                || target == BuildTarget.StandaloneWindows64
+                || target == BuildTarget.StandaloneOSX
+                || target == BuildTarget.StandaloneLinux64;
         }
 
         private static EditorBuildSettingsScene[] CreateRequestedEditorBuildScenes(

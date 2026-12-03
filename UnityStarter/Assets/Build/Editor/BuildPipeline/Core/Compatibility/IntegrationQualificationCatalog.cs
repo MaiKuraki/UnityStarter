@@ -21,16 +21,54 @@ namespace Build.Pipeline.Editor
         public string evidenceSha256;
     }
 
-    // Qualification evidence belongs to the project, not the module.
+    // Qualification is an agent capability, not project source.
     internal static class IntegrationQualificationCatalog
     {
         internal const string DocumentType = "integration-compatibility-qualification";
         internal const int SchemaVersion = 1;
-        internal const string StateRelativeDirectory = ".buildpipeline/compatibility";
+        internal const string AgentPathEnvironmentVariable =
+            "BUILD_PIPELINE_QUALIFICATION_PATH";
+        internal const string LocalStateRelativeDirectory =
+            ".buildpipeline/compatibility";
         internal const string FileName = "qualification.json";
 
         private static IntegrationQualificationEntry[] entries = Array.Empty<IntegrationQualificationEntry>();
         private static bool loaded;
+
+        internal static string ResolveCatalogPath(string projectRoot)
+        {
+            return ResolveCatalogPath(
+                projectRoot,
+                Environment.GetEnvironmentVariable(AgentPathEnvironmentVariable));
+        }
+
+        internal static string ResolveCatalogPath(
+            string projectRoot,
+            string agentPath)
+        {
+            if (string.IsNullOrWhiteSpace(projectRoot))
+            {
+                throw new ArgumentException(
+                    "A Unity project root is required.",
+                    nameof(projectRoot));
+            }
+
+            if (!string.IsNullOrWhiteSpace(agentPath))
+            {
+                if (!Path.IsPathRooted(agentPath))
+                {
+                    throw new InvalidOperationException(
+                        $"{AgentPathEnvironmentVariable} must be an absolute path.");
+                }
+
+                return Path.GetFullPath(agentPath);
+            }
+
+            return Path.GetFullPath(Path.Combine(
+                projectRoot,
+                LocalStateRelativeDirectory,
+                FileName));
+        }
 
         internal static void Reset()
         {
@@ -84,7 +122,7 @@ namespace Build.Pipeline.Editor
                 return;
             }
 
-            string path = Path.Combine(projectRoot, StateRelativeDirectory, FileName);
+            string path = ResolveCatalogPath(projectRoot);
             if (!File.Exists(path))
             {
                 return;

@@ -324,7 +324,8 @@ namespace Build.Pipeline.Editor
                 invocations,
                 buildData.SourceCleanlinessPolicy,
                 purpose,
-                replaceExactVersion);
+                replaceExactVersion,
+                buildData.IntegrationQualificationPolicy);
         }
 
         private static IReadOnlyList<string> ResolveLocalPreviewPlayerSelection(

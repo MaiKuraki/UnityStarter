@@ -19,6 +19,11 @@ namespace Build.Pipeline.Editor
             "Controls local interactive source qualification. Allow Dirty Local Release lets the " +
             "Inspector Release action use an isolated, non-distributable Local Release Player when " +
             "source is not clean. Batch-mode and qualified Release builds always require verified-clean source.");
+        private static readonly GUIContent IntegrationQualificationPolicyLabel = new GUIContent(
+            "Integration Qualification",
+            "Controls missing agent qualification. Require Qualified in Batch blocks CI while " +
+            "interactive Editor builds use Passive. Allow Passive never blocks. Require Qualified " +
+            "Always blocks both interactive and batch builds.");
         private static readonly GUIContent CheatBuildModeLabel = new GUIContent(
             "Cheat Build Mode",
             "Controls whether ENABLE_CHEAT is applied during player builds.");
@@ -33,6 +38,7 @@ namespace Build.Pipeline.Editor
         private SerializedProperty versionInfoAssetPath;
         private SerializedProperty recipeInvocations;
         private SerializedProperty sourceCleanlinessPolicy;
+        private SerializedProperty integrationQualificationPolicy;
         private SerializedProperty cheatBuildMode;
         private BuildDataInspectorContractReport inspectorContractReport;
 
@@ -99,6 +105,8 @@ namespace Build.Pipeline.Editor
                 BuildDataInspectorFieldNames.Profile.RecipeInvocations);
             sourceCleanlinessPolicy = binding.GetRequired(
                 BuildDataInspectorFieldNames.Profile.SourceCleanlinessPolicy);
+            integrationQualificationPolicy = binding.GetRequired(
+                BuildDataInspectorFieldNames.Profile.IntegrationQualificationPolicy);
             cheatBuildMode = binding.GetRequired(
                 BuildDataInspectorFieldNames.Profile.CheatBuildMode);
 
