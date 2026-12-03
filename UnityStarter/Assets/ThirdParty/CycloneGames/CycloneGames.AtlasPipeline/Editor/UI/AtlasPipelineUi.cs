@@ -62,11 +62,37 @@ namespace CycloneGames.AtlasPipeline
             + "exact current file name, so enabling this changes no existing output.");
 
         public static readonly GUIContent OutputAtlasFolder = new GUIContent(
-            "Default Output Folder",
+            "Output Atlas Folder",
             "The root every atlas is written under. Rules without an Output Subfolder "
             + "write here directly; a rule with one writes to this folder plus its "
             + "subfolder. The whole tree is ignored as a rule source — the pipeline's "
             + "output can never feed back into its input.");
+
+        public static readonly GUIContent ManifestPath = new GUIContent(
+            "Manifest Path",
+            "Project-relative path of the committed atlas manifest. The default is "
+            + AtlasPipelineSettings.DefaultManifestPath + ".");
+
+        public static readonly GUIContent RuleAssetFolder = new GUIContent(
+            "Default Rule Folder",
+            "Project-relative folder used for new rule assets and legacy rule migration. "
+            + "Existing rule assets may live anywhere under Assets.");
+
+        public static readonly GUIContent RuleAssets = new GUIContent(
+            "Rule Assets",
+            "Ordered AtlasRuleAsset references used by this project.");
+
+        public static readonly GUIContent LegacyInlineRules = new GUIContent(
+            "Legacy Inline Rules",
+            "Fallback rules kept active while migration to AtlasRuleAsset files is incomplete.");
+
+        public static readonly GUIContent GlobalExcludedFolderPaths = new GUIContent(
+            "Global Excluded Folder Paths",
+            "Assets under these project-relative folders are ignored by import, atlas, and rename processing.");
+
+        public static readonly GUIContent SchemaVersion = new GUIContent(
+            "Schema Version",
+            "Serialized configuration schema version.");
 
         // ── Packing panel ───────────────────────────────────────────────────────
 

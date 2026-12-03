@@ -2,7 +2,7 @@
   "name": "com.cyclone-games.atlas-pipeline",
   "version": "1.0.0",
   "displayName": "CycloneGames.AtlasPipeline",
-  "description": "Data-driven sprite import and SpriteAtlas (V2) generation pipeline for Unity. Deterministic output, incremental indexing, batch-friendly import, zero-allocation hot paths, and build-time validation designed for large-scale 2D projects.",
+  "description": "Data-driven sprite import and SpriteAtlas (V2) generation pipeline for Unity with deterministic output, incremental indexing, batch-friendly import, and build-time validation.",
   "unity": "2022.3",
   "unityRelease": "0f1",
   "dependencies": {

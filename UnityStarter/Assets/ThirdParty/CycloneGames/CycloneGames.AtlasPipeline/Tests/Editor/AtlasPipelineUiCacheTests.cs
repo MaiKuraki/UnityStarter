@@ -1,15 +1,17 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEditorInternal;
 using UnityEngine;
 
 namespace CycloneGames.AtlasPipeline.Tests
 {
     /// <summary>
     /// Guards the cached IMGUI resources in <see cref="AtlasPipelineUi"/>.
-    /// The window's zero-allocation refactor moved every GUIContent into static readonly fields
-    /// that are built by static methods. C# runs static field initializers in textual order, so a
-    /// field that is built from another field must be declared after it. When that order is
+    /// Cached GUIContent fields are built by static methods. C# runs static field
+    /// initializers in textual order, so a field that is built from another field
+    /// must be declared after it. When that order is
     /// broken the class initializer throws, Unity swallows the exception inside OnGUI and the
     /// window renders an empty panel — a failure the compiler cannot see. These tests force the
     /// class to initialize and assert every cached entry is actually populated.
@@ -107,6 +109,55 @@ namespace CycloneGames.AtlasPipeline.Tests
                         option.text,
                         $"Blank format entry for {platform} — the popup would show an empty row.");
                 }
+            }
+        }
+
+        [Test]
+        public void SettingsInspector_UsesPackageCustomEditor()
+        {
+            AtlasPipelineSettings settings =
+                ScriptableObject.CreateInstance<AtlasPipelineSettings>();
+            UnityEditor.Editor editor = UnityEditor.Editor.CreateEditor(settings);
+
+            try
+            {
+                Assert.That(editor, Is.TypeOf<AtlasPipelineSettingsEditor>());
+                FieldInfo bindingError = typeof(AtlasPipelineSettingsEditor)
+                    .GetField(
+                        "_bindingError",
+                        BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.NotNull(bindingError);
+                Assert.IsNull(
+                    bindingError.GetValue(editor),
+                    "The custom Inspector failed to bind its serialized fields.");
+
+                FieldInfo ruleAssetsList = typeof(AtlasPipelineSettingsEditor)
+                    .GetField(
+                        "_ruleAssetsList",
+                        BindingFlags.Instance | BindingFlags.NonPublic);
+                FieldInfo exclusionsList = typeof(AtlasPipelineSettingsEditor)
+                    .GetField(
+                        "_globalExcludedFolderPathsList",
+                        BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.NotNull(ruleAssetsList);
+                Assert.NotNull(exclusionsList);
+                Assert.That(
+                    ((ReorderableList)ruleAssetsList.GetValue(editor)).headerHeight,
+                    Is.Zero,
+                    "Rule Assets must rely on the outer section header.");
+                Assert.That(
+                    ((ReorderableList)exclusionsList.GetValue(editor)).headerHeight,
+                    Is.Zero,
+                    "Global Exclusions must rely on the outer section header.");
+            }
+            finally
+            {
+                if (editor != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(editor);
+                }
+
+                UnityEngine.Object.DestroyImmediate(settings);
             }
         }
 

@@ -19,12 +19,49 @@ namespace CycloneGames.AtlasPipeline
     /// </summary>
     public static class AtlasPipeline
     {
-        /// <summary>Test-only path override for lifecycle tests.</summary>
+        /// <summary>Test-only settings path override.</summary>
         internal static string SettingsAssetPathOverride;
+        internal static string SettingsSearchRootOverride;
 
-        /// <summary>Committed settings asset path for this project.</summary>
-        public static string SettingsAssetPath =>
-            SettingsAssetPathOverride ?? AtlasPipelineSettings.DefaultAssetPath;
+        /// <summary>
+        /// Settings asset path for this project. A project may place the unique settings asset
+        /// anywhere under Assets.
+        /// </summary>
+        public static string SettingsAssetPath
+        {
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(SettingsAssetPathOverride))
+                {
+                    return NormalizeProjectAssetPath(SettingsAssetPathOverride);
+                }
+
+                if (_settingsCache != null)
+                {
+                    string cachedPath = AssetDatabase.GetAssetPath(_settingsCache);
+                    if (!string.IsNullOrWhiteSpace(cachedPath))
+                    {
+                        return cachedPath.Replace('\\', '/');
+                    }
+                }
+
+                ResolveSettingsAssetPath();
+                return _resolvedSettingsAssetPath;
+            }
+        }
+
+        /// <summary>
+        /// Error raised when the project contains more than one settings asset. An empty value means
+        /// the project is either configured by one asset or unconfigured.
+        /// </summary>
+        public static string SettingsLookupError
+        {
+            get
+            {
+                ResolveSettingsAssetPath();
+                return _settingsLookupError;
+            }
+        }
 
         private const double MaxEditorFrameBudgetSeconds = 0.008d;
 
@@ -32,12 +69,11 @@ namespace CycloneGames.AtlasPipeline
         private const int DefaultAtlasMaxTextureSize = 2048;
 
         /// <summary>
-        /// Committed record of every atlas the current configuration should produce. It is the
-        /// cross-machine baseline: CI compares against it to detect stale atlases without generating
-        /// anything, and it gives a fresh editor session the configuration snapshot that
-        /// <see cref="HandleSettingsChanged"/> needs to avoid dirtying every atlas.
+        /// Committed record of every atlas the current configuration should produce. The path is
+        /// stored in the project settings asset and defaults to
+        /// <see cref="AtlasPipelineSettings.DefaultManifestPath"/>.
         /// </summary>
-        public const string ManifestPath = "Assets/Settings/AtlasPipelineManifest.txt";
+        public static string ManifestPath => Settings.NormalizedManifestPath;
 
         /// <summary>
         /// Written into the manifest so a manifest produced by an incompatible generator can be
@@ -241,6 +277,9 @@ namespace CycloneGames.AtlasPipeline
         private static readonly List<string> CapacityOverflowAtlases = new List<string>();
 
         private static AtlasPipelineSettings _settingsCache;
+        private static bool _settingsPathResolved;
+        private static string _resolvedSettingsAssetPath;
+        private static string _settingsLookupError;
 
         /// <summary>Read-only default for unconfigured projects. Never serialized or written.</summary>
         private static AtlasPipelineSettings _transientSettings;
@@ -296,6 +335,12 @@ namespace CycloneGames.AtlasPipeline
                 return _settingsCache;
             }
 
+            ResolveSettingsAssetPath();
+            if (!string.IsNullOrEmpty(_settingsLookupError))
+            {
+                return null;
+            }
+
             _settingsCache = AssetDatabase.LoadAssetAtPath<AtlasPipelineSettings>(
                 SettingsAssetPath);
             if (_settingsCache != null)
@@ -307,9 +352,80 @@ namespace CycloneGames.AtlasPipeline
                 }
 
                 RefreshRuleOrder();
+                _settingsCache.BindResolvedPathGuids();
             }
 
             return _settingsCache;
+        }
+
+        private static void ResolveSettingsAssetPath()
+        {
+            if (_settingsPathResolved)
+            {
+                return;
+            }
+
+            _settingsPathResolved = true;
+            _settingsLookupError = null;
+
+            if (!string.IsNullOrWhiteSpace(SettingsAssetPathOverride))
+            {
+                _resolvedSettingsAssetPath =
+                    NormalizeProjectAssetPath(SettingsAssetPathOverride);
+                return;
+            }
+
+            string[] guids = AssetDatabase.FindAssets(
+                "t:AtlasPipelineSettings",
+                new[]
+                {
+                    string.IsNullOrWhiteSpace(SettingsSearchRootOverride)
+                        ? "Assets"
+                        : NormalizeProjectAssetPath(SettingsSearchRootOverride)
+                });
+            if (guids.Length == 0)
+            {
+                _resolvedSettingsAssetPath = AtlasPipelineSettings.DefaultAssetPath;
+                return;
+            }
+
+            var pathSet = new HashSet<string>(StringComparer.Ordinal);
+            for (int index = 0; index < guids.Length; index++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[index])
+                    .Replace('\\', '/');
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    pathSet.Add(path);
+                }
+            }
+
+            string[] paths = new string[pathSet.Count];
+            pathSet.CopyTo(paths);
+            Array.Sort(paths, StringComparer.Ordinal);
+            if (paths.Length == 0)
+            {
+                _resolvedSettingsAssetPath = AtlasPipelineSettings.DefaultAssetPath;
+                return;
+            }
+
+            if (paths.Length == 1)
+            {
+                _resolvedSettingsAssetPath = paths[0];
+                return;
+            }
+
+            _resolvedSettingsAssetPath = AtlasPipelineSettings.DefaultAssetPath;
+            _settingsLookupError =
+                "Multiple AtlasPipelineSettings assets exist. Keep exactly one:\n"
+                + string.Join("\n", paths);
+        }
+
+        private static void ResetSettingsAssetPathResolution()
+        {
+            _settingsPathResolved = false;
+            _resolvedSettingsAssetPath = null;
+            _settingsLookupError = null;
         }
 
         public static bool IsUsingSupportedSpriteAtlasMode()
@@ -481,7 +597,7 @@ namespace CycloneGames.AtlasPipeline
             return deleted;
         }
 
-        [MenuItem("Assets/CycloneGames Atlas Pipeline/Delete Unregistered Rule Assets")]
+        [MenuItem("Tools/CycloneGames/Atlas Pipeline/Delete Unregistered Rule Assets")]
         private static void DeleteOrphanRuleAssetsMenu()
         {
             DeleteOrphanRuleAssets();
@@ -728,18 +844,30 @@ namespace CycloneGames.AtlasPipeline
         internal static string DefaultRuleFolderOverride;
 
         public static string DefaultRuleFolder =>
-            DefaultRuleFolderOverride ?? "Assets/Settings/AtlasRules";
+            string.IsNullOrWhiteSpace(DefaultRuleFolderOverride)
+                ? Settings.NormalizedRuleAssetFolder
+                : NormalizeProjectAssetPath(DefaultRuleFolderOverride);
 
         /// <summary>
         /// Creates the default settings asset and its default rule assets. Returns the existing
         /// asset when already configured, or null in batch mode.
         /// </summary>
-        public static AtlasPipelineSettings CreateDefaultSettingsAsset()
+        public static AtlasPipelineSettings CreateDefaultSettingsAsset(
+            string settingsAssetPath = null,
+            string manifestAssetPath = null,
+            string ruleAssetFolder = null)
         {
             AtlasPipelineSettings existing = TryGetSettings();
             if (existing != null)
             {
                 return existing;
+            }
+
+            if (!string.IsNullOrEmpty(SettingsLookupError))
+            {
+                AtlasPipelineLog.Channel.Error(
+                    "[CycloneGames Atlas Pipeline] " + SettingsLookupError);
+                return null;
             }
 
             if (BatchModeProvider())
@@ -751,18 +879,70 @@ namespace CycloneGames.AtlasPipeline
                 return null;
             }
 
-            string settingsFolder = Path.GetDirectoryName(SettingsAssetPath)
+            string targetSettingsPath = string.IsNullOrWhiteSpace(settingsAssetPath)
+                ? string.IsNullOrWhiteSpace(SettingsAssetPathOverride)
+                    ? AtlasPipelineSettings.DefaultAssetPath
+                    : NormalizeProjectAssetPath(SettingsAssetPathOverride)
+                : NormalizeProjectAssetPath(settingsAssetPath);
+            if (!IsProjectAssetFilePath(targetSettingsPath, ".asset"))
+            {
+                AtlasPipelineLog.Channel.Error(
+                    "[CycloneGames Atlas Pipeline] Settings asset path must be a "
+                    + $"project-relative .asset path under Assets: '{targetSettingsPath}'.");
+                return null;
+            }
+
+            if (AssetDatabase.LoadMainAssetAtPath(targetSettingsPath) != null)
+            {
+                AtlasPipelineLog.Channel.Error(
+                    "[CycloneGames Atlas Pipeline] An asset already exists at "
+                    + $"'{targetSettingsPath}'.");
+                return null;
+            }
+
+            string settingsFolder = Path.GetDirectoryName(targetSettingsPath)
                 ?.Replace('\\', '/');
             EnsureAssetFolderExists(settingsFolder);
-            AtlasPipelineSettings settings = AtlasPipelineSettings.CreateDefault();
-            AssetDatabase.CreateAsset(settings, SettingsAssetPath);
+
+            string effectiveManifestPath = string.IsNullOrWhiteSpace(manifestAssetPath)
+                ? settingsFolder + "/AtlasPipelineManifest.txt"
+                : NormalizeProjectAssetPath(manifestAssetPath);
+            string effectiveRuleFolder = string.IsNullOrWhiteSpace(ruleAssetFolder)
+                ? string.IsNullOrWhiteSpace(DefaultRuleFolderOverride)
+                    ? settingsFolder + "/AtlasRules"
+                    : NormalizeProjectAssetPath(DefaultRuleFolderOverride)
+                : NormalizeProjectAssetPath(ruleAssetFolder);
+
+            AtlasPipelineSettings settings = AtlasPipelineSettings.CreateDefault(
+                effectiveManifestPath,
+                effectiveRuleFolder);
+            if (!settings.IsManifestPathValid
+                || !settings.IsRuleAssetFolderValid)
+            {
+                UnityEngine.Object.DestroyImmediate(settings);
+                AtlasPipelineLog.Channel.Error(
+                    "[CycloneGames Atlas Pipeline] The configured manifest path or "
+                    + "default rule folder is invalid.");
+                return null;
+            }
+
+            AssetDatabase.CreateAsset(settings, targetSettingsPath);
             AssetDatabase.SaveAssets();
             _settingsCache = settings;
+            _settingsPathResolved = true;
+            _resolvedSettingsAssetPath = targetSettingsPath;
+            _settingsLookupError = null;
             MigrateLegacyInlineRules();
             RefreshRuleOrder();
+            settings.BindResolvedPathGuids();
+            AssetDatabase.SaveAssets();
 
             // Drop the cached empty index so the next snapshot reads the new configuration.
             InvalidateCache();
+            _settingsCache = settings;
+            _settingsPathResolved = true;
+            _resolvedSettingsAssetPath = targetSettingsPath;
+            _settingsLookupError = null;
             return settings;
         }
 
@@ -774,6 +954,7 @@ namespace CycloneGames.AtlasPipeline
         public static void InvalidateCache()
         {
             _settingsCache = null;
+            ResetSettingsAssetPathResolution();
             _initialized = false;
             RuleCache.Clear();
             ClearIndex();
@@ -1106,6 +1287,7 @@ namespace CycloneGames.AtlasPipeline
                 }
 
                 AssetDatabase.ImportAsset(ManifestPath, ImportAssetOptions.ForceUpdate);
+                _settingsCache?.BindResolvedPathGuids();
             }
             finally
             {
@@ -1210,7 +1392,7 @@ namespace CycloneGames.AtlasPipeline
 
             drift.Add(
                 "Regenerate the atlases (Regenerate Atlases in the pipeline window, or the "
-                + "cyclonegames-atlas-pipeline build step) and commit the updated manifest.");
+                + "atlas-pipeline build step) and commit the updated manifest.");
             return drift;
         }
 
@@ -1276,6 +1458,7 @@ namespace CycloneGames.AtlasPipeline
         public static void RefreshForProjectChanged()
         {
             _settingsCache = null;
+            ResetSettingsAssetPathResolution();
             _initialized = false;
             RuleCache.Clear();
 
@@ -1557,14 +1740,25 @@ namespace CycloneGames.AtlasPipeline
             bool includeNameScan = false,
             ICollection<string> warnings = null)
         {
+            // A batch process can inspect settings before the project's first asset import has
+            // registered them. Build validation must not trust a lookup cached at that point.
+            RefreshForProjectChanged();
+            return ValidateForBuildCore(includeNameScan, warnings);
+        }
+
+        private static IReadOnlyList<string> ValidateForBuildCore(
+            bool includeNameScan,
+            ICollection<string> warnings)
+        {
             TryGetSettings();
 
             var errors = new List<string>();
 
             if (_settingsCache == null)
             {
-                errors.Add(
-                    $"CycloneGames atlas settings were not found at '{SettingsAssetPath}'.");
+                errors.Add(!string.IsNullOrWhiteSpace(SettingsLookupError)
+                    ? SettingsLookupError
+                    : $"CycloneGames atlas settings were not found at '{SettingsAssetPath}'.");
                 return errors;
             }
 
@@ -1586,6 +1780,29 @@ namespace CycloneGames.AtlasPipeline
             {
                 errors.Add(
                     $"Output atlas folder '{_settingsCache.OutputAtlasFolder}' is invalid.");
+            }
+            else if (warnings != null
+                     && !AssetDatabase.IsValidFolder(
+                         _settingsCache.NormalizedOutputAtlasFolder))
+            {
+                warnings.Add(
+                    $"Output atlas folder "
+                    + $"'{_settingsCache.NormalizedOutputAtlasFolder}' does not exist yet. "
+                    + "Atlas generation will create it.");
+            }
+
+            if (!_settingsCache.IsManifestPathValid)
+            {
+                errors.Add(
+                    $"Atlas manifest path '{_settingsCache.ManifestPath}' is invalid. "
+                    + "Use a project-relative file path under Assets.");
+            }
+
+            if (warnings != null && !_settingsCache.IsRuleAssetFolderValid)
+            {
+                warnings.Add(
+                    $"Default atlas rule folder '{_settingsCache.RuleAssetFolder}' is invalid. "
+                    + "Existing rule assets still work, but new rules cannot be created there.");
             }
 
             if (RuleCache.Count == 0)
@@ -2152,6 +2369,7 @@ namespace CycloneGames.AtlasPipeline
 
         public static void RunForBuild(bool throwOnError)
         {
+            RefreshForProjectChanged();
             AtlasPipelineSettings settings = TryGetSettings();
             if (settings == null)
             {
@@ -2167,7 +2385,9 @@ namespace CycloneGames.AtlasPipeline
             // blind to everything that was not fatal.
             var validationWarnings = new List<string>();
             IReadOnlyList<string> errors =
-                ValidateForBuild(includeNameScan: true, warnings: validationWarnings);
+                ValidateForBuildCore(
+                    includeNameScan: true,
+                    warnings: validationWarnings);
             for (int i = 0; i < validationWarnings.Count; i++)
             {
                 AtlasPipelineLog.Channel.Warning(validationWarnings[i]);
@@ -5185,6 +5405,8 @@ namespace CycloneGames.AtlasPipeline
                 settings.AdoptRuleAssets(assets);
                 EditorUtility.SetDirty(settings);
                 AssetDatabase.SaveAssets();
+                settings.BindResolvedPathGuids();
+                AssetDatabase.SaveAssets();
                 AtlasPipelineLog.Channel.Info(
                     "[CycloneGames Atlas Pipeline] Migrated " + assets.Count
                     + " inline import rule(s) to individual rule assets under '"
@@ -5398,6 +5620,24 @@ namespace CycloneGames.AtlasPipeline
         private static string NormalizeAssetPath(string assetPath)
         {
             return AtlasPathUtility.Normalize(assetPath);
+        }
+
+        private static string NormalizeProjectAssetPath(string assetPath)
+        {
+            return (assetPath ?? string.Empty)
+                .Replace('\\', '/')
+                .Trim()
+                .TrimEnd('/');
+        }
+
+        private static bool IsProjectAssetFilePath(
+            string assetPath,
+            string extension)
+        {
+            return !string.IsNullOrWhiteSpace(assetPath)
+                && assetPath.StartsWith("Assets/", StringComparison.Ordinal)
+                && assetPath.Length > "Assets/".Length
+                && assetPath.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
         }
     }
 

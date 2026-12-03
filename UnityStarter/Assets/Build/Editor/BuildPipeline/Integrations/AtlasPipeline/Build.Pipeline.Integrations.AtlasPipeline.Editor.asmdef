@@ -2,8 +2,7 @@
     "name": "Build.Pipeline.Integrations.AtlasPipeline.Editor",
     "rootNamespace": "Build.Pipeline.Editor.Integrations.AtlasPipeline",
     "references": [
-        "Build.Pipeline.Editor",
-        "CycloneGames.AtlasPipeline.Editor"
+        "Build.Pipeline.Editor"
     ],
     "includePlatforms": [
         "Editor"
@@ -13,15 +12,7 @@
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": false,
-    "defineConstraints": [
-        "BUILD_PIPELINE_HAS_ATLAS_PIPELINE"
-    ],
-    "versionDefines": [
-        {
-            "name": "com.cyclone-games.atlas-pipeline",
-            "expression": "[1.0.0,2.0.0)",
-            "define": "BUILD_PIPELINE_HAS_ATLAS_PIPELINE"
-        }
-    ],
+    "defineConstraints": [],
+    "versionDefines": [],
     "noEngineReferences": false
 }

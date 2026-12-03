@@ -14,10 +14,32 @@ namespace CycloneGames.AtlasPipeline
     /// </summary>
     public sealed class AtlasPipelineWindow : EditorWindow
     {
+        private static readonly GUIContent ApplyImportersContent = new GUIContent(
+            "Apply Importers...",
+            "Update matching texture importers. This rewrites source .meta settings and may "
+            + "change sprite import and atlas layout.");
+        private static readonly GUIContent RebuildIndexContent = new GUIContent(
+            "Rebuild Index",
+            "Rebuild the in-memory sprite index. This does not modify project assets.");
+        private static readonly GUIContent RegenerateAtlasesContent = new GUIContent(
+            "Regenerate Atlases...",
+            "Rewrite changed atlases, remove stale generated atlas files, and update the "
+            + "manifest. Source art and rule assets are not modified.");
+        private static readonly GUIContent ReviewAtlasNamesContent = new GUIContent(
+            "Review Atlas Names",
+            "Open the rename review. No source asset is renamed until selected changes are applied.");
+
+        private const float ActionButtonHeight = 30f;
+
         private SerializedObject _settingsObject;
         private SerializedProperty _autoImportProperty;
         private SerializedProperty _autoGenerateAtlasesProperty;
+        private SerializedProperty _manifestPathProperty;
+        private SerializedProperty _manifestGuidProperty;
+        private SerializedProperty _ruleAssetFolderProperty;
+        private SerializedProperty _ruleAssetFolderGuidProperty;
         private SerializedProperty _outputAtlasFolderProperty;
+        private SerializedProperty _outputAtlasFolderGuidProperty;
         private SerializedProperty _atlasPaddingProperty;
         private SerializedProperty _enableRotationProperty;
         private SerializedProperty _enableTightPackingProperty;
@@ -44,6 +66,8 @@ namespace CycloneGames.AtlasPipeline
         private string _feedbackMessage = string.Empty;
         private bool _settingsSaveScheduled;
         private bool _rulesChanged;
+        private bool _applyImportersPending;
+        private bool _regenerateAtlasesPending;
         private readonly HashSet<int> _expandedRules = new HashSet<int>();
 
         // The overrides intro text lives on AtlasPipelineUi as a cached GUIContent, so the string
@@ -89,6 +113,8 @@ namespace CycloneGames.AtlasPipeline
         /// warning nobody acts on.
         /// </summary>
         private IReadOnlyList<string> _cachedValidationWarnings = new List<string>();
+        private int _cachedOrphanRuleCount;
+        private bool _orphanDeletionScheduled;
 
         /// <summary>
         /// Findings from comparing the committed manifest against the project, cached alongside the
@@ -308,23 +334,48 @@ namespace CycloneGames.AtlasPipeline
                 + "configuration asset exists.",
                 MessageType.Info);
 
+            if (!string.IsNullOrWhiteSpace(AtlasPipeline.SettingsLookupError))
+            {
+                EditorGUILayout.HelpBox(
+                    AtlasPipeline.SettingsLookupError,
+                    MessageType.Error);
+            }
+
             EditorGUILayout.LabelField("The setup creates:", EditorStyles.boldLabel);
             EditorGUILayout.LabelField("  " + AtlasPipeline.SettingsAssetPath);
-            EditorGUILayout.LabelField("  " + AtlasPipeline.DefaultRuleFolder + "/UI.asset");
-            EditorGUILayout.LabelField("  " + AtlasPipeline.DefaultRuleFolder + "/Scene.asset");
+            EditorGUILayout.LabelField(
+                "  " + AtlasPipelineSettings.DefaultManifestPath);
+            EditorGUILayout.LabelField(
+                "  " + AtlasPipelineSettings.DefaultRuleAssetFolder + "/UI.asset");
+            EditorGUILayout.LabelField(
+                "  " + AtlasPipelineSettings.DefaultRuleAssetFolder + "/Scene.asset");
+
+            EditorGUILayout.HelpBox(
+                "Configuration assets are editor-only. The default location is "
+                + AtlasPipelineSettings.DefaultConfigurationFolder + ".",
+                MessageType.Info);
 
             EditorGUILayout.Space(8f);
+            EditorGUILayout.BeginHorizontal();
             if (GUILayout.Button("Create Default Configuration", GUILayout.Height(30f)))
             {
-                AtlasPipelineSettings created = AtlasPipeline.CreateDefaultSettingsAsset();
-                if (created != null)
+                CreateConfiguration(settingsAssetPath: null);
+            }
+
+            if (GUILayout.Button("Create at Custom Path...", GUILayout.Height(30f)))
+            {
+                string path = EditorUtility.SaveFilePanelInProject(
+                    "Create Atlas Pipeline Configuration",
+                    "AtlasPipelineSettings",
+                    "asset",
+                    "Choose the project-owned Atlas Pipeline settings asset.");
+                if (!string.IsNullOrWhiteSpace(path))
                 {
-                    Selection.activeObject = created;
-                    InitializeSettingsBinding();
-                    AtlasPipeline.HandleSettingsChanged();
+                    CreateConfiguration(path);
                 }
             }
 
+            EditorGUILayout.EndHorizontal();
             EditorGUILayout.Space(8f);
             EditorGUILayout.HelpBox(
                 "Commit the generated assets so CI and teammates share the same configuration. "
@@ -332,6 +383,20 @@ namespace CycloneGames.AtlasPipeline
                 MessageType.None);
 
             EditorGUILayout.EndScrollView();
+        }
+
+        private void CreateConfiguration(string settingsAssetPath)
+        {
+            AtlasPipelineSettings created =
+                AtlasPipeline.CreateDefaultSettingsAsset(settingsAssetPath);
+            if (created == null)
+            {
+                return;
+            }
+
+            Selection.activeObject = created;
+            InitializeSettingsBinding();
+            AtlasPipeline.HandleSettingsChanged();
         }
 
         private void DrawSummary()
@@ -401,9 +466,61 @@ namespace CycloneGames.AtlasPipeline
             EditorGUILayout.PropertyField(
                 _autoPageOverflowingAtlasesProperty,
                 AtlasPipelineUi.AutoPageOverflowing);
-            DrawFolderObjectField(
+            EditorGUILayout.Space(6f);
+            EditorGUILayout.LabelField("Project Paths", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(
+                "Settings Asset",
+                AtlasPipeline.SettingsAssetPath);
+            AtlasInspectorUiUtility.DrawProjectFilePathField(
+                _manifestPathProperty,
+                _manifestGuidProperty,
+                AtlasPipelineUi.ManifestPath,
+                AtlasPipelineSettings.DefaultManifestPath,
+                "txt",
+                path => ApplyProjectPath(
+                    _manifestPathProperty,
+                    _manifestGuidProperty,
+                    path));
+            AtlasInspectorUiUtility.DrawProjectFolderPathField(
+                _ruleAssetFolderProperty,
+                _ruleAssetFolderGuidProperty,
+                AtlasPipelineUi.RuleAssetFolder,
+                AtlasPipelineSettings.DefaultRuleAssetFolder,
+                path => ApplyProjectPath(
+                    _ruleAssetFolderProperty,
+                    _ruleAssetFolderGuidProperty,
+                    path));
+            AtlasInspectorUiUtility.DrawProjectFolderPathField(
                 _outputAtlasFolderProperty,
-                AtlasPipelineUi.OutputAtlasFolder);
+                _outputAtlasFolderGuidProperty,
+                AtlasPipelineUi.OutputAtlasFolder,
+                "Assets/Atlas",
+                path => ApplyProjectPath(
+                    _outputAtlasFolderProperty,
+                    _outputAtlasFolderGuidProperty,
+                    path));
+            var settings =
+                (AtlasPipelineSettings)_settingsObject.targetObject;
+            if (!settings.IsOutputFolderValid)
+            {
+                EditorGUILayout.HelpBox(
+                    "Output Atlas Folder must be a folder path under Assets.",
+                    MessageType.Error);
+            }
+            else if (!AssetDatabase.IsValidFolder(
+                         settings.NormalizedOutputAtlasFolder))
+            {
+                EditorGUILayout.HelpBox(
+                    "Output Atlas Folder is required. Select an existing folder or click "
+                    + "Create Current Folder.",
+                    MessageType.Error);
+            }
+            EditorGUILayout.HelpBox(
+                "Paths are selected inside Assets and stored with a GUID plus a relative path. "
+                + "Rule assets may live anywhere under Assets; the default rule folder is used "
+                + "only when creating or migrating rules. Output Atlas Folder is created during "
+                + "generation when missing.",
+                MessageType.None);
             AtlasInspectorUiUtility.EndPanel();
             EditorGUILayout.Space(4f);
         }
@@ -689,6 +806,8 @@ namespace CycloneGames.AtlasPipeline
                 _cachedValidationWarnings = advisory;
                 _cachedManifestDrift = AtlasPipeline.ValidateManifestDrift();
                 _cachedManifestMissing = AtlasPipeline.ReadManifest() == null;
+                _cachedOrphanRuleCount = CountOrphanRuleAssets(
+                    AtlasPipeline.AuditRules());
                 _validationCacheDirty = false;
             }
 
@@ -749,10 +868,67 @@ namespace CycloneGames.AtlasPipeline
                 EditorGUILayout.HelpBox(warnings[i], MessageType.Warning);
             }
 
+            if (_cachedOrphanRuleCount > 0)
+            {
+                using (new EditorGUI.DisabledScope(_orphanDeletionScheduled))
+                {
+                    if (GUILayout.Button("Delete Unregistered Rule Assets"))
+                    {
+                        ScheduleOrphanRuleAssetDeletion();
+                    }
+                }
+            }
+
             AtlasInspectorUiUtility.EndPanel();
             EditorGUILayout.Space(4f);
 
             DrawManifestPanel();
+        }
+
+        private static int CountOrphanRuleAssets(
+            IReadOnlyList<AtlasRuleAuditEntry> findings)
+        {
+            int count = 0;
+            for (int i = 0; i < findings.Count; i++)
+            {
+                if (findings[i].Kind == AtlasRuleAuditKind.OrphanAsset)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private void ScheduleOrphanRuleAssetDeletion()
+        {
+            if (_orphanDeletionScheduled)
+            {
+                return;
+            }
+
+            _orphanDeletionScheduled = true;
+            EditorApplication.delayCall += () =>
+            {
+                _orphanDeletionScheduled = false;
+                if (this == null)
+                {
+                    return;
+                }
+
+                int deleted = AtlasPipeline.DeleteOrphanRuleAssets();
+                if (deleted > 0)
+                {
+                    SetFeedback(
+                        "Rule Assets",
+                        deleted + " unregistered rule asset"
+                        + (deleted == 1 ? " was" : "s were")
+                        + " deleted.");
+                }
+
+                _validationCacheDirty = true;
+                Repaint();
+            };
         }
 
         /// <summary>
@@ -786,6 +962,10 @@ namespace CycloneGames.AtlasPipeline
             }
 
             AtlasInspectorUiUtility.BeginPanel();
+            AtlasInspectorUiUtility.DrawStatusRow(
+                "Path",
+                AtlasPipeline.ManifestPath,
+                AtlasInspectorUiUtility.SuccessColor);
 
             if (drift.Count == 0)
             {
@@ -836,35 +1016,121 @@ namespace CycloneGames.AtlasPipeline
         {
             AtlasInspectorUiUtility.BeginPanel();
             EditorGUILayout.BeginHorizontal();
-            if (GUILayout.Button("Apply Importers"))
+            using (new EditorGUI.DisabledScope(_applyImportersPending))
             {
-                bool changed = AtlasPipeline.ApplyImportSettingsToAll();
-                SetFeedback(
-                    "Importers",
-                    changed
-                        ? "Sprite import settings were applied."
-                        : "No sprite importer changes were required.");
+                if (GUILayout.Button(
+                        ApplyImportersContent,
+                        GUILayout.Height(ActionButtonHeight)))
+                {
+                    ScheduleApplyImporters();
+                }
             }
 
-            if (GUILayout.Button("Rebuild Index"))
+            if (GUILayout.Button(
+                    RebuildIndexContent,
+                    GUILayout.Height(ActionButtonHeight)))
             {
                 AtlasPipeline.RebuildIndex(markDirty: false);
+                _validationCacheDirty = true;
                 SetFeedback("Index", "Sprite atlas index was rebuilt without marking all atlases dirty.");
             }
 
-            if (GUILayout.Button("Regenerate Atlases"))
+            using (new EditorGUI.DisabledScope(_regenerateAtlasesPending))
             {
-                AtlasPipeline.ProcessAllDirtyAtlases();
-                SetFeedback("Atlases", "All configured atlases were regenerated.");
+                if (GUILayout.Button(
+                        RegenerateAtlasesContent,
+                        GUILayout.Height(ActionButtonHeight)))
+                {
+                    ScheduleAtlasRegeneration();
+                }
             }
 
-            if (GUILayout.Button("Review Atlas Names"))
+            if (GUILayout.Button(
+                    ReviewAtlasNamesContent,
+                    GUILayout.Height(ActionButtonHeight)))
             {
                 AtlasRenameWindow.ShowWindow();
             }
 
             EditorGUILayout.EndHorizontal();
             AtlasInspectorUiUtility.EndPanel();
+        }
+
+        private void ScheduleApplyImporters()
+        {
+            if (_applyImportersPending)
+            {
+                return;
+            }
+
+            _applyImportersPending = true;
+            EditorApplication.delayCall += () =>
+            {
+                _applyImportersPending = false;
+                if (this == null)
+                {
+                    return;
+                }
+
+                bool apply = EditorUtility.DisplayDialog(
+                    "Apply Sprite Importers",
+                    "Apply the current Atlas rules to every matching texture importer?\n\n"
+                    + "This updates source texture .meta import settings and may reimport assets "
+                    + "or change sprite import and atlas layout. Source image files are not "
+                    + "modified.",
+                    "Apply Importers",
+                    "Cancel");
+                if (!apply)
+                {
+                    Repaint();
+                    return;
+                }
+
+                bool changed = AtlasPipeline.ApplyImportSettingsToAll();
+                _validationCacheDirty = true;
+                SetFeedback(
+                    "Importers",
+                    changed
+                        ? "Sprite import settings were applied."
+                        : "No sprite importer changes were required.");
+            };
+        }
+
+        private void ScheduleAtlasRegeneration()
+        {
+            if (_regenerateAtlasesPending)
+            {
+                return;
+            }
+
+            _regenerateAtlasesPending = true;
+            EditorApplication.delayCall += () =>
+            {
+                _regenerateAtlasesPending = false;
+                if (this == null)
+                {
+                    return;
+                }
+
+                int atlasCount = AtlasPipeline.GetSnapshot().AtlasCount;
+                bool regenerate = EditorUtility.DisplayDialog(
+                    "Regenerate Atlases",
+                    "Check and regenerate " + atlasCount
+                    + (atlasCount == 1 ? " configured atlas?" : " configured atlases?")
+                    + "\n\nChanged atlases are rewritten, stale generated atlas files are removed, "
+                    + "and the manifest is updated. Source art and rule assets are not modified.",
+                    "Regenerate",
+                    "Cancel");
+                if (!regenerate)
+                {
+                    Repaint();
+                    return;
+                }
+
+                AtlasPipeline.ProcessAllDirtyAtlases();
+                _validationCacheDirty = true;
+                SetFeedback("Atlases", "All configured atlases were regenerated.");
+            };
         }
 
         private void DrawFeedback()
@@ -891,7 +1157,14 @@ namespace CycloneGames.AtlasPipeline
         {
             _autoImportProperty = _settingsObject.FindProperty("autoImport");
             _autoGenerateAtlasesProperty = _settingsObject.FindProperty("autoGenerateAtlases");
+            _manifestPathProperty = _settingsObject.FindProperty("manifestPath");
+            _manifestGuidProperty = _settingsObject.FindProperty("manifestGuid");
+            _ruleAssetFolderProperty = _settingsObject.FindProperty("ruleAssetFolder");
+            _ruleAssetFolderGuidProperty =
+                _settingsObject.FindProperty("ruleAssetFolderGuid");
             _outputAtlasFolderProperty = _settingsObject.FindProperty("outputAtlasFolder");
+            _outputAtlasFolderGuidProperty =
+                _settingsObject.FindProperty("outputAtlasFolderGuid");
             _atlasPaddingProperty = _settingsObject.FindProperty("atlasPadding");
             _enableRotationProperty = _settingsObject.FindProperty("enableRotation");
             _enableTightPackingProperty = _settingsObject.FindProperty("enableTightPacking");
@@ -2294,6 +2567,31 @@ namespace CycloneGames.AtlasPipeline
             // Show the current GUID-resolved path, so a renamed folder displays its new path here
             // rather than the stale serialized string.
             return assets[index]?.Rule?.NormalizedSourceFolder ?? string.Empty;
+        }
+
+        private void ApplyProjectPath(
+            SerializedProperty pathProperty,
+            SerializedProperty guidProperty,
+            string path)
+        {
+            if (_settingsObject == null
+                || _settingsObject.targetObject == null
+                || !AtlasInspectorUiUtility.SetProjectPath(
+                    pathProperty,
+                    guidProperty,
+                    path))
+            {
+                return;
+            }
+
+            if (_settingsObject.ApplyModifiedProperties())
+            {
+                EditorUtility.SetDirty(_settingsObject.targetObject);
+                ScheduleSettingsSave();
+                AtlasPipeline.HandleSettingsChanged();
+                _validationCacheDirty = true;
+                Repaint();
+            }
         }
 
         private void SaveSettingsAsset()
