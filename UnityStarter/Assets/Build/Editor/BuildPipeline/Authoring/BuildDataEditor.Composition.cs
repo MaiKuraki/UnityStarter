@@ -41,6 +41,9 @@ namespace Build.Pipeline.Editor
             Array.Empty<AssetContentProviderDescriptor>();
         private IReadOnlyList<HotUpdateProviderDescriptor> hotUpdateProviderDescriptors =
             Array.Empty<HotUpdateProviderDescriptor>();
+        private IReadOnlyList<AtlasPipelineProviderDescriptor>
+            atlasPipelineProviderDescriptors =
+                Array.Empty<AtlasPipelineProviderDescriptor>();
         private GUIContent[] stepChoiceLabels = Array.Empty<GUIContent>();
         private string[] stepChoiceIds = Array.Empty<string>();
         private ReorderableList additionalSceneList;
@@ -623,6 +626,21 @@ namespace Build.Pipeline.Editor
                 errors.Add(
                     "Hot-update provider catalog is invalid: " +
                     exception.Message);
+            }
+
+            try
+            {
+                atlasPipelineProviderDescriptors =
+                    AtlasPipelineBuildAdapterRegistry.GetProviderDescriptors(
+                        errors);
+            }
+            catch (Exception exception)
+            {
+                atlasPipelineProviderDescriptors =
+                    Array.Empty<AtlasPipelineProviderDescriptor>();
+                errors.Add(
+                    "Atlas Pipeline provider catalog is invalid: "
+                    + exception.Message);
             }
 
             catalogError = errors.Count == 0 ? null : string.Join("\n", errors);

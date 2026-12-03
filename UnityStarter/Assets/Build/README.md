@@ -170,6 +170,7 @@ Execution is serial because Unity settings, `AssetDatabase`, Player settings, an
 | `player` | Build a Unity Player through `BuildPipeline.BuildPlayer` |
 | `asset-content` | Build provider-owned content through an `AssetContentBuildConfiguration` |
 | `hot-update` | Build provider-owned hot-update assemblies through a `HotUpdateBuildConfiguration` |
+| `atlas-pipeline` | Prepare Atlas content through an `AtlasPipelineBuildConfiguration` |
 | `asset-path-audit` | Reject names and paths that fail supported Player, CDN, or Windows build hosts |
 
 Player extension markers run in selection order and are disposed in reverse order after `BuildPlayer`.
@@ -179,13 +180,14 @@ Player extension markers run in selection order and are disposed in reverse orde
 | Integration | Package | Documentation |
 | --- | --- | --- |
 | Addressables | `com.unity.addressables` | [Addressables](Editor/BuildPipeline/Integrations/Addressables/README.md) |
+| CycloneGames Atlas Pipeline | `com.cyclone-games.atlas-pipeline` | [Atlas Pipeline](Editor/BuildPipeline/Integrations/AtlasPipeline/README.md) |
 | YooAsset 3 | `com.tuyoogame.yooasset` `[3.0.6,4.0.0)` | [YooAsset 3](Editor/BuildPipeline/Integrations/YooAsset3/README.md) |
 | HybridCLR | `com.code-philosophy.hybridclr` | [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md) |
 | HybridCLR + Obfuz | HybridCLR, Obfuz, Obfuz4HybridCLR | [HybridCLR + Obfuz](Editor/BuildPipeline/Integrations/HybridCLRObfuz/README.md) |
 | Obfuz Player assembly obfuscation | `com.code-philosophy.obfuz` | [Obfuz Player](Editor/BuildPipeline/Integrations/Obfuz/README.md) |
 | Performance Testing guard | `com.unity.test-framework.performance` | [Performance Testing](Editor/BuildPipeline/Integrations/PerformanceTesting/README.md) |
 
-Optional packages are version-gated by their assemblies. The core `Build.Pipeline.Editor` assembly has no compile-time dependency on these vendors.
+Optional integrations that require compile-time package types are isolated by assembly references and version defines. `atlas-pipeline` is provider-neutral. The CycloneGames provider is resolved through reflection, so the step remains available when that package is absent and reports a validation error only when the provider is enabled.
 
 ## Outputs and evidence
 
@@ -232,11 +234,12 @@ Do not delete journals, ownership markers, backups, or output sidecars manually.
 | New build step | `IBuildStep` and `[BuildStepRegistration]` |
 | Asset-content provider | `AssetContentBuildConfiguration` and `IAssetContentBuildAdapter` |
 | Hot-update provider | `HotUpdateBuildConfiguration` and `IHotUpdateBuildAdapter` |
+| Atlas Pipeline provider | `AtlasPipelineBuildConfiguration` and `IAtlasPipelineBuildAdapter` |
 | Player build extension | `PlayerBuildExtensionConfiguration` and `IPlayerBuildExtensionAdapter` |
 | Global Player invariant | `IPlayerBuildEnvironmentGuard` |
 | Durable recovery | `IBuildRecoveryParticipant` and `[BuildRecoveryRegistration]` |
 
-Optional providers live in separate Editor assemblies with explicit references and `versionDefines`. The core contracts contain no vendor types.
+Optional providers live in separate Editor assemblies. They may use direct assembly references with `versionDefines`, or reflection when the package is optional. The core contracts contain no vendor types.
 
 ## Command-line reference
 
@@ -289,6 +292,7 @@ Unknown `-pipeline*` options, duplicate non-repeatable options, incomplete value
 - [Configuration assets](CONFIGURATION.md)
 - [Integration compatibility](COMPATIBILITY.md)
 - [Addressables](Editor/BuildPipeline/Integrations/Addressables/README.md)
+- [Atlas Pipeline](Editor/BuildPipeline/Integrations/AtlasPipeline/README.md)
 - [YooAsset 3](Editor/BuildPipeline/Integrations/YooAsset3/README.md)
 - [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md)
 - [HybridCLR + Obfuz](Editor/BuildPipeline/Integrations/HybridCLRObfuz/README.md)

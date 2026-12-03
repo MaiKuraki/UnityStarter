@@ -213,6 +213,29 @@ namespace Build.Pipeline.Editor
                             $"{provider.DisplayName} is selected, but its package-compatible build adapter is unavailable.");
                     }
                 }
+
+                else if (configuration is AtlasPipelineBuildConfiguration
+                         atlasPipelineConfiguration)
+                {
+                    AtlasPipelineProviderDescriptor provider =
+                        FindAtlasPipelineProviderDescriptor(
+                            atlasPipelineConfiguration.ProviderId);
+                    if (provider == null
+                        || !provider.ConfigurationType.IsInstanceOfType(configuration))
+                    {
+                        errors.Add(
+                            $"Atlas Pipeline configuration '{configuration.name}' "
+                            + "does not map to one declared provider.");
+                    }
+                    else if (atlasPipelineConfiguration.Mode
+                             != AtlasPipelineBuildMode.Disabled
+                             && !provider.IsAvailable)
+                    {
+                        errors.Add(
+                            $"{provider.DisplayName} is selected, but its "
+                            + "package-compatible build adapter is unavailable.");
+                    }
+                }
             }
 
             foreach (KeyValuePair<string, int> entry in selectedTypeCounts)
@@ -381,6 +404,21 @@ namespace Build.Pipeline.Editor
             }
 
             return hotUpdateProviderDescriptors.FirstOrDefault(
+                descriptor => string.Equals(
+                    descriptor.ProviderId,
+                    providerId,
+                    StringComparison.OrdinalIgnoreCase));
+        }
+
+        private AtlasPipelineProviderDescriptor
+            FindAtlasPipelineProviderDescriptor(string providerId)
+        {
+            if (string.IsNullOrWhiteSpace(providerId))
+            {
+                return null;
+            }
+
+            return atlasPipelineProviderDescriptors.FirstOrDefault(
                 descriptor => string.Equals(
                     descriptor.ProviderId,
                     providerId,
