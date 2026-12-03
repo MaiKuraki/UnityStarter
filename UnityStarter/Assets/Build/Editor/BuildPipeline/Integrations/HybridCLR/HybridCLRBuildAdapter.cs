@@ -9,13 +9,13 @@ namespace Build.Pipeline.Editor
 {
     [HotUpdateAdapterRegistration(
         HybridCLRHotUpdateProviderIds.Standard,
-        typeof(HybridCLRBuildConfig))]
+        typeof(HybridCLRBuildConfiguration))]
     public class HybridCLRBuildAdapter :
         IHotUpdateBuildAdapter,
         IHotUpdatePlayerBuildValidator
     {
         public virtual string ProviderId => HybridCLRHotUpdateProviderIds.Standard;
-        public virtual Type ConfigurationType => typeof(HybridCLRBuildConfig);
+        public virtual Type ConfigurationType => typeof(HybridCLRBuildConfiguration);
 
         public BuildStepRequirements GetRequirements(HotUpdateBuildRequest request)
         {
@@ -26,7 +26,7 @@ namespace Build.Pipeline.Editor
         public IReadOnlyList<string> Validate(HotUpdateBuildRequest request)
         {
             var errors = new List<string>();
-            HybridCLRBuildConfig config;
+            HybridCLRBuildConfiguration config;
             try
             {
                 config = RequireConfiguration(request);
@@ -51,7 +51,7 @@ namespace Build.Pipeline.Editor
             // picked up in the same run.
             HybridCLRFeatureGate.ApplyState(
                 hybridClrEnabledByRecipe: true,
-                autoProvisionToolchain: config.GetAutoProvisionToolchain(),
+                autoProvisionToolchain: config.AutoProvisionToolchain,
                 errors);
 
             string supportFailure = HybridCLRVersionSupport.ValidateSupport(
@@ -63,48 +63,95 @@ namespace Build.Pipeline.Editor
                     supportFailure);
             }
 
-            if (config.GetHotUpdateAssemblyNames().Count == 0)
+            IReadOnlyList<HybridCLRAssemblyOutputGroup> groups =
+                config.AssemblyOutputGroups;
+            if (groups.Count == 0)
             {
                 errors.Add(
-                    "HybridCLRBuildConfig must contain at least one hot-update assembly.");
+                    "HybridCLRBuildConfiguration must contain at least one enabled assembly output group.");
             }
 
-            string hotUpdateOutput = null;
-            if (string.IsNullOrWhiteSpace(
-                    config.GetHotUpdateDllOutputDirectoryPath()))
+            if (groups.Count > HybridCLRBuildConfiguration.MaximumAssemblyOutputGroupCount)
             {
                 errors.Add(
-                    "HybridCLRBuildConfig must define a Hot-Update DLL output directory.");
+                    $"HybridCLRBuildConfiguration supports at most {HybridCLRBuildConfiguration.MaximumAssemblyOutputGroupCount} assembly output groups.");
             }
-            else
+
+            var outputPaths = new List<string>(groups.Count + 1);
+            var groupIds = new HashSet<string>(StringComparer.Ordinal);
+            var assemblyNames = new HashSet<string>(StringComparer.Ordinal);
+            for (int index = 0; index < groups.Count; index++)
             {
-                hotUpdateOutput = ValidateGeneratedOutput(
+                HybridCLRAssemblyOutputGroup group = groups[index];
+                string groupId = group.DeploymentGroupId;
+                try
+                {
+                    BuildIdentityPolicy.ValidateBuildIdentifier(
+                        groupId,
+                        "assembly output group id");
+                    if (!groupIds.Add(groupId))
+                    {
+                        errors.Add(
+                            $"assembly output group id '{groupId}' is configured more than once.");
+                    }
+                }
+                catch (ArgumentException exception)
+                {
+                    errors.Add(exception.Message);
+                }
+
+                IReadOnlyList<string> names =
+                    group.AssemblyNames;
+                if (names.Count == 0)
+                {
+                    errors.Add(
+                        $"assembly output group '{groupId}' requires at least one hot-update assembly.");
+                }
+
+                foreach (string assemblyName in names)
+                {
+                    if (!assemblyNames.Add(assemblyName))
+                    {
+                        errors.Add(
+                            $"Hot-update assembly '{assemblyName}' is assigned to more than one assembly output group.");
+                    }
+                }
+
+                string outputPath = ValidateGeneratedOutput(
                     request.Context.Request.ProjectRoot,
-                    config.GetHotUpdateDllOutputDirectoryPath(),
-                    "Hot-update DLL",
+                    group.DllOutputDirectoryPath,
+                    $"assembly output group '{groupId}'",
                     errors);
+                if (!string.IsNullOrWhiteSpace(outputPath))
+                {
+                    outputPaths.Add(outputPath);
+                }
             }
 
-            if (string.IsNullOrWhiteSpace(config.GetAOTDllOutputDirectoryPath()))
+            if (string.IsNullOrWhiteSpace(config.AOTDllOutputDirectoryPath))
             {
                 errors.Add(
-                    "HybridCLRBuildConfig must define an AOT DLL output directory.");
+                    "HybridCLRBuildConfiguration must define an AOT DLL output directory.");
             }
 
             string aotOutput = ValidateGeneratedOutput(
                 request.Context.Request.ProjectRoot,
-                config.GetAOTDllOutputDirectoryPath(),
+                config.AOTDllOutputDirectoryPath,
                 "AOT DLL",
                 errors);
+            if (!string.IsNullOrWhiteSpace(aotOutput))
+            {
+                outputPaths.Add(aotOutput);
+            }
 
-            EnsureDistinctGeneratedOutputs(hotUpdateOutput, aotOutput, errors);
-            if (hotUpdateOutput != null && aotOutput != null)
+            EnsureDistinctGeneratedOutputs(outputPaths, errors);
+            if (outputPaths.Count == groups.Count + 1)
             {
                 try
                 {
                     request.Context.RegisterExclusiveOutputPaths(
                         request.Invocation.InvocationId,
-                        new[] { hotUpdateOutput, aotOutput });
+                        outputPaths);
                 }
                 catch (Exception exception)
                 {
@@ -191,7 +238,7 @@ namespace Build.Pipeline.Editor
 
         public void Execute(HotUpdateBuildRequest request)
         {
-            HybridCLRBuildConfig configuration = RequireConfiguration(request);
+            HybridCLRBuildConfiguration configuration = RequireConfiguration(request);
             IBuildDownstreamInputPublication publication = null;
             IBuildDeferredPublication baselinePublication = null;
             try
@@ -270,12 +317,12 @@ namespace Build.Pipeline.Editor
 
         protected virtual void ValidateProvider(
             HotUpdateBuildRequest request,
-            HybridCLRBuildConfig configuration,
+            HybridCLRBuildConfiguration configuration,
             ICollection<string> errors)
         {
         }
 
-        private HybridCLRBuildConfig RequireConfiguration(
+        private HybridCLRBuildConfiguration RequireConfiguration(
             HotUpdateBuildRequest request)
         {
             if (request == null)
@@ -283,7 +330,7 @@ namespace Build.Pipeline.Editor
                 throw new ArgumentNullException(nameof(request));
             }
 
-            if (!(request.Configuration is HybridCLRBuildConfig configuration)
+            if (!(request.Configuration is HybridCLRBuildConfiguration configuration)
                 || configuration.GetType() != ConfigurationType)
             {
                 throw new InvalidOperationException(
@@ -312,7 +359,7 @@ namespace Build.Pipeline.Editor
             var hybridInvocationIds = new List<string>();
             for (int index = 0; index < invocations.Count; index++)
             {
-                if (invocations[index].Configuration is HybridCLRBuildConfig)
+                if (invocations[index].Configuration is HybridCLRBuildConfiguration)
                 {
                     hybridInvocationIds.Add(invocations[index].InvocationId);
                 }
@@ -328,33 +375,42 @@ namespace Build.Pipeline.Editor
 
         private static void VerifyOutputs(
             BuildRequest request,
-            HybridCLRBuildConfig config)
+            HybridCLRBuildConfiguration config)
         {
-            string hotUpdateDirectory = ResolveProjectAssetPath(
-                request.ProjectRoot,
-                config.GetHotUpdateDllOutputDirectoryPath());
             var missing = new List<string>();
-            foreach (string assemblyName in config.GetHotUpdateAssemblyNames())
+            IReadOnlyList<HybridCLRAssemblyOutputGroup> groups =
+                config.AssemblyOutputGroups;
+            foreach (HybridCLRAssemblyOutputGroup group in groups)
             {
-                string path = Path.Combine(
-                    hotUpdateDirectory,
-                    assemblyName + ".dll.bytes");
-                if (!File.Exists(path))
+                string groupDirectory = ResolveProjectAssetPath(
+                    request.ProjectRoot,
+                    group.DllOutputDirectoryPath);
+                foreach (string assemblyName in group.AssemblyNames)
                 {
-                    missing.Add(path);
+                    string path = Path.Combine(
+                        groupDirectory,
+                        assemblyName + HybridCLRArtifactContracts.ManagedAssemblyArtifactSuffix);
+                    if (!File.Exists(path))
+                    {
+                        missing.Add(path);
+                    }
                 }
-            }
 
-            string listPath = Path.Combine(hotUpdateDirectory, "HotUpdate.bytes");
-            if (!File.Exists(listPath))
-            {
-                missing.Add(listPath);
+                string listPath = Path.Combine(
+                    groupDirectory,
+                    HybridCLRArtifactContracts.HotUpdateManifestFileName);
+                if (!File.Exists(listPath))
+                {
+                    missing.Add(listPath);
+                }
             }
 
             string aotDirectory = ResolveProjectAssetPath(
                 request.ProjectRoot,
-                config.GetAOTDllOutputDirectoryPath());
-            string aotListPath = Path.Combine(aotDirectory, "AOT.bytes");
+                config.AOTDllOutputDirectoryPath);
+            string aotListPath = Path.Combine(
+                aotDirectory,
+                HybridCLRArtifactContracts.AOTManifestFileName);
             if (!File.Exists(aotListPath))
             {
                 missing.Add(aotListPath);
@@ -367,7 +423,7 @@ namespace Build.Pipeline.Editor
                     string.Join("\n", missing));
             }
 
-            HybridCLRBuilder.ValidateManagedOutputOwnership(
+            HybridCLRBuilder.ValidateActiveManagedOutputOwnership(
                 config,
                 request.ProjectRoot);
         }
@@ -414,20 +470,36 @@ namespace Build.Pipeline.Editor
         }
 
         private static void EnsureDistinctGeneratedOutputs(
-            string hotUpdateOutput,
-            string aotOutput,
+            IReadOnlyList<string> outputPaths,
             ICollection<string> errors)
         {
-            if (!string.IsNullOrEmpty(hotUpdateOutput)
-                && !string.IsNullOrEmpty(aotOutput)
-                && string.Equals(
-                    hotUpdateOutput,
-                    aotOutput,
-                    StringComparison.OrdinalIgnoreCase))
+            for (int index = 0; index < outputPaths.Count; index++)
             {
-                errors.Add(
-                    $"Hot-update DLL and AOT DLL outputs must use different directories: '{hotUpdateOutput}'.");
+                for (int otherIndex = index + 1; otherIndex < outputPaths.Count; otherIndex++)
+                {
+                    string left = outputPaths[index];
+                    string right = outputPaths[otherIndex];
+                    if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase)
+                        || IsPortableParent(left, right)
+                        || IsPortableParent(right, left))
+                    {
+                        errors.Add(
+                            $"HybridCLR output directories must be distinct and non-overlapping: '{left}' and '{right}'.");
+                    }
+                }
             }
+        }
+
+        private static bool IsPortableParent(string parent, string child)
+        {
+            string normalizedParent = parent
+                .Replace('\\', '/')
+                .TrimEnd('/')
+                + "/";
+            string normalizedChild = child.Replace('\\', '/');
+            return normalizedChild.StartsWith(
+                normalizedParent,
+                StringComparison.OrdinalIgnoreCase);
         }
     }
 }

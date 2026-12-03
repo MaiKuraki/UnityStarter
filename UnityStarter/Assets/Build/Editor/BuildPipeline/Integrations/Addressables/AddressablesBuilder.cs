@@ -31,7 +31,7 @@ namespace Build.Pipeline.Editor
             string invocationId,
             BuildTarget buildTarget,
             string contentIdentity,
-            AddressablesBuildConfig config,
+            AddressablesBuildConfiguration config,
             BuildIncrementality incrementality)
         {
             if (config == null)
@@ -89,7 +89,7 @@ namespace Build.Pipeline.Editor
                 invocationId,
                 "Addressables content invocation id");
             return string.IsNullOrWhiteSpace(configuredOutputDirectory)
-                ? AddressablesBuildConfig.DefaultBuildOutputBaseDirectory
+                ? AddressablesBuildConfiguration.DefaultBuildOutputBaseDirectory
                   + "/"
                   + invocationId.Trim()
                 : configuredOutputDirectory.Trim().Replace('\\', '/');
@@ -98,14 +98,14 @@ namespace Build.Pipeline.Editor
         private static string ResolvePublicationRoot(string projectRoot, string configuredOutputDirectory)
         {
             string targetDirectory = string.IsNullOrWhiteSpace(configuredOutputDirectory)
-                ? AddressablesBuildConfig.DefaultBuildOutputBaseDirectory
+                ? AddressablesBuildConfiguration.DefaultBuildOutputBaseDirectory
                 : configuredOutputDirectory;
             return BuildPathPolicy.ResolveBuildRoot(projectRoot, targetDirectory);
         }
 
         internal static string ValidateContentBuildConfiguration(
             AssetContentBuildRequest request,
-            AddressablesBuildConfig config)
+            AddressablesBuildConfiguration config)
         {
             if (request == null)
             {
@@ -123,11 +123,11 @@ namespace Build.Pipeline.Editor
             string projectRoot,
             BuildTarget buildTarget,
             BuildIncrementality incrementality,
-            AddressablesBuildConfig config)
+            AddressablesBuildConfiguration config)
         {
             if (config == null)
             {
-                return "AddressablesBuildConfig is required.";
+                return "AddressablesBuildConfiguration is required.";
             }
 
             if (incrementality == BuildIncrementality.Clean)
@@ -197,7 +197,7 @@ namespace Build.Pipeline.Editor
         }
 
         internal static string ResolveContentUpdateBaselinePath(
-            AddressablesBuildConfig config,
+            AddressablesBuildConfiguration config,
             string projectRoot)
         {
             if (config == null)
@@ -291,7 +291,7 @@ namespace Build.Pipeline.Editor
             string invocationId,
             BuildTarget buildTarget,
             string contentIdentity,
-            AddressablesBuildConfig config,
+            AddressablesBuildConfiguration config,
             BuildIncrementality incrementality)
         {
             ValidatePortablePathSegment(contentIdentity, "Addressables content version");
@@ -1189,7 +1189,7 @@ namespace Build.Pipeline.Editor
             object settings,
             Type settingsType,
             string contentIdentity,
-            AddressablesBuildConfig config,
+            AddressablesBuildConfiguration config,
             BuildIncrementality incrementality,
             ActiveProfileIdentity profileIdentity,
             ContentStateIdentity contentStateIdentity)
@@ -1251,7 +1251,7 @@ namespace Build.Pipeline.Editor
             string versionFilePath,
             string publicationRoot,
             string contentIdentity,
-            AddressablesBuildConfig config,
+            AddressablesBuildConfiguration config,
             ContentStateIdentity contentStateIdentity)
         {
             var roots = new List<PublicationRoot>
@@ -2170,7 +2170,7 @@ namespace Build.Pipeline.Editor
         }
 
         private static void ValidateResolvedPublicationSettings(
-            AddressablesBuildConfig config,
+            AddressablesBuildConfiguration config,
             object settings,
             Type settingsType,
             string projectRoot,
@@ -2268,12 +2268,12 @@ namespace Build.Pipeline.Editor
         /// </summary>
         internal static string ValidatePublicationConfiguration(
             string invocationId,
-            AddressablesBuildConfig config,
+            AddressablesBuildConfiguration config,
             string projectRoot)
         {
             if (config == null)
             {
-                return "AddressablesBuildConfig is required.";
+                return "AddressablesBuildConfiguration is required.";
             }
 
             try
@@ -3257,7 +3257,7 @@ namespace Build.Pipeline.Editor
             object settings,
             Type settingsType,
             ActiveProfileIdentity profileIdentity,
-            AddressablesBuildConfig config)
+            AddressablesBuildConfiguration config)
         {
             string baselinePath = ResolveContentUpdateBaselinePath(config, projectRoot);
             ContentStateIdentity state = LoadAndValidateContentUpdateBaseline(

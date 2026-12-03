@@ -2,20 +2,20 @@
 
 [English](COMPATIBILITY.md)
 
-`Assets/Build` 里的可选集成在写入项目状态前会解析一条执行决策。本文覆盖决策的消费方式、新集成的注册，以及证据与资格验证规则。
+可选集成在修改项目状态前解析兼容决策。Build Callback 必须先检查 `BlocksBuild` 与 `AllowsStateMutation`，再进入受保护代码。
 
-## 目录
+## 策略
 
-- [1. 使用决策](#1-使用决策)
-- [2. 策略](#2-策略)
-- [3. 规则与 Probe](#3-规则与-probe)
-- [4. 证据](#4-证据)
-- [5. 资格验证](#5-资格验证)
-- [6. 故障排查](#6-故障排查)
+| 策略 | 状态写入 | 构建 |
+| --- | --- | --- |
+| `Active` | 允许 | 使用受保护 Contract 继续 |
+| `Inert` | 禁止 | 不挂载 Guard，继续 |
+| `Passive` | 禁止 | 不挂载 Guard，继续 |
+| `Blocked` | 禁止 | 修改前失败 |
 
-## 1. 使用决策
+未匹配环境解析为 `Passive`。只有项目资格目录中存在匹配 Contract、Unity Stream 和 Package Release 时，`Active` 规则才保持有效；否则降级为 `Passive`。
 
-构建回调解析一次决策后分支，受保护代码只在 `Active` 下运行。
+## Build Callback
 
 ```csharp
 public void OnPreprocessBuild(BuildReport report)
@@ -33,26 +33,15 @@ public void OnPreprocessBuild(BuildReport report)
         return;
     }
 
-    // Start your guarded transaction here.
+    // Begin the guarded transaction.
 }
 ```
 
-`BuildPipelineRunner` 在改动构建状态前解析全部已注册 Probe，并缓存本次构建的结果。全局 Player Build 回调复用缓存，因此从可组合管线之外发起的构建得到同一策略。
+`BuildPipelineRunner` 在状态修改前解析已注册 Probe，并缓存本次构建的决策。Player Build Callback 复用同一缓存。
 
-## 2. 策略
+## Probe
 
-| 策略 | 状态写入 | 构建 | 条件 |
-| --- | --- | --- | --- |
-| `Active` | 允许 | 继续 | 集成接管、且有资格证据的契约 |
-| `Inert` | 无 | 继续 | 包缺失，或 vendor 自己管理受保护状态 |
-| `Passive` | 无 | 继续，附诊断 | 没有已验证规则 |
-| `Blocked` | 无 | 改动前失败 | Probe 解析失败 |
-
-未匹配环境解析为 `Passive`。`Active` 规则只有在项目自有的资格目录中存在该 contract、Unity Stream 与包发布号的记录时才生效，否则降级为 `Passive`。只添加版本区间不会启用 Guard。
-
-## 3. 规则与 Probe
-
-Probe 实现 `IIntegrationContractProbe`，带 `[IntegrationContractProbeRegistration]`，按顺序返回规则，首个匹配生效。probe id 只能使用小写 ASCII 字母、数字、`.`、`_`、`-`。
+Probe 实现 `IIntegrationContractProbe`，使用 `[IntegrationContractProbeRegistration]`，按顺序返回规则，首个匹配规则生效。
 
 ```csharp
 [IntegrationContractProbeRegistration("example-guard", "com.example.package")]
@@ -61,7 +50,8 @@ public sealed class ExampleGuardContract : IIntegrationContractProbe
     private static readonly IntegrationCompatibilityRule[] QualificationRules =
     {
         new IntegrationCompatibilityRule(
-            "guarded-band", "example-editorprefs",
+            "guarded-band",
+            "example-editorprefs",
             IntegrationCompatibilityPolicy.Active,
             IntegrationQualificationStatus.Qualified,
             "The package writes temporary Resources assets.")
@@ -75,10 +65,12 @@ public sealed class ExampleGuardContract : IIntegrationContractProbe
     public string PackageName => "com.example.package";
     public IReadOnlyList<IntegrationCompatibilityRule> Rules => QualificationRules;
 
-    public IntegrationCapabilityEvidence Probe(BuildEnvironmentSnapshot environment)
+    public IntegrationCapabilityEvidence Probe(
+        BuildEnvironmentSnapshot environment)
     {
         bool registered = environment.TryGetPackage(
-            PackageName, out InstalledPackageSnapshot package);
+            PackageName,
+            out InstalledPackageSnapshot package);
         return new IntegrationCapabilityEvidence
         {
             PackageName = PackageName,
@@ -93,62 +85,46 @@ public sealed class ExampleGuardContract : IIntegrationContractProbe
 }
 ```
 
-`Probe` 只读取可观测事实：`TryGetPackage`、`HasEditorType` 与快照字段，不实例化 vendor 类型，也不写状态。Probe 类型位于 `Build.Pipeline.Editor` 程序集，因此证据属性的 setter 保持 internal，已声明的规则在运行期不可变。包可能缺失时，再加一条 `AppliesWhenPackageMissing = true` 的规则，让缺失场景解析为 `Inert` 而不是落到 `Passive`。
+版本范围是数值型半开区间。Prerelease 和 Build Suffix 会被忽略，缺少的 Patch 段补零。Package 可能缺失时，添加 `AppliesWhenPackageMissing = true` 的规则，让缺失场景解析为 `Inert`。
 
-版本边界是数值型半开区间，留空表示无界。prerelease 与 build 后缀会被忽略，缺少的 patch 段补零。Contract ID 使用能力名称而非发布号，规则变化时契约保持不变。
+Probe 实现必须位于 `Build.Pipeline.Editor` Assembly，因为 Evidence Setter 是 internal。
 
-集成的每个构建回调都必须按 `AllowsStateMutation` 与 `BlocksBuild` 分支。probe id 重复、Probe 构造失败或抛异常都会产生 `Blocked` 决策。
+Probe ID 重复、构造失败或 Probe 抛异常都会产生 `Blocked`。
 
-## 4. 证据
+## Evidence
 
 ```text
-.buildpipeline/compatibility/<runId>.json         归档决策
-.buildpipeline/compatibility/active.json          最新决策
-.buildpipeline/compatibility/qualification.json  项目自有的资格证据
+.buildpipeline/compatibility/<runId>.json
+.buildpipeline/compatibility/active.json
+.buildpipeline/compatibility/qualification.json
 ```
 
-`Write(projectRoot, decisions, runId)` 只序列化一次，把同一份字节发布到两个文件。`Read(projectRoot, runId)` 取归档文档，`Read(projectRoot)` 取最新文档。每份文档包含 `documentType`、每个 Probe 一条记录、聚合指纹，以及基于规范化载荷的校验和。`Read` 与 `Validate` 会拒绝非法头部、校验和不符、未知策略，以及在非 `Active` 下声明状态写入的记录。
+`Write(projectRoot, decisions, runId)` 只序列化一次，并把相同字节写入归档路径和 active 路径。文档包含 `documentType`、每个 Probe 一条记录、聚合指纹和规范化校验和。
 
-把 `aggregateFingerprint` 纳入 release provenance，工具链变化会让 Incremental Baseline 失效。受保护事务的 journal 记录 `contractId` 与 `compatibilityFingerprint`，Recovery 要求与创建该 journal 时一致的 contract id。替换模块前先清理未完成的 recovery evidence。
+Evidence 与 Journal 使用无 BOM 的 UTF-8。文档内路径使用 `/`。受保护写入前拒绝 Symbolic Link 与 Junction。
 
-证据与 journal 文件使用无 BOM 的 UTF-8。磁盘路径用 `Path.Combine`，文档内的路径用 `/`。路径比较在 Windows 大小写不敏感，其他平台大小写敏感。受保护写入前会拒绝符号链接与 junction，文件按进程 umask 创建。Journal 各阶段分开写入，因为每个阶段都是崩溃恢复屏障。
+Guarded Journal 记录 `contractId` 和 `compatibilityFingerprint`。Recovery 必须使用创建 Journal 时的 Contract ID。
 
-## 5. 资格验证
+## 资格验证
 
-规则只有在对应 Unity Stream 与包发布号上跑过真实 Player Build 之后才算 `Qualified`。EditMode 测试与源码审查不能验证 vendor 行为。
+`Active` 规则只有在支持的 Unity Stream 和 Package Release 上完成真实 Player 构建后才有效。
 
-对你要支持的每个组合：
+1. 在 `Assets/Resources` 下添加 Canary 文件及 `.meta`。
+2. 使用该集成执行一次 Clean Player Build。
+3. 通过 Batch Mode Entry Point 执行相同构建。
+4. 验证 Canary 内容、`.meta` GUID 和输出树。
+5. `Active` 还需验证无测试程序集构建、中断恢复和 Content-only 构建。
+6. 归档 Decision Document、Terminal Manifest、Unity Log 和 Package Lock。
+7. 在 `qualification.json` 中写入匹配记录。
 
-1. 在干净工作区的 `Assets/Resources` 下放一个用户 canary 文件及其 `.meta`。
-2. 先跑一次选中该集成的 Clean Player Build，再跑一次 batchmode 入口构建。
-3. 断言 canary 内容与 `.meta` GUID 未改变，且没有意外残留文件。对 `Active` 规则，追加一次无测试程序集的构建、一次硬中断恢复、一次 content-only 构建。
-4. 归档决策文档、终态 manifest、Unity Log 与包锁证据，然后为每个已验证组合写入一条资格目录记录。
+没有资格记录时，所有 `Active` 规则都会解析为 `Passive`。
 
-`.buildpipeline/compatibility/qualification.json`：
-
-```json
-{
-  "documentType": "integration-compatibility-qualification",
-  "schemaVersion": 1,
-  "entries": [
-    {
-      "contractId": "example-editorprefs",
-      "unityStream": "6000.0",
-      "packageRelease": "1.0.0",
-      "evidenceSha256": "<64 位十六进制字符>"
-    }
-  ]
-}
-```
-
-`evidenceSha256` 是归档决策文档的 SHA-256。没有目录记录时，所有 `Active` 规则都会解析为 `Passive`。模块不附带项目特有的版本列表。
-
-## 6. 故障排查
+## 故障排查
 
 | 现象 | 处理 |
 | --- | --- |
-| 构建被 `Integration compatibility check failed` 阻止 | 读取证据文档中的 `decision.Reason`，修正 Probe 注册 |
-| 决策为 `Passive` | 添加匹配规则，完成第 5 节验证并提交资格目录 |
-| 决策为 `Inert` 但资产被修改 | 把所有状态写入移到 `AllowsStateMutation` 之后 |
-| 证据校验失败 | 保留文件作为诊断产物并重跑构建，不要编辑 |
-| Recovery 拒绝 journal | `contractId` 不一致；替换模块前先恢复未完成证据 |
+| 兼容检查失败 | 读取 `decision.Reason`，修正 Probe Registration |
+| 决策为 `Passive` | 添加匹配规则并完成资格验证 |
+| 决策为 `Inert` 但资产发生变化 | 把所有状态写入移到 `AllowsStateMutation` 之后 |
+| Evidence 校验失败 | 保留文件，并使用相同输入复现 |
+| Recovery 拒绝 Journal | 恢复所需 Package 或 Contract 后再执行恢复 |

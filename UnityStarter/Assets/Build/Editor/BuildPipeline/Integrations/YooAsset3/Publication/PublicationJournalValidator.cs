@@ -6,7 +6,8 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Build.Pipeline.Editor;
-using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationConstants;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationBudgets;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationProtocol;
 namespace Build.Pipeline.Integrations.YooAsset3.Publication
 {
     internal static class PublicationJournalValidator
@@ -91,7 +92,7 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
             PublicationSafety.ValidateNoPathRedirection(projectRoot, operation.stage);
             PublicationSafety.ValidateNoPathRedirection(projectRoot, operation.backup);
 
-            string streamingAssetsRoot = Path.GetFullPath(Path.Combine(projectRoot, "Assets", "StreamingAssets"));
+            string streamingAssetsRoot = PublicationPaths.GetStreamingAssetsRoot(projectRoot);
             bool expectedSiblingMetaManagement =
                 string.Equals(operation.kind, PublicationOwnership.BundledPackageKind, StringComparison.Ordinal) &&
                 PublicationSafety.IsStrictDescendant(streamingAssetsRoot, operation.target);

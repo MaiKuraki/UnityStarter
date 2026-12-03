@@ -6,7 +6,8 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Build.Pipeline.Editor;
-using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationConstants;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationBudgets;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationProtocol;
 namespace Build.Pipeline.Integrations.YooAsset3.Publication
 {
     internal static class PublicationJournalStore
@@ -77,7 +78,7 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
 
             string buildOutputRoot = Path.GetFullPath(recovered.buildOutputRoot);
             string bundledFileRoot = Path.GetFullPath(recovered.bundledFileRoot);
-            string streamingAssetsRoot = Path.GetFullPath(Path.Combine(projectRoot, "Assets", "StreamingAssets"));
+            string streamingAssetsRoot = PublicationPaths.GetStreamingAssetsRoot(projectRoot);
             if (!PublicationSafety.IsStrictDescendant(projectRoot, buildOutputRoot) ||
                 !PublicationSafety.PathsEqual(streamingAssetsRoot, bundledFileRoot) &&
                 !PublicationSafety.IsStrictDescendant(streamingAssetsRoot, bundledFileRoot))
@@ -90,9 +91,8 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
             PublicationSafety.ValidateNoPathRedirection(projectRoot, buildOutputRoot);
             PublicationSafety.ValidateNoPathRedirection(projectRoot, bundledFileRoot);
 
-            string expectedWorkRoot = Path.Combine(
+            string expectedWorkRoot = PublicationPaths.GetWorkRoot(
                 stateRoot,
-                "work",
                 recovered.transactionId);
             if (!PublicationSafety.PathsEqual(expectedWorkRoot, recovered.workRoot))
             {
@@ -245,13 +245,7 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
             PublicationSafety.ValidateNoPathRedirection(value.projectRoot, journalDirectory);
             PublicationSafety.ValidateNoPathRedirection(value.projectRoot, journalPath);
             value.sequence = checked(value.sequence + 1);
-            value.checksum = ComputeChecksum(value);
-            string json = serializer.ToJson(value);
-            byte[] bytes = new UTF8Encoding(false).GetBytes(json);
-            if (bytes.Length <= 0 || bytes.Length > MaximumJournalBytes)
-            {
-                throw new InvalidOperationException($"YooAsset publication journal exceeds {MaximumJournalBytes} bytes.");
-            }
+            byte[] bytes = SerializeJournal(value, serializer);
 
             Directory.CreateDirectory(journalDirectory);
             PublicationSafety.ValidateNoPathRedirection(value.projectRoot, journalDirectory);
@@ -318,6 +312,21 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
 
                 throw;
             }
+        }
+
+        internal static byte[] SerializeJournal(
+            PublicationJournal value,
+            IJournalSerializer serializer)
+        {
+            value.checksum = ComputeChecksum(value);
+            byte[] bytes = new UTF8Encoding(false).GetBytes(serializer.ToJson(value));
+            if (bytes.Length <= 0 || bytes.Length > MaximumJournalBytes)
+            {
+                throw new InvalidOperationException(
+                    $"YooAsset publication journal exceeds {MaximumJournalBytes} bytes.");
+            }
+
+            return bytes;
         }
 
 
@@ -414,7 +423,7 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
                 stateRoot,
                 "YooAsset publication state root");
             BuildPathPolicy.EnsureWin32MaxPathBudget(
-                Path.Combine(stateRoot, ActiveJournalFileName),
+                PublicationPaths.GetActiveJournalPath(stateRoot),
                 "YooAsset publication journal",
                 ".tmp-".Length + 32);
             BuildPathPolicy.EnsureWin32MaxDirectoryPathBudget(

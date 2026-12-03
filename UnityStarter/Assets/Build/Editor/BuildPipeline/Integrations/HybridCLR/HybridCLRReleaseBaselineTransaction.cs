@@ -42,7 +42,7 @@ namespace Build.Pipeline.Editor
             public string hybridCLRSettingsHash;
             public string playerConfigurationHash;
             public string compatibilityHash;
-            public string[] hotUpdateAssemblies;
+            public string[] assemblyDefinitions;
             public string checksum;
         }
 
@@ -147,7 +147,7 @@ namespace Build.Pipeline.Editor
                     hybridCLRSettingsHash = expectation.HybridCLRSettingsHash,
                     playerConfigurationHash = expectation.PlayerConfigurationHash,
                     compatibilityHash = expectation.CompatibilityHash,
-                    hotUpdateAssemblies = expectation.HotUpdateAssemblies.ToArray(),
+                    assemblyDefinitions = expectation.HotUpdateAssemblies.ToArray(),
                     checksum = string.Empty
                 };
                 ValidateJournalPaths(projectRoot, stateRoot, journal, expectation);
@@ -738,7 +738,7 @@ namespace Build.Pipeline.Editor
                 journal.hybridCLRSettingsHash,
                 journal.playerConfigurationHash,
                 journal.compatibilityHash,
-                journal.hotUpdateAssemblies ?? Array.Empty<string>());
+                journal.assemblyDefinitions ?? Array.Empty<string>());
         }
 
         private static void PersistJournal(
@@ -785,7 +785,10 @@ namespace Build.Pipeline.Editor
                         journalPath);
                 }
 
-                File.Replace(temporaryPath, journalPath, null);
+                DurableFileReplacement.Replace(
+                    temporaryPath,
+                    journalPath,
+                    "the HybridCLR release-baseline journal");
             }
         }
 

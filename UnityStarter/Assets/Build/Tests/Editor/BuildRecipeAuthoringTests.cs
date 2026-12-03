@@ -11,15 +11,15 @@ namespace Build.Pipeline.Tests.Editor
     public sealed class BuildRecipeAuthoringTests
     {
         private BuildData profile;
-        private YooAssetBuildConfig contentConfiguration;
-        private HybridCLRBuildConfig hybridClrConfiguration;
+        private YooAssetBuildConfiguration contentConfiguration;
+        private HybridCLRBuildConfiguration hybridClrConfiguration;
 
         [SetUp]
         public void SetUp()
         {
             profile = ScriptableObject.CreateInstance<BuildData>();
-            contentConfiguration = ScriptableObject.CreateInstance<YooAssetBuildConfig>();
-            hybridClrConfiguration = ScriptableObject.CreateInstance<HybridCLRBuildConfig>();
+            contentConfiguration = ScriptableObject.CreateInstance<YooAssetBuildConfiguration>();
+            hybridClrConfiguration = ScriptableObject.CreateInstance<HybridCLRBuildConfiguration>();
         }
 
         [TearDown]

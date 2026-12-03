@@ -350,6 +350,11 @@ namespace Build.Pipeline.Editor
 
         internal bool RestoredAssets => restoredAssets;
 
+        internal void PersistForTesting()
+        {
+            Persist();
+        }
+
         internal static HybridCLRGenerationTransaction Begin(HybridCLRGenerationPlan plan)
         {
             return BeginCore(plan, crashPredicate: null);
@@ -786,6 +791,9 @@ namespace Build.Pipeline.Editor
 
                 Journal value = ReadJournal(journalPath);
                 ValidateJournal(value, project, state);
+                // The validated active journal is authoritative during recovery.
+                // Remove superseded candidates before the next durable sequence is written.
+                CleanupOrphanJournalTemporaries(state);
                 transaction = new HybridCLRGenerationTransaction(
                     project,
                     state,
@@ -2153,7 +2161,10 @@ namespace Build.Pipeline.Editor
             }
             else
             {
-                File.Replace(temporary, journalPath, null);
+                DurableFileReplacement.Replace(
+                    temporary,
+                    journalPath,
+                    "the HybridCLR generation journal");
             }
         }
 

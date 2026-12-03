@@ -45,8 +45,8 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void EmptyConfigurationAsset_MatchesNoConfiguration()
         {
-            PlayerBuildConfiguration configuration =
-                CreateAsset<PlayerBuildConfiguration>("PlayerBuildConfiguration.asset");
+            PlayerBuildExtensionSelection configuration =
+                CreateAsset<PlayerBuildExtensionSelection>("PlayerBuildExtensionSelection.asset");
             AssetDatabase.SaveAssets();
 
             Assert.That(
@@ -209,13 +209,13 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void PlayerPreflight_WhenExtensionAdapterIsMissing_FailsClosed()
         {
-            PlayerBuildConfiguration playerConfiguration = CreateAsset<PlayerBuildConfiguration>(
-                "PlayerBuildConfiguration.asset");
+            PlayerBuildExtensionSelection playerExtensionSelection = CreateAsset<PlayerBuildExtensionSelection>(
+                "PlayerBuildExtensionSelection.asset");
             UnregisteredPlayerExtensionConfiguration extension =
                 CreateAsset<UnregisteredPlayerExtensionConfiguration>("Unregistered.asset");
-            SetExtensions(playerConfiguration, extension);
+            SetExtensions(playerExtensionSelection, extension);
             AssetDatabase.SaveAssets();
-            BuildRequest request = CreateRequest(playerConfiguration);
+            BuildRequest request = CreateRequest(playerExtensionSelection);
             var context = new BuildExecutionContext(
                 request,
                 "player-extension-missing-adapter",
@@ -253,19 +253,19 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void ResultWriter_ReusesCapturedFingerprintWithoutResolvingAdapterAgain()
         {
-            PlayerBuildConfiguration playerConfiguration = CreateAsset<PlayerBuildConfiguration>(
-                "PlayerBuildConfiguration.asset");
+            PlayerBuildExtensionSelection playerExtensionSelection = CreateAsset<PlayerBuildExtensionSelection>(
+                "PlayerBuildExtensionSelection.asset");
             FakePlayerExtensionConfiguration extension =
                 CreateAsset<FakePlayerExtensionConfiguration>("Extension.asset");
-            SetExtensions(playerConfiguration, extension);
+            SetExtensions(playerExtensionSelection, extension);
             AssetDatabase.SaveAssets();
-            BuildRequest request = CreateRequest(playerConfiguration);
+            BuildRequest request = CreateRequest(playerExtensionSelection);
             var context = new BuildExecutionContext(
                 request,
                 "captured-player-extension-fingerprint",
                 new ConsoleBuildEventSink());
             FakePlayerExtensionAdapter.ResetConstructionCount();
-            string fingerprint = PlayerBuildExtensionFingerprint.Compute(playerConfiguration);
+            string fingerprint = PlayerBuildExtensionFingerprint.Compute(playerExtensionSelection);
             context.SetPlayerExtensionFingerprint(fingerprint);
             int constructionsAfterCapture =
                 FakePlayerExtensionAdapter.ConstructionCount;
@@ -319,20 +319,20 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void Fingerprint_WhenReferencedExtensionChanges_Changes()
         {
-            PlayerBuildConfiguration playerConfiguration = CreateAsset<PlayerBuildConfiguration>(
-                "PlayerBuildConfiguration.asset");
+            PlayerBuildExtensionSelection playerExtensionSelection = CreateAsset<PlayerBuildExtensionSelection>(
+                "PlayerBuildExtensionSelection.asset");
             FakePlayerExtensionConfiguration extension =
                 CreateAsset<FakePlayerExtensionConfiguration>("Extension.asset");
-            SetExtensions(playerConfiguration, extension);
+            SetExtensions(playerExtensionSelection, extension);
             AssetDatabase.SaveAssets();
-            string before = PlayerBuildExtensionFingerprint.Compute(playerConfiguration);
+            string before = PlayerBuildExtensionFingerprint.Compute(playerExtensionSelection);
 
             var serialized = new SerializedObject(extension);
             serialized.FindProperty("revision").intValue++;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(extension);
             AssetDatabase.SaveAssets();
-            string after = PlayerBuildExtensionFingerprint.Compute(playerConfiguration);
+            string after = PlayerBuildExtensionFingerprint.Compute(playerExtensionSelection);
 
             Assert.That(after, Has.Length.EqualTo(64));
             Assert.That(after, Is.Not.EqualTo(before));
@@ -341,17 +341,17 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void Fingerprint_DuplicateConfiguredProvider_FailsClosed()
         {
-            PlayerBuildConfiguration playerConfiguration = CreateAsset<PlayerBuildConfiguration>(
-                "PlayerBuildConfiguration.asset");
+            PlayerBuildExtensionSelection playerExtensionSelection = CreateAsset<PlayerBuildExtensionSelection>(
+                "PlayerBuildExtensionSelection.asset");
             FakePlayerExtensionConfiguration first =
                 CreateAsset<FakePlayerExtensionConfiguration>("First.asset");
             FakePlayerExtensionConfiguration second =
                 CreateAsset<FakePlayerExtensionConfiguration>("Second.asset");
-            SetExtensions(playerConfiguration, first, second);
+            SetExtensions(playerExtensionSelection, first, second);
             AssetDatabase.SaveAssets();
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
-                () => PlayerBuildExtensionFingerprint.Compute(playerConfiguration));
+                () => PlayerBuildExtensionFingerprint.Compute(playerExtensionSelection));
 
             Assert.That(exception.Message, Does.Contain("configured more than once"));
         }
@@ -359,15 +359,15 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void Fingerprint_DuplicateRegisteredAdapters_FailsClosed()
         {
-            PlayerBuildConfiguration playerConfiguration = CreateAsset<PlayerBuildConfiguration>(
-                "PlayerBuildConfiguration.asset");
+            PlayerBuildExtensionSelection playerExtensionSelection = CreateAsset<PlayerBuildExtensionSelection>(
+                "PlayerBuildExtensionSelection.asset");
             DuplicatePlayerExtensionConfiguration extension =
                 CreateAsset<DuplicatePlayerExtensionConfiguration>("Duplicate.asset");
-            SetExtensions(playerConfiguration, extension);
+            SetExtensions(playerExtensionSelection, extension);
             AssetDatabase.SaveAssets();
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
-                () => PlayerBuildExtensionFingerprint.Compute(playerConfiguration));
+                () => PlayerBuildExtensionFingerprint.Compute(playerExtensionSelection));
 
             Assert.That(exception.Message, Does.Contain("Multiple"));
             Assert.That(exception.Message, Does.Contain("globally unique"));
@@ -376,16 +376,16 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void Fingerprint_RuntimeCompatibilityIdMismatch_FailsClosed()
         {
-            PlayerBuildConfiguration playerConfiguration = CreateAsset<PlayerBuildConfiguration>(
-                "PlayerBuildConfiguration.asset");
+            PlayerBuildExtensionSelection playerExtensionSelection = CreateAsset<PlayerBuildExtensionSelection>(
+                "PlayerBuildExtensionSelection.asset");
             CompatibilityMismatchPlayerExtensionConfiguration extension =
                 CreateAsset<CompatibilityMismatchPlayerExtensionConfiguration>(
                     "CompatibilityMismatch.asset");
-            SetExtensions(playerConfiguration, extension);
+            SetExtensions(playerExtensionSelection, extension);
             AssetDatabase.SaveAssets();
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
-                () => PlayerBuildExtensionFingerprint.Compute(playerConfiguration));
+                () => PlayerBuildExtensionFingerprint.Compute(playerExtensionSelection));
 
             Assert.That(exception.Message, Does.Contain("CompatibilityId"));
             Assert.That(exception.Message, Does.Contain("does not match"));
@@ -395,12 +395,12 @@ namespace Build.Pipeline.Tests.Editor
         public void AuthoringGuard_ReportsDirtyReferencedPlayerExtension()
         {
             BuildData profile = CreateAsset<BuildData>("BuildData.asset");
-            PlayerBuildConfiguration playerConfiguration = CreateAsset<PlayerBuildConfiguration>(
-                "PlayerBuildConfiguration.asset");
+            PlayerBuildExtensionSelection playerExtensionSelection = CreateAsset<PlayerBuildExtensionSelection>(
+                "PlayerBuildExtensionSelection.asset");
             FakePlayerExtensionConfiguration extension =
                 CreateAsset<FakePlayerExtensionConfiguration>("Extension.asset");
-            SetExtensions(playerConfiguration, extension);
-            SetPlayerConfiguration(profile, playerConfiguration);
+            SetExtensions(playerExtensionSelection, extension);
+            SetPlayerExtensionSelection(profile, playerExtensionSelection);
             AssetDatabase.SaveAssets();
 
             var serialized = new SerializedObject(extension);
@@ -416,13 +416,13 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void RecipeProvenance_TracksReferencedExtensionAssetChanges()
         {
-            PlayerBuildConfiguration playerConfiguration = CreateAsset<PlayerBuildConfiguration>(
-                "PlayerBuildConfiguration.asset");
+            PlayerBuildExtensionSelection playerExtensionSelection = CreateAsset<PlayerBuildExtensionSelection>(
+                "PlayerBuildExtensionSelection.asset");
             FakePlayerExtensionConfiguration extension =
                 CreateAsset<FakePlayerExtensionConfiguration>("Extension.asset");
-            SetExtensions(playerConfiguration, extension);
+            SetExtensions(playerExtensionSelection, extension);
             AssetDatabase.SaveAssets();
-            BuildRequest request = CreateRequest(playerConfiguration);
+            BuildRequest request = CreateRequest(playerExtensionSelection);
 
             BuildRecipeProvenanceEntry before =
                 BuildRecipeProvenanceCapture.Capture(request).Entries[0];
@@ -476,7 +476,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         private static void SetExtensions(
-            PlayerBuildConfiguration configuration,
+            PlayerBuildExtensionSelection configuration,
             params PlayerBuildExtensionConfiguration[] extensions)
         {
             var serialized = new SerializedObject(configuration);
@@ -491,9 +491,9 @@ namespace Build.Pipeline.Tests.Editor
             EditorUtility.SetDirty(configuration);
         }
 
-        private static void SetPlayerConfiguration(
+        private static void SetPlayerExtensionSelection(
             BuildData profile,
-            PlayerBuildConfiguration configuration)
+            PlayerBuildExtensionSelection configuration)
         {
             var serialized = new SerializedObject(profile);
             SerializedProperty invocations = serialized.FindProperty("recipeInvocations");
@@ -524,13 +524,13 @@ namespace Build.Pipeline.Tests.Editor
             PlayerBuildExtensionConfiguration extension,
             string expectedFailureFragment)
         {
-            PlayerBuildConfiguration playerConfiguration = CreateAsset<PlayerBuildConfiguration>(
-                "PlayerBuildConfiguration.asset");
-            SetExtensions(playerConfiguration, extension);
+            PlayerBuildExtensionSelection playerExtensionSelection = CreateAsset<PlayerBuildExtensionSelection>(
+                "PlayerBuildExtensionSelection.asset");
+            SetExtensions(playerExtensionSelection, extension);
             AssetDatabase.SaveAssets();
-            BuildRequest request = CreateRequest(playerConfiguration);
+            BuildRequest request = CreateRequest(playerExtensionSelection);
             InvalidOperationException preflightFailure = Assert.Throws<InvalidOperationException>(
-                () => PlayerBuildExtensionFingerprint.Compute(playerConfiguration));
+                () => PlayerBuildExtensionFingerprint.Compute(playerExtensionSelection));
             Assert.That(
                 preflightFailure.Message,
                 Does.Contain(expectedFailureFragment));
@@ -591,7 +591,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         private static BuildRequest CreateRequest(
-            PlayerBuildConfiguration configuration = null)
+            PlayerBuildExtensionSelection configuration = null)
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string buildRoot = Path.Combine(projectRoot, "Build");

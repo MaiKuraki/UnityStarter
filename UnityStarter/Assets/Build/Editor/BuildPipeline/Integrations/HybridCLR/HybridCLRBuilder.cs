@@ -30,8 +30,20 @@ namespace Build.Pipeline.Editor
         }
 
         private const string DEBUG_FLAG = "<color=cyan>[HybridCLR]</color>";
-        internal const string HotUpdateOutputRole = "HotUpdate";
-        internal const string AOTOutputRole = "AOT";
+        internal const string AOTOutputRole =
+            HybridCLROutputRolePolicy.AOTOutputRole;
+        internal const string AssemblyOutputRolePrefix =
+            HybridCLROutputRolePolicy.AssemblyOutputRolePrefix;
+
+        internal static string GetAssemblyOutputRole(string groupId)
+        {
+            return HybridCLROutputRolePolicy.GetAssemblyOutputRole(groupId);
+        }
+
+        internal static bool IsAssemblyOutputRole(string role)
+        {
+            return HybridCLROutputRolePolicy.IsAssemblyOutputRole(role);
+        }
         private static void Build(BuildTarget target)
         {
             Debug.Log($"{DEBUG_FLAG} Checking availability for platform: {target}...");
@@ -129,7 +141,7 @@ namespace Build.Pipeline.Editor
 
         internal static IBuildDownstreamInputPublication GenerateAllAndCopy(
             BuildTarget target,
-            HybridCLRBuildConfig config,
+            HybridCLRBuildConfiguration config,
             HybridCLRReleaseBaselineExpectation baselineExpectation,
             string playerInvocationId,
             BuildVersionContext sourceVersion,
@@ -186,7 +198,7 @@ namespace Build.Pipeline.Editor
 
         internal static IBuildDownstreamInputPublication CompileDllAndCopy(
             BuildTarget target,
-            HybridCLRBuildConfig config,
+            HybridCLRBuildConfiguration config,
             HybridCLRReleaseBaseline baseline)
         {
             if (baseline == null)
@@ -257,7 +269,7 @@ namespace Build.Pipeline.Editor
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        private static bool ValidateRequest(HybridCLRBuildConfig config)
+        private static bool ValidateRequest(HybridCLRBuildConfiguration config)
         {
             if (config == null)
             {
@@ -296,7 +308,7 @@ namespace Build.Pipeline.Editor
 
         private static IBuildDownstreamInputPublication CopyHotUpdateDlls(
             BuildTarget target,
-            HybridCLRBuildConfig config,
+            HybridCLRBuildConfiguration config,
             HybridCLRGenerationTransaction generation,
             string aotSourceDirectory)
         {
@@ -338,13 +350,18 @@ namespace Build.Pipeline.Editor
             HybridCLROutputTransaction transaction = HybridCLROutputTransaction.Begin(projectRoot, outputTargets);
             try
             {
-                StageConfiguredAssemblies(
-                    projectRoot,
-                    sourceDirectory,
-                    config.GetHotUpdateAssemblyNames(),
-                    HotUpdateOutputRole,
-                    "HotUpdate.bytes",
-                    transaction);
+                IReadOnlyList<HybridCLRAssemblyOutputGroup> groups =
+                    config.AssemblyOutputGroups;
+                foreach (HybridCLRAssemblyOutputGroup group in groups)
+                {
+                    StageConfiguredAssemblies(
+                        projectRoot,
+                        sourceDirectory,
+                        group.AssemblyNames,
+                        GetAssemblyOutputRole(group.DeploymentGroupId),
+                        HybridCLRArtifactContracts.HotUpdateManifestFileName,
+                        transaction);
+                }
 
                 StageAOTAssemblies(projectRoot, aotSourceDirectory, transaction);
                 return new HybridCLROutputPublication(transaction, generation);
@@ -569,14 +586,38 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        internal static void ValidateManagedOutputOwnership(HybridCLRBuildConfig config, string projectRoot)
+        internal static void ValidateManagedOutputOwnership(HybridCLRBuildConfiguration config, string projectRoot)
+        {
+            ValidateManagedOutputOwnershipCore(
+                config,
+                projectRoot,
+                ensureNoPendingRecovery: true);
+        }
+
+        internal static void ValidateActiveManagedOutputOwnership(
+            HybridCLRBuildConfiguration config,
+            string projectRoot)
+        {
+            ValidateManagedOutputOwnershipCore(
+                config,
+                projectRoot,
+                ensureNoPendingRecovery: false);
+        }
+
+        private static void ValidateManagedOutputOwnershipCore(
+            HybridCLRBuildConfiguration config,
+            string projectRoot,
+            bool ensureNoPendingRecovery)
         {
             if (config == null)
             {
                 throw new ArgumentNullException(nameof(config));
             }
 
-            HybridCLROutputTransaction.EnsureNoPendingRecovery(projectRoot);
+            if (ensureNoPendingRecovery)
+            {
+                HybridCLROutputTransaction.EnsureNoPendingRecovery(projectRoot);
+            }
 
             IReadOnlyList<HybridCLROutputTarget> targets = CreateManagedOutputTargets(config, projectRoot);
             HybridCLROutputTransaction.ValidateExistingOutputs(targets);
@@ -607,19 +648,28 @@ namespace Build.Pipeline.Editor
         }
 
         private static IReadOnlyList<HybridCLROutputTarget> CreateManagedOutputTargets(
-            HybridCLRBuildConfig config,
+            HybridCLRBuildConfiguration config,
             string projectRoot)
         {
-            var targets = new List<HybridCLROutputTarget>(2)
+            IReadOnlyList<HybridCLRAssemblyOutputGroup> groups =
+                config.AssemblyOutputGroups;
+            if (groups.Count == 0)
             {
-                new HybridCLROutputTarget(
-                    HotUpdateOutputRole,
+                throw new InvalidOperationException(
+                    "HybridCLR requires at least one enabled assembly output group.");
+            }
+
+            var targets = new List<HybridCLROutputTarget>(groups.Count + 1);
+            foreach (HybridCLRAssemblyOutputGroup group in groups)
+            {
+                targets.Add(new HybridCLROutputTarget(
+                    GetAssemblyOutputRole(group.DeploymentGroupId),
                     BuildPathPolicy.ResolveGeneratedAssetsDirectory(
                         projectRoot,
-                        config.GetHotUpdateDllOutputDirectoryPath()))
-            };
+                        group.DllOutputDirectoryPath)));
+            }
 
-            string aotPath = config.GetAOTDllOutputDirectoryPath();
+            string aotPath = config.AOTDllOutputDirectoryPath;
             if (string.IsNullOrWhiteSpace(aotPath))
             {
                 throw new InvalidOperationException("HybridCLR AOT DLL output directory is required.");
@@ -642,17 +692,18 @@ namespace Build.Pipeline.Editor
             string listFileName,
             HybridCLROutputTransaction transaction)
         {
-            if (outputRole == HotUpdateOutputRole && assemblyNames.Count == 0)
+            if (IsAssemblyOutputRole(outputRole) && assemblyNames.Count == 0)
             {
                 throw new InvalidOperationException(
-                    "HybridCLR is enabled but no hot update assemblies are configured.");
+                    $"HybridCLR assembly output '{outputRole}' has no configured assemblies.");
             }
 
             var artifacts = new List<string>(assemblyNames.Count + 1);
             var assetPaths = new List<string>(assemblyNames.Count);
             foreach (string assemblyName in assemblyNames)
             {
-                string artifactName = assemblyName + ".dll.bytes";
+                string artifactName =
+                    assemblyName + HybridCLRArtifactContracts.ManagedAssemblyArtifactSuffix;
                 string sourcePath = BuildPathPolicy.EnsureSafeReadableFile(
                     sourceDirectory,
                     Path.Combine(sourceDirectory, assemblyName + ".dll"));
@@ -703,7 +754,8 @@ namespace Build.Pipeline.Editor
                     transaction.GetFinalFilePath(AOTOutputRole, artifactName)));
             }
 
-            const string listFileName = "AOT.bytes";
+            const string listFileName =
+                HybridCLRArtifactContracts.AOTManifestFileName;
             GenerateAOTAssemblyList(
                 transaction.GetStagingFilePath(AOTOutputRole, listFileName),
                 assetPaths);
@@ -713,7 +765,7 @@ namespace Build.Pipeline.Editor
                 $"{DEBUG_FLAG} Staged {sourceFiles.Length} AOT assemblies for transactional publication.");
         }
 
-        private static void ValidateHybridCLRSettings(HybridCLRBuildConfig config)
+        private static void ValidateHybridCLRSettings(HybridCLRBuildConfiguration config)
         {
             Type settingsUtilType = HybridCLRPackageApi.SettingsUtil;
             if (settingsUtilType == null)
@@ -739,7 +791,7 @@ namespace Build.Pipeline.Editor
                     "HybridCLR SettingsUtil returned an incompatible hot-update assembly collection.");
             }
 
-            var configuredNames = config.GetHotUpdateAssemblyNames();
+            var configuredNames = config.AssemblyNames;
             var uniqueConfiguredNames = new HashSet<string>(StringComparer.Ordinal);
             var duplicateNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (string assemblyName in configuredNames)
@@ -753,7 +805,7 @@ namespace Build.Pipeline.Editor
             if (duplicateNames.Count > 0)
             {
                 throw new InvalidOperationException(
-                    $"HybridCLRBuildConfig contains duplicate assembly entries: {string.Join(", ", duplicateNames)}.");
+                    $"HybridCLRBuildConfiguration contains duplicate assembly entries: {string.Join(", ", duplicateNames)}.");
             }
 
             var hybridNames = new HashSet<string>(hybridAssemblyNames, StringComparer.Ordinal);
@@ -761,7 +813,7 @@ namespace Build.Pipeline.Editor
             if (missingNames.Length > 0)
             {
                 throw new InvalidOperationException(
-                    "HybridCLRBuildConfig contains assemblies that are absent from HybridCLR Settings > " +
+                    "HybridCLRBuildConfiguration contains assemblies that are absent from HybridCLR Settings > " +
                     $"Hot Update Assembly Definitions: {string.Join(", ", missingNames)}.");
             }
         }

@@ -4,7 +4,7 @@ using System.IO;
 
 namespace Build.Pipeline.Editor
 {
-    [AssetContentAdapterRegistration(AddressablesBuildConfig.ProviderIdValue)]
+    [AssetContentAdapterRegistration(AddressablesBuildConfiguration.ProviderIdValue)]
     public sealed class AddressablesContentBuildAdapter :
         IAssetContentBuildAdapter,
         IAssetContentBuildOutputClaimProvider,
@@ -12,7 +12,7 @@ namespace Build.Pipeline.Editor
     {
         internal const string PlayerSessionKey = "addressables-player-session";
 
-        public string ProviderId => AddressablesBuildConfig.ProviderIdValue;
+        public string ProviderId => AddressablesBuildConfiguration.ProviderIdValue;
         public string ExclusivePlayerSessionKey => PlayerSessionKey;
 
         public IReadOnlyList<string> GetExclusiveOutputPaths(
@@ -23,10 +23,10 @@ namespace Build.Pipeline.Editor
                 throw new ArgumentNullException(nameof(request));
             }
 
-            if (!(request.Configuration is AddressablesBuildConfig config))
+            if (!(request.Configuration is AddressablesBuildConfiguration config))
             {
                 throw new InvalidOperationException(
-                    "AddressablesBuildConfig is required for output claims.");
+                    "AddressablesBuildConfiguration is required for output claims.");
             }
 
             if (!config.copyToOutputDirectory)
@@ -46,9 +46,9 @@ namespace Build.Pipeline.Editor
 
         public AssetContentBuildResult Validate(AssetContentBuildRequest request)
         {
-            if (!(request.Configuration is AddressablesBuildConfig config))
+            if (!(request.Configuration is AddressablesBuildConfiguration config))
             {
-                return AssetContentBuildResult.Failure(ProviderId, "Addressables", request.PackageVersion, "Preflight", "AddressablesBuildConfig is required.");
+                return AssetContentBuildResult.Failure(ProviderId, "Addressables", request.PackageVersion, "Preflight", "AddressablesBuildConfiguration is required.");
             }
 
             if (ReflectionCache.GetType("UnityEditor.AddressableAssets.Settings.AddressableAssetSettings") == null)
@@ -105,7 +105,7 @@ namespace Build.Pipeline.Editor
 
         public AssetContentBuildOperation Build(AssetContentBuildRequest request)
         {
-            var config = (AddressablesBuildConfig)request.Configuration;
+            var config = (AddressablesBuildConfiguration)request.Configuration;
             IBuildDeferredPublication publication = null;
             try
             {
@@ -194,9 +194,9 @@ namespace Build.Pipeline.Editor
                 return errors;
             }
 
-            if (!(request.Configuration is AddressablesBuildConfig))
+            if (!(request.Configuration is AddressablesBuildConfiguration))
             {
-                errors.Add("AddressablesBuildConfig is required for the Player build session.");
+                errors.Add("AddressablesBuildConfiguration is required for the Player build session.");
                 return errors;
             }
 

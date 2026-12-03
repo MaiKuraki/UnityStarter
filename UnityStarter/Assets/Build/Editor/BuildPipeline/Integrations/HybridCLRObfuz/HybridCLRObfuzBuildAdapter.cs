@@ -5,18 +5,18 @@ namespace Build.Pipeline.Editor
 {
     [HotUpdateAdapterRegistration(
         HybridCLRHotUpdateProviderIds.Obfuz,
-        typeof(HybridCLRObfuzBuildConfig))]
+        typeof(HybridCLRObfuzBuildConfiguration))]
     public sealed class HybridCLRObfuzBuildAdapter : HybridCLRBuildAdapter
     {
         public override string ProviderId =>
             HybridCLRHotUpdateProviderIds.Obfuz;
 
         public override Type ConfigurationType =>
-            typeof(HybridCLRObfuzBuildConfig);
+            typeof(HybridCLRObfuzBuildConfiguration);
 
         protected override void ValidateProvider(
             HotUpdateBuildRequest request,
-            HybridCLRBuildConfig configuration,
+            HybridCLRBuildConfiguration configuration,
             ICollection<string> errors)
         {
             base.ValidateProvider(request, configuration, errors);
@@ -31,6 +31,27 @@ namespace Build.Pipeline.Editor
             {
                 errors.Add(
                     "Obfuz Encryption VM is not compiled. Run provisioning before the build.");
+            }
+            else
+            {
+                try
+                {
+                    IReadOnlyList<string> missing =
+                        ObfuzIntegrator.GetMissingObfuscationAssemblies(
+                            configuration.AssemblyNames);
+                    if (missing.Count > 0)
+                    {
+                        errors.Add(
+                            "ObfuzSettings.AssemblySettings.assembliesToObfuscate is missing "
+                            + $"configured hot-update assemblies: [{string.Join(", ", missing)}].");
+                    }
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(
+                        "Failed to validate Obfuz assembly settings: "
+                        + exception.Message);
+                }
             }
 
             if (request.Invocation.Incrementality ==

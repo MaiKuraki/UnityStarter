@@ -1,28 +1,16 @@
-# Build.Pipeline Atlas Pipeline Integration
+# Atlas Pipeline Integration
 
-Thin `IBuildStep` adapter for the CycloneGames Atlas Pipeline. Registers the
-`cyclonegames-atlas-pipeline` build step; add it to the `BuildData.asset` recipe
-as a prerequisite of `asset-content`.
+`Build.Pipeline.Integrations.AtlasPipeline.Editor` registers the `cyclonegames-atlas-pipeline` build step. Add that invocation as a prerequisite of `asset-content`.
 
-## Conditional Compilation
+## Assembly gate
 
-The whole integration assembly is gated by the `BUILD_PIPELINE_HAS_ATLAS_PIPELINE`
-define, so the build step enables/disables itself automatically:
+| Installation | Symbol source | Result |
+| --- | --- | --- |
+| UPM package | `versionDefines` in the asmdef | Step is compiled when the package is present |
+| Embedded package below `Packages/` | `versionDefines` in the asmdef | Same behavior as a registry package |
+| Folder below `Assets/` | Manual `BUILD_PIPELINE_HAS_ATLAS_PIPELINE` define | Project must define the symbol |
+| Package absent | None | Integration assembly is excluded |
 
-| How the pipeline is installed | Symbol source | Behavior |
-|---|---|---|
-| **UPM package** (`com.cyclone-games.atlas-pipeline` visible to the Package Manager) | `versionDefines` in this asmdef | Fully automatic. Package present → step compiled and registered via TypeCache. Package removed → assembly excluded, step vanishes, zero errors. |
-| **Folder placed directly under `Assets/`** (not a package) | Manual define | The Package Manager cannot see `Assets/` folders, so `versionDefines` never fires. Add `BUILD_PIPELINE_HAS_ATLAS_PIPELINE` to *Project Settings > Player > Scripting Define Symbols* (Editor section works too). The assembly reference resolves normally because the pipeline asmdef exists in `Assets/`. |
-| Pipeline absent entirely | None | Assembly excluded; no errors, no step. |
+Use one installation form only. Duplicate Atlas Pipeline asmdefs in `Assets/` and `Packages/` produce duplicate assembly names.
 
-> Prefer the UPM form even for "vendored into the project" workflows: an embedded
-> package (a folder under `Packages/` with a `package.json`) is committed with the
-> repo, needs no registry, and keeps the integration fully automatic.
-> Do not keep both a `Packages/` copy and an `Assets/` copy of the pipeline;
-> duplicate assembly names will conflict.
-
-## Re-enabling after mode switches
-
-Switching install mode changes how the symbol is defined, which triggers an editor
-recompile. The step appears/disappears in the BuildData recipe browser after that
-recompile.
+After changing the installation form or define, wait for Unity to recompile before editing the recipe.

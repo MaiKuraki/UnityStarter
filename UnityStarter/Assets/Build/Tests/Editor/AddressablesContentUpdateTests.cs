@@ -35,7 +35,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             string relativePath = "Artifacts/Baselines/addressables_content_state.bin";
             string absolutePath = CreateFile(relativePath, "official-state");
-            AddressablesBuildConfig config = CreateConfig(relativePath);
+            AddressablesBuildConfiguration config = CreateConfig(relativePath);
             try
             {
                 Assert.That(
@@ -55,7 +55,7 @@ namespace Build.Pipeline.Tests.Editor
         [TestCase("Artifacts/Baselines/state.json")]
         public void ResolveBaseline_UnsafeOrUnsupportedPath_FailsClosed(string relativePath)
         {
-            AddressablesBuildConfig config = CreateConfig(relativePath);
+            AddressablesBuildConfiguration config = CreateConfig(relativePath);
             try
             {
                 Assert.That(
@@ -141,10 +141,10 @@ namespace Build.Pipeline.Tests.Editor
                 Is.Null);
         }
 
-        private AddressablesBuildConfig CreateConfig(string relativePath)
+        private AddressablesBuildConfiguration CreateConfig(string relativePath)
         {
-            AddressablesBuildConfig config =
-                ScriptableObject.CreateInstance<AddressablesBuildConfig>();
+            AddressablesBuildConfiguration config =
+                ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
             config.contentUpdateBaselinePath = relativePath;
             return config;
         }

@@ -34,7 +34,7 @@ namespace Build.Pipeline.Editor
                     CreateAssetContentRequests(context, contentInvocations),
                     bindings);
                 string fingerprint = PlayerBuildExtensionFingerprint.Compute(
-                    playerInvocation.GetConfiguration<PlayerBuildConfiguration>());
+                    playerInvocation.GetConfiguration<PlayerBuildExtensionSelection>());
                 context.SetPlayerExtensionFingerprint(fingerprint);
             }
             catch (Exception exception)
@@ -90,8 +90,8 @@ namespace Build.Pipeline.Editor
             BuildExecutionContext context,
             BuildStepInvocation playerInvocation)
         {
-            PlayerBuildConfiguration configuration =
-                playerInvocation.GetConfiguration<PlayerBuildConfiguration>();
+            PlayerBuildExtensionSelection configuration =
+                playerInvocation.GetConfiguration<PlayerBuildExtensionSelection>();
             if (configuration == null)
             {
                 return Array.Empty<PlayerExtensionBinding>();

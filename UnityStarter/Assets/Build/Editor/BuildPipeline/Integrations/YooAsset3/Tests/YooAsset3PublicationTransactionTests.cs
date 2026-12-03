@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using Build.Pipeline.Integrations.YooAsset3;
 using Build.Pipeline.Integrations.YooAsset3.Publication;
 using NUnit.Framework;
 using UnityEditor;
@@ -48,6 +49,25 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
             {
                 Directory.Delete(testRoot, true);
             }
+        }
+
+        [Test]
+        public void JournalCapacity_AtMaximumSupportedPackageScale_FitsConfiguredBudget()
+        {
+            Assert.That(
+                PublicationBudgets.MaximumOperationCount,
+                Is.EqualTo(
+                    YooAsset3Limits.MaximumPackageProfileCount *
+                    YooAsset3Limits.PublicationOperationsPerPackage));
+            Assert.That(
+                PublicationBudgets.MaximumBundledPackageDirectoryCount,
+                Is.EqualTo(YooAsset3Limits.MaximumCollectorPackageCount));
+
+            byte[] bytes = PublicationJournalStore.SerializeJournal(
+                CreateMaximumCapacityJournal(),
+                UnityJournalSerializer.Instance);
+
+            Assert.That(bytes.Length, Is.LessThanOrEqualTo(PublicationBudgets.MaximumJournalBytes));
         }
 
         [Test]
@@ -109,6 +129,78 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
                     YooAsset3PublicationTransaction.GetStateRoot(projectRoot, InvocationId),
                     "active.json")),
                 Is.False);
+        }
+
+        [Test]
+        public void Prepare_PrunesOwnedBundledPackagesRemovedFromConfiguration()
+        {
+            YooAsset3PackageBuildPlan retainedPackage = CreatePackage(
+                "RetainedPackage",
+                EBundledCopyOption.OnlyCopyAll);
+            YooAsset3PackageBuildPlan obsoletePackage = CreatePackage(
+                "ObsoletePackage",
+                EBundledCopyOption.OnlyCopyAll);
+            WriteOwnedPublication(retainedPackage, true, "retained.txt", "retained");
+            WriteOwnedPublication(obsoletePackage, true, "obsolete.txt", "obsolete");
+            YooAsset3PublicationTransaction transaction =
+                YooAsset3PublicationTransaction.Create(
+                    CreatePlan(retainedPackage),
+                    InvocationId);
+            bool refreshed = false;
+            try
+            {
+                transaction.Prepare(() => refreshed = true);
+
+                Assert.That(
+                    Directory.Exists(obsoletePackage.BundledPackageDirectory),
+                    Is.False);
+                Assert.That(
+                    File.Exists(obsoletePackage.BundledPackageDirectory + ".meta"),
+                    Is.False);
+                Assert.That(
+                    Directory.Exists(retainedPackage.BundledPackageDirectory),
+                    Is.True);
+                Assert.That(refreshed, Is.True);
+            }
+            finally
+            {
+                transaction.Abort(NoOp);
+            }
+        }
+
+        [Test]
+        public void Prepare_WhenBundledRootContainsUnownedDirectory_FailsClosed()
+        {
+            YooAsset3PackageBuildPlan retainedPackage = CreatePackage(
+                "RetainedPackage",
+                EBundledCopyOption.OnlyCopyAll);
+            WriteOwnedPublication(retainedPackage, true, "retained.txt", "retained");
+            string unownedDirectory = Path.Combine(
+                bundledFileRoot,
+                "UnownedDirectory");
+            Directory.CreateDirectory(unownedDirectory);
+            File.WriteAllText(
+                Path.Combine(unownedDirectory, "user-content.txt"),
+                "keep");
+            YooAsset3PublicationTransaction transaction =
+                YooAsset3PublicationTransaction.Create(
+                    CreatePlan(retainedPackage),
+                    InvocationId);
+            try
+            {
+                Assert.Throws<InvalidOperationException>(() =>
+                    transaction.Prepare(NoOp));
+                Assert.That(Directory.Exists(unownedDirectory), Is.True);
+                Assert.That(
+                    File.ReadAllText(Path.Combine(
+                        unownedDirectory,
+                        "user-content.txt")),
+                    Is.EqualTo("keep"));
+            }
+            finally
+            {
+                transaction.Abort(NoOp);
+            }
         }
 
         [Test]
@@ -962,7 +1054,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
         public void Registry_WhenYooAsset305IsInstalled_ResolvesTypedAdapterByRegistrationMetadata()
         {
             IAssetContentBuildAdapter adapter = BuildPipelineRegistry.ResolveContentAdapter(
-                YooAssetBuildConfig.ProviderIdValue);
+                YooAssetBuildConfiguration.ProviderIdValue);
 
             Assert.That(adapter, Is.InstanceOf<YooAsset3BuildAdapter>());
         }
@@ -1248,6 +1340,70 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
         private static string QuoteArgument(string value)
         {
             return "\"" + value.Replace("\"", "\\\"") + "\"";
+        }
+
+        private static PublicationJournal CreateMaximumCapacityJournal()
+        {
+            const int tokenLength = 128;
+            const int identityLength = 64;
+            const int sha256Length = 64;
+            string path = new string('p', BuildPathPolicy.Win32MaxPathCharacters);
+            string packageName = new string('n', tokenLength);
+            string packageVersion = new string('v', tokenLength);
+            string identity = new string('i', identityLength);
+            string hash = new string('h', sha256Length);
+            string transactionId = new string('a', 32);
+            var operations = new PublicationJournalOperation[
+                PublicationBudgets.MaximumOperationCount];
+            for (int index = 0; index < operations.Length; index++)
+            {
+                operations[index] = new PublicationJournalOperation
+                {
+                    kind = PublicationOwnership.BundledPackageKind,
+                    packageName = packageName,
+                    packageVersion = packageVersion,
+                    cryptographyAdapterId = identity,
+                    runtimeDecryptContractId = identity,
+                    approvedRoot = path,
+                    target = path,
+                    stage = path,
+                    backup = path,
+                    targetInitiallyExisted = true,
+                    originalWasOwned = true,
+                    originalTransactionId = transactionId,
+                    originalPackageVersion = packageVersion,
+                    originalCryptographyAdapterId = identity,
+                    originalRuntimeDecryptContractId = identity,
+                    originalContentIdentity = hash,
+                    originalEntryCount = int.MaxValue,
+                    installedContentIdentity = hash,
+                    installedEntryCount = int.MaxValue,
+                    managesSiblingMeta = true,
+                    targetMeta = path,
+                    protectedMeta = path,
+                    originalMetaExisted = true,
+                    originalMetaLength = PublicationBudgets.MaximumSiblingMetaBytes,
+                    originalMetaSha256 = hash,
+                    installedMetaExisted = true,
+                    installedMetaLength = PublicationBudgets.MaximumSiblingMetaBytes,
+                    installedMetaSha256 = hash,
+                    state = PublicationProtocol.InstalledState
+                };
+            }
+
+            return new PublicationJournal
+            {
+                documentType = PublicationProtocol.JournalDocumentType,
+                sequence = 1,
+                invocationId = new string('b', 64),
+                transactionId = transactionId,
+                phase = PublicationProtocol.RefreshPendingPhase,
+                projectRoot = path,
+                buildOutputRoot = path,
+                bundledFileRoot = path,
+                workRoot = path,
+                operations = operations
+            };
         }
 
         private sealed class UnusedBuildPipeline : IBuildPipeline

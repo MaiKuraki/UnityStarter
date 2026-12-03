@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
+using System.Threading;
 using Build.Pipeline.Editor;
 using NUnit.Framework;
 using UnityEngine;
@@ -98,6 +100,51 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(
                 File.Exists(HybridCLRGenerationTransaction.GetActiveJournalPathForTesting(projectRoot)),
                 Is.False);
+        }
+
+        [Test]
+        public void Persist_WhenJournalIsTemporarilyLocked_WaitsForLockRelease()
+        {
+            if (Path.DirectorySeparatorChar != '\\')
+            {
+                Assert.Ignore("This regression exercises Windows file replacement sharing semantics.");
+            }
+
+            string linkFile = SeedFile(
+                "Assets/HybridCLRGenerate/link.xml",
+                "old-link");
+            var plan = new HybridCLRGenerationPlan(projectRoot);
+            plan.AddSnapshotFile(linkFile);
+
+            using (HybridCLRGenerationTransaction transaction =
+                   HybridCLRGenerationTransaction.Begin(plan))
+            {
+                string journalPath =
+                    HybridCLRGenerationTransaction.GetActiveJournalPathForTesting(projectRoot);
+                FileStream journalLock = new FileStream(
+                    journalPath,
+                    FileMode.Open,
+                    FileAccess.ReadWrite,
+                    FileShare.Read);
+                var releaseLock = new Thread(() =>
+                {
+                    Thread.Sleep(150);
+                    journalLock.Dispose();
+                });
+                releaseLock.Start();
+
+                try
+                {
+                    Assert.DoesNotThrow(transaction.PersistForTesting);
+                }
+                finally
+                {
+                    journalLock.Dispose();
+                    releaseLock.Join();
+                }
+            }
+
+            Assert.That(File.Exists(linkFile), Is.True);
         }
 
         [Test]
@@ -229,6 +276,50 @@ namespace Build.Pipeline.Tests.Editor
                 HybridCLRGenerationTransaction.RecoverPending(projectRoot, out _));
             Assert.That(File.ReadAllText(linkFile), Is.EqualTo("new"));
             Assert.That(File.Exists(journalPath), Is.True);
+        }
+
+        [Test]
+        public void RecoverPending_WithStaleTemporaryAtNextSequence_ReclaimsAndRestores()
+        {
+            string linkFile = SeedFile(
+                "Assets/HybridCLRGenerate/link.xml",
+                "old-link");
+            var plan = new HybridCLRGenerationPlan(projectRoot);
+            plan.AddSnapshotFile(linkFile);
+            HybridCLRGenerationTransaction transaction =
+                HybridCLRGenerationTransaction.Begin(plan);
+            File.WriteAllText(linkFile, "generated-link");
+            transaction.AbandonForTesting();
+
+            string journalPath =
+                HybridCLRGenerationTransaction.GetActiveJournalPathForTesting(projectRoot);
+            string journal = File.ReadAllText(journalPath);
+            Match transactionMatch = Regex.Match(
+                journal,
+                "\"transactionId\"\\s*:\\s*\"([0-9a-f]{32})\"");
+            Match sequenceMatch = Regex.Match(
+                journal,
+                "\"sequence\"\\s*:\\s*(\\d+)");
+            Assert.That(transactionMatch.Success, Is.True);
+            Assert.That(sequenceMatch.Success, Is.True);
+
+            int nextSequence = int.Parse(sequenceMatch.Groups[1].Value) + 1;
+            string staleTemporary = Path.Combine(
+                Path.GetDirectoryName(journalPath),
+                "active.json.tmp-"
+                + transactionMatch.Groups[1].Value
+                + "-"
+                + nextSequence.ToString("D6"));
+            File.WriteAllText(staleTemporary, "stale candidate");
+
+            Assert.That(
+                HybridCLRGenerationTransaction.RecoverPending(
+                    projectRoot,
+                    out bool assetsChanged),
+                Is.True);
+            Assert.That(assetsChanged, Is.True);
+            Assert.That(File.ReadAllText(linkFile), Is.EqualTo("old-link"));
+            Assert.That(File.Exists(staleTemporary), Is.False);
         }
 
         [Test]
