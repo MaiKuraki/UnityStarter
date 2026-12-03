@@ -10,19 +10,70 @@ namespace Build.Pipeline.Editor
     /// </summary>
     public sealed class BuildWorkspaceHealthWindow : EditorWindow
     {
-        private const int MaximumDisplayedIssues = 256;
+        private const int MaximumDisplayedIssues = 64;
+
+        private static readonly GUIContent RefreshContent =
+            new GUIContent(
+                "Refresh",
+                "Inspect durable transaction evidence again without changing the workspace.");
+        private static readonly GUIContent RefreshRunningContent =
+            new GUIContent(
+                "Refreshing...",
+                "A workspace recovery operation is already running.");
+        private static readonly GUIContent RecoverContent =
+            new GUIContent(
+                "Recover",
+                "Recover the current recovery-required snapshot using its captured token.");
+        private static readonly GUIContent RecoverRunningContent =
+            new GUIContent(
+                "Recovering...",
+                "Workspace recovery is already running.");
+        private static readonly GUIContent RecoverUnavailableContent =
+            new GUIContent(
+                "Recover",
+                "Recovery is unavailable for the current snapshot.");
+        private static readonly BuildInspectorCommand[]
+            RecoverableCommands =
+            {
+                new BuildInspectorCommand(0, RefreshContent),
+                new BuildInspectorCommand(
+                    1,
+                    RecoverContent,
+                    role: BuildInspectorActionRole.Destructive)
+            };
+        private static readonly BuildInspectorCommand[]
+            UnavailableCommands =
+            {
+                new BuildInspectorCommand(0, RefreshContent),
+                new BuildInspectorCommand(
+                    1,
+                    RecoverUnavailableContent,
+                    enabled: false,
+                    role: BuildInspectorActionRole.Destructive)
+            };
+        private static readonly BuildInspectorCommand[]
+            RunningCommands =
+            {
+                new BuildInspectorCommand(
+                    0,
+                    RefreshRunningContent,
+                    enabled: false),
+                new BuildInspectorCommand(
+                    1,
+                    RecoverRunningContent,
+                    enabled: false,
+                    role: BuildInspectorActionRole.Destructive)
+            };
 
         private BuildWorkspaceSnapshot snapshot;
-        private Vector2 issueScrollPosition;
+        private Vector2 windowScrollPosition;
         private string inspectionError;
         private string recoveryError;
         private bool snapshotIsStale;
         private bool recoveryIsRunning;
-
-        private GUIStyle titleStyle;
-        private GUIStyle sectionHeaderStyle;
-        private GUIStyle issueTitleStyle;
-        private GUIStyle metadataLabelStyle;
+        private bool showStatus = true;
+        private bool showIssues = true;
+        private bool showActions = true;
 
         [MenuItem("Build/Pipeline/Workspace Health", priority = 5)]
         public static void ShowWindow()
@@ -41,7 +92,6 @@ namespace Build.Pipeline.Editor
                 "Build Workspace",
                 "Inspect and recover durable build pipeline state.");
             minSize = new Vector2(520f, 360f);
-            CreateStyles();
             EditorApplication.projectChanged += HandleProjectChanged;
             RefreshSnapshot();
         }
@@ -53,81 +103,118 @@ namespace Build.Pipeline.Editor
 
         private void OnGUI()
         {
-            EnsureStyles();
-            DrawHeader();
-            EditorGUILayout.Space(6f);
-            DrawSnapshot();
-            EditorGUILayout.Space(8f);
-            DrawIssues();
-            EditorGUILayout.Space(8f);
-            DrawActions();
-        }
-
-        private void DrawHeader()
-        {
-            EditorGUILayout.LabelField("Build Workspace Health", titleStyle);
-            EditorGUILayout.LabelField(
-                "Inspect project-level transaction evidence before starting another build. "
-                + "Recovery is explicit and never force-deletes unknown state.",
-                EditorStyles.wordWrappedLabel);
-        }
-
-        private void DrawSnapshot()
-        {
-            EditorGUILayout.LabelField("Status", sectionHeaderStyle);
-            if (snapshot == null)
+            using (BuildInspectorUi.BeginOuterContent())
+            using (BuildInspectorUi.BeginResponsiveLabelWidth())
             {
-                EditorGUILayout.HelpBox(
-                    GetUnavailableSnapshotMessage(),
-                    MessageType.Error);
+                BuildInspectorUi.DrawInspectorTitle(
+                    "Build Workspace Health",
+                    "Inspect durable transaction evidence and recover interrupted build-owned state.",
+                    BuildInspectorUi.SafetyColor,
+                    GetOverallStatus());
+                windowScrollPosition = EditorGUILayout.BeginScrollView(
+                    windowScrollPosition);
+                DrawStatusSection();
+                EditorGUILayout.Space(6f);
+                DrawIssuesSection();
+                EditorGUILayout.Space(6f);
+                DrawActionsSection();
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
+        private void DrawStatusSection()
+        {
+            BuildInspectorStatus status = GetOverallStatus();
+            showStatus = BuildInspectorUi.DrawFoldoutHeader(
+                "Workspace Status",
+                showStatus,
+                BuildInspectorUi.SafetyColor,
+                status,
+                "Current durable transaction evidence and recovery eligibility.");
+            if (!showStatus)
+            {
                 return;
             }
 
-            EditorGUILayout.LabelField(
-                "Health",
-                ObjectNames.NicifyVariableName(snapshot.Status.ToString()));
-            EditorGUILayout.HelpBox(
-                GetSnapshotSummary(snapshot),
-                GetMessageType(snapshot.Status));
-
-            if (snapshotIsStale)
+            BuildInspectorUi.BeginPanel();
+            if (snapshot == null)
             {
-                EditorGUILayout.HelpBox(
-                    "Project state changed after this snapshot was captured. Refresh before recovery.",
-                    MessageType.Warning);
+                BuildInspectorUi.DrawNotice(
+                    GetUnavailableSnapshotMessage(),
+                    BuildInspectorTone.Error);
+                BuildInspectorUi.EndPanel();
+                return;
             }
 
+            BuildInspectorUi.DrawStatusRow(
+                "Health",
+                GetStatusDisplayName(snapshot.Status),
+                GetStatusTone(snapshot.Status),
+                GetSnapshotSummary(snapshot));
+            if (snapshotIsStale)
+            {
+                BuildInspectorUi.DrawNotice(
+                    "Project state changed after this snapshot was captured. Refresh before recovery.",
+                    BuildInspectorTone.Warning);
+            }
+
+            BuildInspectorUi.DrawMutedText(GetSnapshotSummary(snapshot));
             DrawReadOnlyValue("Snapshot Token", snapshot.Token);
-            EditorGUILayout.LabelField("Can Recover", snapshot.CanRecover ? "Yes" : "No");
+            BuildInspectorUi.DrawStatusRow(
+                "Can Recover",
+                snapshot.CanRecover ? "Yes" : "No",
+                snapshot.CanRecover
+                    ? BuildInspectorTone.Info
+                    : snapshot.Status == BuildWorkspaceHealthStatus.RecoveryRequired
+                        ? BuildInspectorTone.Error
+                        : BuildInspectorTone.Neutral);
 
             if (!string.IsNullOrWhiteSpace(inspectionError))
             {
-                EditorGUILayout.HelpBox(inspectionError, MessageType.Error);
+                BuildInspectorUi.DrawNotice(
+                    inspectionError,
+                    BuildInspectorTone.Error);
             }
 
             if (!string.IsNullOrWhiteSpace(recoveryError))
             {
-                EditorGUILayout.HelpBox(recoveryError, MessageType.Error);
+                BuildInspectorUi.DrawNotice(
+                    recoveryError,
+                    BuildInspectorTone.Error);
             }
+
+            BuildInspectorUi.EndPanel();
         }
 
-        private void DrawIssues()
+        private void DrawIssuesSection()
         {
-            EditorGUILayout.LabelField("Issues", sectionHeaderStyle);
             IReadOnlyList<BuildWorkspaceIssue> issues = snapshot?.Issues;
-            if (issues == null || issues.Count == 0)
+            int issueCount = issues?.Count ?? 0;
+            showIssues = BuildInspectorUi.DrawFoldoutHeader(
+                "Workspace Issues",
+                showIssues,
+                BuildInspectorUi.GetToneColor(GetIssuesTone(issues)),
+                new BuildInspectorStatus(
+                    GetIssuesTone(issues),
+                    issueCount == 0
+                        ? snapshot == null
+                            ? "UNAVAILABLE"
+                            : "CLEAR"
+                        : issueCount + (issueCount == 1 ? " ISSUE" : " ISSUES")),
+                "Blocking transaction evidence and bounded recovery diagnostics.");
+            if (!showIssues)
             {
-                EditorGUILayout.HelpBox(
-                    snapshot == null
-                        ? "Refresh the workspace snapshot to inspect transaction evidence."
-                        : "No workspace issues were reported.",
-                    snapshot == null ? MessageType.None : MessageType.Info);
                 return;
             }
 
-            issueScrollPosition = EditorGUILayout.BeginScrollView(
-                issueScrollPosition,
-                GUILayout.ExpandHeight(true));
+            if (issues == null || issues.Count == 0)
+            {
+                BuildInspectorUi.DrawMutedText(
+                    snapshot == null
+                        ? "Refresh the workspace snapshot to inspect transaction evidence."
+                        : "No workspace issues were reported.");
+                return;
+            }
 
             int displayCount = Math.Min(issues.Count, MaximumDisplayedIssues);
             for (int index = 0; index < displayCount; index++)
@@ -147,33 +234,35 @@ namespace Build.Pipeline.Editor
 
             if (issues.Count > displayCount)
             {
-                EditorGUILayout.HelpBox(
+                BuildInspectorUi.DrawNotice(
                     $"Only the first {MaximumDisplayedIssues} of {issues.Count} issues are displayed. "
                     + "Resolve the visible issues or inspect the build log for the complete bounded report.",
-                    MessageType.Warning);
+                    BuildInspectorTone.Warning);
             }
-
-            EditorGUILayout.EndScrollView();
         }
 
         private void DrawIssue(BuildWorkspaceIssue issue)
         {
-            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
-
             string participant = string.IsNullOrWhiteSpace(issue.ParticipantId)
                 ? "Workspace"
                 : issue.ParticipantId;
             string title = string.IsNullOrWhiteSpace(issue.Title)
                 ? "Build workspace issue"
                 : issue.Title;
-            EditorGUILayout.LabelField(
-                $"{GetSeverityLabel(issue.Severity)}  {title}",
-                issueTitleStyle);
-            EditorGUILayout.LabelField("Participant", participant, metadataLabelStyle);
+            BuildInspectorTone tone = GetIssueTone(issue.Severity);
+            BuildInspectorUi.BeginPanel();
+            BuildInspectorUi.DrawStatusRow(
+                title,
+                GetSeverityLabel(issue.Severity),
+                tone);
+            BuildInspectorUi.DrawStatusRow(
+                "Participant",
+                participant,
+                BuildInspectorTone.Neutral);
 
             if (!string.IsNullOrWhiteSpace(issue.Message))
             {
-                EditorGUILayout.LabelField(issue.Message, EditorStyles.wordWrappedLabel);
+                BuildInspectorUi.DrawMutedText(issue.Message);
             }
 
             DrawOptionalMetadata("Transaction", issue.TransactionId);
@@ -184,30 +273,12 @@ namespace Build.Pipeline.Editor
                 DrawReadOnlyValue("Evidence", issue.EvidencePath);
             }
 
-            EditorGUILayout.EndVertical();
+            BuildInspectorUi.EndPanel();
         }
 
-        private void DrawActions()
+        private void DrawActionsSection()
         {
-            EditorGUILayout.LabelField("Actions", sectionHeaderStyle);
             bool editorIsBusy = IsEditorBusy();
-            if (editorIsBusy)
-            {
-                EditorGUILayout.HelpBox(
-                    "Recovery is disabled while Unity is compiling, updating assets, entering Play Mode, "
-                    + "or building a Player.",
-                    MessageType.Warning);
-            }
-
-            EditorGUILayout.BeginHorizontal();
-            using (new EditorGUI.DisabledScope(recoveryIsRunning))
-            {
-                if (GUILayout.Button("Refresh", GUILayout.MinHeight(26f)))
-                {
-                    RefreshSnapshot();
-                }
-            }
-
             bool canRecover = snapshot != null
                 && snapshot.Status == BuildWorkspaceHealthStatus.RecoveryRequired
                 && snapshot.CanRecover
@@ -215,25 +286,59 @@ namespace Build.Pipeline.Editor
                 && !editorIsBusy
                 && !recoveryIsRunning
                 && !string.IsNullOrWhiteSpace(snapshot.Token);
-            using (new EditorGUI.DisabledScope(!canRecover))
+            showActions = BuildInspectorUi.DrawFoldoutHeader(
+                "Recovery Actions",
+                showActions,
+                BuildInspectorUi.ActionColor,
+                new BuildInspectorStatus(
+                    canRecover
+                        ? BuildInspectorTone.Warning
+                        : BuildInspectorTone.Neutral,
+                    canRecover ? "RECOVERY AVAILABLE" : "MAINTENANCE"),
+                "Refresh evidence or explicitly recover the current recovery-required snapshot.");
+            if (!showActions)
             {
-                if (GUILayout.Button("Recover", GUILayout.MinHeight(26f)))
-                {
-                    ConfirmAndRecover();
-                }
+                return;
             }
 
-            EditorGUILayout.EndHorizontal();
+            BuildInspectorUi.BeginPanel();
+            if (editorIsBusy)
+            {
+                BuildInspectorUi.DrawNotice(
+                    "Recovery is disabled while Unity is compiling, updating assets, entering Play Mode, "
+                    + "or building a Player.",
+                    BuildInspectorTone.Warning);
+            }
+
+            IReadOnlyList<BuildInspectorCommand> commands =
+                recoveryIsRunning
+                    ? RunningCommands
+                    : canRecover
+                        ? RecoverableCommands
+                        : UnavailableCommands;
+            int clicked = BuildInspectorUi.DrawCommandGrid(
+                commands,
+                maximumColumns: 2);
+            if (clicked == 0)
+            {
+                RefreshSnapshot();
+            }
+            else if (clicked == 1)
+            {
+                ConfirmAndRecover();
+            }
 
             if (snapshot != null
                 && snapshot.Status == BuildWorkspaceHealthStatus.RecoveryRequired
                 && !snapshot.CanRecover)
             {
-                EditorGUILayout.HelpBox(
+                BuildInspectorUi.DrawNotice(
                     "Automatic recovery is not authorized for this snapshot. Preserve the evidence and resolve "
                     + "the reported blocking issue; this window does not provide force recovery.",
-                    MessageType.Error);
+                    BuildInspectorTone.Error);
             }
+
+            BuildInspectorUi.EndPanel();
         }
 
         private void ConfirmAndRecover()
@@ -361,6 +466,127 @@ namespace Build.Pipeline.Editor
             }
         }
 
+        private BuildInspectorStatus GetOverallStatus()
+        {
+            if (snapshotIsStale)
+            {
+                return new BuildInspectorStatus(
+                    BuildInspectorTone.Warning,
+                    "STALE");
+            }
+
+            if (snapshot == null)
+            {
+                return new BuildInspectorStatus(
+                    BuildInspectorTone.Error,
+                    "UNAVAILABLE",
+                    GetUnavailableSnapshotMessage());
+            }
+
+            switch (snapshot.Status)
+            {
+                case BuildWorkspaceHealthStatus.Clean:
+                    return new BuildInspectorStatus(
+                        BuildInspectorTone.Ready,
+                        "CLEAN");
+                case BuildWorkspaceHealthStatus.RecoveryRequired:
+                    return new BuildInspectorStatus(
+                        BuildInspectorTone.Warning,
+                        "RECOVERY");
+                case BuildWorkspaceHealthStatus.Busy:
+                    return new BuildInspectorStatus(
+                        BuildInspectorTone.Busy,
+                        "BUSY");
+                default:
+                    return new BuildInspectorStatus(
+                        BuildInspectorTone.Error,
+                        "BLOCKED");
+            }
+        }
+
+        private static BuildInspectorTone GetStatusTone(
+            BuildWorkspaceHealthStatus status)
+        {
+            switch (status)
+            {
+                case BuildWorkspaceHealthStatus.Clean:
+                    return BuildInspectorTone.Ready;
+                case BuildWorkspaceHealthStatus.RecoveryRequired:
+                case BuildWorkspaceHealthStatus.Busy:
+                    return BuildInspectorTone.Warning;
+                default:
+                    return BuildInspectorTone.Error;
+            }
+        }
+
+        private static string GetStatusDisplayName(
+            BuildWorkspaceHealthStatus status)
+        {
+            switch (status)
+            {
+                case BuildWorkspaceHealthStatus.Clean:
+                    return "Clean";
+                case BuildWorkspaceHealthStatus.RecoveryRequired:
+                    return "Recovery Required";
+                case BuildWorkspaceHealthStatus.Busy:
+                    return "Busy";
+                default:
+                    return "Blocked";
+            }
+        }
+
+        private static BuildInspectorTone GetIssuesTone(
+            IReadOnlyList<BuildWorkspaceIssue> issues)
+        {
+            if (issues == null)
+            {
+                return BuildInspectorTone.Error;
+            }
+
+            if (issues.Count == 0)
+            {
+                return BuildInspectorTone.Ready;
+            }
+
+            BuildInspectorTone tone = BuildInspectorTone.Info;
+            for (int index = 0; index < issues.Count; index++)
+            {
+                BuildWorkspaceIssue issue = issues[index];
+                if (issue == null)
+                {
+                    continue;
+                }
+
+                BuildInspectorTone issueTone =
+                    GetIssueTone(issue.Severity);
+                if (issueTone == BuildInspectorTone.Error)
+                {
+                    return BuildInspectorTone.Error;
+                }
+
+                if (issueTone == BuildInspectorTone.Warning)
+                {
+                    tone = BuildInspectorTone.Warning;
+                }
+            }
+
+            return tone;
+        }
+
+        private static BuildInspectorTone GetIssueTone(
+            BuildWorkspaceIssueSeverity severity)
+        {
+            switch (severity)
+            {
+                case BuildWorkspaceIssueSeverity.Info:
+                    return BuildInspectorTone.Info;
+                case BuildWorkspaceIssueSeverity.Warning:
+                    return BuildInspectorTone.Warning;
+                default:
+                    return BuildInspectorTone.Error;
+            }
+        }
+
         private string GetUnavailableSnapshotMessage()
         {
             if (!string.IsNullOrWhiteSpace(recoveryError)
@@ -377,21 +603,6 @@ namespace Build.Pipeline.Editor
             return string.IsNullOrWhiteSpace(inspectionError)
                 ? "No workspace health snapshot is available."
                 : inspectionError;
-        }
-
-        private static MessageType GetMessageType(BuildWorkspaceHealthStatus status)
-        {
-            switch (status)
-            {
-                case BuildWorkspaceHealthStatus.Clean:
-                    return MessageType.Info;
-                case BuildWorkspaceHealthStatus.RecoveryRequired:
-                case BuildWorkspaceHealthStatus.Busy:
-                    return MessageType.Warning;
-                case BuildWorkspaceHealthStatus.Blocked:
-                default:
-                    return MessageType.Error;
-            }
         }
 
         private static string GetSeverityLabel(BuildWorkspaceIssueSeverity severity)
@@ -420,7 +631,10 @@ namespace Build.Pipeline.Editor
         {
             if (!string.IsNullOrWhiteSpace(value))
             {
-                EditorGUILayout.LabelField(label, value);
+                BuildInspectorUi.DrawStatusRow(
+                    label,
+                    value,
+                    BuildInspectorTone.Neutral);
             }
         }
 
@@ -435,29 +649,5 @@ namespace Build.Pipeline.Editor
             EditorGUILayout.EndHorizontal();
         }
 
-        private void EnsureStyles()
-        {
-            if (titleStyle == null
-                || sectionHeaderStyle == null
-                || issueTitleStyle == null
-                || metadataLabelStyle == null)
-            {
-                CreateStyles();
-            }
-        }
-
-        private void CreateStyles()
-        {
-            titleStyle = new GUIStyle(EditorStyles.largeLabel)
-            {
-                fontStyle = FontStyle.Bold
-            };
-            sectionHeaderStyle = new GUIStyle(EditorStyles.boldLabel);
-            issueTitleStyle = new GUIStyle(EditorStyles.boldLabel)
-            {
-                wordWrap = true
-            };
-            metadataLabelStyle = new GUIStyle(EditorStyles.miniLabel);
-        }
     }
 }

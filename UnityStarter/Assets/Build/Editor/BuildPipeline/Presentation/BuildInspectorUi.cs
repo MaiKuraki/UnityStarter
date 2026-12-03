@@ -183,6 +183,47 @@ namespace Build.Pipeline.Editor
         internal static readonly Color ActionColor = new Color(0.18f, 0.60f, 0.38f);
         internal static readonly Color AdvancedColor = new Color(0.38f, 0.42f, 0.47f);
 
+        private const int TextContentCacheCapacity = 256;
+        private static readonly Dictionary<GuiTextKey, GUIContent>
+            TextContentCache =
+                new Dictionary<GuiTextKey, GUIContent>();
+
+        private readonly struct GuiTextKey : IEquatable<GuiTextKey>
+        {
+            internal GuiTextKey(string text, string tooltip)
+            {
+                Text = text ?? string.Empty;
+                Tooltip = tooltip ?? string.Empty;
+            }
+
+            internal string Text { get; }
+            internal string Tooltip { get; }
+
+            public bool Equals(GuiTextKey other)
+            {
+                return string.Equals(
+                        Text,
+                        other.Text,
+                        StringComparison.Ordinal)
+                    && string.Equals(
+                        Tooltip,
+                        other.Tooltip,
+                        StringComparison.Ordinal);
+            }
+
+            public override bool Equals(object value)
+            {
+                return value is GuiTextKey other && Equals(other);
+            }
+
+            public override int GetHashCode()
+            {
+                int hash = StringComparer.Ordinal.GetHashCode(Text);
+                return (hash * 397)
+                       ^ StringComparer.Ordinal.GetHashCode(Tooltip);
+            }
+        }
+
         private const float HeaderHorizontalPadding = 6f;
         private const float HeaderArrowWidth = 13f;
         private const float BadgeHorizontalPadding = 7f;
@@ -300,7 +341,7 @@ namespace Build.Pipeline.Editor
             DrawFoldoutTriangle(arrowRect, expanded);
             EditorGUI.LabelField(
                 labelRect,
-                new GUIContent(title, tooltip ?? string.Empty),
+                GetTextContent(title, tooltip),
                 foldoutLabelStyle);
 
             if (badgeWidth > 0f)
@@ -404,9 +445,15 @@ namespace Build.Pipeline.Editor
             EditorGUILayout.EndVertical();
         }
 
-        internal static void DrawSubsectionLabel(string label)
+        internal static void DrawSubsectionLabel(
+            string label,
+            bool addTopSpacing = true)
         {
-            EditorGUILayout.Space(4f);
+            if (addTopSpacing)
+            {
+                EditorGUILayout.Space(4f);
+            }
+
             EditorGUILayout.LabelField(label, EditorStyles.miniBoldLabel);
         }
 
@@ -564,8 +611,8 @@ namespace Build.Pipeline.Editor
         {
             EnsureStyles();
 
-            GUIContent labelContent = new GUIContent(label ?? string.Empty, tooltip);
-            GUIContent valueContent = new GUIContent(value ?? string.Empty, tooltip);
+            GUIContent labelContent = GetTextContent(label, tooltip);
+            GUIContent valueContent = GetTextContent(value, tooltip);
             float labelWidth = statusLabelStyle.CalcSize(labelContent).x;
             float valueWidth = statusValueStyle.CalcSize(valueContent).x;
             bool stacked = ShouldStackStatusRow(
@@ -598,10 +645,9 @@ namespace Build.Pipeline.Editor
                 EditorGUI.LabelField(labelRect, labelContent, statusLabelStyle);
                 DrawColoredLabel(
                     valueRect,
-                    valueContent.text,
+                    valueContent,
                     color,
-                    statusValueStyle,
-                    tooltip);
+                    statusValueStyle);
                 return;
             }
 
@@ -621,16 +667,15 @@ namespace Build.Pipeline.Editor
                 statusLabelStyle);
             DrawColoredLabel(
                 stackedValueRect,
-                valueContent.text,
+                valueContent,
                 color,
-                statusValueStyle,
-                tooltip);
+                statusValueStyle);
         }
 
         internal static void DrawMutedText(string text)
         {
             EnsureStyles();
-            GUIContent content = new GUIContent(text ?? string.Empty);
+            GUIContent content = GetTextContent(text, null);
             float availableWidth = Mathf.Max(1f, EditorGUIUtility.currentViewWidth - 54f);
             float height = Mathf.Max(
                 EditorGUIUtility.singleLineHeight,
@@ -643,7 +688,7 @@ namespace Build.Pipeline.Editor
         {
             EnsureStyles();
 
-            GUIContent content = new GUIContent(message ?? string.Empty);
+            GUIContent content = GetTextContent(message, null);
             float availableWidth = Mathf.Max(1f, EditorGUIUtility.currentViewWidth - 54f);
             float textWidth = Mathf.Max(1f, availableWidth - 20f);
             float height = Mathf.Max(28f, noticeStyle.CalcHeight(content, textWidth) + 10f);
@@ -897,7 +942,7 @@ namespace Build.Pipeline.Editor
                     rect.y,
                     Mathf.Max(0f, rect.width - BadgeHorizontalPadding * 2f),
                     rect.height),
-                new GUIContent(status.Label, status.Tooltip),
+                GetTextContent(status.Label, status.Tooltip),
                 badgeStyle);
         }
 
@@ -1041,14 +1086,13 @@ namespace Build.Pipeline.Editor
 
         private static void DrawColoredLabel(
             Rect rect,
-            string value,
+            GUIContent value,
             Color color,
-            GUIStyle style,
-            string tooltip)
+            GUIStyle style)
         {
             Color previousColor = GUI.color;
             GUI.color = color;
-            EditorGUI.LabelField(rect, new GUIContent(value, tooltip), style);
+            EditorGUI.LabelField(rect, value, style);
             GUI.color = previousColor;
         }
 
@@ -1173,6 +1217,28 @@ namespace Build.Pipeline.Editor
             float yMin = Mathf.Min(rect.yMin, rect.yMax);
             float yMax = Mathf.Max(rect.yMin, rect.yMax);
             return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+        }
+
+        private static GUIContent GetTextContent(
+            string text,
+            string tooltip)
+        {
+            var key = new GuiTextKey(text, tooltip);
+            if (TextContentCache.TryGetValue(
+                    key,
+                    out GUIContent content))
+            {
+                return content;
+            }
+
+            if (TextContentCache.Count >= TextContentCacheCapacity)
+            {
+                TextContentCache.Clear();
+            }
+
+            content = new GUIContent(key.Text, key.Tooltip);
+            TextContentCache.Add(key, content);
+            return content;
         }
 
         private static void EnsureStyles()

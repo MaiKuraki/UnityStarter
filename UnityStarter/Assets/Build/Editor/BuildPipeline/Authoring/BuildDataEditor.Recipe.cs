@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using Handles = UnityEditor.Handles;
 
 namespace Build.Pipeline.Editor
 {
@@ -24,6 +25,11 @@ namespace Build.Pipeline.Editor
             BuildRecipePreset.ContentOnly,
             BuildRecipePreset.ContentWithHotUpdate
         };
+
+        private static GUIStyle executionStepIndexStyle;
+        private static GUIStyle executionStepRoleStyle;
+        private static readonly Vector3[] ExecutionArrowPoints =
+            new Vector3[3];
 
         private bool TryGetRecipeBudgetViolation(out string violation)
         {
@@ -155,23 +161,33 @@ namespace Build.Pipeline.Editor
 
             BuildInspectorUi.BeginPanel();
             BuildInspectorUi.DrawMutedText(
-                "Quick Setup writes a standard dependency graph for common Player, content, and hot-update outputs. " +
-                "Use Advanced DAG only for multiple providers, custom steps, or non-standard routing.");
+                "Quick Setup can create a standard graph. Build Steps & Routing is the only " +
+                "invocation editing surface; the compiled plan below is a read-only result.");
 
-            DrawRecipePresets(analysis);
-            DrawStandardInvocationCards();
+            DrawQuickSetup(analysis);
+            DrawBuildSteps();
+
+            analysis = BuildRecipePresetCatalog.Analyze(
+                GetSerializedRecipeInvocations());
+            DrawRecipeSummary(analysis);
+            BuildInspectorUi.EndPanel();
+            return analysis;
+        }
+
+        private void DrawBuildSteps()
+        {
             using (BuildInspectorFoldoutScope foldout =
                    BuildInspectorUi.BeginNestedFoldout(
                        new GUIContent(
-                           "Advanced DAG & CI",
-                           "Edit invocation identities, registered step types, dependency edges, and the shared CI profile argument."),
-                       showAdvancedRecipe,
+                           "Build Steps & Routing",
+                           "Edit every invocation's configuration, incrementality, identity, step type, and dependency edges."),
+                       showBuildSteps,
                        new BuildInspectorStatus(
                            BuildInspectorTone.Neutral,
-                           $"{recipeInvocations.arraySize} INVOCATION{(recipeInvocations.arraySize == 1 ? string.Empty : "S")}"),
-                       "Use advanced routing only for multiple providers, custom steps, or non-standard dependency graphs."))
+                           $"{recipeInvocations.arraySize} STEP{(recipeInvocations.arraySize == 1 ? string.Empty : "S")}"),
+                       "Single source of truth for the invocation graph and CI profile."))
             {
-                showAdvancedRecipe = foldout.Expanded;
+                showBuildSteps = foldout.Expanded;
                 if (foldout.Expanded)
                 {
                     BuildInspectorUi.DrawNotice(
@@ -183,19 +199,37 @@ namespace Build.Pipeline.Editor
                     DrawCiProfileArguments();
                 }
             }
+        }
 
-            analysis = BuildRecipePresetCatalog.Analyze(
-                GetSerializedRecipeInvocations());
-            DrawRecipeSummary(analysis);
-            BuildInspectorUi.EndPanel();
-            return analysis;
+        private void DrawQuickSetup(BuildRecipeAnalysis analysis)
+        {
+            using (BuildInspectorFoldoutScope foldout =
+                   BuildInspectorUi.BeginNestedFoldout(
+                       new GUIContent(
+                           "Quick Setup",
+                           "Apply a standard recipe preset. Presets retain non-standard invocations but may disable them."),
+                       showQuickSetup,
+                       new BuildInspectorStatus(
+                           analysis.MatchedPreset.HasValue
+                               ? BuildInspectorTone.Info
+                               : BuildInspectorTone.Neutral,
+                           analysis.MatchedPreset.HasValue
+                               ? "MATCHED"
+                               : "CUSTOM"),
+                       "Preset actions replace the enabled recipe graph. Expand only when intentionally changing the standard flow."))
+            {
+                showQuickSetup = foldout.Expanded;
+                if (foldout.Expanded)
+                {
+                    DrawRecipePresets(analysis);
+                }
+            }
         }
 
         private void DrawRecipePresets(BuildRecipeAnalysis analysis)
         {
             BuildData profile = (BuildData)target;
             bool narrow = BuildInspectorUi.IsNarrowInspector();
-            BuildInspectorUi.DrawSubsectionLabel("Quick Setup");
             IReadOnlyList<string> disabledByPreset =
                 BuildRecipePresetCatalog.GetNonStandardInvocationIds(profile);
             if (disabledByPreset.Count > 0)
@@ -298,106 +332,6 @@ namespace Build.Pipeline.Editor
                     expandIncompleteRow: expandIncompleteRow);
         }
 
-        private void DrawStandardInvocationCards()
-        {
-            EditorGUILayout.Space(3f);
-            BuildInspectorUi.DrawSubsectionLabel("Standard Outputs");
-            DrawStandardInvocationCard(BuildStepTypeIds.Player, "Player");
-            DrawStandardInvocationCard(BuildStepTypeIds.AssetContent, "Asset Content");
-            DrawStandardInvocationCard(BuildStepTypeIds.HotUpdate, "Hot Update");
-        }
-
-        private void DrawStandardInvocationCard(string invocationId, string label)
-        {
-            int index = FindSerializedInvocationIndex(invocationId);
-            if (index < 0)
-            {
-                EditorGUILayout.HelpBox(
-                    $"Canonical invocation '{invocationId}' is not present. Use Advanced DAG to inspect the custom graph.",
-                    MessageType.Info);
-                return;
-            }
-
-            SerializedProperty entry = recipeInvocations.GetArrayElementAtIndex(index);
-            SerializedProperty enabled = entry.FindPropertyRelative("enabled");
-            SerializedProperty stepTypeId = entry.FindPropertyRelative("stepTypeId");
-            SerializedProperty configuration = entry.FindPropertyRelative("configuration");
-            SerializedProperty incrementality = entry.FindPropertyRelative("incrementality");
-            BuildStepDescriptor descriptor = FindStepDescriptor(stepTypeId.stringValue);
-
-            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
-            bool missingConfiguration = enabled.boolValue
-                && descriptor?.ConfigurationRequired == true
-                && configuration.objectReferenceValue == null;
-            bool optionalEmpty = enabled.boolValue
-                && descriptor?.ConfigurationRequired == false
-                && descriptor?.ConfigurationType != null
-                && configuration.objectReferenceValue == null;
-            BuildInspectorUi.DrawStatusRow(
-                label,
-                missingConfiguration
-                    ? "Config required"
-                    : optionalEmpty
-                        ? "Included / no config"
-                        : enabled.boolValue
-                            ? "Included"
-                            : "Retained",
-                missingConfiguration
-                    ? BuildInspectorTone.Warning
-                    : enabled.boolValue
-                        ? BuildInspectorTone.Ready
-                        : BuildInspectorTone.Disabled,
-                missingConfiguration
-                    ? "This included invocation requires a configuration asset before it can build."
-                    : optionalEmpty
-                        ? "Optional configuration. An empty slot is valid; a player invocation with no configuration builds an unextended Player."
-                        : enabled.boolValue
-                            ? "Included in the saved recipe."
-                            : "Retained in the profile and available to focused builds, but not included in the saved recipe.");
-
-            if (descriptor?.ConfigurationType != null)
-            {
-                BuildConfigurationAuthoringAttribute contract =
-                    BuildConfigurationAuthoringIndex.GetContract(descriptor.ConfigurationType);
-                string purpose = string.IsNullOrWhiteSpace(contract?.Purpose)
-                    ? descriptor.ConfigurationType.Name
-                    : contract.Purpose;
-                bool required = descriptor.ConfigurationRequired;
-                var actions = new[]
-                {
-                    new BuildInspectorCommand(
-                        0,
-                        new GUIContent(
-                            required ? "Create" : "Add optional",
-                            (required ? "Required. " : "Optional. ")
-                            + purpose),
-                        role: BuildInspectorActionRole.Accessory)
-                };
-                BuildInspectorObjectFieldResult result =
-                    BuildInspectorUi.DrawObjectFieldWithActions(
-                    new GUIContent("Configuration", purpose),
-                    configuration.objectReferenceValue,
-                    descriptor.ConfigurationType,
-                    allowSceneObjects: false,
-                    actions);
-                configuration.objectReferenceValue = result.Value;
-                if (result.CommandId == 0)
-                {
-                    ShowCreateStepConfigurationMenu(
-                        result.CommandRect,
-                        index,
-                        descriptor);
-                }
-            }
-
-            EditorGUILayout.PropertyField(
-                incrementality,
-                new GUIContent(
-                    "Incrementality",
-                    "Clean or incremental policy for this invocation only."));
-            EditorGUILayout.EndVertical();
-        }
-
         private int FindSerializedInvocationIndex(string invocationId)
         {
             int found = -1;
@@ -427,25 +361,355 @@ namespace Build.Pipeline.Editor
 
         private void DrawRecipeSummary(BuildRecipeAnalysis analysis)
         {
-            BuildInspectorUi.DrawSubsectionLabel("Compiled Summary");
+            IReadOnlyList<string> executionOrder =
+                analysis.ExecutionOrderInvocationIds;
+            bool hasExecutionPlan = executionOrder.Count > 0;
+
+            BuildInspectorUi.DrawSubsectionLabel(
+                "Compiled Execution Plan · READ ONLY");
+            BuildInspectorUi.DrawMutedText(
+                "Derived result. Edit Build Steps & Routing; " +
+                "this plan recompiles automatically and cannot be edited directly.");
             BuildInspectorUi.DrawStatusRow(
-                "Current Recipe",
+                "Plan Status",
+                analysis.IsReady && hasExecutionPlan
+                    ? "READY"
+                    : "BLOCKED",
+                analysis.IsReady && hasExecutionPlan
+                    ? BuildInspectorTone.Ready
+                    : BuildInspectorTone.Error,
+                "The compiled plan is executable only when the recipe analysis has no blocking issues.");
+            BuildInspectorUi.DrawStatusRow(
+                "Recipe",
                 GetRecipeDisplayName(analysis),
-                analysis.BlockingIssues.Count == 0
-                    ? BuildInspectorTone.Info
-                    : BuildInspectorTone.Error);
+                BuildInspectorTone.Info);
             BuildInspectorUi.DrawStatusRow(
                 "Expected Outputs",
                 DescribeExpectedOutputs(analysis),
                 BuildInspectorTone.Info);
             BuildInspectorUi.DrawStatusRow(
-                "Compiled Execution Plan",
-                analysis.ExecutionOrderInvocationIds.Count == 0
-                    ? "Unavailable"
-                    : string.Join("  →  ", analysis.ExecutionOrderInvocationIds),
-                analysis.ExecutionOrderInvocationIds.Count == 0
-                    ? BuildInspectorTone.Warning
-                    : BuildInspectorTone.Ready);
+                "Execution Steps",
+                hasExecutionPlan
+                    ? executionOrder.Count
+                      + (executionOrder.Count == 1 ? " step" : " steps")
+                    : "Unavailable",
+                hasExecutionPlan
+                    ? BuildInspectorTone.Ready
+                    : BuildInspectorTone.Warning,
+                "Compiled topological schedule. Independent ready invocations are ordered by stable Invocation ID; dependency edges remain authoritative.");
+
+            if (!analysis.IsReady)
+            {
+                string firstIssue = analysis.BlockingIssues.Count == 0
+                    ? "The recipe cannot be compiled."
+                    : analysis.BlockingIssues[0];
+                BuildInspectorUi.DrawNotice(
+                    analysis.BlockingIssues.Count
+                    + (analysis.BlockingIssues.Count == 1
+                        ? " blocking issue: "
+                        : " blocking issues: ")
+                    + firstIssue,
+                    BuildInspectorTone.Error);
+            }
+            else if (hasExecutionPlan)
+            {
+                DrawCompiledExecutionFlow(executionOrder);
+            }
+        }
+
+        private void DrawCompiledExecutionFlow(
+            IReadOnlyList<string> executionOrder)
+        {
+            EnsureExecutionStepStyles();
+            for (int index = 0; index < executionOrder.Count; index++)
+            {
+                DrawCompiledExecutionStep(executionOrder[index], index);
+                if (index < executionOrder.Count - 1)
+                {
+                    DrawCompiledExecutionConnector();
+                }
+            }
+
+            BuildInspectorUi.DrawMutedText(
+                "Arrows show the compiled topological execution order. Dependency edges remain " +
+                "visible in Build Steps & Routing.");
+        }
+
+        private void DrawCompiledExecutionStep(
+            string invocationId,
+            int index)
+        {
+            int invocationIndex =
+                FindSerializedInvocationIndex(invocationId);
+            SerializedProperty invocation = invocationIndex >= 0
+                ? recipeInvocations.GetArrayElementAtIndex(invocationIndex)
+                : null;
+            string stepTypeId = invocation
+                ?.FindPropertyRelative("stepTypeId")
+                ?.stringValue
+                ?.Trim()
+                ?? string.Empty;
+            int dependencyCount = invocation
+                ?.FindPropertyRelative("dependencies")
+                ?.arraySize
+                ?? 0;
+            BuildIncrementality incrementality = invocation == null
+                ? BuildIncrementality.Clean
+                : (BuildIncrementality)invocation
+                    .FindPropertyRelative("incrementality")
+                    .enumValueIndex;
+            BuildStepDescriptor descriptor =
+                FindStepDescriptor(stepTypeId);
+            string displayName = descriptor?.DisplayName
+                ?? (string.IsNullOrWhiteSpace(stepTypeId)
+                    ? "Unknown Step"
+                    : stepTypeId);
+            Color accent = GetExecutionStepColor(stepTypeId);
+
+            Rect rowRect = EditorGUILayout.GetControlRect(false, 44f);
+            float cardWidth = rowRect.width > 460f
+                ? Mathf.Min(520f, rowRect.width - 112f)
+                : rowRect.width;
+            Rect rect = new Rect(
+                rowRect.center.x - cardWidth * 0.5f,
+                rowRect.y,
+                cardWidth,
+                rowRect.height);
+            Color background = EditorGUIUtility.isProSkin
+                ? new Color(
+                    accent.r * 0.16f,
+                    accent.g * 0.16f,
+                    accent.b * 0.16f,
+                    0.88f)
+                : new Color(
+                    Mathf.Lerp(1f, accent.r, 0.10f),
+                    Mathf.Lerp(1f, accent.g, 0.10f),
+                    Mathf.Lerp(1f, accent.b, 0.10f),
+                    1f);
+            EditorGUI.DrawRect(rect, background);
+            EditorGUI.DrawRect(
+                new Rect(rect.x, rect.y, 4f, rect.height),
+                accent);
+            EditorGUI.DrawRect(
+                new Rect(rect.x, rect.y, rect.width, 1f),
+                new Color(1f, 1f, 1f, 0.08f));
+            EditorGUI.DrawRect(
+                new Rect(rect.x, rect.yMax - 1f, rect.width, 1f),
+                new Color(0f, 0f, 0f, 0.24f));
+
+            Rect indexRect = new Rect(
+                rect.x + 10f,
+                rect.y + 10f,
+                30f,
+                22f);
+            EditorGUI.DrawRect(indexRect, accent);
+            GUI.Label(
+                indexRect,
+                (index + 1).ToString("00"),
+                executionStepIndexStyle);
+
+            string role = GetExecutionStepRole(
+                stepTypeId,
+                displayName);
+            var roleContent = new GUIContent(role, displayName);
+            float desiredRoleWidth =
+                executionStepRoleStyle.CalcSize(roleContent).x + 10f;
+            float maximumRoleWidth = rect.width * 0.36f;
+            bool showRole = rect.width >= 360f
+                && maximumRoleWidth >= 84f;
+            float roleWidth = showRole
+                ? Mathf.Clamp(
+                    desiredRoleWidth,
+                    84f,
+                    maximumRoleWidth)
+                : 0f;
+            Rect roleRect = new Rect(
+                rect.xMax - roleWidth - 8f,
+                rect.y + 4f,
+                roleWidth,
+                15f);
+            Rect titleRect = new Rect(
+                indexRect.xMax + 9f,
+                rect.y + 3f,
+                Mathf.Max(
+                    1f,
+                    rect.xMax
+                    - indexRect.xMax
+                    - 17f
+                    - (roleWidth > 0f ? roleWidth + 8f : 0f)),
+                19f);
+            EditorGUI.LabelField(
+                titleRect,
+                new GUIContent(
+                    invocationId,
+                    "Compiled invocation identity."),
+                EditorStyles.boldLabel);
+            if (roleWidth > 0f)
+            {
+                Color previousColor = GUI.color;
+                GUI.color = accent;
+                EditorGUI.LabelField(
+                    roleRect,
+                    roleContent,
+                    executionStepRoleStyle);
+                GUI.color = previousColor;
+            }
+
+            Rect detailRect = new Rect(
+                titleRect.x,
+                rect.y + 22f,
+                Mathf.Max(
+                    1f,
+                    rect.xMax - titleRect.x - 8f),
+                16f);
+            string dependencyLabel = dependencyCount
+                + (dependencyCount == 1
+                    ? " dependency"
+                    : " dependencies");
+            EditorGUI.LabelField(
+                detailRect,
+                displayName
+                + " · " + incrementality
+                + " · " + dependencyLabel,
+                EditorStyles.miniLabel);
+        }
+
+        private static void DrawCompiledExecutionConnector()
+        {
+            Rect rect = EditorGUILayout.GetControlRect(false, 20f);
+            float centerX = rect.center.x;
+            Color connectorColor =
+                BuildInspectorUi.GetToneColor(BuildInspectorTone.Neutral);
+            EditorGUI.DrawRect(
+                new Rect(
+                    centerX - 1.5f,
+                    rect.y + 1f,
+                    3f,
+                    rect.height - 10f),
+                connectorColor);
+
+            ExecutionArrowPoints[0] = new Vector3(
+                centerX - 6f,
+                rect.yMax - 11f);
+            ExecutionArrowPoints[1] = new Vector3(
+                centerX + 6f,
+                rect.yMax - 11f);
+            ExecutionArrowPoints[2] = new Vector3(
+                centerX,
+                rect.yMax - 1f);
+            Handles.BeginGUI();
+            Color previousColor = Handles.color;
+            Handles.color = connectorColor;
+            Handles.DrawAAConvexPolygon(ExecutionArrowPoints);
+            Handles.color = previousColor;
+            Handles.EndGUI();
+        }
+
+        private static Color GetExecutionStepColor(string stepTypeId)
+        {
+            if (string.Equals(
+                    stepTypeId,
+                    BuildStepTypeIds.HotUpdate,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildInspectorUi.HotUpdateColor;
+            }
+
+            if (string.Equals(
+                    stepTypeId,
+                    BuildStepTypeIds.AssetContent,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildInspectorUi.ContentColor;
+            }
+
+            if (string.Equals(
+                    stepTypeId,
+                    BuildStepTypeIds.Player,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildInspectorUi.PlayerColor;
+            }
+
+            if (string.Equals(
+                    stepTypeId,
+                    BuildStepTypeIds.AtlasPipeline,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildInspectorUi.RecipeColor;
+            }
+
+            return BuildInspectorUi.SafetyColor;
+        }
+
+        internal static string GetExecutionStepRole(
+            string stepTypeId,
+            string displayName)
+        {
+            if (string.Equals(
+                    stepTypeId,
+                    BuildStepTypeIds.HotUpdate,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return "HOT UPDATE";
+            }
+
+            if (string.Equals(
+                    stepTypeId,
+                    BuildStepTypeIds.AssetContent,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return "ASSET CONTENT";
+            }
+
+            if (string.Equals(
+                    stepTypeId,
+                    BuildStepTypeIds.Player,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return "PLAYER";
+            }
+
+            if (string.Equals(
+                    stepTypeId,
+                    BuildStepTypeIds.AtlasPipeline,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return "ATLAS";
+            }
+
+            string normalized = displayName ?? "CUSTOM";
+            int lastSpace = normalized.LastIndexOf(' ');
+            if (lastSpace >= 0 && lastSpace < normalized.Length - 1)
+            {
+                return normalized.Substring(lastSpace + 1)
+                    .ToUpperInvariant();
+            }
+
+            return normalized.ToUpperInvariant();
+        }
+
+        private static void EnsureExecutionStepStyles()
+        {
+            if (executionStepIndexStyle != null)
+            {
+                return;
+            }
+
+            executionStepIndexStyle =
+                new GUIStyle(EditorStyles.miniBoldLabel)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    clipping = TextClipping.Clip,
+                    normal = { textColor = Color.white }
+                };
+            executionStepRoleStyle =
+                new GUIStyle(EditorStyles.miniBoldLabel)
+                {
+                    alignment = TextAnchor.MiddleRight,
+                    clipping = TextClipping.Clip,
+                    normal = { textColor = Color.white }
+                };
         }
 
         private void DrawCiProfileArguments()
@@ -525,10 +789,6 @@ namespace Build.Pipeline.Editor
                 && !editorBusy
                 && dirtyAssets.Count == 0;
             bool savedRecipeBaseReady = canRunBase && errors.Count == 0;
-            BuildSourceWorkspaceDecision releaseSourceDecision =
-                GetSourceWorkspaceDecision(debugBuild: false);
-            BuildSourceWorkspaceDecision developmentSourceDecision =
-                GetSourceWorkspaceDecision(debugBuild: true);
             bool localPreviewSelectionValid =
                 BuildRequestFactory.TryResolveLocalReleasePreviewSelection(
                     profile,
@@ -536,8 +796,11 @@ namespace Build.Pipeline.Editor
                     out string localPreviewSelectionError);
             BuildInteractiveReleaseRoute releaseRoute =
                 GetInteractiveReleaseRoute(localPreviewSelectionValid);
-            bool releaseReady = savedRecipeBaseReady
+            bool savedRecipeReady = savedRecipeBaseReady
                 && releaseRoute != BuildInteractiveReleaseRoute.Blocked;
+            bool qualifiedReleaseReady = savedRecipeBaseReady
+                && releaseRoute ==
+                BuildInteractiveReleaseRoute.QualifiedRelease;
             bool developmentReady = savedRecipeBaseReady
                 && IsSourceWorkspacePreviewAllowed(debugBuild: true);
             bool localPreviewReady = savedRecipeBaseReady
@@ -552,22 +815,18 @@ namespace Build.Pipeline.Editor
                 !string.IsNullOrEmpty(localPreviewBaseDisabledReason)
                     ? localPreviewBaseDisabledReason
                     : localPreviewSelectionError;
-            string releaseDisabledReason = releaseRoute ==
-                BuildInteractiveReleaseRoute.LocalReleasePreview
-                    ? localPreviewDisabledReason
-                    : GetBuildActionDisabledReason(
-                        errors,
-                        workspaceIsReady,
-                        dirtyAssets,
-                        editorBusy,
-                        debugBuild: false);
-            if (releaseRoute == BuildInteractiveReleaseRoute.Blocked
-                && IsDirtyLocalReleasePolicy()
-                && !localPreviewSelectionValid
-                && string.IsNullOrEmpty(localPreviewBaseDisabledReason))
-            {
-                releaseDisabledReason = localPreviewSelectionError;
-            }
+            string releaseDisabledReason = GetBuildActionDisabledReason(
+                errors,
+                workspaceIsReady,
+                dirtyAssets,
+                editorBusy,
+                debugBuild: false);
+            string developmentDisabledReason = GetBuildActionDisabledReason(
+                errors,
+                workspaceIsReady,
+                dirtyAssets,
+                editorBusy,
+                debugBuild: true);
 
             BuildInspectorStatus status = GetBuildActionStatus(
                 errors,
@@ -620,28 +879,37 @@ namespace Build.Pipeline.Editor
                     SaveBuildAuthoringAssets(dirtyAssets);
                     GUIUtility.ExitGUI();
                 }
+
+                BuildInspectorUi.DrawMutedText(
+                    "Build actions become available after the profile and referenced " +
+                    "configuration assets are saved.");
+                BuildInspectorUi.EndPanel();
+                return;
             }
+
+            DrawBuildActionAvailability(
+                analysis,
+                qualifiedReleaseReady,
+                releaseDisabledReason,
+                developmentReady,
+                developmentDisabledReason,
+                localPreviewReady,
+                localPreviewDisabledReason);
 
             BuildInspectorUi.DrawSubsectionLabel("Run Saved Recipe");
             DrawSavedRecipeButtons(
                 analysis,
-                releaseReady,
+                savedRecipeReady,
+                qualifiedReleaseReady,
                 releaseDisabledReason,
                 developmentReady,
-                GetBuildActionDisabledReason(
-                    errors,
-                    workspaceIsReady,
-                    dirtyAssets,
-                    editorBusy,
-                    debugBuild: true),
+                developmentDisabledReason,
                 localPreviewReady,
                 localPreviewDisabledReason,
-                localPreviewSelection,
-                releaseRoute);
+                localPreviewSelection);
 
             EditorGUILayout.Space(4f);
-            BuildInspectorUi.DrawSubsectionLabel("Focused Output (Does Not Modify Profile)");
-            DrawFocusedBuildButtons(
+            DrawFocusedBuildActions(
                 profile,
                 canRunBase && IsSourceWorkspacePreviewAllowed(debugBuild: false),
                 GetBuildActionDisabledReason(
@@ -670,7 +938,7 @@ namespace Build.Pipeline.Editor
                     "Source workspace inspection is running. Release and focused non-Development actions " +
                     "remain disabled until verified-clean evidence is available." +
                     (localPreviewSelectionValid
-                        ? " Local Optimized Preview remains available because it is isolated and non-distributable."
+                        ? " Local Release Preview remains available because it is isolated and non-distributable."
                         : string.Empty),
                     BuildInspectorTone.Busy);
             }
@@ -681,16 +949,10 @@ namespace Build.Pipeline.Editor
                 bool previewAvailable = analysis.ProducesPlayer
                     && localPreviewSelectionValid;
                 BuildInspectorUi.DrawNotice(
-                    releaseSourceDecision.Summary +
-                    (releaseRoute == BuildInteractiveReleaseRoute.LocalReleasePreview
-                        ? " The Release action will run an isolated, non-distributable Local Dirty Release Player."
-                        : string.Empty) +
-                    (developmentAvailable
-                        ? " Development remains available under the saved local-development exception."
-                        : string.Empty) +
-                    (previewAvailable
-                        ? " Local Optimized Preview remains available as an isolated, non-distributable Player build."
-                        : string.Empty),
+                    "Qualified Release requires verified-clean source. "
+                    + (developmentAvailable || previewAvailable
+                        ? "Only explicitly allowed local validation actions remain available."
+                        : "No build action is currently allowed for this source state."),
                     developmentAvailable || previewAvailable
                         ? BuildInspectorTone.Warning
                         : BuildInspectorTone.Error);
@@ -699,98 +961,175 @@ namespace Build.Pipeline.Editor
             BuildInspectorUi.EndPanel();
         }
 
+        private void DrawBuildActionAvailability(
+            BuildRecipeAnalysis analysis,
+            bool qualifiedReleaseReady,
+            string releaseDisabledReason,
+            bool developmentReady,
+            string developmentDisabledReason,
+            bool localPreviewReady,
+            string localPreviewDisabledReason)
+        {
+            if (!analysis.ProducesPlayer)
+            {
+                BuildInspectorUi.DrawStatusRow(
+                    "Source",
+                    GetSourceWorkspaceStatusLabel(),
+                    GetSourceWorkspaceTone(),
+                    releaseSourceWorkspaceDecision.Summary);
+                return;
+            }
+
+            BuildInspectorUi.DrawStatusRow(
+                "Qualified Release",
+                qualifiedReleaseReady ? "Available" : "Blocked",
+                qualifiedReleaseReady
+                    ? BuildInspectorTone.Ready
+                    : BuildInspectorTone.Warning,
+                qualifiedReleaseReady
+                    ? "The saved recipe may produce a distributable Release build."
+                    : releaseDisabledReason);
+            bool localAvailable = developmentReady || localPreviewReady;
+            BuildInspectorUi.DrawStatusRow(
+                "Local Builds",
+                localAvailable ? "Available" : "Blocked",
+                localAvailable
+                    ? BuildInspectorTone.Ready
+                    : BuildInspectorTone.Warning,
+                localAvailable
+                    ? "At least one local validation action is available."
+                    : FirstNonEmpty(
+                        developmentDisabledReason,
+                        localPreviewDisabledReason,
+                        "No local validation action is available."));
+        }
+
+        private void DrawFocusedBuildActions(
+            BuildData profile,
+            bool canRunBase,
+            string baseDisabledReason)
+        {
+            using (BuildInspectorFoldoutScope foldout =
+                   BuildInspectorUi.BeginNestedFoldout(
+                       new GUIContent(
+                           "Focused Builds",
+                           "Build a bounded subset of the saved recipe without modifying this profile."),
+                       showFocusedBuilds,
+                       new BuildInspectorStatus(
+                           BuildInspectorTone.Neutral,
+                           "PROFILE UNCHANGED"),
+                       "Common focused outputs and exact invocation selection."))
+            {
+                showFocusedBuilds = foldout.Expanded;
+                if (!foldout.Expanded)
+                {
+                    return;
+                }
+
+                BuildInspectorUi.DrawMutedText(
+                    "Focused builds do not modify the saved recipe. Required dependencies " +
+                    "are included automatically; If Selected dependencies remain optional.");
+                DrawFocusedBuildButtons(
+                    profile,
+                    canRunBase,
+                    baseDisabledReason);
+            }
+        }
+
         private void DrawSavedRecipeButtons(
             BuildRecipeAnalysis analysis,
-            bool releaseEnabled,
+            bool savedRecipeReady,
+            bool qualifiedReleaseReady,
             string releaseDisabledReason,
             bool developmentEnabled,
             string developmentDisabledReason,
             bool localPreviewEnabled,
             string localPreviewDisabledReason,
-            IReadOnlyList<string> localPreviewSelection,
-            BuildInteractiveReleaseRoute releaseRoute)
+            IReadOnlyList<string> localPreviewSelection)
         {
             if (analysis.ProducesPlayer)
             {
-                int commandCount = EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android
-                    ? 4
-                    : 3;
-                var commands = new BuildInspectorCommand[commandCount];
-                commands[0] = new BuildInspectorCommand(
+                BuildInspectorUi.DrawSubsectionLabel("Distributable");
+                int distributionCommandCount =
+                    EditorUserBuildSettings.activeBuildTarget ==
+                    BuildTarget.Android
+                        ? 2
+                        : 1;
+                var distributionCommands =
+                    new BuildInspectorCommand[distributionCommandCount];
+                distributionCommands[0] = new BuildInspectorCommand(
                     0,
                     new GUIContent(
-                        releaseRoute == BuildInteractiveReleaseRoute.LocalReleasePreview
-                            ? "Release (Local Dirty)"
-                            : "Release",
+                        "Qualified Release",
                         AppendDisabledReason(
-                            releaseRoute == BuildInteractiveReleaseRoute.LocalReleasePreview
-                                ? "Run an isolated, non-distributable Clean Player with Release optimization settings. " +
-                                  "This does not create a qualified Release or publish a Release baseline."
-                                : "Run the saved recipe as a qualified Release build.",
-                            releaseEnabled,
+                            "Run the saved recipe as a qualified Release build that may be distributed.",
+                            qualifiedReleaseReady,
                             releaseDisabledReason)),
-                    releaseEnabled,
+                    qualifiedReleaseReady,
                     BuildInspectorActionRole.Primary);
-                commands[1] = new BuildInspectorCommand(
-                    1,
-                    new GUIContent(
-                        "Development",
-                        AppendDisabledReason(
-                            "Run the saved recipe as a Development build.",
-                            developmentEnabled,
-                            developmentDisabledReason)),
-                    developmentEnabled);
-                commands[2] = new BuildInspectorCommand(
-                    2,
-                    new GUIContent(
-                        "Local Optimized Preview",
-                        AppendDisabledReason(
-                            "Build an isolated, non-distributable Clean Player with Release optimization " +
-                            "settings. Source changes are recorded but do not block this local preview.",
-                            localPreviewEnabled,
-                            localPreviewDisabledReason)),
-                    localPreviewEnabled);
-                if (commandCount == 4)
+                if (distributionCommandCount == 2)
                 {
-                    commands[3] = new BuildInspectorCommand(
-                        3,
+                    distributionCommands[1] = new BuildInspectorCommand(
+                        1,
                         new GUIContent(
                             "Export Android Project",
                             AppendDisabledReason(
                                 "Run a Release recipe and export an Android Gradle project.",
-                                releaseEnabled,
+                                qualifiedReleaseReady,
                                 releaseDisabledReason)),
-                        releaseEnabled);
+                        qualifiedReleaseReady);
                 }
 
-                int clicked = DrawResponsiveCommandGrid(
-                    commands,
+                int distributionClicked = DrawResponsiveCommandGrid(
+                    distributionCommands,
                     maximumColumns: 2,
-                    expandIncompleteRow: true);
-                if (clicked == 0)
+                    expandIncompleteRow: false);
+                if (distributionClicked == 0)
                 {
-                    if (releaseRoute == BuildInteractiveReleaseRoute.LocalReleasePreview)
-                    {
-                        ScheduleLocalReleasePreview(localPreviewSelection);
-                    }
-                    else
-                    {
-                        ScheduleRun(false);
-                    }
+                    ScheduleRun(false);
                 }
-                else if (clicked == 1)
-                {
-                    ScheduleRun(true);
-                }
-                else if (clicked == 2)
-                {
-                    ScheduleLocalReleasePreview(localPreviewSelection);
-                }
-                else if (clicked == 3)
+                else if (distributionClicked == 1)
                 {
                     ScheduleRun(
                         false,
                         exportAndroidProject: true);
+                }
+
+                EditorGUILayout.Space(5f);
+                BuildInspectorUi.DrawSubsectionLabel("Local Validation");
+                var localCommands = new[]
+                {
+                    new BuildInspectorCommand(
+                        10,
+                        new GUIContent(
+                            "Development",
+                            AppendDisabledReason(
+                                "Run the saved recipe as a local Development build.",
+                                developmentEnabled,
+                                developmentDisabledReason)),
+                        developmentEnabled),
+                    new BuildInspectorCommand(
+                        11,
+                        new GUIContent(
+                            "Local Release Preview",
+                            AppendDisabledReason(
+                                "Build an isolated, non-distributable Player with Release optimization settings. " +
+                                "Source changes are recorded but do not block this local preview.",
+                                localPreviewEnabled,
+                                localPreviewDisabledReason)),
+                        localPreviewEnabled)
+                };
+                int localClicked = DrawResponsiveCommandGrid(
+                    localCommands,
+                    maximumColumns: 2,
+                    expandIncompleteRow: false);
+                if (localClicked == 10)
+                {
+                    ScheduleRun(true);
+                }
+                else if (localClicked == 11)
+                {
+                    ScheduleLocalReleasePreview(localPreviewSelection);
                 }
             }
             else
@@ -803,9 +1142,9 @@ namespace Build.Pipeline.Editor
                             "Build Saved Recipe",
                             AppendDisabledReason(
                                 "Run every enabled invocation in the saved recipe.",
-                                releaseEnabled,
+                                savedRecipeReady,
                                 releaseDisabledReason)),
-                        releaseEnabled,
+                        savedRecipeReady,
                         BuildInspectorActionRole.Primary)
                 };
                 if (BuildInspectorUi.DrawCommandGrid(commands, maximumColumns: 1) == 0)
@@ -813,6 +1152,21 @@ namespace Build.Pipeline.Editor
                     ScheduleRun(false);
                 }
             }
+        }
+
+        private static string FirstNonEmpty(
+            string first,
+            string second,
+            string fallback)
+        {
+            if (!string.IsNullOrWhiteSpace(first))
+            {
+                return first;
+            }
+
+            return string.IsNullOrWhiteSpace(second)
+                ? fallback
+                : second;
         }
 
         private void DrawFocusedBuildButtons(
@@ -1137,7 +1491,8 @@ namespace Build.Pipeline.Editor
                     selectedInvocationIds = Array.Empty<string>();
                     reason =
                         $"Canonical invocation '{template.InvocationId}' is assigned to step type " +
-                        $"'{selected.StepTypeId}' instead of '{template.StepTypeId}'. Fix it in Advanced DAG.";
+                        $"'{selected.StepTypeId}' instead of '{template.StepTypeId}'. " +
+                        "Fix it in Build Steps & Routing.";
                     return false;
                 }
 

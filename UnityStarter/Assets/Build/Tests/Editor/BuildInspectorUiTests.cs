@@ -63,6 +63,40 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void OptionalPlayerConfiguration_IsNotDescribedAsRequired()
+        {
+            BuildStepDescriptor player =
+                BuildPipelineRegistry.GetBuildStepDescriptors()
+                    .Single(descriptor => string.Equals(
+                        descriptor.StepTypeId,
+                        BuildStepTypeIds.Player,
+                        StringComparison.OrdinalIgnoreCase));
+
+            Assert.That(player.ConfigurationType, Is.Not.Null);
+            Assert.That(player.ConfigurationRequired, Is.False);
+            Assert.That(
+                BuildDataEditor.DescribeConfigurationState(
+                    player,
+                    hasConfiguration: false),
+                Is.EqualTo("Optional config not set"));
+            Assert.That(
+                BuildDataEditor.DescribeConfigurationState(
+                    player,
+                    hasConfiguration: true),
+                Is.EqualTo("Config assigned"));
+        }
+
+        [Test]
+        public void ExecutionStepRole_UsesCompactTailForCustomSteps()
+        {
+            Assert.That(
+                BuildDataEditor.GetExecutionStepRole(
+                    "data-table-validation",
+                    "DataTable Validation"),
+                Is.EqualTo("VALIDATION"));
+        }
+
+        [Test]
         public void HybridCLRBuildConfigurationEditor_TracksToolchainProvisioningField()
         {
             FieldInfo field = typeof(HybridCLRBuildConfigurationEditor).GetField(

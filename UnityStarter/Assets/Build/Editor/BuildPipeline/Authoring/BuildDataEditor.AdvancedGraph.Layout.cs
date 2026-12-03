@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using Build.Data;
 using UnityEditor;
 using UnityEditorInternal;
@@ -11,6 +10,29 @@ namespace Build.Pipeline.Editor
 {
     public sealed partial class BuildDataEditor
     {
+        private static readonly GUIContent IncludeInvocationContent =
+            new GUIContent(
+                string.Empty,
+                "Include this invocation in the saved recipe.");
+        private static readonly GUIContent IncrementalityContent =
+            new GUIContent(
+                "Incrementality",
+                "Execution policy for this invocation only. This is not a release compatibility contract.");
+        private static readonly GUIContent InvocationIdContent =
+            new GUIContent(
+                "Invocation ID",
+                "Stable identity used by dependencies, focused builds, CI overrides, logs, and manifests. Renaming updates dependency references atomically.");
+        private static readonly GUIContent StepTypeContent =
+            new GUIContent(
+                "Step Type",
+                "Registered implementation executed by this invocation.");
+        private static readonly GUIContent DisabledConfigurationContent =
+            new GUIContent(
+                "Config (Not Used)",
+                "This build step does not accept a configuration asset.");
+        private const string ExpandStepHint =
+            "Expand to edit routing identity, implementation type, configuration, policy, and dependency edges.";
+
         private void CreateStepList()
         {
             stepList = new ReorderableList(
@@ -23,7 +45,7 @@ namespace Build.Pipeline.Editor
             {
                 drawHeaderCallback = rect => EditorGUI.LabelField(
                     rect,
-                    "Invocations"),
+                    "Build Steps"),
                 drawElementCallback = DrawStepElement,
                 elementHeightCallback = GetStepElementHeight,
                 onAddDropdownCallback = ShowAddStepMenu,
@@ -68,66 +90,44 @@ namespace Build.Pipeline.Editor
 
             GUIContent[] choices = stepChoiceLabels;
             string[] ids = stepChoiceIds;
-            if (selectedIndex < 0)
-            {
-                choices = new GUIContent[stepChoiceLabels.Length + 1];
-                ids = new string[stepChoiceIds.Length + 1];
-                Array.Copy(stepChoiceLabels, choices, stepChoiceLabels.Length);
-                Array.Copy(stepChoiceIds, ids, stepChoiceIds.Length);
-                choices[choices.Length - 1] = new GUIContent($"Missing Step Type [{currentTypeId}]");
-                ids[ids.Length - 1] = currentTypeId;
-                selectedIndex = ids.Length - 1;
-            }
-
             BuildStepDescriptor descriptor = FindStepDescriptor(currentTypeId);
-            string displayName = descriptor == null
-                ? $"Missing Step [{currentTypeId}]"
-                : descriptor.DisplayName;
-            string detailedSummary =
-                $"{displayName}  [{invocationId.stringValue}]  ·  " +
-                $"{(BuildIncrementality)incrementality.enumValueIndex}  ·  " +
-                $"{dependencies.arraySize} dep{(dependencies.arraySize == 1 ? string.Empty : "s")}  ·  " +
-                (descriptor?.ConfigurationType == null
-                    ? "No config"
-                    : configuration.objectReferenceValue == null
-                        ? "Config required"
-                        : "Config assigned");
+            BuildIncrementality incrementalityValue =
+                (BuildIncrementality)incrementality.enumValueIndex;
+            int configurationInstanceId =
+                configuration.objectReferenceValue?.GetInstanceID() ?? 0;
+            BuildStepRowPresentation presentation =
+                GetStepRowPresentation(
+                    index,
+                    currentTypeId,
+                    invocationId.stringValue,
+                    incrementalityValue,
+                    dependencies.arraySize,
+                    configurationInstanceId,
+                    descriptor,
+                    selectedIndex,
+                    enabled.boolValue);
+            choices = presentation.PopupChoices;
+            ids = presentation.PopupIds;
+            selectedIndex = presentation.SelectedStepIndex;
+
             float lineHeight = EditorGUIUtility.singleLineHeight;
             float y = rect.y + 2f;
             enabled.boolValue = EditorGUI.Toggle(
                 new Rect(rect.x, y, 20f, lineHeight),
-                new GUIContent(string.Empty, "Include this invocation in the saved recipe."),
+                IncludeInvocationContent,
                 enabled.boolValue);
             Rect foldoutRect = new Rect(
                 rect.x + 22f,
                 y,
                 Mathf.Max(1f, rect.width - 22f),
                 lineHeight);
-            string identitySummary = foldoutRect.width < 250f
-                ? displayName
-                : $"{displayName}  [{invocationId.stringValue}]";
-            string collapsedSummary = foldoutRect.width < 500f
-                ? identitySummary
-                : detailedSummary;
-            bool missingConfiguration = descriptor?.ConfigurationRequired == true
-                && configuration.objectReferenceValue == null;
-            BuildInspectorStatus invocationStatus = descriptor == null
-                ? new BuildInspectorStatus(BuildInspectorTone.Error, "MISSING")
-                : missingConfiguration
-                    ? new BuildInspectorStatus(BuildInspectorTone.Warning, "CONFIG")
-                    : enabled.boolValue
-                        ? new BuildInspectorStatus(BuildInspectorTone.Ready, "INCLUDED")
-                        : new BuildInspectorStatus(BuildInspectorTone.Disabled, "RETAINED");
             element.isExpanded = BuildInspectorUi.DrawInlineFoldout(
                 foldoutRect,
                 element.isExpanded,
-                new GUIContent(
-                    element.isExpanded
-                        ? identitySummary
-                        : collapsedSummary,
-                    detailedSummary +
-                    "\nExpand to edit routing identity, implementation type, configuration, policy, and dependency edges."),
-                invocationStatus);
+                presentation.GetFoldoutContent(
+                    element.isExpanded,
+                    foldoutRect.width),
+                presentation.Status);
 
             if (!element.isExpanded)
             {
@@ -138,13 +138,24 @@ namespace Build.Pipeline.Editor
             const float expandedContentIndent = 24f;
             const float controlGap = 4f;
             float expandedContentWidth = Mathf.Max(1f, rect.width - expandedContentIndent);
-            float accessoryWidth = Mathf.Clamp(
-                expandedContentWidth * 0.28f,
-                44f,
-                BuildInspectorUi.AccessoryButtonWidth);
+            bool hasConfigurationType =
+                presentation.ConfigurationType != null;
+            bool hasConfiguration =
+                presentation.ConfigurationHasValue;
+            bool showConfigurationAction =
+                hasConfigurationType && !hasConfiguration;
+            float accessoryWidth = showConfigurationAction
+                ? Mathf.Clamp(
+                    expandedContentWidth * 0.22f,
+                    66f,
+                    96f)
+                : 0f;
             float configurationWidth = Mathf.Max(
                 1f,
-                expandedContentWidth - accessoryWidth - controlGap);
+                expandedContentWidth
+                - (showConfigurationAction
+                    ? accessoryWidth + controlGap
+                    : 0f));
             Rect configurationRect = new Rect(
                 rect.x + expandedContentIndent,
                 y,
@@ -161,15 +172,18 @@ namespace Build.Pipeline.Editor
                 Mathf.Max(54f, configurationRect.width * 0.36f));
             try
             {
-                if (descriptor?.ConfigurationType != null)
+                if (hasConfigurationType)
                 {
                     configuration.objectReferenceValue = EditorGUI.ObjectField(
                         configurationRect,
-                        new GUIContent("Config", descriptor.ConfigurationType.Name),
+                        presentation.ConfigurationLabel,
                         configuration.objectReferenceValue,
-                        descriptor.ConfigurationType,
+                        presentation.ConfigurationType,
                         allowSceneObjects: false);
-                    if (GUI.Button(createRect, "Create"))
+                    if (showConfigurationAction
+                        && GUI.Button(
+                            createRect,
+                            presentation.ConfigurationActionContent))
                     {
                         ShowCreateStepConfigurationMenu(createRect, index, descriptor);
                     }
@@ -180,13 +194,11 @@ namespace Build.Pipeline.Editor
                     {
                         EditorGUI.ObjectField(
                             configurationRect,
-                            new GUIContent("Config"),
+                            DisabledConfigurationContent,
                             configuration.objectReferenceValue,
                             typeof(ScriptableObject),
                             allowSceneObjects: false);
                     }
-
-                    EditorGUI.LabelField(createRect, "None", EditorStyles.miniLabel);
                 }
             }
             finally
@@ -203,9 +215,7 @@ namespace Build.Pipeline.Editor
             EditorGUI.PropertyField(
                 policyRect,
                 incrementality,
-                new GUIContent(
-                    "Incrementality",
-                    "Execution policy for this invocation only. This is not a release compatibility contract."));
+                IncrementalityContent);
 
             y += lineHeight + 2f;
             Rect invocationRect = new Rect(
@@ -215,9 +225,7 @@ namespace Build.Pipeline.Editor
                 lineHeight);
             string editedInvocationId = EditorGUI.TextField(
                 invocationRect,
-                new GUIContent(
-                    "Invocation ID",
-                    "Stable identity used by dependencies, focused builds, CI overrides, logs, and manifests. Renaming updates dependency references atomically."),
+                InvocationIdContent,
                 invocationId.stringValue);
             if (!string.Equals(
                     editedInvocationId,
@@ -231,9 +239,7 @@ namespace Build.Pipeline.Editor
             Rect popupRect = new Rect(rect.x + 24f, y, rect.width - 24f, lineHeight);
             int newIndex = EditorGUI.Popup(
                 popupRect,
-                new GUIContent(
-                    "Step Type",
-                    "Registered implementation executed by this invocation."),
+                StepTypeContent,
                 selectedIndex,
                 choices);
             if (newIndex >= 0 && newIndex < ids.Length && newIndex != selectedIndex)
@@ -308,6 +314,296 @@ namespace Build.Pipeline.Editor
                     index,
                     dependencies,
                     dependencyIndex);
+            }
+        }
+
+        private BuildStepRowPresentation GetStepRowPresentation(
+            int index,
+            string stepTypeId,
+            string invocationId,
+            BuildIncrementality incrementality,
+            int dependencyCount,
+            int configurationInstanceId,
+            BuildStepDescriptor descriptor,
+            int selectedStepIndex,
+            bool enabled)
+        {
+            while (stepRowPresentations.Count <= index)
+            {
+                stepRowPresentations.Add(null);
+            }
+
+            BuildStepRowPresentation presentation =
+                stepRowPresentations[index];
+            if (presentation != null
+                && presentation.Matches(
+                    stepTypeId,
+                    invocationId,
+                    incrementality,
+                    dependencyCount,
+                    configurationInstanceId,
+                    descriptor,
+                    selectedStepIndex,
+                    enabled))
+            {
+                return presentation;
+            }
+
+            presentation = BuildStepRowPresentation.Create(
+                stepTypeId,
+                invocationId,
+                incrementality,
+                dependencyCount,
+                configurationInstanceId,
+                descriptor,
+                selectedStepIndex,
+                enabled,
+                stepChoiceLabels,
+                stepChoiceIds);
+            stepRowPresentations[index] = presentation;
+            return presentation;
+        }
+
+        internal static string DescribeConfigurationState(
+            BuildStepDescriptor descriptor,
+            bool hasConfiguration)
+        {
+            if (descriptor?.ConfigurationType == null)
+            {
+                return "No config";
+            }
+
+            if (hasConfiguration)
+            {
+                return "Config assigned";
+            }
+
+            return descriptor.ConfigurationRequired
+                ? "Config required"
+                : "Optional config not set";
+        }
+
+        private sealed class BuildStepRowPresentation
+        {
+            private BuildStepRowPresentation(
+                string stepTypeId,
+                string invocationId,
+                BuildIncrementality incrementality,
+                int dependencyCount,
+                int configurationInstanceId,
+                BuildStepDescriptor descriptor,
+                int selectedStepIndex,
+                bool enabled,
+                GUIContent collapsedNarrowContent,
+                GUIContent collapsedWideContent,
+                GUIContent expandedContent,
+                GUIContent configurationLabel,
+                GUIContent configurationActionContent,
+                GUIContent[] popupChoices,
+                string[] popupIds,
+                BuildInspectorStatus status)
+            {
+                StepTypeId = stepTypeId;
+                InvocationId = invocationId;
+                Incrementality = incrementality;
+                DependencyCount = dependencyCount;
+                ConfigurationInstanceId = configurationInstanceId;
+                Descriptor = descriptor;
+                SelectedStepIndex = selectedStepIndex;
+                Enabled = enabled;
+                CollapsedNarrowContent = collapsedNarrowContent;
+                CollapsedWideContent = collapsedWideContent;
+                ExpandedContent = expandedContent;
+                ConfigurationLabel = configurationLabel;
+                ConfigurationActionContent = configurationActionContent;
+                PopupChoices = popupChoices;
+                PopupIds = popupIds;
+                Status = status;
+            }
+
+            public string StepTypeId { get; }
+            public string InvocationId { get; }
+            public BuildIncrementality Incrementality { get; }
+            public int DependencyCount { get; }
+            public int ConfigurationInstanceId { get; }
+            public BuildStepDescriptor Descriptor { get; }
+            public int SelectedStepIndex { get; }
+            public bool Enabled { get; }
+            public GUIContent CollapsedNarrowContent { get; }
+            public GUIContent CollapsedWideContent { get; }
+            public GUIContent ExpandedContent { get; }
+            public GUIContent ConfigurationLabel { get; }
+            public GUIContent ConfigurationActionContent { get; }
+            public GUIContent[] PopupChoices { get; }
+            public string[] PopupIds { get; }
+            public BuildInspectorStatus Status { get; }
+            public Type ConfigurationType => Descriptor?.ConfigurationType;
+            public bool ConfigurationHasValue =>
+                ConfigurationInstanceId != 0;
+
+            public bool Matches(
+                string stepTypeId,
+                string invocationId,
+                BuildIncrementality incrementality,
+                int dependencyCount,
+                int configurationInstanceId,
+                BuildStepDescriptor descriptor,
+                int selectedStepIndex,
+                bool enabled)
+            {
+                return string.Equals(
+                        StepTypeId,
+                        stepTypeId,
+                        StringComparison.Ordinal)
+                    && string.Equals(
+                        InvocationId,
+                        invocationId,
+                        StringComparison.Ordinal)
+                    && Incrementality == incrementality
+                    && DependencyCount == dependencyCount
+                    && ConfigurationInstanceId == configurationInstanceId
+                    && ReferenceEquals(Descriptor, descriptor)
+                    && SelectedStepIndex == selectedStepIndex
+                    && Enabled == enabled;
+            }
+
+            public GUIContent GetFoldoutContent(
+                bool expanded,
+                float width)
+            {
+                if (expanded)
+                {
+                    return ExpandedContent;
+                }
+
+                return width < 500f
+                    ? CollapsedNarrowContent
+                    : CollapsedWideContent;
+            }
+
+            public static BuildStepRowPresentation Create(
+                string stepTypeId,
+                string invocationId,
+                BuildIncrementality incrementality,
+                int dependencyCount,
+                int configurationInstanceId,
+                BuildStepDescriptor descriptor,
+                int selectedStepIndex,
+                bool enabled,
+                GUIContent[] basePopupChoices,
+                string[] basePopupIds)
+            {
+                GUIContent[] popupChoices = basePopupChoices;
+                string[] popupIds = basePopupIds;
+                if (selectedStepIndex < 0)
+                {
+                    popupChoices =
+                        new GUIContent[basePopupChoices.Length + 1];
+                    popupIds = new string[basePopupIds.Length + 1];
+                    Array.Copy(
+                        basePopupChoices,
+                        popupChoices,
+                        basePopupChoices.Length);
+                    Array.Copy(
+                        basePopupIds,
+                        popupIds,
+                        basePopupIds.Length);
+                    popupChoices[popupChoices.Length - 1] =
+                        new GUIContent(
+                            $"Missing Step Type [{stepTypeId}]");
+                    popupIds[popupIds.Length - 1] = stepTypeId;
+                    selectedStepIndex = popupIds.Length - 1;
+                }
+
+                string displayName = descriptor == null
+                    ? $"Missing Step [{stepTypeId}]"
+                    : descriptor.DisplayName;
+                string identitySummary =
+                    $"{displayName}  [{invocationId}]";
+                string configState = DescribeConfigurationState(
+                    descriptor,
+                    configurationInstanceId != 0);
+
+                string detailedSummary =
+                    $"{identitySummary}  ·  {incrementality}  ·  "
+                    + $"{dependencyCount} dep"
+                    + (dependencyCount == 1 ? string.Empty : "s")
+                    + "  ·  " + configState;
+                string tooltip = detailedSummary + "\n" + ExpandStepHint;
+                var collapsedNarrowContent =
+                    new GUIContent(displayName, tooltip);
+                var collapsedWideContent =
+                    new GUIContent(detailedSummary, tooltip);
+                var expandedContent =
+                    new GUIContent(identitySummary, tooltip);
+
+                GUIContent configurationLabel =
+                    DisabledConfigurationContent;
+                GUIContent configurationActionContent = null;
+                if (descriptor?.ConfigurationType != null)
+                {
+                    BuildConfigurationAuthoringAttribute contract =
+                        BuildConfigurationAuthoringIndex.GetContract(
+                            descriptor.ConfigurationType);
+                    string purpose = string.IsNullOrWhiteSpace(contract?.Purpose)
+                        ? descriptor.ConfigurationType.Name
+                        : contract.Purpose;
+                    configurationLabel = new GUIContent(
+                        descriptor.ConfigurationRequired
+                            ? "Config"
+                            : "Config (Optional)",
+                        (descriptor.ConfigurationRequired
+                            ? "Required. "
+                            : "Optional. Leave empty when this step does not need optional configuration. ")
+                        + purpose);
+                    if (configurationInstanceId == 0)
+                    {
+                        configurationActionContent = new GUIContent(
+                            descriptor.ConfigurationRequired
+                                ? "Create"
+                                : "Add Optional",
+                            descriptor.ConfigurationRequired
+                                ? "Create a required configuration asset."
+                                : "Add an optional configuration asset only when this step needs it.");
+                    }
+                }
+
+                bool missingConfiguration =
+                    descriptor?.ConfigurationRequired == true
+                    && configurationInstanceId == 0;
+                BuildInspectorStatus status = descriptor == null
+                    ? new BuildInspectorStatus(
+                        BuildInspectorTone.Error,
+                        "MISSING")
+                    : missingConfiguration
+                        ? new BuildInspectorStatus(
+                            BuildInspectorTone.Warning,
+                            "CONFIG")
+                        : enabled
+                            ? new BuildInspectorStatus(
+                                BuildInspectorTone.Ready,
+                                "INCLUDED")
+                            : new BuildInspectorStatus(
+                                BuildInspectorTone.Disabled,
+                                "RETAINED");
+
+                return new BuildStepRowPresentation(
+                    stepTypeId,
+                    invocationId,
+                    incrementality,
+                    dependencyCount,
+                    configurationInstanceId,
+                    descriptor,
+                    selectedStepIndex,
+                    enabled,
+                    collapsedNarrowContent,
+                    collapsedWideContent,
+                    expandedContent,
+                    configurationLabel,
+                    configurationActionContent,
+                    popupChoices,
+                    popupIds,
+                    status);
             }
         }
 
