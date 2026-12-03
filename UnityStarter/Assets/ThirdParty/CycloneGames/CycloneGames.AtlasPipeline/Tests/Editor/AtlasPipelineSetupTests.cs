@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -11,9 +13,14 @@ namespace CycloneGames.AtlasPipeline.Tests
         private const string TestRoot = "Assets/__AtlasPipelineSetupTests__";
         private const string TestSettingsPath = TestRoot + "/AtlasPipelineSettings.asset";
         private const string TestRuleFolder = TestRoot + "/AtlasRules";
+        private const string CustomSettingsPath =
+            TestRoot + "/ProjectConfig/Atlas/AtlasPipelineSettings.asset";
+        private const string MovedSettingsPath =
+            TestRoot + "/Moved/AtlasPipelineSettings.asset";
 
         private Func<bool> _originalBatchModeProvider;
         private string _originalSettingsOverride;
+        private string _originalSettingsSearchRootOverride;
         private string _originalRuleFolderOverride;
 
         [SetUp]
@@ -21,13 +28,17 @@ namespace CycloneGames.AtlasPipeline.Tests
         {
             _originalBatchModeProvider = AtlasPipeline.BatchModeProvider;
             _originalSettingsOverride = AtlasPipeline.SettingsAssetPathOverride;
+            _originalSettingsSearchRootOverride =
+                AtlasPipeline.SettingsSearchRootOverride;
             _originalRuleFolderOverride = AtlasPipeline.DefaultRuleFolderOverride;
 
             AtlasPipeline.BatchModeProvider = () => false;
             AtlasPipeline.SettingsAssetPathOverride = TestSettingsPath;
+            AtlasPipeline.SettingsSearchRootOverride = TestRoot;
             AtlasPipeline.DefaultRuleFolderOverride = TestRuleFolder;
 
             DeleteTestRoot();
+            AssetDatabase.CreateFolder("Assets", "__AtlasPipelineSetupTests__");
             AtlasPipeline.InvalidateCache();
         }
 
@@ -36,6 +47,8 @@ namespace CycloneGames.AtlasPipeline.Tests
         {
             AtlasPipeline.BatchModeProvider = _originalBatchModeProvider;
             AtlasPipeline.SettingsAssetPathOverride = _originalSettingsOverride;
+            AtlasPipeline.SettingsSearchRootOverride =
+                _originalSettingsSearchRootOverride;
             AtlasPipeline.DefaultRuleFolderOverride = _originalRuleFolderOverride;
 
             DeleteTestRoot();
@@ -54,6 +67,23 @@ namespace CycloneGames.AtlasPipeline.Tests
         private static bool SettingsAssetExists()
         {
             return AssetDatabase.LoadAssetAtPath<AtlasPipelineSettings>(TestSettingsPath) != null;
+        }
+
+        [Test]
+        public void DefaultProjectPaths_UseEditorOnlyFolder()
+        {
+            Assert.AreEqual(
+                "Assets/Editor/AtlasPipeline",
+                AtlasPipelineSettings.DefaultConfigurationFolder);
+            StringAssert.StartsWith(
+                AtlasPipelineSettings.DefaultConfigurationFolder + "/",
+                AtlasPipelineSettings.DefaultAssetPath);
+            StringAssert.StartsWith(
+                AtlasPipelineSettings.DefaultConfigurationFolder + "/",
+                AtlasPipelineSettings.DefaultManifestPath);
+            StringAssert.StartsWith(
+                AtlasPipelineSettings.DefaultConfigurationFolder + "/",
+                AtlasPipelineSettings.DefaultRuleAssetFolder);
         }
 
         [Test]
@@ -93,6 +123,32 @@ namespace CycloneGames.AtlasPipeline.Tests
         }
 
         [Test]
+        public void ValidateForBuild_RefreshesSettingsLookupAfterInitialEmptyCache()
+        {
+            AtlasPipeline.SettingsAssetPathOverride = null;
+            AtlasPipeline.SettingsSearchRootOverride = TestRoot;
+            AtlasPipeline.DefaultRuleFolderOverride = null;
+            AtlasPipeline.InvalidateCache();
+
+            Assert.IsFalse(
+                AtlasPipeline.IsConfigured,
+                "The test must first cache an unconfigured project.");
+
+            AtlasPipelineSettings settings = AtlasPipelineSettings.CreateDefault(
+                TestRoot + "/AtlasPipelineManifest.txt",
+                TestRuleFolder);
+            AssetDatabase.CreateAsset(settings, TestSettingsPath);
+            AssetDatabase.SaveAssets();
+
+            AtlasPipeline.ValidateForBuild(includeNameScan: false);
+
+            Assert.AreEqual(
+                TestSettingsPath,
+                AtlasPipeline.SettingsAssetPath,
+                "Build validation must re-probe settings after initial asset import.");
+        }
+
+        [Test]
         public void CreateDefaultSettingsAsset_CreatesSettingsAndDefaultRules()
         {
             AtlasPipelineSettings created = AtlasPipeline.CreateDefaultSettingsAsset();
@@ -116,6 +172,181 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.AreSame(first, second);
             Assert.AreEqual(firstGuid, AssetDatabase.AssetPathToGUID(TestSettingsPath));
             Assert.AreEqual(2, second.RuleAssets.Count);
+        }
+
+        [Test]
+        public void CreateDefaultSettingsAsset_AtCustomPath_UsesAdjacentDefaults()
+        {
+            AtlasPipeline.SettingsAssetPathOverride = null;
+            AtlasPipeline.DefaultRuleFolderOverride = null;
+            AtlasPipeline.InvalidateCache();
+
+            AtlasPipelineSettings created =
+                AtlasPipeline.CreateDefaultSettingsAsset(CustomSettingsPath);
+
+            Assert.IsNotNull(created);
+            Assert.AreEqual(CustomSettingsPath, AtlasPipeline.SettingsAssetPath);
+            Assert.AreEqual(
+                TestRoot + "/ProjectConfig/Atlas/AtlasPipelineManifest.txt",
+                created.ManifestPath);
+            Assert.AreEqual(
+                TestRoot + "/ProjectConfig/Atlas/AtlasRules",
+                created.RuleAssetFolder);
+            Assert.IsTrue(AssetDatabase.IsValidFolder(created.RuleAssetFolder));
+        }
+
+        [Test]
+        public void SettingsAssetMovedWithinAssets_RemainsDiscoverable()
+        {
+            AtlasPipeline.SettingsAssetPathOverride = null;
+            AtlasPipeline.DefaultRuleFolderOverride = null;
+            AtlasPipeline.InvalidateCache();
+            AtlasPipelineSettings created =
+                AtlasPipeline.CreateDefaultSettingsAsset(TestSettingsPath);
+
+            Assert.IsNotNull(created);
+            Assert.IsTrue(AssetDatabase.IsValidFolder(TestRoot));
+            AssetDatabase.CreateFolder(TestRoot, "Moved");
+            string moveError = AssetDatabase.MoveAsset(
+                TestSettingsPath,
+                MovedSettingsPath);
+            Assert.IsEmpty(moveError);
+            AtlasPipeline.InvalidateCache();
+
+            Assert.IsTrue(AtlasPipeline.IsConfigured);
+            Assert.AreEqual(MovedSettingsPath, AtlasPipeline.SettingsAssetPath);
+            Assert.IsNotNull(AtlasPipeline.TryGetSettings());
+        }
+
+        [Test]
+        public void MultipleSettingsAssets_AreRejected()
+        {
+            AtlasPipeline.SettingsAssetPathOverride = null;
+            AtlasPipeline.DefaultRuleFolderOverride = null;
+            AtlasPipeline.InvalidateCache();
+            AtlasPipelineSettings created =
+                AtlasPipeline.CreateDefaultSettingsAsset(CustomSettingsPath);
+
+            Assert.IsNotNull(created);
+            var duplicate =
+                ScriptableObject.CreateInstance<AtlasPipelineSettings>();
+            AssetDatabase.CreateAsset(
+                duplicate,
+                TestRoot + "/DuplicateAtlasPipelineSettings.asset");
+            AssetDatabase.SaveAssets();
+            AtlasPipeline.InvalidateCache();
+
+            Assert.IsFalse(AtlasPipeline.IsConfigured);
+            Assert.IsNull(AtlasPipeline.TryGetSettings());
+            StringAssert.Contains(
+                "Multiple AtlasPipelineSettings assets",
+                AtlasPipeline.SettingsLookupError);
+        }
+
+        [Test]
+        public void InvalidManifestPath_BlocksBuildValidation()
+        {
+            AtlasPipeline.CreateDefaultSettingsAsset();
+            AtlasPipelineSettings settings = AtlasPipeline.Settings;
+            var serialized = new SerializedObject(settings);
+            serialized.FindProperty("manifestPath").stringValue =
+                "ProjectSettings/AtlasManifest.txt";
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+
+            System.Collections.Generic.IReadOnlyList<string> errors =
+                AtlasPipeline.ValidateForBuild();
+
+            CollectionAssert.Contains(
+                errors,
+                "Atlas manifest path 'ProjectSettings/AtlasManifest.txt' is invalid. "
+                + "Use a project-relative file path under Assets.");
+        }
+
+        [Test]
+        public void ManifestPathOverride_IsExposedByPipeline()
+        {
+            AtlasPipeline.CreateDefaultSettingsAsset();
+            AtlasPipelineSettings settings = AtlasPipeline.Settings;
+            const string customManifestPath =
+                TestRoot + "/Build/AtlasPipelineManifest.txt";
+            var serialized = new SerializedObject(settings);
+            serialized.FindProperty("manifestPath").stringValue =
+                customManifestPath;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+
+            Assert.AreEqual(customManifestPath, AtlasPipeline.ManifestPath);
+        }
+
+        [Test]
+        public void PathGuids_FollowMovedManifestAndRuleFolder()
+        {
+            AtlasPipeline.CreateDefaultSettingsAsset();
+            AtlasPipelineSettings settings = AtlasPipeline.Settings;
+
+            string originalRules = TestRoot + "/OriginalRules";
+            string movedRules = TestRoot + "/MovedRules";
+            AssetDatabase.CreateFolder(TestRoot, "OriginalRules");
+            string rulesGuid = AssetDatabase.AssetPathToGUID(originalRules);
+
+            string originalManifest = TestRoot + "/Manifest.txt";
+            string movedManifest = TestRoot + "/MovedManifest.txt";
+            string projectRoot =
+                Path.GetDirectoryName(Application.dataPath);
+            File.WriteAllText(
+                Path.Combine(
+                    projectRoot,
+                    originalManifest.Replace('/', Path.DirectorySeparatorChar)),
+                "test");
+            AssetDatabase.ImportAsset(originalManifest);
+            string manifestGuid =
+                AssetDatabase.AssetPathToGUID(originalManifest);
+
+            var serialized = new SerializedObject(settings);
+            serialized.FindProperty("ruleAssetFolder").stringValue =
+                originalRules;
+            serialized.FindProperty("ruleAssetFolderGuid").stringValue =
+                rulesGuid;
+            serialized.FindProperty("manifestPath").stringValue =
+                originalManifest;
+            serialized.FindProperty("manifestGuid").stringValue =
+                manifestGuid;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            Assert.IsEmpty(AssetDatabase.MoveAsset(originalRules, movedRules));
+            Assert.IsEmpty(
+                AssetDatabase.MoveAsset(originalManifest, movedManifest));
+
+            Assert.AreEqual(movedRules, settings.NormalizedRuleAssetFolder);
+            Assert.AreEqual(movedManifest, settings.NormalizedManifestPath);
+        }
+
+        [Test]
+        public void MissingOutputFolder_AddsBuildWarning()
+        {
+            AtlasPipeline.CreateDefaultSettingsAsset();
+            AtlasPipelineSettings settings = AtlasPipeline.Settings;
+            string missingOutput = TestRoot + "/MissingOutput";
+            var serialized = new SerializedObject(settings);
+            serialized.FindProperty("outputAtlasFolder").stringValue =
+                missingOutput;
+            serialized.FindProperty("outputAtlasFolderGuid").stringValue =
+                string.Empty;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            var warnings = new List<string>();
+            AtlasPipeline.ValidateForBuild(
+                includeNameScan: false,
+                warnings: warnings);
+
+            Assert.IsTrue(
+                warnings.Exists(
+                    warning => warning.IndexOf(
+                        $"Output atlas folder '{missingOutput}' does not exist yet.",
+                        StringComparison.Ordinal) >= 0));
         }
 
         [Test]

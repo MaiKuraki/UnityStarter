@@ -82,6 +82,28 @@ namespace Build.Pipeline.Editor
                 count++;
             }
 
+            foreach (AtlasPipelineProviderDescriptor provider in
+                     atlasPipelineProviderDescriptors)
+            {
+                if (!descriptor.ConfigurationType.IsAssignableFrom(
+                        provider.ConfigurationType))
+                {
+                    continue;
+                }
+
+                int capturedIndex = stepIndex;
+                Type capturedType = provider.ConfigurationType;
+                string capturedName = provider.DisplayName;
+                menu.AddItem(
+                    new GUIContent(provider.DisplayName),
+                    on: false,
+                    () => CreateStepConfiguration(
+                        capturedIndex,
+                        capturedType,
+                        capturedName));
+                count++;
+            }
+
             if (count == 0)
             {
                 menu.AddDisabledItem(new GUIContent("No concrete configuration types are installed"));

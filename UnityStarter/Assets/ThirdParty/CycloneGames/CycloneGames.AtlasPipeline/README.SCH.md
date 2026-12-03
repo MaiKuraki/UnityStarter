@@ -2,9 +2,9 @@
 
 [English](README.md) | 简体中文
 
-面向 Unity 2022.3+ 的数据驱动 Sprite 导入与 `SpriteAtlas`（V2）生成管线。为大型 2D 项目设计：确定性输出、增量索引、批量友好的资产编辑、零分配热路径、构建期校验。
+Unity 2022.3+ 编辑器管线，用于数据驱动 Sprite 导入与 `SpriteAtlas`（V2）生成。支持增量索引、批量资产编辑、确定性输出与构建校验。
 
-## 核心特性
+## 功能
 
 - **数据驱动规则**：`AtlasImportRule` 把一个源目录映射为精灵导入设置（分平台格式、压缩、mipmap、像素风）与图集策略（`PerSourceFolder` / `PerChildFolder` / `PerSprite` / `None`）。规则存于项目自有的 `AtlasPipelineSettings` 资产，不写在代码里。
 - **单次导入**：设置在 `OnPreprocessTexture` 里应用，postprocessor 从不强制重导入，无导入循环。
@@ -17,15 +17,15 @@
 
 ## 安装
 
-本仓库以嵌入式包形式置于 `Packages/`：
+本仓库中的包位于：
 
-```json
-"com.cyclone-games.atlas-pipeline": "file:CycloneGames.AtlasPipeline"
+```text
+Assets/ThirdParty/CycloneGames/CycloneGames.AtlasPipeline
 ```
 
-作为独立 UPM 分发时，把 `CycloneGames.AtlasPipeline` 目录拷进目标项目的 `Packages/`，或作为 git 依赖托管。包无外部依赖。
-
-**直接放 `Assets/` 下使用也支持**：把管线目录（含 asmdef）放到 `Assets/` 任意位置，然后在 *Scripting Define Symbols* 里手动加 `BUILD_PIPELINE_HAS_ATLAS_PIPELINE`，构建集成才会编译。UPM 形式无需此步骤——完整条件编译矩阵见构建集成 README。注意不要同时保留 `Assets/` 和 `Packages/` 两份拷贝（程序集重名会冲突）。
+可以通过 Git UPM 依赖引用，也可以把包目录放入 `Packages/`。包依赖
+`com.cyclone-games.logging`。也支持把源码放在 `Assets/` 下；不要在 `Assets/` 和
+`Packages/` 同时保留两份，否则程序集重名。
 
 ## 快速上手
 
@@ -34,16 +34,42 @@
 
 1. 打开 `Tools/CycloneGames/Atlas Pipeline/Open Atlas Pipeline`。
 2. 在引导面板中点击 **Create Default Configuration**，或使用
-   `Tools/CycloneGames/Atlas Pipeline/Create Default Configuration` 菜单。
-3. 该操作写入 `Assets/Settings/AtlasPipelineSettings.asset`，并在
-   `Assets/Settings/AtlasRules/` 下生成默认的 `UI`、`Scene` 规则。请一并提交，让 CI 与团队成员
-   使用同一份配置。
+   `Tools/CycloneGames/Atlas Pipeline/Create Default Configuration` 菜单。需要把设置资产放到
+   `Assets/` 下其他目录时，使用 **Create at Custom Path...**。
+3. 默认设置写入 `Assets/Editor/AtlasPipeline/AtlasPipelineSettings.asset`，并把
+   `Assets/Editor/AtlasPipeline/AtlasPipelineManifest.txt` 与
+   `Assets/Editor/AtlasPipeline/AtlasRules` 保存到该资产。自定义设置路径会生成相邻的默认路径。
+   请提交设置资产、Manifest 与规则资产。
 4. 配置导入规则（从 Project 视图拖入源文件夹）。
 5. `Apply Importers` 写入导入设置、`Rebuild Index` 重扫索引、`Regenerate Atlases` 重建全部图集。
+
+选中设置资产后，可以在自定义 Inspector 中编辑管线行为、项目路径、命名、打包默认值、规则资产和排除目录。逐条规则编辑仍使用管线窗口。
 
 图集输出目录由设置资产中的 `Output Atlas Folder` 指定。
 
 删除设置资产即可停用管线。
+
+## 项目路径
+
+项目中只能有一个 `AtlasPipelineSettings` 资产。包会按类型在 `Assets/` 下查找它，因此移动
+设置资产不会中断管线。
+
+设置、规则和 Manifest 属于仅编辑器使用的配置，应放在 `Editor` 目录下。默认位置是
+`Assets/Editor/AtlasPipeline`。生成后的 Atlas 输出与这些配置分离，可以被 Player 或内容
+Provider 打包。
+
+Manifest 与目录路径通过 Inspector 选择。路径同时保存 GUID 和项目相对路径；资源移动或
+重命名后优先按 GUID 解析新路径。所有路径必须位于 `Assets/` 下。
+
+`Output Atlas Folder` 使用 Folder ObjectField。若目录尚不存在，可点击
+`Create Current Folder` 立即创建；Atlas 生成阶段也会按需创建，因此全新的 CI 工作区不需要
+提交空目录。
+
+| 路径 | 配置方式 |
+| --- | --- |
+| 设置资产 | `Assets/` 下任意位置；默认 `Assets/Editor/AtlasPipeline/AtlasPipelineSettings.asset` |
+| Manifest | 设置资产中的 `Manifest Path`；默认 `Assets/Editor/AtlasPipeline/AtlasPipelineManifest.txt` |
+| 规则资产 | `Assets/` 下任意位置；`Default Rule Folder` 只用于新建规则和旧规则迁移 |
 
 ## 运行时提取（DynamicAtlas）
 
@@ -77,7 +103,9 @@
 Assets/Build/Editor/BuildPipeline/Integrations/AtlasPipeline/
 ```
 
-注册 `cyclonegames-atlas-pipeline` 构建步骤，且仅在包存在时编译（通过 `com.cyclone-games.atlas-pipeline` 的 `versionDefines` 守卫）。把它加进 `BuildData.asset` 的 recipe，作为 `asset-content` 的前置依赖。
+它为通用 `atlas-pipeline` 步骤注册 CycloneGames Provider。Adapter 通过反射解析本包，因此
+集成程序集不引用 `CycloneGames.AtlasPipeline.Editor`。在 `BuildData.asset` 中添加 Invocation，
+并让消费 Atlas 输出的 `asset-content` 或 `player` Invocation 依赖它。
 
 ## 测试
 
@@ -87,4 +115,5 @@ EditMode 测试（NUnit）在 `Tests/Editor/`，覆盖纯逻辑：命名策略�
 
 - 程序集：`CycloneGames.AtlasPipeline.Editor`
 - 命名空间：`CycloneGames.AtlasPipeline`
-- 设置资产（项目自有）：`Assets/Settings/AtlasPipelineSettings.asset`
+- 设置资产（项目自有）：`Assets/` 下唯一一份，默认
+  `Assets/Editor/AtlasPipeline/AtlasPipelineSettings.asset`

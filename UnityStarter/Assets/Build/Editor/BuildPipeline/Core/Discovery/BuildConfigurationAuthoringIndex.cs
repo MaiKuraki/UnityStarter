@@ -379,6 +379,24 @@ namespace Build.Pipeline.Editor
                     }
                 }
 
+                foreach (AtlasPipelineProviderDescriptor provider in
+                         AtlasPipelineBuildAdapterRegistry.GetProviderDescriptors())
+                {
+                    if (provider.ConfigurationType == type)
+                    {
+                        ApplyCatalogEntry(
+                            provider.DisplayName,
+                            provider.Description,
+                            "atlas-pipeline provider '"
+                            + provider.ProviderId
+                            + "'",
+                            ref title,
+                            ref purpose,
+                            ref ownerLabel);
+                        return;
+                    }
+                }
+
                 foreach (PlayerBuildExtensionDescriptor extension in
                          PlayerBuildExtensionRegistry.GetDescriptors())
                 {

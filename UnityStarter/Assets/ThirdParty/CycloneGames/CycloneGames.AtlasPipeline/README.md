@@ -2,9 +2,9 @@
 
 [English | 简体中文](README.SCH.md)
 
-Data-driven sprite import and `SpriteAtlas` (V2) generation pipeline for Unity 2022.3+. Designed for large 2D projects: deterministic output, incremental indexing, batch-friendly asset editing, zero-allocation hot paths, and build-time validation.
+Editor pipeline for data-driven sprite import and `SpriteAtlas` (V2) generation in Unity 2022.3+. It supports incremental indexing, batched asset editing, deterministic output, and build validation.
 
-## Highlights
+## Features
 
 - **Data-driven rules** — `AtlasImportRule` maps a source folder to sprite import settings (per-platform formats, compression, mipmaps, pixel art) and an atlas strategy (`PerSourceFolder` / `PerChildFolder` / `PerSprite` / `None`). Rules live in a project-owned `AtlasPipelineSettings` asset, not in code.
 - **Single-pass import** — settings are applied in `OnPreprocessTexture`; the postprocessor never force-reimports, so there is no import loop.
@@ -17,15 +17,13 @@ Data-driven sprite import and `SpriteAtlas` (V2) generation pipeline for Unity 2
 
 ## Installation
 
-This repository embeds the package in `Packages/`:
+In this repository the package is stored at:
 
-```json
-"com.cyclone-games.atlas-pipeline": "file:CycloneGames.AtlasPipeline"
+```text
+Assets/ThirdParty/CycloneGames/CycloneGames.AtlasPipeline
 ```
 
-For a standalone UPM distribution, copy the `CycloneGames.AtlasPipeline` folder into your project's `Packages/` directory or host it as a git dependency. The package has no external dependencies.
-
-**Using the folder directly under `Assets/`** is also supported: place the pipeline folder (including its asmdef) anywhere under `Assets/`, then add `BUILD_PIPELINE_HAS_ATLAS_PIPELINE` to *Scripting Define Symbols* so the build integration compiles. The UPM form needs no such step — see the build integration README for the full conditional-compilation matrix. Do not keep both an `Assets/` copy and a `Packages/` copy at the same time (duplicate assembly names conflict).
+Consume it as a Git UPM dependency or copy the package folder into `Packages/`. The package depends on `com.cyclone-games.logging`. Source under `Assets/` is also supported. Do not keep both an `Assets/` copy and a `Packages/` copy because duplicate assembly names conflict.
 
 ## Getting Started
 
@@ -34,16 +32,43 @@ skips the build step; the package writes nothing under `Assets/`.
 
 1. Open `Tools/CycloneGames/Atlas Pipeline/Open Atlas Pipeline`.
 2. Press **Create Default Configuration** in the setup panel, or use
-   `Tools/CycloneGames/Atlas Pipeline/Create Default Configuration`.
-3. The setup writes `Assets/Settings/AtlasPipelineSettings.asset` and the default `UI` / `Scene`
-   rules under `Assets/Settings/AtlasRules/`. Commit them so CI and teammates use the same
-   configuration.
+   `Tools/CycloneGames/Atlas Pipeline/Create Default Configuration`. Use
+   **Create at Custom Path...** when the settings asset must live elsewhere under `Assets/`.
+3. A default setup writes `Assets/Editor/AtlasPipeline/AtlasPipelineSettings.asset` and stores
+   `Assets/Editor/AtlasPipeline/AtlasPipelineManifest.txt` and
+   `Assets/Editor/AtlasPipeline/AtlasRules` in that asset. A custom settings path derives adjacent
+   defaults. Commit the settings asset, manifest, and rule assets.
 4. Configure import rules (drag source folders from the Project view).
 5. Use `Apply Importers` to write import settings, `Rebuild Index` to rescan, and `Regenerate Atlases` to (re)build every configured atlas.
 
-Atlases are generated into `Assets/Settings`-adjacent content folders — the exact location is configured by `Output Atlas Folder` in the settings asset.
+Select the settings asset to edit pipeline behavior, project paths, naming, packing defaults, rule assets, and exclusions in its custom Inspector. Use the pipeline window for per-rule authoring.
+
+Atlases are written below `Output Atlas Folder` in the settings asset.
 
 Delete the settings asset to disable the pipeline.
+
+## Project Paths
+
+The project must contain exactly one `AtlasPipelineSettings` asset. The package finds it by type
+anywhere under `Assets/`, so it can be moved without breaking the pipeline.
+
+Settings, rule assets, and the manifest are editor-only configuration. Keep them below an `Editor`
+folder; the default is `Assets/Editor/AtlasPipeline`. The generated atlas output is separate and
+may be shipped by the Player or a content provider.
+
+Manifest and folder paths are selected through the Inspector. Each path is stored as a GUID plus a
+project-relative fallback path, so moving or renaming a referenced asset updates the resolved path.
+Paths must remain under `Assets/`.
+
+`Output Atlas Folder` uses a Folder ObjectField. If the selected folder does not exist yet,
+`Create Current Folder` creates it immediately. Atlas generation also creates it on demand so a
+fresh CI workspace does not require committed empty folders.
+
+| Path | Configuration |
+| --- | --- |
+| Settings asset | Any path under `Assets/`; default `Assets/Editor/AtlasPipeline/AtlasPipelineSettings.asset` |
+| Manifest | `Manifest Path` in the settings asset; default `Assets/Editor/AtlasPipeline/AtlasPipelineManifest.txt` |
+| Rule assets | Any path under `Assets/`; `Default Rule Folder` only controls new-rule creation and legacy migration |
 
 ## Runtime Extraction (DynamicAtlas)
 
@@ -77,7 +102,10 @@ The package itself has no dependency on the project's Build module. A thin `IBui
 Assets/Build/Editor/BuildPipeline/Integrations/AtlasPipeline/
 ```
 
-It registers the `cyclonegames-atlas-pipeline` build step and compiles only while the package is present (guarded by a `versionDefines` on `com.cyclone-games.atlas-pipeline`). Add it to your `BuildData.asset` recipe as a prerequisite of `asset-content`.
+It registers the CycloneGames provider for the generic `atlas-pipeline` step. The adapter resolves
+this package by reflection, so the integration assembly does not reference
+`CycloneGames.AtlasPipeline.Editor`. Add the invocation to `BuildData.asset` and make the
+consuming `asset-content` or `player` invocation depend on it.
 
 ## Testing
 
@@ -87,4 +115,5 @@ EditMode tests (NUnit) live under `Tests/Editor/` and cover the pure logic: nami
 
 - Assembly: `CycloneGames.AtlasPipeline.Editor`
 - Namespace: `CycloneGames.AtlasPipeline`
-- Settings asset (project-owned): `Assets/Settings/AtlasPipelineSettings.asset`
+- Settings asset (project-owned): exactly one anywhere under `Assets/`; default path is
+  `Assets/Editor/AtlasPipeline/AtlasPipelineSettings.asset`

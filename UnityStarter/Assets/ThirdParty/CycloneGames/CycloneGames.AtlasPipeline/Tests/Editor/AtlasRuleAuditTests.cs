@@ -1,6 +1,9 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using CycloneGames.AtlasPipeline.Pure;
+using UnityEditor;
 
 namespace CycloneGames.AtlasPipeline.Tests
 {
@@ -23,7 +26,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             var registered = new List<string> { "guid-ui" };
             var onDisk = new List<KeyValuePair<string, string>>
             {
-                Disk("guid-ui", "Assets/Settings/AtlasRules/UI.asset"),
+                Disk("guid-ui", "Assets/Editor/AtlasPipeline/AtlasRules/UI.asset"),
             };
 
             IReadOnlyList<AtlasRuleAuditEntry> findings = AtlasRuleAuditor.Audit(registered, onDisk);
@@ -42,7 +45,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             var registered = new List<string> { "guid-ui", string.Empty, "guid-gone" };
             var onDisk = new List<KeyValuePair<string, string>>
             {
-                Disk("guid-ui", "Assets/Settings/AtlasRules/UI.asset"),
+                Disk("guid-ui", "Assets/Editor/AtlasPipeline/AtlasRules/UI.asset"),
             };
 
             IReadOnlyList<AtlasRuleAuditEntry> findings = AtlasRuleAuditor.Audit(registered, onDisk);
@@ -65,7 +68,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             var registered = new List<string> { "guid-ui", "guid-ui", "guid-ui" };
             var onDisk = new List<KeyValuePair<string, string>>
             {
-                Disk("guid-ui", "Assets/Settings/AtlasRules/UI.asset"),
+                Disk("guid-ui", "Assets/Editor/AtlasPipeline/AtlasRules/UI.asset"),
             };
 
             IReadOnlyList<AtlasRuleAuditEntry> findings = AtlasRuleAuditor.Audit(registered, onDisk);
@@ -86,8 +89,8 @@ namespace CycloneGames.AtlasPipeline.Tests
             var registered = new List<string> { "guid-ui" };
             var onDisk = new List<KeyValuePair<string, string>>
             {
-                Disk("guid-ui", "Assets/Settings/AtlasRules/UI.asset"),
-                Disk("guid-dead", "Assets/Settings/AtlasRules/Old.asset"),
+                Disk("guid-ui", "Assets/Editor/AtlasPipeline/AtlasRules/UI.asset"),
+                Disk("guid-dead", "Assets/Editor/AtlasPipeline/AtlasRules/Old.asset"),
             };
 
             IReadOnlyList<AtlasRuleAuditEntry> findings = AtlasRuleAuditor.Audit(registered, onDisk);
@@ -95,7 +98,9 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.AreEqual(1, findings.Count);
             Assert.AreEqual(AtlasRuleAuditKind.OrphanAsset, findings[0].Kind);
             Assert.AreEqual(-1, findings[0].SlotIndex);
-            Assert.AreEqual("Assets/Settings/AtlasRules/Old.asset", findings[0].AssetPath);
+            Assert.AreEqual(
+                "Assets/Editor/AtlasPipeline/AtlasRules/Old.asset",
+                findings[0].AssetPath);
         }
 
         /// <summary>
@@ -170,6 +175,30 @@ namespace CycloneGames.AtlasPipeline.Tests
             StringAssert.Contains("slot 3", text);
             StringAssert.Contains("Assets/R/Old.asset", text);
             StringAssert.Contains("has been kept", text);
+            StringAssert.Contains(
+                "Tools > CycloneGames > Atlas Pipeline > Delete Unregistered Rule Assets",
+                text);
+        }
+
+        [Test]
+        public void DeleteOrphanCommand_IsAvailableFromToolsOnly()
+        {
+            MethodInfo command = typeof(AtlasPipeline).GetMethod(
+                "DeleteOrphanRuleAssetsMenu",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.NotNull(command);
+            string[] menuPaths = command
+                .GetCustomAttributes(typeof(MenuItem), inherit: false)
+                .Cast<MenuItem>()
+                .Select(item => item.menuItem)
+                .ToArray();
+
+            CollectionAssert.Contains(
+                menuPaths,
+                "Tools/CycloneGames/Atlas Pipeline/Delete Unregistered Rule Assets");
+            CollectionAssert.DoesNotContain(
+                menuPaths,
+                "Assets/CycloneGames Atlas Pipeline/Delete Unregistered Rule Assets");
         }
     }
 }

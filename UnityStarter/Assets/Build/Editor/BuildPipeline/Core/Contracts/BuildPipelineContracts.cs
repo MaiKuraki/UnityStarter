@@ -21,6 +21,7 @@ namespace Build.Pipeline.Editor
     {
         public const string HotUpdate = "hot-update";
         public const string AssetContent = "asset-content";
+        public const string AtlasPipeline = "atlas-pipeline";
         public const string Player = "player";
     }
 
@@ -642,6 +643,8 @@ namespace Build.Pipeline.Editor
     {
         private readonly Dictionary<string, IHotUpdateBuildAdapter> hotUpdateAdapters =
             new Dictionary<string, IHotUpdateBuildAdapter>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, IAtlasPipelineBuildAdapter> atlasPipelineAdapters =
+            new Dictionary<string, IAtlasPipelineBuildAdapter>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, IAssetContentBuildAdapter> assetContentAdapters =
             new Dictionary<string, IAssetContentBuildAdapter>(StringComparer.OrdinalIgnoreCase);
         private readonly List<AssetContentInvocationResult> contentResults =
@@ -893,6 +896,47 @@ namespace Build.Pipeline.Editor
                 }
 
                 hotUpdateAdapters.Add(cacheKey, adapter);
+            }
+
+            return adapter;
+        }
+
+        public IAtlasPipelineBuildAdapter ResolveAtlasPipelineAdapter(
+            BuildStepInvocation invocation)
+        {
+            if (invocation == null)
+            {
+                throw new ArgumentNullException(nameof(invocation));
+            }
+
+            AtlasPipelineBuildConfiguration configuration =
+                invocation.GetRequiredConfiguration<AtlasPipelineBuildConfiguration>();
+            string providerId = configuration.ProviderId?.Trim();
+            if (string.IsNullOrWhiteSpace(providerId))
+            {
+                throw new InvalidOperationException(
+                    $"Atlas Pipeline invocation '{invocation.InvocationId}' returned "
+                    + "an empty provider id.");
+            }
+
+            string cacheKey = invocation.InvocationId;
+            if (!atlasPipelineAdapters.TryGetValue(
+                    cacheKey,
+                    out IAtlasPipelineBuildAdapter adapter))
+            {
+                ThrowIfSealedForPublication(nameof(ResolveAtlasPipelineAdapter));
+                adapter = AtlasPipelineBuildAdapterRegistry.ResolveAdapter(providerId);
+                if (adapter != null
+                    && configuration.GetType() != adapter.ConfigurationType)
+                {
+                    throw new InvalidOperationException(
+                        $"Atlas Pipeline provider '{providerId}' expects "
+                        + $"{adapter.ConfigurationType.Name}, but invocation "
+                        + $"'{invocation.InvocationId}' references "
+                        + $"{configuration.GetType().Name}.");
+                }
+
+                atlasPipelineAdapters.Add(cacheKey, adapter);
             }
 
             return adapter;

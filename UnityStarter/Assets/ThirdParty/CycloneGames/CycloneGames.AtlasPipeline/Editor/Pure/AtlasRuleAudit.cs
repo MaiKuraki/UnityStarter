@@ -170,9 +170,9 @@ namespace CycloneGames.AtlasPipeline.Pure
                             .Append("' exists on disk but is not registered. Its rules have no "
                                     + "effect. The file has been kept — removing the list entry was "
                                     + "an unregister, not a delete — so register it again, or "
-                                    + "delete it via 'Assets > CycloneGames Atlas Pipeline > "
+                                    + "delete it via 'Tools > CycloneGames > Atlas Pipeline > "
                                     + "Delete Unregistered Rule Assets' (asks for confirmation) or "
-                                    + "in the Project window.");
+                                    + "remove the asset in the Project window.");
                         break;
                 }
             }

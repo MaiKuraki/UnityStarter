@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
 using UnityEngine;
 
 namespace CycloneGames.AtlasPipeline
@@ -10,12 +12,33 @@ namespace CycloneGames.AtlasPipeline
     /// </summary>
     public sealed class AtlasPipelineSettings : ScriptableObject
     {
-        public const string DefaultAssetPath = "Assets/Settings/AtlasPipelineSettings.asset";
+        /// <summary>
+        /// Editor-only project configuration. Atlas output is configured separately and remains
+        /// available to Player and content builds.
+        /// </summary>
+        public const string DefaultConfigurationFolder = "Assets/Editor/AtlasPipeline";
+        public const string DefaultAssetPath =
+            DefaultConfigurationFolder + "/AtlasPipelineSettings.asset";
+        public const string DefaultManifestPath =
+            DefaultConfigurationFolder + "/AtlasPipelineManifest.txt";
+        public const string DefaultRuleAssetFolder =
+            DefaultConfigurationFolder + "/AtlasRules";
 
         [SerializeField] private int schemaVersion = 2;
         [SerializeField] private bool autoImport = true;
         [SerializeField] private bool autoGenerateAtlases = true;
+        [HideInInspector]
+        [SerializeField] private string manifestPath = DefaultManifestPath;
+        [HideInInspector]
+        [SerializeField] private string manifestGuid = string.Empty;
+        [HideInInspector]
+        [SerializeField] private string ruleAssetFolder = DefaultRuleAssetFolder;
+        [HideInInspector]
+        [SerializeField] private string ruleAssetFolderGuid = string.Empty;
+        [HideInInspector]
         [SerializeField] private string outputAtlasFolder = "Assets/Atlas";
+        [HideInInspector]
+        [SerializeField] private string outputAtlasFolderGuid = string.Empty;
         [SerializeField] private int atlasPadding = 4;
         [SerializeField] private bool enableRotation = true;
         [SerializeField] private bool enableTightPacking = true;
@@ -85,7 +108,26 @@ namespace CycloneGames.AtlasPipeline
         public int SchemaVersion => schemaVersion;
         public bool AutoImport => autoImport;
         public bool AutoGenerateAtlases => autoGenerateAtlases;
-        public string OutputAtlasFolder => outputAtlasFolder ?? DefaultOutputAtlasFolder;
+        public string ManifestPath => ResolveStablePath(
+            manifestGuid,
+            manifestPath,
+            DefaultManifestPath);
+        public string NormalizedManifestPath => NormalizeProjectAssetPath(ManifestPath);
+        public bool IsManifestPathValid =>
+            IsProjectAssetPath(NormalizedManifestPath)
+            && !string.IsNullOrEmpty(Path.GetExtension(NormalizedManifestPath));
+        public string RuleAssetFolder => ResolveStablePath(
+            ruleAssetFolderGuid,
+            ruleAssetFolder,
+            DefaultRuleAssetFolder);
+        public string NormalizedRuleAssetFolder =>
+            NormalizeProjectAssetPath(RuleAssetFolder);
+        public bool IsRuleAssetFolderValid =>
+            IsProjectAssetPath(NormalizedRuleAssetFolder);
+        public string OutputAtlasFolder => ResolveStablePath(
+            outputAtlasFolderGuid,
+            outputAtlasFolder,
+            DefaultOutputAtlasFolder);
         public int AtlasPadding => atlasPadding;
         public bool EnableRotation => enableRotation;
         public bool EnableTightPacking => enableTightPacking;
@@ -188,18 +230,30 @@ namespace CycloneGames.AtlasPipeline
         private void OnValidate()
         {
             _resolvedRules = null;
+            SynchronizeStablePaths();
         }
 
         private const string DefaultOutputAtlasFolder = "Assets/Atlas";
 
-        public static AtlasPipelineSettings CreateDefault()
+        public static AtlasPipelineSettings CreateDefault(
+            string manifestAssetPath = null,
+            string ruleAssetPath = null)
         {
             var settings = CreateInstance<AtlasPipelineSettings>();
             settings.name = "AtlasPipelineSettings";
             settings.schemaVersion = 2;
             settings.autoImport = true;
             settings.autoGenerateAtlases = true;
+            settings.manifestPath = string.IsNullOrWhiteSpace(manifestAssetPath)
+                ? DefaultManifestPath
+                : manifestAssetPath;
+            settings.manifestGuid = string.Empty;
+            settings.ruleAssetFolder = string.IsNullOrWhiteSpace(ruleAssetPath)
+                ? DefaultRuleAssetFolder
+                : ruleAssetPath;
+            settings.ruleAssetFolderGuid = string.Empty;
             settings.outputAtlasFolder = DefaultOutputAtlasFolder;
+            settings.outputAtlasFolderGuid = string.Empty;
             settings.atlasPadding = 4;
             settings.enableRotation = true;
             settings.enableTightPacking = true;
@@ -257,5 +311,136 @@ namespace CycloneGames.AtlasPipeline
             !string.IsNullOrEmpty(NormalizedOutputAtlasFolder)
             && NormalizedOutputAtlasFolder.StartsWith("Assets/", StringComparison.Ordinal)
             && !NormalizedOutputAtlasFolder.EndsWith("/", StringComparison.Ordinal);
+
+        internal void BindResolvedPathGuids()
+        {
+            bool changed = false;
+            changed |= BindGuidFromPath(
+                ref manifestGuid,
+                NormalizedManifestPath);
+            changed |= BindGuidFromPath(
+                ref ruleAssetFolderGuid,
+                NormalizedRuleAssetFolder);
+            changed |= BindGuidFromPath(
+                ref outputAtlasFolderGuid,
+                NormalizeProjectAssetPath(OutputAtlasFolder));
+            if (changed)
+            {
+                EditorUtility.SetDirty(this);
+            }
+        }
+
+        private void SynchronizeStablePaths()
+        {
+            bool changed = false;
+            changed |= SyncPathFromGuid(ref manifestPath, manifestGuid);
+            changed |= SyncPathFromGuid(
+                ref ruleAssetFolder,
+                ruleAssetFolderGuid);
+            changed |= SyncPathFromGuid(
+                ref outputAtlasFolder,
+                outputAtlasFolderGuid);
+            changed |= BindGuidFromPath(
+                ref manifestGuid,
+                NormalizeProjectAssetPath(manifestPath));
+            changed |= BindGuidFromPath(
+                ref ruleAssetFolderGuid,
+                NormalizeProjectAssetPath(ruleAssetFolder));
+            changed |= BindGuidFromPath(
+                ref outputAtlasFolderGuid,
+                NormalizeProjectAssetPath(outputAtlasFolder));
+            if (changed)
+            {
+                EditorUtility.SetDirty(this);
+            }
+        }
+
+        private static string ResolveStablePath(
+            string assetGuid,
+            string serializedPath,
+            string defaultPath)
+        {
+            if (!string.IsNullOrWhiteSpace(assetGuid))
+            {
+                string guidPath = AssetDatabase.GUIDToAssetPath(assetGuid);
+                if (!string.IsNullOrWhiteSpace(guidPath))
+                {
+                    return NormalizeProjectAssetPath(guidPath);
+                }
+            }
+
+            return string.IsNullOrWhiteSpace(serializedPath)
+                ? defaultPath
+                : serializedPath;
+        }
+
+        private static bool SyncPathFromGuid(
+            ref string serializedPath,
+            string assetGuid)
+        {
+            if (string.IsNullOrWhiteSpace(assetGuid))
+            {
+                return false;
+            }
+
+            string resolved = AssetDatabase.GUIDToAssetPath(assetGuid);
+            if (string.IsNullOrWhiteSpace(resolved))
+            {
+                return false;
+            }
+
+            resolved = NormalizeProjectAssetPath(resolved);
+            if (string.Equals(
+                    serializedPath,
+                    resolved,
+                    StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            serializedPath = resolved;
+            return true;
+        }
+
+        private static bool BindGuidFromPath(
+            ref string assetGuid,
+            string serializedPath)
+        {
+            if (string.IsNullOrWhiteSpace(serializedPath)
+                || !serializedPath.StartsWith(
+                    "Assets/",
+                    StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            string resolvedGuid = AssetDatabase.AssetPathToGUID(serializedPath);
+            if (string.IsNullOrWhiteSpace(resolvedGuid)
+                || string.Equals(
+                    assetGuid,
+                    resolvedGuid,
+                    StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            assetGuid = resolvedGuid;
+            return true;
+        }
+
+        private static string NormalizeProjectAssetPath(string value)
+        {
+            return (value ?? string.Empty)
+                .Replace('\\', '/')
+                .Trim()
+                .TrimEnd('/');
+        }
+
+        private static bool IsProjectAssetPath(string value)
+        {
+            return !string.IsNullOrEmpty(value)
+                && value.StartsWith("Assets/", StringComparison.Ordinal)
+                && value.Length > "Assets/".Length;
+        }
     }
 }
