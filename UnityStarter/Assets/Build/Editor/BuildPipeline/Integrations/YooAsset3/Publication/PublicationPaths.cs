@@ -1,59 +1,29 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using Build.Pipeline.Editor;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace Build.Pipeline.Integrations.YooAsset3.Publication
 {
-    internal static class PublicationConstants
-    {
-        internal const string PublicationIdPrefix = "asset-content:yooasset:";
-        internal const string StateRootRelativePath = ".buildpipeline/transactions/yooasset3";
-
-        internal const string JournalDocumentType = "yooasset-publication-transaction";
-        internal const int MaximumJournalBytes = 1024 * 1024;
-        internal const int MaximumOperationCount = 512;
-        internal const int MaximumCopiedEntries = 250000;
-        internal const int MaximumCopyDepth = 64;
-        internal const long MaximumCopiedBytes = 256L * 1024L * 1024L * 1024L;
-        internal const long MaximumSiblingMetaBytes = 1024L * 1024L;
-        internal const string ActiveJournalFileName = "active.json";
-        internal const string StagePrefix = ".yoo-stage-";
-        internal const string BackupPrefix = ".yoo-backup-";
-
-        internal const string PreparedPhase = "Prepared";
-        internal const string CommittingPhase = "Committing";
-        internal const string RollingBackPhase = "RollingBack";
-        internal const string RollbackRefreshPendingPhase = "RollbackRefreshPending";
-        internal const string ActivationRefreshPendingPhase = "ActivationRefreshPending";
-        internal const string DownstreamActivePhase = "DownstreamActive";
-        internal const string SourceQualificationSuspendingPhase = "SourceQualificationSuspending";
-        internal const string SourceQualificationSuspendedPhase = "SourceQualificationSuspended";
-        internal const string SourceQualificationResumingPhase = "SourceQualificationResuming";
-        internal const string AwaitingDecisionPhase = "AwaitingDecision";
-        internal const string RefreshPendingPhase = "RefreshPending";
-        internal const string CommittedPhase = "Committed";
-
-        internal const string PreparedState = "Prepared";
-        internal const string BackupPendingState = "BackupPending";
-        internal const string BackedUpState = "BackedUp";
-        internal const string InstalledState = "Installed";
-    }
-
     internal static class PublicationPaths
     {
-        public static string GetProviderStateRoot(string projectRoot)
+        private const string WorkDirectoryName = "work";
+        private const string BundledWorkDirectoryName = "bundled";
+        private const string UnusedBundledDirectoryName = "unused-bundled";
+        private const string SourceQualificationDirectoryName = "source-qualification";
+        private const string InstalledDirectoryName = "installed";
+        private const string InstalledMetaFileName = "installed.meta";
+        private const string OriginalMetaFileName = "original.meta";
+        private const string OperationIndexFormat = "D3";
+
+        internal static string GetProviderStateRoot(string projectRoot)
         {
             return Path.GetFullPath(Path.Combine(
                 projectRoot,
-                PublicationConstants.StateRootRelativePath.Replace('/', Path.DirectorySeparatorChar)));
+                PublicationProtocol.StateRootRelativePath.Replace('/', Path.DirectorySeparatorChar)));
         }
 
-        public static string GetStateRoot(
+        internal static string GetStateRoot(
             string projectRoot,
             string invocationId)
         {
@@ -62,14 +32,19 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
                 NormalizeInvocationId(invocationId));
         }
 
+        internal static string GetStreamingAssetsRoot(string projectRoot)
+        {
+            return Path.GetFullPath(Path.Combine(projectRoot, "Assets", "StreamingAssets"));
+        }
+
         internal static string GetStateRelativePath(string invocationId)
         {
-            return PublicationConstants.StateRootRelativePath + "/" + NormalizeInvocationId(invocationId);
+            return PublicationProtocol.StateRootRelativePath + "/" + NormalizeInvocationId(invocationId);
         }
 
         internal static string GetPublicationId(string invocationId)
         {
-            return PublicationConstants.PublicationIdPrefix + NormalizeInvocationId(invocationId);
+            return PublicationProtocol.PublicationIdPrefix + NormalizeInvocationId(invocationId);
         }
 
         internal static string NormalizeInvocationId(string invocationId)
@@ -97,38 +72,72 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
             }
         }
 
-        internal static string GetSourceQualificationRoot(PublicationJournal value)
+        internal static string GetActiveJournalPath(string stateRoot)
         {
-        return Path.GetFullPath(Path.Combine(
-        value.workRoot,
-        "source-qualification"));
+            return Path.Combine(stateRoot, PublicationProtocol.ActiveJournalFileName);
+        }
+
+        internal static string GetWorkParent(string stateRoot)
+        {
+            return Path.GetFullPath(Path.Combine(stateRoot, WorkDirectoryName));
+        }
+
+        internal static string GetWorkRoot(string stateRoot, string transactionId)
+        {
+            return Path.GetFullPath(Path.Combine(GetWorkParent(stateRoot), transactionId));
+        }
+
+        internal static string GetOperationSuffix(string transactionId, int operationIndex)
+        {
+            return transactionId + "-" +
+                   operationIndex.ToString(OperationIndexFormat, CultureInfo.InvariantCulture);
+        }
+
+        internal static string GetBundledWorkDirectory(string workRoot, int packageIndex)
+        {
+            return Path.GetFullPath(Path.Combine(
+                workRoot,
+                BundledWorkDirectoryName,
+                packageIndex.ToString(OperationIndexFormat, CultureInfo.InvariantCulture)));
+        }
+
+        internal static string GetUnusedBundledWorkDirectory(string workRoot, string packageName)
+        {
+            return Path.Combine(workRoot, UnusedBundledDirectoryName, packageName);
+        }
+
+        internal static string GetSourceQualificationRoot(PublicationJournal journal)
+        {
+            return Path.GetFullPath(Path.Combine(
+                journal.workRoot,
+                SourceQualificationDirectoryName));
         }
 
         internal static SourceQualificationPaths GetSourceQualificationPaths(
-        PublicationJournal value,
-        int operationIndex)
+            PublicationJournal journal,
+            int operationIndex)
         {
-        string operationRoot = Path.GetFullPath(Path.Combine(
-        GetSourceQualificationRoot(value),
-        operationIndex.ToString("D3", CultureInfo.InvariantCulture)));
-        return new SourceQualificationPaths(
-        operationRoot,
-        Path.Combine(operationRoot, "installed"),
-        Path.Combine(operationRoot, "installed.meta"),
-        Path.Combine(operationRoot, "original.meta"));
+            string operationRoot = Path.GetFullPath(Path.Combine(
+                GetSourceQualificationRoot(journal),
+                operationIndex.ToString(OperationIndexFormat, CultureInfo.InvariantCulture)));
+            return new SourceQualificationPaths(
+                operationRoot,
+                Path.Combine(operationRoot, InstalledDirectoryName),
+                Path.Combine(operationRoot, InstalledMetaFileName),
+                Path.Combine(operationRoot, OriginalMetaFileName));
         }
 
         internal static void ValidateSourceQualificationPath(
-        PublicationJournal value,
-        string path)
+            PublicationJournal journal,
+            string path)
         {
-        if (!PublicationSafety.IsStrictDescendant(value.workRoot, path))
-        {
-        throw new InvalidOperationException(
-        $"YooAsset source qualification holding path escaped its transaction work root: '{path}'.");
-        }
+            if (!PublicationSafety.IsStrictDescendant(journal.workRoot, path))
+            {
+                throw new InvalidOperationException(
+                    $"YooAsset source qualification holding path escaped its transaction work root: '{path}'.");
+            }
 
-        PublicationSafety.ValidateNoPathRedirection(value.projectRoot, path);
+            PublicationSafety.ValidateNoPathRedirection(journal.projectRoot, path);
         }
     }
 }

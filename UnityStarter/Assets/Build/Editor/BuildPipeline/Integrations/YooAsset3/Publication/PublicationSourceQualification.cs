@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationConstants;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationProtocol;
 namespace Build.Pipeline.Integrations.YooAsset3.Publication
 {
     internal static class PublicationSourceQualification

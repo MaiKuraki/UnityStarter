@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Build.Data;
 using Build.Pipeline.Editor;
 using NUnit.Framework;
 using UnityEditor;
@@ -45,7 +46,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             Assert.That(
                 BuildConfigurationAssetFactory.ValidateConfigurationType(
-                    typeof(PlayerBuildConfiguration),
+                    typeof(PlayerBuildExtensionSelection),
                     out string error),
                 Is.True,
                 error);
@@ -83,7 +84,7 @@ namespace Build.Pipeline.Tests.Editor
             ScriptableObject assigned = null;
 
             bool created = BuildConfigurationAssetFactory.TryCreateAndAssign(
-                typeof(PlayerBuildConfiguration),
+                typeof(PlayerBuildExtensionSelection),
                 path,
                 instance => assigned = instance,
                 out ScriptableObject asset,
@@ -104,7 +105,7 @@ namespace Build.Pipeline.Tests.Editor
             string path = assetFolder + "/RolledBackPlayerConfig.asset";
 
             bool created = BuildConfigurationAssetFactory.TryCreateAndAssign(
-                typeof(PlayerBuildConfiguration),
+                typeof(PlayerBuildExtensionSelection),
                 path,
                 _ => throw new InvalidOperationException("simulated assignment failure"),
                 out _,
@@ -125,7 +126,7 @@ namespace Build.Pipeline.Tests.Editor
             WriteAsset(path, "  m_Script: {fileID: 0}\n");
 
             bool created = BuildConfigurationAssetFactory.TryCreateAndAssign(
-                typeof(PlayerBuildConfiguration),
+                typeof(PlayerBuildExtensionSelection),
                 path,
                 _ => { },
                 out _,
@@ -138,7 +139,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void ReverseIndex_ReportsUnwiredConfigurationAsOrphan()
         {
-            var configuration = ScriptableObject.CreateInstance<PlayerBuildConfiguration>();
+            var configuration = ScriptableObject.CreateInstance<PlayerBuildExtensionSelection>();
             string path = assetFolder + "/OrphanPlayerConfig.asset";
             AssetDatabase.CreateAsset(configuration, path);
             AssetDatabase.SaveAssets();
@@ -158,14 +159,14 @@ namespace Build.Pipeline.Tests.Editor
             string profilePath = assetFolder + "/Profile.asset";
             AssetDatabase.CreateAsset(profile, profilePath);
 
-            var configuration = ScriptableObject.CreateInstance<PlayerBuildConfiguration>();
+            var configuration = ScriptableObject.CreateInstance<PlayerBuildExtensionSelection>();
             string configurationPath = assetFolder + "/AssignedPlayerConfig.asset";
             AssetDatabase.CreateAsset(configuration, configurationPath);
 
             var serialized = new SerializedObject(profile);
             SerializedProperty invocations = serialized.FindProperty("recipeInvocations");
             Assert.That(invocations, Is.Not.Null);
-            SerializedProperty playerConfiguration = null;
+            SerializedProperty playerExtensionSelection = null;
             for (int index = 0; index < invocations.arraySize; index++)
             {
                 SerializedProperty entry = invocations.GetArrayElementAtIndex(index);
@@ -174,13 +175,13 @@ namespace Build.Pipeline.Tests.Editor
                         "player",
                         StringComparison.Ordinal))
                 {
-                    playerConfiguration = entry.FindPropertyRelative("configuration");
+                    playerExtensionSelection = entry.FindPropertyRelative("configuration");
                     break;
                 }
             }
 
-            Assert.That(playerConfiguration, Is.Not.Null, "Default profile must contain a player invocation.");
-            playerConfiguration.objectReferenceValue = configuration;
+            Assert.That(playerExtensionSelection, Is.Not.Null, "Default profile must contain a player invocation.");
+            playerExtensionSelection.objectReferenceValue = configuration;
             serialized.ApplyModifiedProperties();
             serialized.Dispose();
             AssetDatabase.SaveAssets();
@@ -218,6 +219,73 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(usage.IsRoot, Is.True);
             Assert.That(usage.IsWired, Is.True);
             Assert.That(usage.IsOrphan, Is.False);
+        }
+
+        [TestCase(
+            typeof(BuildData),
+            "CycloneGames/Build/Profiles/Build Profile",
+            "BuildData")]
+        [TestCase(
+            typeof(PlayerBuildExtensionSelection),
+            "CycloneGames/Build/Player Extensions/Selection",
+            "PlayerBuildExtensionSelection")]
+        [TestCase(
+            typeof(AddressablesBuildConfiguration),
+            "CycloneGames/Build/Content/Addressables",
+            "AddressablesBuildConfiguration")]
+        [TestCase(
+            typeof(YooAssetBuildConfiguration),
+            "CycloneGames/Build/Content/YooAsset",
+            "YooAssetBuildConfiguration")]
+        [TestCase(
+            typeof(HybridCLRBuildConfiguration),
+            "CycloneGames/Build/Hot Update/HybridCLR",
+            "HybridCLRBuildConfiguration")]
+        [TestCase(
+            typeof(HybridCLRObfuzBuildConfiguration),
+            "CycloneGames/Build/Hot Update/HybridCLR + Obfuz",
+            "HybridCLRObfuzBuildConfiguration")]
+        [TestCase(
+            typeof(AssetPathAuditConfiguration),
+            "CycloneGames/Build/Validation/Asset Path Audit",
+            "AssetPathAuditConfiguration")]
+        [TestCase(
+            typeof(DataTableValidationConfiguration),
+            "CycloneGames/Build/Validation/Data Table",
+            "DataTableValidationConfiguration")]
+        [TestCase(
+            typeof(VersionInfoData),
+            "CycloneGames/Build/Runtime/Version Info Data",
+            "VersionInfoData")]
+        public void CreateAssetMenu_UsesCanonicalPathAndMatchesScriptFile(
+            Type configurationType,
+            string expectedMenuName,
+            string expectedFileName)
+        {
+            var menu = (CreateAssetMenuAttribute)Attribute.GetCustomAttribute(
+                configurationType,
+                typeof(CreateAssetMenuAttribute));
+            Assert.That(menu, Is.Not.Null);
+            Assert.That(menu.menuName, Is.EqualTo(expectedMenuName));
+            Assert.That(menu.fileName, Is.EqualTo(expectedFileName));
+
+            ScriptableObject instance =
+                ScriptableObject.CreateInstance(configurationType);
+            try
+            {
+                MonoScript script = MonoScript.FromScriptableObject(instance);
+                Assert.That(script, Is.Not.Null);
+                string scriptPath = AssetDatabase.GetAssetPath(script);
+                Assert.That(scriptPath, Is.Not.Empty);
+                Assert.That(
+                    Path.GetFileNameWithoutExtension(scriptPath),
+                    Is.EqualTo(configurationType.Name),
+                    "Unity ScriptableObject class and script file names must match.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(instance);
+            }
         }
 
         private static void WriteAsset(string assetPath, string yaml)

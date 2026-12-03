@@ -1,11 +1,137 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using Build.Data;
 using Build.Pipeline.Editor;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace Build.Pipeline.Tests.Editor
 {
     public sealed class BuildInspectorUiTests
     {
+        [TestCase(
+            typeof(AssetPathAuditConfiguration),
+            typeof(AssetPathAuditConfigurationEditor))]
+        [TestCase(
+            typeof(PlayerBuildExtensionSelection),
+            typeof(PlayerBuildExtensionSelectionEditor))]
+        [TestCase(
+            typeof(VersionInfoData),
+            typeof(VersionInfoDataEditor))]
+        [TestCase(
+            typeof(AddressablesBuildConfiguration),
+            typeof(AddressablesBuildConfigurationEditor))]
+        [TestCase(
+            typeof(YooAssetBuildConfiguration),
+            typeof(YooAssetBuildConfigurationEditor))]
+        [TestCase(
+            typeof(HybridCLRBuildConfiguration),
+            typeof(HybridCLRBuildConfigurationEditor))]
+        [TestCase(
+            typeof(HybridCLRObfuzBuildConfiguration),
+            typeof(HybridCLRBuildConfigurationEditor))]
+        [TestCase(
+            typeof(CountingContentBuildConfiguration),
+            typeof(AssetContentBuildConfigurationEditor))]
+        [TestCase(
+            typeof(InspectorHotUpdateConfiguration),
+            typeof(HotUpdateBuildConfigurationEditor))]
+        [TestCase(
+            typeof(FakePlayerExtensionConfiguration),
+            typeof(PlayerBuildExtensionConfigurationEditor))]
+        [TestCase(
+            typeof(InspectorCryptographyConfiguration),
+            typeof(YooAssetCryptographyConfigurationEditor))]
+        public void EditorFactory_SelectsCanonicalBuildInspector(
+            Type assetType,
+            Type expectedEditorType)
+        {
+            ScriptableObject asset =
+                ScriptableObject.CreateInstance(assetType);
+            UnityEditor.Editor editor = UnityEditor.Editor.CreateEditor(asset);
+            try
+            {
+                Assert.That(editor, Is.TypeOf(expectedEditorType));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(editor);
+                UnityEngine.Object.DestroyImmediate(asset);
+            }
+        }
+
+        [Test]
+        public void HybridCLRBuildConfigurationEditor_TracksToolchainProvisioningField()
+        {
+            FieldInfo field = typeof(HybridCLRBuildConfigurationEditor).GetField(
+                "autoProvisionToolchain",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+
+            Assert.That(field, Is.Not.Null);
+        }
+
+        [Test]
+        public void HybridCLRBuildConfigurationEditor_IncludesParentAndChildSerializedFields()
+        {
+            InspectorChildConfig configuration =
+                ScriptableObject.CreateInstance<InspectorChildConfig>();
+            try
+            {
+                using (var serializedObject = new SerializedObject(configuration))
+                {
+                    string[] names = BuildInspectorSerializedFields
+                        .Collect(
+                            serializedObject,
+                            HybridCLRBuildConfiguration.AssemblyOutputGroupsPropertyName,
+                            HybridCLRBuildConfiguration.AOTDllOutputDirectoryPropertyName,
+                            HybridCLRBuildConfiguration.AutoProvisionToolchainPropertyName)
+                        .Select(property => property.name)
+                        .ToArray();
+
+                    Assert.That(names, Does.Contain("parentSpecificValue"));
+                    Assert.That(names, Does.Contain("childSpecificValue"));
+                    Assert.That(names, Does.Not.Contain("assemblyDefinitions"));
+                    Assert.That(names, Does.Not.Contain("assemblyOutputGroups"));
+                    Assert.That(names, Does.Not.Contain("autoProvisionToolchain"));
+                    Assert.That(names, Does.Not.Contain("m_Script"));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(configuration);
+            }
+        }
+
+        [TestCase(typeof(InspectorHotUpdateConfiguration), "providerSpecificValue")]
+        [TestCase(typeof(FakePlayerExtensionConfiguration), "revision")]
+        [TestCase(typeof(InspectorCryptographyConfiguration), "providerSpecificValue")]
+        public void SerializedFieldCollector_IncludesProviderSubclassFields(
+            Type configurationType,
+            string expectedFieldName)
+        {
+            ScriptableObject configuration =
+                ScriptableObject.CreateInstance(configurationType);
+            try
+            {
+                using (var serializedObject = new SerializedObject(configuration))
+                {
+                    string[] names = BuildInspectorSerializedFields
+                        .Collect(serializedObject)
+                        .Select(property => property.name)
+                        .ToArray();
+                    Assert.That(names, Does.Contain(expectedFieldName));
+                    Assert.That(names, Does.Not.Contain("m_Script"));
+                    Assert.That(names, Does.Not.Contain("hiddenProviderValue"));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(configuration);
+            }
+        }
+
         [TestCase(0f, 0, 0)]
         [TestCase(0f, 6, 1)]
         [TestCase(288f, 6, 1)]
@@ -211,6 +337,18 @@ namespace Build.Pipeline.Tests.Editor
             return color.r * 0.2126f
                 + color.g * 0.7152f
                 + color.b * 0.0722f;
+        }
+
+        [Serializable]
+        private class InspectorParentConfig : HybridCLRBuildConfiguration
+        {
+            [SerializeField] private int parentSpecificValue;
+        }
+
+        [Serializable]
+        private sealed class InspectorChildConfig : InspectorParentConfig
+        {
+            [SerializeField] private int childSpecificValue;
         }
     }
 }

@@ -176,6 +176,7 @@ namespace Build.Pipeline.Editor
                 {
                     BuildInspectorUi.DrawNotice(
                         "Dependencies are the only sequencing contract. Required also selects a producer; If Selected only orders two invocations already selected for the run. " +
+                        "Each invocation executes at most once even when several edges reference it. " +
                         "The list is not execution order: independent ready invocations are compiled by stable Invocation ID.",
                         BuildInspectorTone.Info);
                     stepList?.DoLayoutList();

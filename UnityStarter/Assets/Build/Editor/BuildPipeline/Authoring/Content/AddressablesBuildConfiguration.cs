@@ -15,7 +15,7 @@ namespace Build.Pipeline.Editor
     }
 
     [AssetContentProviderAuthoring(
-        AddressablesBuildConfig.ProviderIdValue,
+        AddressablesBuildConfiguration.ProviderIdValue,
         "Addressables",
         Description = "Build and publish Unity Addressables content.",
         RequiredEditorTypeName = "UnityEditor.AddressableAssets.Settings.AddressableAssetSettings",
@@ -26,9 +26,9 @@ namespace Build.Pipeline.Editor
         Purpose = "Configures how Unity Addressables content is built and published for one asset-content invocation.",
         WiringHint = "Assign this asset to an enabled 'asset-content' invocation in a BuildData profile.")]
     [CreateAssetMenu(
-        menuName = "CycloneGames/Build/Addressables Build Config",
-        fileName = "AddressablesBuildConfig")]
-    public sealed class AddressablesBuildConfig : AssetContentBuildConfiguration
+        menuName = "CycloneGames/Build/Content/Addressables",
+        fileName = "AddressablesBuildConfiguration")]
+    public sealed class AddressablesBuildConfiguration : AssetContentBuildConfiguration
     {
         public const string ProviderIdValue = "addressables";
 

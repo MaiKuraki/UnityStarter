@@ -69,14 +69,8 @@ namespace Build.Pipeline.Editor
     }
 
     /// <summary>
-    /// Turns an <see cref="AssetPathAuditPlanRequest"/> into the audit scopes to scan.
-    ///
-    /// This exists as its own layer because the scope wiring is where a check silently
-    /// loses coverage: an exclusion expressed against the project cannot be shared
-    /// between a broad scope and a strict scope nested inside it, because excluding the
-    /// nested tree from the broad scope also removes the strict scope's own root. The
-    /// plan therefore translates every project-relative exclusion into each scope's own
-    /// coordinate space and never lets one scope's exclusion reach another scope.
+    /// Converts project-relative audit configuration into independent scan scopes.
+    /// Every scope receives exclusions translated into its own coordinate space.
     /// </summary>
     public static class AssetPathAuditPlan
     {

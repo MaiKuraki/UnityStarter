@@ -65,6 +65,53 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void YooAssetBuildConfigurationEditor_FlagsStalePackageIdentity()
+        {
+            string error = YooAssetBuildConfigurationEditor.GetMissingPackageError(
+                "DefaultPackage",
+                YooAssetPackageCatalogStatus.Ready,
+                new[] { "ReleaseContent", "ReleaseContent.Cheat" });
+
+            Assert.That(error, Does.Contain("DefaultPackage"));
+            Assert.That(error, Does.Contain("Bundle Collector settings"));
+        }
+
+        [Test]
+        public void YooAssetBuildConfigurationEditor_PreservesExactPackageIdentity()
+        {
+            string exact = YooAssetBuildConfigurationEditor.GetMissingPackageError(
+                "ReleaseContent",
+                YooAssetPackageCatalogStatus.Ready,
+                new[] { "ReleaseContent", "ReleaseContent.Cheat" });
+            string wrongCase = YooAssetBuildConfigurationEditor.GetMissingPackageError(
+                "releasecontent",
+                YooAssetPackageCatalogStatus.Ready,
+                new[] { "ReleaseContent", "ReleaseContent.Cheat" });
+            string unavailable = YooAssetBuildConfigurationEditor.GetMissingPackageError(
+                "DefaultPackage",
+                YooAssetPackageCatalogStatus.PackageUnavailable,
+                Array.Empty<string>());
+
+            Assert.That(exact, Is.Null);
+            Assert.That(wrongCase, Is.Not.Null);
+            Assert.That(unavailable, Is.Null);
+        }
+
+        [Test]
+        public void HybridCLRRuntimeArtifactNames_RemainStableContracts()
+        {
+            Assert.That(
+                HybridCLRArtifactContracts.ManagedAssemblyArtifactSuffix,
+                Is.EqualTo(".dll.bytes"));
+            Assert.That(
+                HybridCLRArtifactContracts.HotUpdateManifestFileName,
+                Is.EqualTo("HotUpdate.bytes"));
+            Assert.That(
+                HybridCLRArtifactContracts.AOTManifestFileName,
+                Is.EqualTo("AOT.bytes"));
+        }
+
+        [Test]
         public void YooAssetSettingCatalog_RequiresExactlyOneAsset()
         {
             YooAssetPackageCatalogStatus missing =

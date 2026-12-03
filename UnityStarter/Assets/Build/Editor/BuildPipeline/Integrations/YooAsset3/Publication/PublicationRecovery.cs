@@ -6,7 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Build.Pipeline.Editor;
-using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationConstants;
+using static Build.Pipeline.Integrations.YooAsset3.Publication.PublicationProtocol;
 namespace Build.Pipeline.Integrations.YooAsset3.Publication
 {
     internal static class PublicationRecovery
@@ -72,7 +72,7 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
             IJournalSerializer serializer)
         {
             string stateRoot = PublicationPaths.GetStateRoot(normalizedProjectRoot, invocationId);
-            string journalPath = Path.Combine(stateRoot, ActiveJournalFileName);
+            string journalPath = PublicationPaths.GetActiveJournalPath(stateRoot);
             PublicationSafety.ValidateNoPathRedirection(normalizedProjectRoot, stateRoot);
             PublicationSafety.ValidateNoPathRedirection(normalizedProjectRoot, journalPath);
             PublicationJournal recovered = PublicationJournalStore.ResolveLatestJournalForRecovery(
@@ -210,7 +210,7 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
             string stateRoot = PublicationPaths.GetStateRoot(
                 normalizedProjectRoot,
                 PublicationPaths.NormalizeInvocationId(invocationId));
-            string journalPath = Path.Combine(stateRoot, ActiveJournalFileName);
+            string journalPath = PublicationPaths.GetActiveJournalPath(stateRoot);
             PublicationSafety.ValidateNoPathRedirection(normalizedProjectRoot, stateRoot);
             PublicationSafety.ValidateNoPathRedirection(normalizedProjectRoot, journalPath);
             if (File.Exists(journalPath) || Directory.Exists(journalPath))
@@ -231,7 +231,7 @@ namespace Build.Pipeline.Integrations.YooAsset3.Publication
                 return;
             }
 
-            string workParent = Path.Combine(stateRoot, "work");
+            string workParent = PublicationPaths.GetWorkParent(stateRoot);
             if (Directory.Exists(workParent) && Directory.EnumerateFileSystemEntries(workParent).Any())
             {
                 throw new InvalidOperationException(

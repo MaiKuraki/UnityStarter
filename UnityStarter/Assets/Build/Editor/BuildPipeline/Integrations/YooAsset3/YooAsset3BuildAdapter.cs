@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Build.Pipeline.Integrations.YooAsset3;
 using Build.Pipeline.Integrations.YooAsset3.Publication;
 using UnityEditor;
 using UnityEngine;
@@ -13,20 +14,18 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
     /// <summary>
     /// Version-gated YooAsset 3.x content build adapter discovered by the core pipeline through TypeCache.
     /// </summary>
-    [AssetContentAdapterRegistration(YooAssetBuildConfig.ProviderIdValue)]
+    [AssetContentAdapterRegistration(YooAssetBuildConfiguration.ProviderIdValue)]
     public sealed class YooAsset3BuildAdapter :
         IAssetContentBuildAdapter,
         IAssetContentBuildOutputClaimProvider,
         IAssetContentPlayerBuildSessionFactory
     {
-        private const int MaxPackageProfileCount = 128;
-        private const int MaxCollectorPackageCount = 1024;
         private const int MaxPackageNoteLength = 512;
         private const int MaxProducedArtifactTreeEntries = 100000;
         private YooAsset3DeferredPublication pendingPublication;
         private string pendingInvocationId;
 
-        public string ProviderId => YooAssetBuildConfig.ProviderIdValue;
+        public string ProviderId => YooAssetBuildConfiguration.ProviderIdValue;
         public string ExclusivePlayerSessionKey => string.Empty;
 
         public IReadOnlyList<string> GetExclusiveOutputPaths(
@@ -205,7 +204,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             var activeWarnings = new List<string>(plan.Warnings);
             try
             {
-                transaction.Prepare();
+                transaction.Prepare(AssetDatabase.Refresh);
                 foreach (PackagePublication publication in transaction.Packages)
                 {
                     YooAsset3PackageBuildPlan finalPlan = transaction.GetFinalPlan(publication);
@@ -404,11 +403,11 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 throw new ArgumentNullException(nameof(request));
             }
 
-            if (!(request.Configuration is YooAssetBuildConfig configuration))
+            if (!(request.Configuration is YooAssetBuildConfiguration configuration))
             {
                 string actualType = request.Configuration == null ? "null" : request.Configuration.GetType().FullName;
                 throw new InvalidOperationException(
-                    $"YooAsset provider requires {nameof(YooAssetBuildConfig)} configuration, but received '{actualType}'.");
+                    $"YooAsset provider requires {nameof(YooAssetBuildConfiguration)} configuration, but received '{actualType}'.");
             }
 
             if (request.BuildTarget == BuildTarget.NoTarget)
@@ -440,10 +439,10 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 throw new InvalidOperationException("YooAsset build configuration does not contain package profiles.");
             }
 
-            if (configuration.packages.Length > MaxPackageProfileCount)
+            if (configuration.packages.Length > YooAsset3Limits.MaximumPackageProfileCount)
             {
                 throw new InvalidOperationException(
-                    $"YooAsset package profile count exceeds the safety limit of {MaxPackageProfileCount}.");
+                    $"YooAsset package profile count exceeds the safety limit of {YooAsset3Limits.MaximumPackageProfileCount}.");
             }
 
             var packagePlans = new List<YooAsset3PackageBuildPlan>(configuration.packages.Length);
@@ -528,11 +527,11 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 throw new ArgumentNullException(nameof(request));
             }
 
-            if (!(request.Configuration is YooAssetBuildConfig configuration))
+            if (!(request.Configuration is YooAssetBuildConfiguration configuration))
             {
                 string actualType = request.Configuration == null ? "null" : request.Configuration.GetType().FullName;
                 throw new InvalidOperationException(
-                    $"YooAsset provider requires {nameof(YooAssetBuildConfig)} configuration, but received '{actualType}'.");
+                    $"YooAsset provider requires {nameof(YooAssetBuildConfiguration)} configuration, but received '{actualType}'.");
             }
 
             projectRoot = PublicationSafety.NormalizeProjectRoot(request.ProjectRoot);
@@ -577,10 +576,10 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                     "YooAsset Bundle Collector settings cache does not match the unique project asset. Reload scripts before building.");
             }
 
-            if (setting.Packages.Count > MaxCollectorPackageCount)
+            if (setting.Packages.Count > YooAsset3Limits.MaximumCollectorPackageCount)
             {
                 throw new InvalidOperationException(
-                    $"YooAsset collector package count exceeds the safety limit of {MaxCollectorPackageCount}.");
+                    $"YooAsset collector package count exceeds the safety limit of {YooAsset3Limits.MaximumCollectorPackageCount}.");
             }
 
             collectorPackageNames = new HashSet<string>(StringComparer.Ordinal);
@@ -1244,6 +1243,36 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                         RelocateIfPresent(operation.backup, relocationRoot, isDirectory: true);
                         RelocateIfPresent(operation.protectedMeta, relocationRoot, isDirectory: false);
                         RelocateIfPresent(operation.stage, relocationRoot, isDirectory: true);
+                    }
+
+                    HideUnboundPublicationMarkers(relocationRoot);
+                }
+
+                private void HideUnboundPublicationMarkers(string relocationRoot)
+                {
+                    string bundledRoot = owner.transaction.BundledFileRoot;
+                    if (!Directory.Exists(bundledRoot))
+                    {
+                        return;
+                    }
+
+                    foreach (string packageDirectory in Directory.EnumerateDirectories(
+                                 bundledRoot,
+                                 "*",
+                                 SearchOption.TopDirectoryOnly))
+                    {
+                        if ((File.GetAttributes(packageDirectory) & FileAttributes.ReparsePoint) != 0)
+                        {
+                            throw new InvalidOperationException(
+                                $"YooAsset bundled package directory cannot be a reparse point: '{packageDirectory}'.");
+                        }
+
+                        RelocateIfPresent(
+                            Path.Combine(
+                                packageDirectory,
+                                PublicationOwnership.MarkerFileName),
+                            relocationRoot,
+                            isDirectory: false);
                     }
                 }
 

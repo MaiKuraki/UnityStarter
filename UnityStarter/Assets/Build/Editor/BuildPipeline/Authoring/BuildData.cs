@@ -37,7 +37,7 @@ namespace Build.Pipeline.Editor
         [Tooltip("Clean or incremental policy owned by this invocation. Different steps may use different policies in the same run.")]
         [SerializeField] private BuildIncrementality incrementality = BuildIncrementality.Clean;
 
-        [Tooltip("Invocation-level DAG edges. Required dependencies must be selected; If Selected dependencies only order entries that participate in this run.")]
+        [Tooltip("Invocation-level DAG edges. Required dependencies must be selected; If Selected dependencies only order entries that participate in this run. Each invocation executes at most once even when several edges reference it.")]
         [SerializeField] private BuildInvocationDependency[] dependencies =
             Array.Empty<BuildInvocationDependency>();
 
@@ -100,8 +100,8 @@ namespace Build.Pipeline.Editor
         Purpose = "Recipe profile: product identity, scenes, invocation graph and incrementality. Consumed by the Inspector and CI.",
         WiringHint = "Select this profile in the BuildData Inspector, or pass its path as -pipelineProfile in batch mode.")]
     [CreateAssetMenu(
-        menuName = "CycloneGames/Build/Build Profile",
-        fileName = "BuildProfile")]
+        menuName = "CycloneGames/Build/Profiles/Build Profile",
+        fileName = "BuildData")]
     public sealed class BuildData : ScriptableObject
     {
         internal const string DefaultVersionInfoAssetPath =
@@ -277,10 +277,10 @@ namespace Build.Pipeline.Editor
                 if (isSelected)
                 {
                     AddIfDirtyAndPersistent(step.Configuration, dirty);
-                    if (step.Configuration is PlayerBuildConfiguration playerConfiguration)
+                    if (step.Configuration is PlayerBuildExtensionSelection playerExtensionSelection)
                     {
                         IReadOnlyList<PlayerBuildExtensionConfiguration> extensions =
-                            playerConfiguration.Extensions;
+                            playerExtensionSelection.Extensions;
                         for (int extensionIndex = 0;
                              extensionIndex < extensions.Count;
                              extensionIndex++)
