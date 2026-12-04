@@ -3,7 +3,9 @@
     "rootNamespace": "CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack",
     "references": [
         "CycloneGames.DataTable.Core",
-        "CycloneGames.DataTable.Unity.Runtime.Integrations.MessagePack"
+        "CycloneGames.DataTable.Unity.Runtime.Integrations.MessagePack",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
     ],
     "includePlatforms": [
         "Editor"
@@ -13,21 +15,21 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "MessagePack.dll",
-        "MessagePack.Annotations.dll"
+        "SerializerFoundation.dll",
+        "System.Runtime.CompilerServices.Unsafe.dll",
+        "nunit.framework.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [
-        "MESSAGEPACK"
+        "CYCLONEGAMES_HAS_MESSAGEPACK",
+        "UNITY_INCLUDE_TESTS"
     ],
     "versionDefines": [
         {
-            "name": "com.github.messagepack-csharp",
-            "expression": "[3.1.8,4.0.0)",
-            "define": "MESSAGEPACK"
+            "name": "com.messagepack-csharp.unity",
+            "expression": "[4.0.0,5.0.0)",
+            "define": "CYCLONEGAMES_HAS_MESSAGEPACK"
         }
     ],
-    "noEngineReferences": false,
-    "optionalUnityReferences": [
-        "TestAssemblies"
-    ]
+    "noEngineReferences": false
 }

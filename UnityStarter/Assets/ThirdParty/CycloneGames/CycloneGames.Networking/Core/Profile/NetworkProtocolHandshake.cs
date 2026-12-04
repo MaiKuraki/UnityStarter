@@ -3,7 +3,7 @@ using System;
 namespace CycloneGames.Networking
 {
     /// <summary>
-    /// Outcome of matching a remote protocol handshake against the local module protocol.
+    /// Outcome of matching a remote handshake against a local module or session protocol contract.
     /// </summary>
     public enum NetworkHandshakeResult : byte
     {
@@ -15,8 +15,8 @@ namespace CycloneGames.Networking
     }
 
     /// <summary>
-    /// Common contract for a domain networking module's manifest-handshake message.
-    /// Peers are compatible when both fingerprints match exactly.
+    /// Common contract for a manifest or session handshake message.
+    /// Peers are compatible when the selected exact protocol fingerprints match.
     /// </summary>
     public interface INetworkProtocolHandshakeMessage
     {
@@ -34,14 +34,14 @@ namespace CycloneGames.Networking
         }
 
         /// <summary>
-        /// Match a remote handshake against the local module protocol. When
+        /// Match a remote handshake against a local module or session protocol. When
         /// <paramref name="requireDomainStateMatch"/> is set, the remote
         /// <see cref="INetworkProtocolHandshakeMessage.DomainStateHash"/> must equal
         /// <paramref name="localDomainStateHash"/> as well.
         /// </summary>
         public static NetworkHandshakeResult Negotiate<T>(
             in T remote,
-            NetworkModuleProtocol local,
+            INetworkProtocolContract local,
             ulong localDomainStateHash = 0UL,
             bool requireDomainStateMatch = false) where T : INetworkProtocolHandshakeMessage
         {
@@ -50,12 +50,25 @@ namespace CycloneGames.Networking
                 throw new ArgumentNullException(nameof(local));
             }
 
+            return NegotiateFingerprint(
+                in remote,
+                local.Fingerprint,
+                localDomainStateHash,
+                requireDomainStateMatch);
+        }
+
+        private static NetworkHandshakeResult NegotiateFingerprint<T>(
+            in T remote,
+            ulong localFingerprint,
+            ulong localDomainStateHash,
+            bool requireDomainStateMatch) where T : INetworkProtocolHandshakeMessage
+        {
             if (!IsWellFormed(in remote))
             {
                 return NetworkHandshakeResult.Malformed;
             }
 
-            if (remote.ProtocolFingerprint != local.Fingerprint)
+            if (remote.ProtocolFingerprint != localFingerprint)
             {
                 return NetworkHandshakeResult.FingerprintMismatch;
             }
@@ -71,7 +84,7 @@ namespace CycloneGames.Networking
         /// <summary>Boolean convenience form of <see cref="Negotiate{T}"/>.</summary>
         public static bool IsCompatible<T>(
             in T remote,
-            NetworkModuleProtocol local,
+            INetworkProtocolContract local,
             ulong localDomainStateHash = 0UL,
             bool requireDomainStateMatch = false) where T : INetworkProtocolHandshakeMessage
         {

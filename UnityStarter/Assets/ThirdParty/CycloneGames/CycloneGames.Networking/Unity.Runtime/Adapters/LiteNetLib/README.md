@@ -1,5 +1,7 @@
 # CycloneGames.Networking.Adapter.LiteNetLib
 
+English | [简体中文](README.SCH.md)
+
 Transport and canonical message endpoint over [LiteNetLib](https://github.com/revenantx/litenetlib). The assembly carries a `defineConstraints` entry on `CYCLONE_NETWORKING_HAS_LITENETLIB`, derived by `versionDefines` from `com.revenantx.litenetlib`; a project without that package never resolves the reference.
 
 ## Channel binding
@@ -45,15 +47,17 @@ Only the pump references `UnityEngine`. A dedicated server skips it and runs the
 | `MaxPayloadSize` | `1200` | Upper bound before framing; further clamped by the transport channel ceiling |
 | `EnableMessageValidation` | `true` | Runs `MessageValidator` on inbound frames |
 | `RejectReplays` | `true` | Runs `NetworkReplayGuard` on inbound frames |
+| `RateLimiter` | `null` | Optional `INetworkInboundRateLimiter`; the default `RateLimiter` consumes message and plaintext-byte tokens per connection |
 | `MaxReplayConnections` | `256` | Replay windows retained across all connections |
 | `MaxReplayStreamsPerConnection` | `64` | Message ids tracked per connection |
 | `ReplayIdleTimeoutSeconds` | `30` | A window is pruned after this much inactivity |
 | `Protector` | `null` | Optional `INetworkPayloadProtector` |
+| `RequirePayloadProtection` | `false` | When true, construction requires a protector and inbound frames must carry the `Encrypted` flag |
 | `Policies` | `null` | Per-message requirements; null leaves messages unconstrained |
 
 ## Composition
 
-The pump is a transport host. It reads inspector values, builds the transport, and pumps events from `Update`. The role comes from the start call.
+The pump reads inspector values, builds the transport, and calls `PollEvents` from `Update`. The start call determines the session role.
 
 | Deployment | Start calls | Pump |
 | --- | --- | --- |
@@ -123,17 +127,35 @@ DontDestroyOnLoad(sessionRoot);
 
 The endpoint does not own the transport. Dispose the endpoint before the transport, or let the pump dispose both when its GameObject is destroyed.
 
-Both types are owned by the thread that creates them; a cross-thread call throws. The endpoint allocates one 64 KB send buffer at construction and writes frames in place, so a send allocates nothing afterwards.
+The transport and endpoint are owned by their creating thread; cross-thread calls throw. The endpoint allocates fixed `MaxMTU` frame and plaintext working buffers at construction and writes frames in place. These buffers avoid an intermediate payload buffer on the adapter send path. Measure serializer, transport, runtime, and product callback allocations in the shipping Player.
+
+### Typed send
+
+`LiteNetLibNetEndpoint` implements the optional Core `INetworkSerializedMessageEndpoint` capability. The concrete type exposes byte-oriented sends; product code composes a serializer through the capability interface:
+
+```csharp
+INetworkSerializedMessageEndpoint typedEndpoint = endpoint;
+typedEndpoint.SendToServer(
+    messageId,
+    in message,
+    serializer,
+    NetworkChannel.UnreliableSequenced);
+```
+
+Without a protector, the serializer writes directly into the final frame body. With a protector, plaintext first enters the endpoint-owned working buffer before framing. A broadcast value is serialized once.
+
+Inbound handlers can use `payload.Bytes` for custom binary wire formats. Typed canonical decoding uses `payload.DeserializeFrame<T>(serializer)`; the underlying memory stays private and cannot escape the callback.
 
 ## Inbound checks
 
-Four layers run before a frame reaches a handler:
+Five layers run before a frame reaches a handler:
 
 | Layer | Owner | Rejects |
 | --- | --- | --- |
 | Frame parse | `NetworkFrameCodec.TryReadPayload` | Bad checksum, truncated or oversized frame |
 | Range check | `MessageValidator` | Message id above the ceiling, payload outside the size window |
 | Policy | `MessageSecurityPolicyRegistry` | Message whose declared requirement is not met |
+| Rate limit | `INetworkInboundRateLimiter` | Traffic above the per-connection message or byte budget |
 | Replay guard | `NetworkReplayGuard` | A sequence already accepted on that connection and message id |
 
 The replay guard keeps a sliding window per connection and per message id. Without it a captured frame replays cleanly, because its checksum is still valid. `RejectReplays` disables the layer for transports that already guarantee deduplication. Replay time uses a monotonic clock, so wall-clock adjustments cannot reopen a window.
@@ -172,6 +194,6 @@ A stalled main thread delays business logic, not the transport. Frames already h
 
 The header stays in clear so a receiver can route before it holds a session key. Pass `messageId`, `channel`, and `sequence` to the protector as associated data when the implementation needs header integrity.
 
-A null protector adds one branch per frame.
+`RequirePayloadProtection = true` turns the protector from optional collaboration into a session contract. It proves that a protector is installed and that inbound frames carry the `Encrypted` flag; the algorithm's actual strength remains the protector implementation's responsibility.
 
 Algorithm choice, key negotiation, and rotation are out of scope. An implementation needs authenticated encryption with a unique nonce per message; `sequence` is the natural nonce input. Deriving a key from public identifiers alone is encoding, not encryption.

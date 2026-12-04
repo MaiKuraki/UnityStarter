@@ -10,7 +10,7 @@ This README is the solution-design and runtime reference. The transactional Luba
 
 - [Start Here](#start-here)
 - [Architecture](#architecture)
-- [Five-Minute Core Tutorial](#five-minute-core-tutorial)
+- [Core Tutorial](#core-tutorial)
 - [Build Overview](#build-overview)
 - [Runtime Loading Pipeline](#runtime-loading-pipeline)
 - [Ownership and Lifetime](#ownership-and-lifetime)
@@ -67,7 +67,7 @@ The status below comes from the current asmdefs, package manifest, local package
 | `CycloneGames.DataTable.Integrations.Logging` | Available, opt-in | References Core and the local `CycloneGames.Logging.Core`; `autoReferenced: false`. |
 | `CycloneGames.DataTable.Integrations.Logging.Editor` | Available in Editor | Auto-referenced Editor bootstrap. It installs the Logging adapter only when the DataTable diagnostics sink is unclaimed. |
 | `CycloneGames.DataTable.Unity.Runtime.Integrations.Luban` | Inactive in this checkout | Requires `com.code-philosophy.luban` in `[1.2.0,2.0.0)` so Unity emits `LUBAN`; that package is not present in the current manifest. |
-| `CycloneGames.DataTable.Unity.Runtime.Integrations.MessagePack` | Inactive in this checkout | Requires `com.github.messagepack-csharp` in `[3.1.8,4.0.0)` so Unity emits `MESSAGEPACK`, and references `MessagePack.dll`; neither package nor binary is present. |
+| `CycloneGames.DataTable.Unity.Runtime.Integrations.MessagePack` | Available in this checkout | Requires `com.messagepack-csharp.unity` in `[4.0.0,5.0.0)` so Unity emits `CYCLONEGAMES_HAS_MESSAGEPACK`, and references the `MessagePack` NuGet binary. |
 | `CycloneGames.DataTable.Unity.Runtime.Integrations.AssetManagement` | Inactive in the current asset-style layout | Requires `CYCLONE_ASSET_MANAGEMENT` emitted from UPM package ID `com.cyclone-games.asset-management`. The target module exists under `Assets`, where its `package.json` does not activate this `versionDefines` entry. |
 
 Do not add a PlayerSettings scripting symbol to hide an inactive integration. Install or place the dependency so the assembly-level activation rule holds, or implement a product Provider against Core.
@@ -144,7 +144,7 @@ A successful publication consumes the candidate. A rejected publication leaves i
 - Integration assemblies depend inward on Core. Core never depends on an integration.
 - Runtime type discovery is not used. Generated models enter a catalog through explicit `DataTableGeneratedTableCollector.TableDescriptor<TTableSet>` values.
 
-## Five-Minute Core Tutorial
+## Core Tutorial
 
 ### 1. Reference Core
 
@@ -240,12 +240,12 @@ The configured groups are `c` for client, `s` for server, and `c+s` for the `all
 
 ### CodeGen tool in downstream UPM projects
 
-When a product references this module through UPM, the tool ships inside the package as `Tools~/CodeGen/` — Unity does not import it, but the package distributes it, and Unity's copy lands at `Library/PackageCache/com.cyclone-games.data-table@<hash>/Tools~/CodeGen/`. Do not point a downstream `build_config.ini` at that location: it exists only after Unity has resolved packages, is gitignored, can be deleted and re-created by Unity, and its directory name changes with every manifest pin. The pipeline is also designed to run without Unity, and CI runs generation before any Unity process starts, which a PackageCache path cannot satisfy.
+When a product references this module through UPM, the tool ships inside the package as `Tools~/CodeGen/`. Unity does not import that directory, but the package distributes it, and Unity's copy lands at `Library/PackageCache/com.cyclone-games.data-table@<hash>/Tools~/CodeGen/`. Do not point a downstream `build_config.ini` at that location: it exists only after Unity has resolved packages, is gitignored, can be deleted and re-created by Unity, and its directory name changes with every manifest pin. The pipeline is designed to run without Unity, and CI runs generation before any Unity process starts, which a PackageCache path cannot satisfy.
 
 Downstream projects choose one of two supported layouts:
 
-1. **Vendor the tool (recommended).** Copy `*.cs`, `CycloneGames.DataTable.CodeGen.csproj`, and `global.json` from the pinned package commit into the downstream repository (for example `DataTable/CycloneGames.DataTable.CodeGen/`), point `codegen_project` at that copy, and commit it together with a re-sync script. Reference implementation: [GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity), which keeps the tool at `DataTable/CycloneGames.DataTable.CodeGen/` with `codegen_project=../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj`.
-2. **Sibling checkout.** Keep this repository checked out next to the product repository and reference the in-package path directly. This couples the product build to a framework checkout and is intended for framework co-development only.
+1. Vendor the tool (recommended). Copy `*.cs`, `CycloneGames.DataTable.CodeGen.csproj`, and `global.json` from the pinned package commit into the downstream repository (for example `DataTable/CycloneGames.DataTable.CodeGen/`), point `codegen_project` at that copy, and commit it together with a re-sync script. Reference implementation: [GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity), which keeps the tool at `DataTable/CycloneGames.DataTable.CodeGen/` with `codegen_project=../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj`.
+2. Sibling checkout. Keep this repository checked out next to the product repository and reference the in-package path directly. This couples the product build to a framework checkout and is intended for framework co-development only.
 
 A stale vendored copy is not detected automatically. When the manifest pin moves, re-sync the tool sources, run `--self-test`, then `inspect`, `generate`, and `check`. The authoritative contract lives in the `[codegen]` section of the [Luban build handbook](../../../../../DataTable/Luban/README.md).
 
@@ -404,20 +404,67 @@ TTableSet tableSet = LubanDataTableDecoder.Decode(
 
 The callback is valid only synchronously, on the calling thread, and during the factory call. The adapter normalizes and bounds each request, enforces aggregate byte and table-count limits, and copies every requested payload into private storage before creating `ByteBuf`. It cannot bound arbitrary allocations performed inside generated parsers.
 
-MessagePack builds an uncompressed top-level row array with explicit options and security:
+#### MessagePack row array
+
+The MessagePack adapter decodes one top-level array of row objects. The row type must be a MessagePack contract with explicit keys. This section uses a separate `MessagePackItemRow` so the Core tutorial does not depend on an optional serializer:
 
 ```csharp
-DataTable<ItemRow> items = MessagePackDataTableDecoder.Build<ItemRow>(
+using MessagePack;
+
+[MessagePackObject]
+public sealed class MessagePackItemRow : IDataRow
+{
+    [Key(0)] public int Id { get; set; }
+    [Key(1)] public string Name { get; set; }
+    [Key(2)] public int MaxStack { get; set; }
+}
+```
+
+The setters exist for formatter construction. After a table is published, treat every row instance as immutable.
+
+Run the remaining code in the runtime composition root:
+
+```csharp
+MessagePackDataTableProfile profile = MessagePackDataTableProfile.CreateAot(
+    maxBufferedMessageSize: limits.MaxBytesPerTable);
+
+DataTable<MessagePackItemRow> items = MessagePackDataTableDecoder.Build<MessagePackItemRow>(
     bytes,
-    serializerOptions,
-    security,
+    profile,
     limits,
     cancellationToken);
 ```
 
-The MessagePack adapter requires `MessagePackCompression.None`, rejects corrupt, truncated, or trailing bytes, preflights the top-level row count, and requires a positive decompressed-size limit no larger than `MaxBytesPerTable`. Use a source-generated resolver and formatters for IL2CPP/AOT.
+`CreateAot` starts from the `DefaultAot` chain, enables hash-flooding protection and strict validation, and does not configure `MessageProcessor`. Before deserialization, `MessagePackDataTableDecoder.Build` reads the top-level array header, enforces the row limit, and requires the profile buffer limit to fit `limits.MaxBytesPerTable`. `MessagePackReader` must consume the complete payload.
 
-These snippets compile only when their integration assembly is active and referenced. In the current checkout, neither Luban nor MessagePack integration is active.
+For IL2CPP/AOT, declare the formatter root in the assembly that owns the DTO:
+
+```csharp
+[MessagePackSerializable(typeof(MessagePackItemRow[]))]
+public sealed partial class ItemRowSerializationRoots
+{
+}
+```
+
+For a compatibility profile that must relax generated-contract validation, pass explicit settings:
+
+```csharp
+var settings = new MessagePackDataTableProfileSettings(
+    maxDepth: 32,
+    maxBufferedMessageSize: 1024 * 1024,
+    validateRequiredMembers: false,
+    validateNullableAnnotations: false,
+    throwOnLegacyFormatter: false);
+
+MessagePackDataTableProfile compatibilityProfile =
+    MessagePackDataTableProfile.CreateAot(settings);
+```
+
+For projects that already own the complete `MessagePackSerializerOptions`, `MessagePackDataTableProfile.CreateValidated(options)` accepts that profile after checking hash-flooding protection, positive limits, and absence of a `MessageProcessor`.
+
+`MessagePackDataTableProfile` exists only in this integration assembly. DataTable does not depend on Networking or Persistence MessagePack adapters.
+
+For HybridCLR, keep `CycloneGames.DataTable.Unity.Runtime.Integrations.MessagePack` in the AOT Player. The hot-update assembly provides row DTOs, formatter factories, profile settings, and the composition root. The adapter assembly carries `[assembly: Preserve]` and is compiled only while `CYCLONEGAMES_HAS_MESSAGEPACK` is active. The attribute only controls managed-code stripping; it does not register formatters or perform runtime discovery. Before loading or executing the hot-update assembly, read the build output's `AOT.bytes` manifest and load each referenced metadata DLL through `HybridCLR.RuntimeApi.LoadMetadataForAOTAssembly` with the mode required by the target configuration. For broader external-type preservation, use a project-level `link.xml` under the host project's `Assets` folder.
 
 ### 4. Validate product rules
 
@@ -584,7 +631,7 @@ DataTableConfigReconciliationStatus status = DataTableConfigReconciliation.Class
 | `PeerAhead` | Peer revision is newer. | Acquire, validate, and publish the newer content first. |
 | `Mismatch` | Same revision, different content. | Refuse; resynchronization cannot reconcile a fork. |
 
-Equal fingerprints always classify as `Same`, even when sequences differ: republishing identical content is not divergence. Whether a higher sequence should be trusted at all is rollback protection, which is product trust policy — the same policy that supplies the trusted revision-sequence floor to the `DataTableStore` constructor.
+Equal fingerprints always classify as `Same`, even when sequences differ: republishing identical content is not divergence. Whether a higher sequence should be trusted at all is rollback protection, which is product trust policy and the same policy that supplies the trusted revision-sequence floor to the `DataTableStore` constructor.
 
 ### A generic join handshake
 
@@ -612,7 +659,7 @@ A verified comparison is only as strong as what happens afterwards. Register one
 
 Treat files, remote configuration, patches, mods, command-line selections, and user-controlled paths as untrusted. Bound payload count, bytes, rows, names, locations, decompression, parser depth, strings, diagnostics, and processing time before expensive work. Portable name normalization rejects rooted paths, traversal, empty segments, control/surrogate/format characters, platform-invalid characters, and reserved names.
 
-SHA-256 provides integrity verification: it detects corrupted or tampered content and identifies what a payload claims to be. It does not establish trust by itself. The trust decision for remotely supplied manifests and payload identities — which signatures or sources to accept — belongs to the product layer and must be applied before publication. Hash comparisons in Core use fixed-time equality, so a comparison does not leak where the first difference occurs. Never log complete hostile payloads or secrets.
+SHA-256 provides integrity verification: it detects corrupted or tampered content and identifies what a payload claims to be. It does not establish trust by itself. The trust decision for remotely supplied manifests and payload identities, including which signatures or sources to accept, belongs to the product layer and must be applied before publication. Hash comparisons in Core use fixed-time equality, so a comparison does not leak where the first difference occurs. Never log complete hostile payloads or secrets.
 
 Core writes no files and uses no `EditorPrefs`, `PlayerPrefs`, or `SessionState`. Persistence is always explicit:
 

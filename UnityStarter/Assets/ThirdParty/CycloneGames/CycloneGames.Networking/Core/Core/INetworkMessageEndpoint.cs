@@ -1,4 +1,5 @@
 using System;
+using CycloneGames.Networking.Serialization;
 using System.Collections.Generic;
 using CycloneGames.Hash.Core;
 using CycloneGames.Networking.Security;
@@ -26,12 +27,81 @@ namespace CycloneGames.Networking
             Direction = direction;
             Header = header;
             Bytes = bytes;
+            _memory = default;
+            HasCanonicalMemory = false;
+        }
+
+        private NetworkMessagePayload(
+            INetConnection connection,
+            NetworkMessageDirection direction,
+            in NetworkEnvelopeHeader header,
+            ReadOnlyMemory<byte> bytes)
+        {
+            if (direction == NetworkMessageDirection.Unknown)
+                throw new ArgumentOutOfRangeException(nameof(direction));
+            if (bytes.Length != header.PayloadLength)
+                throw new ArgumentException("Payload length must match the validated network header.", nameof(bytes));
+
+            Connection = connection;
+            Direction = direction;
+            Header = header;
+            Bytes = bytes.Span;
+            _memory = bytes;
+            HasCanonicalMemory = true;
         }
 
         public INetConnection Connection { get; }
         public NetworkMessageDirection Direction { get; }
+
+        /// <summary>
+        /// Validated envelope metadata. <see cref="NetworkEnvelopeHeader.PayloadLength"/>
+        /// describes the plaintext exposed to the handler; the checksum remains the wire checksum.
+        /// </summary>
         public NetworkEnvelopeHeader Header { get; }
+
+        /// <summary>
+        /// Non-owning payload view valid only for the current handler callback.
+        /// </summary>
         public ReadOnlySpan<byte> Bytes { get; }
+
+        private readonly ReadOnlyMemory<byte> _memory;
+
+        /// <summary>True when scoped canonical deserialization is available.</summary>
+        public bool HasCanonicalMemory { get; }
+
+        /// <summary>
+        /// Deserializes during the handler callback and requires complete frame consumption.
+        /// The payload does not expose the underlying memory; serializer implementations must not retain it.
+        /// </summary>
+        public T DeserializeFrame<T>(INetFrameSerializer serializer) where T : struct
+        {
+            if (serializer == null)
+            {
+                throw new ArgumentNullException(nameof(serializer));
+            }
+
+            if (!HasCanonicalMemory)
+            {
+                throw new InvalidOperationException(
+                    "This payload does not expose canonical frame memory.");
+            }
+
+            return serializer.DeserializeFrame<T>(_memory);
+        }
+
+        /// <summary>Creates a payload with scoped canonical deserialization support.</summary>
+        public static NetworkMessagePayload FromMemory(
+            INetConnection connection,
+            NetworkMessageDirection direction,
+            in NetworkEnvelopeHeader header,
+            ReadOnlyMemory<byte> bytes)
+        {
+            return new NetworkMessagePayload(
+                connection,
+                direction,
+                in header,
+                bytes);
+        }
     }
 
     /// <summary>
@@ -342,11 +412,7 @@ namespace CycloneGames.Networking
         }
     }
 
-    /// <summary>
-    /// Immutable manifest row. Fields are ordered wide-to-narrow so the struct packs into
-    /// 32 bytes with no interior padding; manifests are scanned linearly when a catalog is
-    /// built, and a compact row keeps those scans inside one or two cache lines.
-    /// </summary>
+    /// <summary>Immutable wire descriptor for one registered message.</summary>
     public readonly struct NetworkMessageDescriptor
     {
         public readonly ulong SchemaHash;
