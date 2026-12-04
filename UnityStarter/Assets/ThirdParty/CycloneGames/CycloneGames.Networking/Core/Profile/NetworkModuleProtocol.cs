@@ -3,10 +3,10 @@ using System;
 namespace CycloneGames.Networking
 {
     /// <summary>
-    /// Runtime-facing operations for one immutable protocol manifest.
-    /// Compatibility is decided by exact fingerprint equality.
+    /// Runtime-facing operations for one immutable message-schema manifest.
+    /// Codec and session-wide compatibility belong to <see cref="NetworkSessionProtocol"/>.
     /// </summary>
-    public sealed class NetworkModuleProtocol
+    public sealed class NetworkModuleProtocol : INetworkProtocolContract
     {
         public NetworkModuleProtocol(NetworkProtocolManifest manifest)
         {
@@ -26,7 +26,7 @@ namespace CycloneGames.Networking
             return MessageRange.Contains(messageId);
         }
 
-        /// <summary>True when a peer advertises exactly the same protocol fingerprint.</summary>
+        /// <summary>True when a peer advertises exactly the same module schema fingerprint.</summary>
         public bool MatchesFingerprint(ulong remoteFingerprint)
         {
             return remoteFingerprint == Fingerprint;
@@ -71,5 +71,6 @@ namespace CycloneGames.Networking
                     $"Protocol manifest {Manifest.ProtocolId} conflicts with the message catalog.");
             }
         }
+
     }
 }

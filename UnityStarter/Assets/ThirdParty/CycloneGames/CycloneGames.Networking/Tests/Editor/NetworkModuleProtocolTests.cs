@@ -1,4 +1,5 @@
 using System;
+using CycloneGames.Networking.Serialization;
 using CycloneGames.Networking.Security;
 using NUnit.Framework;
 
@@ -97,6 +98,7 @@ namespace CycloneGames.Networking.Tests.Editor
 
             Assert.Throws<ArgumentException>(() => builder.Build());
         }
+
     }
 
     public sealed class NetworkMessageHandlerRegistryTests
@@ -137,6 +139,39 @@ namespace CycloneGames.Networking.Tests.Editor
 
             Assert.IsTrue(registry.TryDispatch(in message));
             Assert.AreEqual(1, callCount);
+        }
+
+        [Test]
+        public void Dispatch_CanExposeCanonicalMemoryWithoutCopy()
+        {
+            const ushort messageId = 1235;
+            var registry = new NetworkMessageHandlerRegistry();
+            byte[] bytes = { 2, 7, 1, 8 };
+            var header = new NetworkEnvelopeHeader(
+                messageId,
+                NetworkChannel.Reliable,
+                bytes.Length,
+                sequence: 28u,
+                checksum: 92u);
+            bool sawCanonicalPayload = false;
+
+            using NetworkMessageHandlerLease lease = registry.Register(
+                messageId,
+                (in NetworkMessagePayload payload) =>
+                {
+                    sawCanonicalPayload = payload.HasCanonicalMemory
+                                          && payload.DeserializeFrame<int>(
+                                              new TestFrameSerializer()) == bytes.Length;
+                });
+
+            var message = NetworkMessagePayload.FromMemory(
+                null,
+                NetworkMessageDirection.ClientToServer,
+                in header,
+                new ReadOnlyMemory<byte>(bytes));
+
+            Assert.IsTrue(registry.TryDispatch(in message));
+            Assert.IsTrue(sawCanonicalPayload);
         }
 
         [Test]
@@ -221,6 +256,127 @@ namespace CycloneGames.Networking.Tests.Editor
 
         private static void IgnorePayload(in NetworkMessagePayload payload)
         {
+        }
+
+        private sealed class TestFrameSerializer : INetFrameSerializer
+        {
+            public T DeserializeFrame<T>(ReadOnlyMemory<byte> data) where T : struct
+            {
+                return (T)(object)data.Length;
+            }
+        }
+    }
+
+    public sealed class NetworkCodecContractTests
+    {
+        [Test]
+        public void Contract_IsDeterministicAndValidatesCodecId()
+        {
+            ulong implementation =
+                NetworkCodecContract.ComputeImplementationFingerprint(
+                    "messagepack-profile-v1");
+            var first = new NetworkCodecContract("messagepack", 1, implementation);
+            var second = new NetworkCodecContract("messagepack", 1, implementation);
+
+            Assert.AreEqual(first, second);
+            Assert.IsTrue(first.IsSpecified);
+            Assert.AreNotEqual(0UL, first.Fingerprint);
+            Assert.Throws<ArgumentException>(
+                () => new NetworkCodecContract(string.Empty, 1, implementation));
+            Assert.Throws<ArgumentException>(
+                () => new NetworkCodecContract("MessagePack Profile", 1, implementation));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => new NetworkCodecContract("messagepack", 1, 0UL));
+        }
+
+        [Test]
+        public void Contract_DefaultValueIsUnspecified()
+        {
+            var contract = default(NetworkCodecContract);
+
+            Assert.IsFalse(contract.IsSpecified);
+            Assert.AreEqual(string.Empty, contract.CodecId);
+            Assert.AreEqual(0UL, contract.Fingerprint);
+        }
+    }
+
+    public sealed class NetworkSessionProtocolTests
+    {
+        private static NetworkCodecContract CreateCodec(string profile)
+        {
+            return new NetworkCodecContract(
+                "messagepack",
+                1,
+                NetworkCodecContract.ComputeImplementationFingerprint(profile));
+        }
+
+        private static NetworkProtocolManifest CreateManifest(
+            string owner,
+            ushort minMessageId,
+            ushort maxMessageId)
+        {
+            const string contractId = "SessionProtocolMessage";
+            return new NetworkProtocolManifestBuilder(
+                    owner,
+                    minMessageId,
+                    maxMessageId)
+                .AddMessage(
+                    contractId,
+                    minMessageId,
+                    NetworkProtocolManifest.ComputeSchemaHash(contractId))
+                .Build();
+        }
+
+        [Test]
+        public void SessionFingerprint_ChangesWithCodecContract()
+        {
+            NetworkProtocolManifest manifest =
+                CreateManifest("CycloneGames.Tests.SessionA", 22000, 22099);
+            var first = new NetworkSessionProtocol(
+                CreateCodec("session-codec-a"),
+                manifest);
+            var second = new NetworkSessionProtocol(
+                CreateCodec("session-codec-b"),
+                manifest);
+
+            Assert.AreEqual(first.ManifestFingerprint, second.ManifestFingerprint);
+            Assert.AreNotEqual(first.Fingerprint, second.Fingerprint);
+        }
+
+        [Test]
+        public void SessionFingerprint_IsIndependentOfManifestOrder()
+        {
+            NetworkProtocolManifest firstManifest =
+                CreateManifest("CycloneGames.Tests.SessionA", 22000, 22099);
+            NetworkProtocolManifest secondManifest =
+                CreateManifest("CycloneGames.Tests.SessionB", 22100, 22199);
+            NetworkCodecContract codec = CreateCodec("session-order");
+
+            var first = new NetworkSessionProtocol(
+                codec,
+                firstManifest,
+                secondManifest);
+            var second = new NetworkSessionProtocol(
+                codec,
+                secondManifest,
+                firstManifest);
+
+            Assert.AreEqual(first.Fingerprint, second.Fingerprint);
+        }
+
+        [Test]
+        public void SessionProtocol_RejectsConflictingModuleRanges()
+        {
+            NetworkProtocolManifest firstManifest =
+                CreateManifest("CycloneGames.Tests.SessionA", 22000, 22099);
+            NetworkProtocolManifest secondManifest =
+                CreateManifest("CycloneGames.Tests.SessionB", 22050, 22149);
+
+            Assert.Throws<ArgumentException>(() =>
+                new NetworkSessionProtocol(
+                    CreateCodec("session-conflict"),
+                    firstManifest,
+                    secondManifest));
         }
     }
 }

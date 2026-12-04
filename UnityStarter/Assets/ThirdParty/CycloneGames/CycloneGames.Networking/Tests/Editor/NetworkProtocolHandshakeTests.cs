@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using CycloneGames.Networking.Serialization;
 
 namespace CycloneGames.Networking.Tests.Editor
 {
@@ -84,6 +85,31 @@ namespace CycloneGames.Networking.Tests.Editor
             Assert.AreEqual(NetworkHandshakeResult.Compatible,
                 NetworkProtocolHandshake.Negotiate(remote, local,
                     localDomainStateHash: 222UL, requireDomainStateMatch: false));
+        }
+
+        [Test]
+        public void Negotiate_CodecContractMismatch_Rejected()
+        {
+            NetworkProtocolManifest manifest = CreateLocal(
+                "ProtocolTestMessage",
+                0xDFBC8C7F244165D4UL).Manifest;
+            var localContract = new NetworkCodecContract(
+                "messagepack",
+                1,
+                NetworkCodecContract.ComputeImplementationFingerprint(
+                    "messagepack-profile-a"));
+            var remoteContract = new NetworkCodecContract(
+                "messagepack",
+                1,
+                NetworkCodecContract.ComputeImplementationFingerprint(
+                    "messagepack-profile-b"));
+            var local = new NetworkSessionProtocol(localContract, manifest);
+            var remoteProtocol = new NetworkSessionProtocol(remoteContract, manifest);
+            var remote = new TestHandshake(remoteProtocol.Fingerprint, 0UL);
+
+            Assert.AreEqual(
+                NetworkHandshakeResult.FingerprintMismatch,
+                NetworkProtocolHandshake.Negotiate(remote, local));
         }
     }
 }

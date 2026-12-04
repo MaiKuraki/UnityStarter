@@ -1,33 +1,43 @@
-#if MESSAGEPACK
+#if CYCLONEGAMES_HAS_MESSAGEPACK
 using System;
 using System.Buffers;
+using System.IO;
 using CycloneGames.Networking.Serialization;
-using MessagePack;
+using MessagePack.Unity;
 
 namespace CycloneGames.Networking.Serializer.MessagePack
 {
     /// <summary>
-    /// MessagePack-CSharp provides excellent performance with minimal allocations.
-    /// Use [MessagePackObject] and [Key] attributes on your message structs.
+    /// MessagePack-CSharp adapter for network payloads. Message DTOs require source-generated formatters.
     /// </summary>
-    public sealed class MessagePackSerializerAdapter : INetSerializer
+    public sealed class MessagePackSerializerAdapter
+        : INetSerializer, INetCodecContractProvider, INetFrameSerializer
     {
         private const int INITIAL_BUFFER_SIZE = 256;
         private const int MAX_RETAINED_BUFFER_SIZE = NetworkConstants.MaxMTU;
 
+        // Scratch writers are thread-local, so concurrent calls on different threads
+        // do not share buffers.
         [ThreadStatic] private static PooledBufferWriter _threadWriter;
+        [ThreadStatic] private static FixedBufferWriter _threadFixedWriter;
 
-        private readonly MessagePackSerializerOptions _options;
+        private static readonly MessagePackNetworkProfile DefaultProfile =
+            MessagePackNetworkProfile.CreateAot(
+                UnityFormatterFactory.Instance);
+
+        private readonly MessagePackNetworkProfile _profile;
 
         public MessagePackSerializerAdapter()
-            : this(MessagePackSerializerOptions.Standard)
+            : this(DefaultProfile)
         {
         }
 
-        public MessagePackSerializerAdapter(MessagePackSerializerOptions options)
+        public MessagePackSerializerAdapter(MessagePackNetworkProfile profile)
         {
-            _options = options ?? throw new ArgumentNullException(nameof(options));
+            _profile = profile ?? throw new ArgumentNullException(nameof(profile));
         }
+
+        public NetworkCodecContract CodecContract => _profile.CodecContract;
 
         public void Serialize<T>(in T value, byte[] buffer, int offset, out int writtenBytes) where T : struct
         {
@@ -41,23 +51,22 @@ namespace CycloneGames.Networking.Serializer.MessagePack
                 throw new ArgumentOutOfRangeException(nameof(offset));
             }
 
-            PooledBufferWriter bufferWriter = GetThreadWriter();
+            FixedBufferWriter bufferWriter = GetThreadFixedWriter(buffer, offset);
             try
             {
-                MessagePackSerializer.Serialize(bufferWriter, value, _options);
-
-                ReadOnlySpan<byte> written = bufferWriter.WrittenSpan;
-                if (written.Length > buffer.Length - offset)
+                _profile.Serialize(bufferWriter, in value);
+                writtenBytes = bufferWriter.WrittenCount;
+                if (writtenBytes > _profile.MaxPayloadSize)
                 {
-                    throw new ArgumentException($"Buffer too small. Need {written.Length} bytes, have {buffer.Length - offset}");
+                    throw new InvalidDataException(
+                        $"MessagePack payload length {writtenBytes} exceeds the network profile limit {_profile.MaxPayloadSize}.");
                 }
 
-                written.CopyTo(buffer.AsSpan(offset));
-                writtenBytes = written.Length;
+                bufferWriter.FlushToDestination();
             }
             finally
             {
-                bufferWriter.TrimOversizedBuffer();
+                bufferWriter.Release();
             }
         }
 
@@ -71,8 +80,15 @@ namespace CycloneGames.Networking.Serializer.MessagePack
             PooledBufferWriter bufferWriter = GetThreadWriter();
             try
             {
-                MessagePackSerializer.Serialize(bufferWriter, value, _options);
-                writer.WriteBytes(bufferWriter.WrittenSpan);
+                _profile.Serialize(bufferWriter, in value);
+                ReadOnlySpan<byte> written = bufferWriter.WrittenSpan;
+                if (written.Length > _profile.MaxPayloadSize)
+                {
+                    throw new InvalidDataException(
+                        $"MessagePack payload length {written.Length} exceeds the network profile limit {_profile.MaxPayloadSize}.");
+                }
+
+                writer.WriteBytes(written);
             }
             finally
             {
@@ -82,21 +98,24 @@ namespace CycloneGames.Networking.Serializer.MessagePack
 
         public T Deserialize<T>(ReadOnlySpan<byte> data) where T : struct
         {
-            if (data.Length == 0)
+            if (data.Length > _profile.MaxPayloadSize)
             {
-                return MessagePackSerializer.Deserialize<T>(new ReadOnlyMemory<byte>(Array.Empty<byte>()), _options);
+                throw new InvalidDataException(
+                    $"MessagePack payload length {data.Length} exceeds the network profile limit {_profile.MaxPayloadSize}.");
             }
 
-            byte[] rented = ArrayPool<byte>.Shared.Rent(data.Length);
-            try
+            return _profile.DeserializeFrame<T>(data);
+        }
+
+        public T DeserializeFrame<T>(ReadOnlyMemory<byte> data) where T : struct
+        {
+            if (data.Length > _profile.MaxPayloadSize)
             {
-                data.CopyTo(rented);
-                return MessagePackSerializer.Deserialize<T>(new ReadOnlyMemory<byte>(rented, 0, data.Length), _options);
+                throw new InvalidDataException(
+                    $"MessagePack payload length {data.Length} exceeds the network profile limit {_profile.MaxPayloadSize}.");
             }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(rented);
-            }
+
+            return _profile.DeserializeFrame<T>(data);
         }
 
         public T Deserialize<T>(INetReader reader) where T : struct
@@ -104,6 +123,12 @@ namespace CycloneGames.Networking.Serializer.MessagePack
             if (reader == null)
             {
                 throw new ArgumentNullException(nameof(reader));
+            }
+
+            if (reader.Remaining > _profile.MaxPayloadSize)
+            {
+                throw new InvalidDataException(
+                    $"MessagePack payload length {reader.Remaining} exceeds the network profile limit {_profile.MaxPayloadSize}.");
             }
 
             ReadOnlySpan<byte> span = reader.ReadBytesSpan(reader.Remaining);
@@ -120,6 +145,19 @@ namespace CycloneGames.Networking.Serializer.MessagePack
             }
 
             writer.Reset();
+            return writer;
+        }
+
+        private static FixedBufferWriter GetThreadFixedWriter(byte[] buffer, int offset)
+        {
+            FixedBufferWriter writer = _threadFixedWriter;
+            if (writer == null)
+            {
+                writer = new FixedBufferWriter();
+                _threadFixedWriter = writer;
+            }
+
+            writer.Reset(buffer, offset);
             return writer;
         }
 
@@ -206,6 +244,166 @@ namespace CycloneGames.Networking.Serializer.MessagePack
                 Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _written);
                 ArrayPool<byte>.Shared.Return(_buffer);
                 _buffer = newBuffer;
+            }
+        }
+
+        private sealed class FixedBufferWriter : IBufferWriter<byte>
+        {
+            private byte[] _buffer;
+            private int _offset;
+            private int _capacity;
+            private int _written;
+            private byte[] _spillBuffer;
+            private int _spillStart;
+            private int _spillWritten;
+
+            public int WrittenCount => _written;
+
+            public void Reset(byte[] buffer, int offset)
+            {
+                ReturnSpillBuffer();
+                _buffer = buffer;
+                _offset = offset;
+                _capacity = buffer.Length - offset;
+                _written = 0;
+                _spillStart = 0;
+            }
+
+            public void Release()
+            {
+                ReturnSpillBuffer();
+                _buffer = null;
+                _offset = 0;
+                _capacity = 0;
+                _written = 0;
+                _spillStart = 0;
+            }
+
+            public void FlushToDestination()
+            {
+                if (_spillWritten <= 0)
+                {
+                    return;
+                }
+
+                Buffer.BlockCopy(
+                    _spillBuffer,
+                    0,
+                    _buffer,
+                    _offset + _spillStart,
+                    _spillWritten);
+            }
+
+            public void Advance(int count)
+            {
+                if (count < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(count));
+                }
+
+                int writable = _spillBuffer == null
+                    ? _capacity - _written
+                    : _spillBuffer.Length - _spillWritten;
+                if (count > writable || (long)_written + count > _capacity)
+                {
+                    throw new ArgumentException(
+                        "Destination buffer is too small for the serialized MessagePack payload.");
+                }
+
+                _written += count;
+                if (_spillBuffer != null)
+                {
+                    _spillWritten += count;
+                }
+            }
+
+            public Memory<byte> GetMemory(int sizeHint = 0)
+            {
+                EnsureCapacity(sizeHint);
+                if (_spillBuffer != null)
+                {
+                    return new Memory<byte>(
+                        _spillBuffer,
+                        _spillWritten,
+                        _spillBuffer.Length - _spillWritten);
+                }
+
+                return new Memory<byte>(_buffer, _offset + _written, _capacity - _written);
+            }
+
+            public Span<byte> GetSpan(int sizeHint = 0)
+            {
+                EnsureCapacity(sizeHint);
+                if (_spillBuffer != null)
+                {
+                    return new Span<byte>(
+                        _spillBuffer,
+                        _spillWritten,
+                        _spillBuffer.Length - _spillWritten);
+                }
+
+                return new Span<byte>(_buffer, _offset + _written, _capacity - _written);
+            }
+
+            private void EnsureCapacity(int sizeHint)
+            {
+                if (sizeHint < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(sizeHint));
+                }
+
+                if (_buffer == null)
+                {
+                    throw new InvalidOperationException("The destination buffer was not initialized.");
+                }
+
+                if (_spillBuffer == null && sizeHint <= _capacity - _written)
+                {
+                    return;
+                }
+
+                if (_spillBuffer == null)
+                {
+                    _spillStart = _written;
+                }
+                else if (sizeHint <= _spillBuffer.Length - _spillWritten)
+                {
+                    return;
+                }
+
+                // IBufferWriter may request a contiguous span larger than the remaining destination
+                // even when the final payload fits. Serialize through spill storage, then copy once.
+                int minimum = Math.Max(sizeHint, 1);
+                int newCapacity = _spillBuffer == null
+                    ? Math.Max(minimum, INITIAL_BUFFER_SIZE)
+                    : Math.Max(minimum, _spillBuffer.Length * 2);
+                byte[] newSpill = ArrayPool<byte>.Shared.Rent(newCapacity);
+                if (_spillWritten > 0)
+                {
+                    Buffer.BlockCopy(
+                        _spillBuffer,
+                        0,
+                        newSpill,
+                        0,
+                        _spillWritten);
+                }
+
+                ReturnSpillBuffer(clearWritten: false);
+                _spillBuffer = newSpill;
+            }
+
+            private void ReturnSpillBuffer(bool clearWritten = true)
+            {
+                if (_spillBuffer != null)
+                {
+                    ArrayPool<byte>.Shared.Return(_spillBuffer);
+                    _spillBuffer = null;
+                }
+
+                if (clearWritten)
+                {
+                    _spillWritten = 0;
+                }
             }
         }
     }

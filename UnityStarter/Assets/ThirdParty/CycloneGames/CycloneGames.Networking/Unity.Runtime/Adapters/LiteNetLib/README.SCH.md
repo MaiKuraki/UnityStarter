@@ -1,5 +1,7 @@
 # CycloneGames.Networking.Adapter.LiteNetLib
 
+[English](README.md) | 简体中文
+
 基于 [LiteNetLib](https://github.com/revenantx/litenetlib) 的 transport 与 canonical message endpoint。assembly 在 `CYCLONE_NETWORKING_HAS_LITENETLIB` 上设置 `defineConstraints`，该符号由 `versionDefines` 从 `com.revenantx.litenetlib` 推导；未安装该包的项目不会解析此引用。
 
 ## 通道绑定
@@ -45,15 +47,17 @@ NetManager 构造时预留四条 channel。`GetMaxPacketSize` 返回 MTU 探测�
 | `MaxPayloadSize` | `1200` | 组帧前的上限，还会被 transport 的通道上限进一步收紧 |
 | `EnableMessageValidation` | `true` | 入站帧走 `MessageValidator` |
 | `RejectReplays` | `true` | 入站帧走 `NetworkReplayGuard` |
+| `RateLimiter` | `null` | 可选 `INetworkInboundRateLimiter`；默认 `RateLimiter` 按 connection 与 plaintext bytes 消费 token，超限帧被丢弃 |
 | `MaxReplayConnections` | `256` | 全部连接保留的重放窗口数 |
 | `MaxReplayStreamsPerConnection` | `64` | 每条连接跟踪的 message id 数 |
 | `ReplayIdleTimeoutSeconds` | `30` | 窗口空闲多久后被清理 |
 | `Protector` | `null` | 可选的 `INetworkPayloadProtector` |
+| `RequirePayloadProtection` | `false` | 为 `true` 时没有 protector 会拒绝构造 endpoint，并拒绝未标记 `Encrypted` 的入站帧 |
 | `Policies` | `null` | 逐消息要求；为 null 时不做约束 |
 
 ## 装配
 
-pump 是 transport 的宿主。它读取 Inspector 配置、构造 transport、在 `Update` 里泵事件。角色由启动调用决定。
+pump 读取 Inspector 配置、构造 transport，并在 `Update` 中调用 `PollEvents`。启动调用决定会话角色。
 
 | 部署形态 | 启动调用 | 是否需要 pump |
 | --- | --- | --- |
@@ -123,17 +127,35 @@ DontDestroyOnLoad(sessionRoot);
 
 endpoint 不持有 transport 的所有权。销毁时先 `Dispose` endpoint 再 `Dispose` transport，或者销毁 pump 所在的 GameObject，由 pump 一并处理。
 
-两个类型都由创建它的线程持有，跨线程调用直接抛异常。endpoint 在构造时分配一份 64 KB 发送缓冲并就地写帧，此后每次发送不再分配。
+transport 与 endpoint 都由创建线程持有，跨线程调用会抛异常。Endpoint 在构造时分配固定 `MaxMTU` 的 frame 和 plaintext 工作缓冲，并就地写帧。这些缓冲让 adapter send path 不需要中间 payload buffer。Serializer、transport、runtime 与产品 callback 的实际分配仍需在发布 Player 中测量。
+
+### 强类型发送
+
+`LiteNetLibNetEndpoint` 实现 Core 的可选 `INetworkSerializedMessageEndpoint` capability。具体类型只公开 byte-oriented endpoint；业务层通过 capability interface 组合 serializer：
+
+```csharp
+INetworkSerializedMessageEndpoint typedEndpoint = endpoint;
+typedEndpoint.SendToServer(
+    messageId,
+    in message,
+    serializer,
+    NetworkChannel.UnreliableSequenced);
+```
+
+未挂载 protector 时，serializer 直接写入 endpoint 的最终 frame body；挂载 protector 时，plaintext 先进入 endpoint 的工作缓冲，再由 protector 输出到 frame。一个广播值只序列化一次。
+
+入站 handler 可以用 `payload.Bytes` 处理自定义 binary wire format。typed canonical decode 使用 `payload.DeserializeFrame<T>(serializer)`；底层 `ReadOnlyMemory` 保持在 payload 内部，不会逃出 callback。
 
 ## 入站校验
 
-帧进入 handler 前经过四层：
+帧进入 handler 前经过五层：
 
 | 层 | 归属 | 拦截 |
 | --- | --- | --- |
 | 帧解析 | `NetworkFrameCodec.TryReadPayload` | checksum 错误、截断或超长帧 |
 | 范围检查 | `MessageValidator` | message id 超出上限、payload 超出大小窗口 |
 | 策略 | `MessageSecurityPolicyRegistry` | 声明的要求未满足的消息 |
+| 速率限制 | `INetworkInboundRateLimiter` | 超出每连接 message/byte budget 的入站流量 |
 | 重放保护 | `NetworkReplayGuard` | 该连接该 message id 上已接受过的 sequence |
 
 重放保护为每条连接、每条 message id 维护滑动窗口。缺少它时，抓包得到的帧可以原样重放，因为 checksum 依然有效。`RejectReplays` 可在底层已保证去重时关闭。窗口计时使用单调时钟，系统时间调整不会重新打开窗口。
@@ -172,6 +194,6 @@ endpoint 不持有 transport 的所有权。销毁时先 `Dispose` endpoint 再 
 
 帧头保持明文，接收端在没有会话密钥时也能路由。实现如果需要保护帧头完整性，把 `messageId`、`channel`、`sequence` 作为关联数据传入。
 
-protector 为 null 时每帧多一次分支判断。
+`RequirePayloadProtection = true` 会把 protector 从可选项提升为会话契约。它只证明已挂载 protector 并处理 `Encrypted` 标志，算法强度仍由 protector 实现决定。
 
 算法选择、密钥协商与轮换不在范围内。实现需要使用带认证的加密，并保证每条消息的 nonce 唯一，`sequence` 是天然的 nonce 输入。只用公开标识派生密钥属于编码，不构成加密。
