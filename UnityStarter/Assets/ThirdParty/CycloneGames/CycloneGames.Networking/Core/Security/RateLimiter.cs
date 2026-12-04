@@ -10,7 +10,7 @@ namespace CycloneGames.Networking.Security
     /// Bounded per-connection token bucket. Configuration is immutable after construction.
     /// Callers must provide a finite monotonic timestamp in seconds.
     /// </summary>
-    public sealed class RateLimiter
+    public sealed class RateLimiter : INetworkInboundRateLimiter
     {
         private const int DefaultMaxTrackedConnections = 4096;
         private const double DefaultIdleTimeoutSeconds = 120d;

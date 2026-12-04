@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using CycloneGames.Logging;
+using CycloneGames.Networking.Serialization;
 using CycloneGames.Networking.Security;
 
 namespace CycloneGames.Networking.LiteNetLib
@@ -13,11 +14,13 @@ namespace CycloneGames.Networking.LiteNetLib
     {
         public bool EnableMessageValidation = true;
         public bool RejectReplays = true;
+        public INetworkInboundRateLimiter RateLimiter;
         public int MaxPayloadSize = NetworkConstants.DefaultMaxPayloadSize;
         public int MaxReplayConnections = 256;
         public int MaxReplayStreamsPerConnection = 64;
         public double ReplayIdleTimeoutSeconds = 30d;
         public INetworkPayloadProtector Protector;
+        public bool RequirePayloadProtection;
 
         /// <summary>
         /// Per-message requirements. Null leaves every message unconstrained.
@@ -30,7 +33,8 @@ namespace CycloneGames.Networking.LiteNetLib
     /// envelope, validates inbound frames, and dispatches to registered handlers. One endpoint
     /// per session and role; the transport underneath may host a listener, a client, or both.
     /// </summary>
-    public sealed class LiteNetLibNetEndpoint : INetworkMessageEndpoint, IDisposable
+    public sealed class LiteNetLibNetEndpoint
+        : INetworkMessageEndpoint, INetworkSerializedMessageEndpoint, IDisposable
     {
         private readonly LiteNetLibTransport _transport;
         private readonly LiteNetLibEndpointOptions _options;
@@ -40,7 +44,6 @@ namespace CycloneGames.Networking.LiteNetLib
         private readonly int _ownerThreadId;
         private static readonly LogChannel Log = NetworkingLiteNetLibAdapterLog.Channel;
         private readonly byte[] _sendBuffer = new byte[NetworkConstants.MaxMTU];
-        private readonly byte[] _protectBuffer = new byte[NetworkConstants.MaxMTU];
         private readonly byte[] _unprotectBuffer = new byte[NetworkConstants.MaxMTU];
         private readonly List<LiteNetLibConnection> _broadcastScratch = new List<LiteNetLibConnection>(64);
 
@@ -53,6 +56,7 @@ namespace CycloneGames.Networking.LiteNetLib
         {
             _transport = transport ?? throw new ArgumentNullException(nameof(transport));
             _options = options ?? new LiteNetLibEndpointOptions();
+            ValidateOptions(_options);
             _validator = new MessageValidator(_options.MaxPayloadSize);
             _replayGuard = new NetworkReplayGuard(
                 _options.MaxReplayConnections,
@@ -126,6 +130,41 @@ namespace CycloneGames.Networking.LiteNetLib
             return SendToConnection(connection, messageId, payload, channel);
         }
 
+        /// <summary>
+        /// Serializes through the endpoint frame-building path and sends the value.
+        /// The caller owns the serializer dependency; this adapter does not reference a concrete codec package.
+        /// </summary>
+        NetworkSendResult INetworkSerializedMessageEndpoint.SendToServer<T>(
+            ushort messageId,
+            in T value,
+            INetSerializer serializer,
+            NetworkChannel channel) where T : struct
+        {
+            if (serializer == null)
+            {
+                throw new ArgumentNullException(nameof(serializer));
+            }
+
+            EnsureOwnerThread();
+            if (!IsAcceptingMessages)
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.NotRunning, channelId: ResolveChannelOrZero(channel));
+            }
+
+            LiteNetLibConnection connection = _transport.AuthorityConnection;
+            if (connection == null)
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.NotConnected, channelId: ResolveChannelOrZero(channel));
+            }
+
+            return SendSerializedToConnection(
+                connection,
+                messageId,
+                in value,
+                serializer,
+                channel);
+        }
+
         public NetworkSendResult SendToClient(
             INetConnection connection,
             ushort messageId,
@@ -144,6 +183,37 @@ namespace CycloneGames.Networking.LiteNetLib
             }
 
             return SendToConnection(target, messageId, payload, channel);
+        }
+
+        NetworkSendResult INetworkSerializedMessageEndpoint.SendToClient<T>(
+            INetConnection connection,
+            ushort messageId,
+            in T value,
+            INetSerializer serializer,
+            NetworkChannel channel) where T : struct
+        {
+            if (serializer == null)
+            {
+                throw new ArgumentNullException(nameof(serializer));
+            }
+
+            EnsureOwnerThread();
+            if (!IsAcceptingMessages)
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.NotRunning, channelId: ResolveChannelOrZero(channel));
+            }
+
+            if (connection is not LiteNetLibConnection target || !target.IsServerSide)
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.NotConnected, channelId: ResolveChannelOrZero(channel), connection);
+            }
+
+            return SendSerializedToConnection(
+                target,
+                messageId,
+                in value,
+                serializer,
+                channel);
         }
 
         public NetworkSendResult BroadcastToClients(
@@ -165,32 +235,47 @@ namespace CycloneGames.Networking.LiteNetLib
             }
 
             int frameLength = BuildFrame(messageId, channel, payload);
-            var frame = new ArraySegment<byte>(_sendBuffer, 0, frameLength);
-            int accepted = 0;
-            NetworkSendResult last = NetworkSendResult.Fail(NetworkSendStatus.NotConnected, channelId);
+            return SendFrameToServerConnections(frameLength, channelId);
+        }
 
-            // Sending can complete a disconnect synchronously, which mutates the connection
-            // table. Snapshot first so the loop iterates a stable set.
-            _broadcastScratch.Clear();
-            foreach (LiteNetLibConnection candidate in _transport.Connections)
+        NetworkSendResult INetworkSerializedMessageEndpoint.BroadcastToClients<T>(
+            ushort messageId,
+            in T value,
+            INetSerializer serializer,
+            NetworkChannel channel) where T : struct
+        {
+            if (serializer == null)
             {
-                if (candidate.IsServerSide)
-                {
-                    _broadcastScratch.Add(candidate);
-                }
+                throw new ArgumentNullException(nameof(serializer));
             }
 
-            for (int i = 0; i < _broadcastScratch.Count; i++)
+            EnsureOwnerThread();
+            if (!IsAcceptingMessages)
             {
-                NetworkSendResult result = _transport.Send(_broadcastScratch[i], in frame, channelId);
-                if (result.Status == NetworkSendStatus.Accepted)
-                {
-                    accepted++;
-                    last = result;
-                }
+                return NetworkSendResult.Fail(NetworkSendStatus.NotRunning, channelId: ResolveChannelOrZero(channel));
             }
 
-            return accepted == 0 ? last : NetworkSendResult.Accepted(frameLength, channelId);
+            int channelId = _transport.GetChannelId(channel);
+            int limit = GetMaxPayloadSize(messageId, channel);
+            if (limit <= 0)
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.ChannelUnavailable, channelId);
+            }
+
+            uint sequence = NextSendSequence();
+            if (!TryBuildSerializedFrame(
+                    messageId,
+                    channel,
+                    in value,
+                    serializer,
+                    limit,
+                    sequence,
+                    out int frameLength))
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.InvalidPayload, channelId);
+            }
+
+            return SendFrameToServerConnections(frameLength, channelId);
         }
 
         public NetworkSendResult Broadcast(
@@ -213,13 +298,85 @@ namespace CycloneGames.Networking.LiteNetLib
             }
 
             int frameLength = BuildFrame(messageId, channel, payload);
+            return SendFrameToConnections(connections, frameLength, channelId);
+        }
+
+        NetworkSendResult INetworkSerializedMessageEndpoint.Broadcast<T>(
+            IReadOnlyList<INetConnection> connections,
+            ushort messageId,
+            in T value,
+            INetSerializer serializer,
+            NetworkChannel channel) where T : struct
+        {
+            if (connections == null || connections.Count == 0)
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.NotConnected, channelId: ResolveChannelOrZero(channel));
+            }
+
+            if (serializer == null)
+            {
+                throw new ArgumentNullException(nameof(serializer));
+            }
+
+            EnsureOwnerThread();
+            int channelId = _transport.GetChannelId(channel);
+            int limit = GetMaxPayloadSize(messageId, channel);
+            if (limit <= 0)
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.ChannelUnavailable, channelId);
+            }
+
+            uint sequence = NextSendSequence();
+            if (!TryBuildSerializedFrame(
+                    messageId,
+                    channel,
+                    in value,
+                    serializer,
+                    limit,
+                    sequence,
+                    out int frameLength))
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.InvalidPayload, channelId);
+            }
+
+            return SendFrameToConnections(connections, frameLength, channelId);
+        }
+
+        private NetworkSendResult SendFrameToServerConnections(
+            int frameLength,
+            int channelId)
+        {
+            // Sending can complete a disconnect synchronously, which mutates the connection
+            // table. Snapshot first so the loop iterates a stable set.
+            _broadcastScratch.Clear();
+            foreach (LiteNetLibConnection candidate in _transport.Connections)
+            {
+                if (candidate.IsServerSide)
+                {
+                    _broadcastScratch.Add(candidate);
+                }
+            }
+
+            return SendFrameToConnections(
+                _broadcastScratch,
+                frameLength,
+                channelId);
+        }
+
+        private NetworkSendResult SendFrameToConnections(
+            IReadOnlyList<INetConnection> connections,
+            int frameLength,
+            int channelId)
+        {
             var frame = new ArraySegment<byte>(_sendBuffer, 0, frameLength);
             int accepted = 0;
-            NetworkSendResult last = NetworkSendResult.Fail(NetworkSendStatus.NotConnected, channelId);
+            NetworkSendResult last =
+                NetworkSendResult.Fail(NetworkSendStatus.NotConnected, channelId);
 
-            for (int i = 0; i < connections.Count; i++)
+            for (int index = 0; index < connections.Count; index++)
             {
-                NetworkSendResult result = _transport.Send(connections[i], in frame, channelId);
+                NetworkSendResult result =
+                    _transport.Send(connections[index], in frame, channelId);
                 if (result.Status == NetworkSendStatus.Accepted)
                 {
                     accepted++;
@@ -227,7 +384,9 @@ namespace CycloneGames.Networking.LiteNetLib
                 }
             }
 
-            return accepted == 0 ? last : NetworkSendResult.Accepted(frameLength, channelId);
+            return accepted == 0
+                ? last
+                : NetworkSendResult.Accepted(frameLength, channelId);
         }
 
         public void Disconnect(INetConnection connection)
@@ -251,39 +410,87 @@ namespace CycloneGames.Networking.LiteNetLib
 
         internal int BuildFrame(ushort messageId, NetworkChannel channel, ReadOnlySpan<byte> payload)
         {
+            uint sequence = NextSendSequence();
+            return BuildFrame(messageId, channel, payload, sequence);
+        }
+
+        private int BuildFrame(
+            ushort messageId,
+            NetworkChannel channel,
+            ReadOnlySpan<byte> payload,
+            uint sequence)
+        {
+            NetworkMessageFlags flags = GetMessageFlags(channel);
+            Span<byte> frameBody = _sendBuffer.AsSpan(NetworkWireProtocol.HeaderLength);
+            int bodyLength;
+
+            if (_options.Protector != null)
+            {
+                if (!_options.Protector.TryProtect(
+                        payload,
+                        messageId,
+                        channel,
+                        sequence,
+                        frameBody,
+                        out bodyLength))
+                {
+                    throw new InvalidOperationException("Payload protection failed.");
+                }
+
+                flags |= NetworkMessageFlags.Encrypted;
+            }
+            else
+            {
+                if (payload.Length > frameBody.Length)
+                {
+                    throw new InvalidOperationException("Frame exceeds the send buffer.");
+                }
+
+                payload.CopyTo(frameBody);
+                bodyLength = payload.Length;
+            }
+
+            return CompleteFrameInPlace(messageId, channel, bodyLength, sequence, flags);
+        }
+
+        private int CompleteFrameInPlace(
+            ushort messageId,
+            NetworkChannel channel,
+            int payloadLength,
+            uint sequence,
+            NetworkMessageFlags flags)
+        {
+            int frameLength = NetworkFrameCodec.GetFrameLength(payloadLength);
+            if (frameLength > _sendBuffer.Length)
+            {
+                throw new InvalidOperationException("Frame exceeds the send buffer.");
+            }
+
+            var bodySpan = new ReadOnlySpan<byte>(
+                _sendBuffer,
+                NetworkWireProtocol.HeaderLength,
+                payloadLength);
+            uint checksum = NetworkFrameCodec.ComputeChecksum(messageId, channel, flags, sequence, bodySpan);
+            var header = new NetworkEnvelopeHeader(
+                messageId,
+                channel,
+                payloadLength,
+                sequence,
+                checksum,
+                flags);
+            NetworkFrameCodec.WriteHeader(_sendBuffer, 0, header);
+            return frameLength;
+        }
+
+        private uint NextSendSequence()
+        {
             uint sequence = unchecked((uint)Interlocked.Increment(ref _sendSequence));
             if (sequence == 0u)
             {
                 sequence = unchecked((uint)Interlocked.Increment(ref _sendSequence));
             }
 
-            NetworkMessageFlags flags = GetMessageFlags(channel);
-            ReadOnlySpan<byte> body = payload;
-
-            if (_options.Protector != null)
-            {
-                if (!_options.Protector.TryProtect(payload, messageId, channel, sequence, _protectBuffer, out int protectedLength))
-                {
-                    throw new InvalidOperationException("Payload protection failed.");
-                }
-
-                body = new ReadOnlySpan<byte>(_protectBuffer, 0, protectedLength);
-                flags |= NetworkMessageFlags.Encrypted;
-            }
-
-            int frameLength = NetworkFrameCodec.GetFrameLength(body.Length);
-            if (frameLength > _sendBuffer.Length)
-            {
-                throw new InvalidOperationException("Frame exceeds the send buffer.");
-            }
-
-            body.CopyTo(new Span<byte>(_sendBuffer, NetworkWireProtocol.HeaderLength, body.Length));
-
-            var bodySpan = new ReadOnlySpan<byte>(_sendBuffer, NetworkWireProtocol.HeaderLength, body.Length);
-            uint checksum = NetworkFrameCodec.ComputeChecksum(messageId, channel, flags, sequence, bodySpan);
-            var header = new NetworkEnvelopeHeader(messageId, channel, body.Length, sequence, checksum, flags);
-            NetworkFrameCodec.WriteHeader(_sendBuffer, 0, header);
-            return frameLength;
+            return sequence;
         }
 
         private NetworkSendResult SendToConnection(
@@ -308,6 +515,90 @@ namespace CycloneGames.Networking.LiteNetLib
             return _transport.Send(connection, new ArraySegment<byte>(_sendBuffer, 0, frameLength), channelId);
         }
 
+        private NetworkSendResult SendSerializedToConnection<T>(
+            LiteNetLibConnection connection,
+            ushort messageId,
+            in T value,
+            INetSerializer serializer,
+            NetworkChannel channel) where T : struct
+        {
+            int channelId = _transport.GetChannelId(channel);
+            int limit = GetMaxPayloadSize(messageId, channel);
+            if (limit <= 0)
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.ChannelUnavailable, channelId, connection);
+            }
+
+            uint sequence = NextSendSequence();
+            if (!TryBuildSerializedFrame(
+                    messageId,
+                    channel,
+                    in value,
+                    serializer,
+                    limit,
+                    sequence,
+                    out int frameLength))
+            {
+                return NetworkSendResult.Fail(NetworkSendStatus.InvalidPayload, channelId, connection);
+            }
+
+            return _transport.Send(
+                connection,
+                new ArraySegment<byte>(_sendBuffer, 0, frameLength),
+                channelId);
+        }
+
+        private bool TryBuildSerializedFrame<T>(
+            ushort messageId,
+            NetworkChannel channel,
+            in T value,
+            INetSerializer serializer,
+            int maximumPayloadSize,
+            uint sequence,
+            out int frameLength) where T : struct
+        {
+            int payloadLength;
+
+            if (_options.Protector == null)
+            {
+                // The serializer writes into the final frame body, avoiding an intermediate
+                // payload buffer and a second copy before LiteNetLib queues the packet.
+                serializer.Serialize(
+                    in value,
+                    _sendBuffer,
+                    NetworkWireProtocol.HeaderLength,
+                    out payloadLength);
+
+                if (payloadLength <= 0 || payloadLength > maximumPayloadSize)
+                {
+                    frameLength = 0;
+                    return false;
+                }
+
+                frameLength = CompleteFrameInPlace(
+                    messageId,
+                    channel,
+                    payloadLength,
+                    sequence,
+                    GetMessageFlags(channel));
+                return true;
+            }
+
+            serializer.Serialize(in value, _unprotectBuffer, 0, out payloadLength);
+            if (payloadLength <= 0 || payloadLength > maximumPayloadSize)
+            {
+                frameLength = 0;
+                return false;
+            }
+
+            frameLength = BuildFrame(
+                messageId,
+                channel,
+                new ReadOnlySpan<byte>(_unprotectBuffer, 0, payloadLength),
+                sequence);
+            return true;
+        }
+
         private static NetworkMessageFlags GetMessageFlags(NetworkChannel channel)
         {
             switch (channel)
@@ -320,6 +611,57 @@ namespace CycloneGames.Networking.LiteNetLib
                     return NetworkMessageFlags.Ordered;
                 default:
                     return NetworkMessageFlags.None;
+            }
+        }
+
+        private static void ValidateOptions(LiteNetLibEndpointOptions options)
+        {
+            int maximumPayloadSize =
+                NetworkConstants.MaxMTU - NetworkWireProtocol.HeaderLength;
+            if (options.MaxPayloadSize <= 0 || options.MaxPayloadSize > maximumPayloadSize)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(options),
+                    $"MaxPayloadSize must be between 1 and {maximumPayloadSize}.");
+            }
+
+            if (options.MaxReplayConnections <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(options),
+                    "MaxReplayConnections must be positive.");
+            }
+
+            if (options.MaxReplayStreamsPerConnection <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(options),
+                    "MaxReplayStreamsPerConnection must be positive.");
+            }
+
+            if (options.ReplayIdleTimeoutSeconds <= 0d
+                || double.IsNaN(options.ReplayIdleTimeoutSeconds)
+                || double.IsInfinity(options.ReplayIdleTimeoutSeconds))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(options),
+                    "ReplayIdleTimeoutSeconds must be finite and positive.");
+            }
+
+            if (options.RequirePayloadProtection && options.Protector == null)
+            {
+                throw new ArgumentException(
+                    "RequirePayloadProtection needs an INetworkPayloadProtector.",
+                    nameof(options));
+            }
+
+            if (options.Protector != null
+                && (options.Protector.Overhead < 0
+                    || options.Protector.Overhead >= options.MaxPayloadSize))
+            {
+                throw new ArgumentException(
+                    "Protector overhead must be non-negative and smaller than MaxPayloadSize.",
+                    nameof(options));
             }
         }
 
@@ -344,20 +686,40 @@ namespace CycloneGames.Networking.LiteNetLib
                 return;
             }
 
-            ReadOnlySpan<byte> plaintext = new ReadOnlySpan<byte>(body.Array, body.Offset, body.Count);
-            if ((header.Flags & NetworkMessageFlags.Encrypted) != 0)
+            bool encrypted = (header.Flags & NetworkMessageFlags.Encrypted) != 0;
+            if (_options.RequirePayloadProtection && !encrypted)
+            {
+                return;
+            }
+
+            ReadOnlyMemory<byte> plaintext =
+                new ReadOnlyMemory<byte>(body.Array, body.Offset, body.Count);
+            if (encrypted)
             {
                 if (_options.Protector == null)
                 {
                     return;
                 }
 
-                if (!_options.Protector.TryUnprotect(plaintext, header.MessageId, header.Channel, header.Sequence, _unprotectBuffer, out int recovered))
+                if (!_options.Protector.TryUnprotect(
+                        plaintext.Span,
+                        header.MessageId,
+                        header.Channel,
+                        header.Sequence,
+                        _unprotectBuffer,
+                        out int recovered))
                 {
                     return;
                 }
 
-                plaintext = new ReadOnlySpan<byte>(_unprotectBuffer, 0, recovered);
+                plaintext = new ReadOnlyMemory<byte>(_unprotectBuffer, 0, recovered);
+                header = new NetworkEnvelopeHeader(
+                    header.MessageId,
+                    header.Channel,
+                    recovered,
+                    header.Sequence,
+                    header.Checksum,
+                    header.Flags);
             }
 
             if (_options.EnableMessageValidation && _validator.Validate(header.MessageId, header.PayloadLength) != ValidationResult.Valid)
@@ -370,12 +732,29 @@ namespace CycloneGames.Networking.LiteNetLib
                 return;
             }
 
+            double monotonicSeconds =
+                _options.RateLimiter != null || _options.RejectReplays
+                    ? MonotonicSeconds()
+                    : 0d;
+            int bucketId = connection.ConnectionId + 1;
+            if (_options.RateLimiter != null
+                && !_options.RateLimiter.TryConsume(
+                    bucketId,
+                    plaintext.Length,
+                    monotonicSeconds))
+            {
+                return;
+            }
+
             // A captured frame carries a valid checksum, so range checks alone cannot tell a
             // replay from a fresh send. The guard rejects a sequence already seen on the stream.
             if (_options.RejectReplays)
             {
-                int replayKey = connection.ConnectionId + 1;
-                if (!_replayGuard.TryAccept(replayKey, header.MessageId, header.Sequence, MonotonicSeconds()))
+                if (!_replayGuard.TryAccept(
+                        bucketId,
+                        header.MessageId,
+                        header.Sequence,
+                        monotonicSeconds))
                 {
                     return;
                 }
@@ -385,7 +764,11 @@ namespace CycloneGames.Networking.LiteNetLib
                 ? NetworkMessageDirection.ClientToServer
                 : NetworkMessageDirection.ServerToClient;
 
-            var message = new NetworkMessagePayload(connection, direction, in header, plaintext);
+            var message = NetworkMessagePayload.FromMemory(
+                connection,
+                direction,
+                in header,
+                plaintext);
             try
             {
                 _handlers.TryDispatch(in message);
@@ -460,6 +843,7 @@ namespace CycloneGames.Networking.LiteNetLib
             // Drop the window with the connection; a long-lived server would otherwise retain one
             // entry per peer that ever joined.
             _replayGuard.Forget(connection.ConnectionId + 1);
+            _options.RateLimiter?.RemoveConnection(connection.ConnectionId + 1);
         }
 
         private int ResolveChannelOrZero(NetworkChannel channel)

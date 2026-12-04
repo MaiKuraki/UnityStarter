@@ -1,8 +1,8 @@
 # CycloneGames.Networking
 
-[English | 简体中文](README.md)
+[English](README.md) | 简体中文
 
-CycloneGames.Networking 是一个 transport-neutral 底层模块，提供 fingerprint 化 message protocol、transport integration、有界内存所有权、replication planning、确定性模拟协调、session recovery、security policy 和 diagnostics。纯 C# 契约位于 Core；Unity 行为、Editor 工具、serializer 和第三方 SDK bridge 位于独立 assembly。Topology、authority、authentication、key management、matchmaking、backend deployment、schema rollout 和 content compatibility 由产品负责。
+CycloneGames.Networking 提供 transport-neutral Core 契约，覆盖 message protocol、transport integration、有界内存所有权、replication planning、确定性模拟、session recovery、security policy 和 diagnostics。纯 C# 契约位于 Core；Unity 行为、Editor 工具、serializer 和第三方 SDK bridge 位于独立 assembly。Topology、authority、authentication、key management、matchmaking、backend deployment、schema rollout 和 content compatibility 由产品负责。
 
 ## 目录
 
@@ -16,19 +16,22 @@ CycloneGames.Networking 是一个 transport-neutral 底层模块，提供 finger
 - [常见场景](#常见场景)
 - [性能与内存](#性能与内存)
 - [故障排查](#故障排查)
+- [验证](#验证)
+- [相关包](#相关包)
+- [内存诊断与有界维护](#内存诊断与有界维护)
 
 初次接触本模块时，按概述、快速上手、性能分级与会话规模的第一步到第六步顺序阅读：每一步只引入一个概念，并以可运行的代码示例收尾。已熟悉 transport 层的开发者可从核心概念开始，再读进阶主题中的协议、安全与长期运行契约。
 
 ## 概述
 
-本模块提供 transport、connection、runtime-context、serializer 和 canonical message-endpoint 契约。Protocol 注册仅通过 manifest 完成，具有显式 ID range、contract identity、payload budget、channel、protocol fingerprint 和 fingerprint。有界 buffer、queue、rate-limit state、sequence window、reconnection reservation 和 simulation history 由产品 composition root 或相应 subsystem 显式持有。Replication、interest、prediction、lockstep、rollback、session 和 host-handoff primitive 是供产品显式组合的基础能力。Unity runtime bridge、LAN host permission 指引、Editor diagnostics 以及可选 backend/serializer integration 共同构成完整 package。
+本模块把 transport-neutral Core contract 与 Unity runtime bridge、SDK adapter、serializer adapter 分开。Protocol 注册仅通过 manifest 完成，并显式记录 ID range、contract identity、payload budget、channel 与 fingerprint。有界 buffer、queue、rate-limit state、sequence window、reconnection reservation 和 simulation history 由产品 composition root 或相应 subsystem 显式持有。Replication、interest、prediction、lockstep、rollback、session 和 host-handoff primitive 是供产品显式组合的基础能力。
 
 RPC framework、通用 Service Locator 与自动 state-variable replication 不在本模块范围内。Request、response、command 和 notification 语义由产品自有的契约化 message 表达。Composition 必须显式且由 instance 持有。
 
 ### 主要特性
 
 - Transport、connection、runtime-context、serializer 和 canonical message-endpoint 契约。
-- 仅通过 manifest 的 protocol 注册，具有显式 ID range、contract identity、payload budget、channel、protocol fingerprint 和 fingerprint。
+- 仅通过 manifest 的 protocol 注册，显式记录 ID range、contract identity、payload budget、channel 与 fingerprint。
 - 有界 buffer、queue、rate-limit state、sequence window、reconnection reservation 和 simulation history。
 - Replication、interest、prediction、lockstep、rollback、session 和 host-handoff primitive。
 - Unity runtime bridge、LAN host permission 指引、Editor diagnostics 和可选 backend/serializer integration。
@@ -47,14 +50,14 @@ RPC framework、通用 Service Locator 与自动 state-variable replication 不�
 | `CycloneGames.Networking.DOD.Runtime` | 基于 NativeContainer 的 interest manager；不调度 Job，也不使用 Burst。 | 显式 asmdef reference；依赖 `Unity.Collections` 和 `Unity.Mathematics`。 |
 | `CycloneGames.Networking.Tests.Editor` | EditMode 测试。 | 仅 Test Runner；显式 asmdef reference。 |
 | `CycloneGames.Networking.Serializer.NewtonsoftJson` | Newtonsoft JSON adapter。 | 显式 asmdef reference；依赖 `com.unity.nuget.newtonsoft-json`。 |
-| `CycloneGames.Networking.Serializer.MessagePack` | MessagePack adapter。 | 显式 asmdef reference；依赖 `com.github.messagepack-csharp`。 |
+| `CycloneGames.Networking.Serializer.MessagePack` | 使用包内 `MessagePackNetworkProfile` 的 MessagePack adapter。 | 显式 asmdef reference；依赖 `[4.0.0,5.0.0)` 范围内的 `com.messagepack-csharp.unity` 与匹配的 `MessagePack` NuGet package。 |
 | `CycloneGames.Networking.Adapter.Mirror` | Mirror transport bridge。 | 显式 asmdef reference；依赖 `com.mirror-networking.mirror`。 |
 | `CycloneGames.Networking.Adapter.Mirage` | Mirage transport bridge。 | 显式 asmdef reference；依赖 `com.miragenet.mirage`。 |
 | `CycloneGames.Networking.Adapter.Nakama` | Nakama client/backend bridge。 | 显式 asmdef reference；依赖 `com.heroiclabs.nakama-unity` 与 UniTask。 |
 
 可选 assembly 只有在目标平台匹配、全部 assembly reference 可解析、`versionDefines` 已生成 capability symbol 且 `defineConstraints` 成立时，才具备编译条件。`autoReferenced: false` 不会关闭 assembly 编译；它表示 consumer 必须显式添加 asmdef reference 才能使用该 assembly 的 API。不要在 PlayerSettings 中重复定义自动生成的 capability symbol。
 
-Core、Unity Runtime、Permissions、Editor、Tests、DOD、NewtonsoftJson 与各领域 Networking package 使用直接 assembly reference。Mirror、Mirage、Nakama 与 MessagePack adapter 只在 Unity Package Manager 能解析其声明的 package 时参与编译。当前 `versionDefines` 的 expression 为空，不校验版本区间；产品必须在集成时锁定并验证精确的 SDK version。未安装可选依赖的 consumer 不应引用或使用对应 adapter assembly。
+Core、Unity Runtime、Permissions、Editor、Tests、DOD、NewtonsoftJson 与各领域 Networking package 使用直接 assembly reference。Mirror、Mirage、Nakama 与 MessagePack adapter 只在 Unity Package Manager 能解析其声明的 package 时参与编译。MessagePack adapter 使用 `[4.0.0,5.0.0)` 与 `CYCLONEGAMES_HAS_MESSAGEPACK`；其余可选 adapter 的 `versionDefines` 不校验版本区间。产品必须在集成时锁定并验证对应 SDK 的精确 version。未安装可选依赖的 consumer 不应引用或使用对应 adapter assembly。
 
 ### 所有权
 
@@ -203,11 +206,11 @@ Tier spec 只调节容量（pool、buffer、连接数）和速率。协议值（
 ### 第二步：对本地设备分类
 
 ```csharp
-// 静态启发式：核心数 + 内存。任何环境可用，无需测量。
+// Static heuristics: core count and memory. No measurement is required.
 NetworkPerformanceTier tier = NetworkDeviceProfiles.Classify(
     SystemInfo.processorCount, SystemInfo.systemMemorySize, isDedicatedServer: false);
 
-// 更完整的输入：未上报的维度（填 0）不参与判定。
+// Richer input: unreported dimensions (0) do not participate in the decision.
 var hardware = new NetworkHardwareInfo(
     logicalProcessorCount: SystemInfo.processorCount,
     systemMemoryMB: SystemInfo.systemMemorySize,
@@ -220,22 +223,22 @@ NetworkPerformanceTier tier2 = NetworkDeviceProfiles.Classify(hardware);
 ### 第三步：用 tier + 会话规模 + 角色合成 profile
 
 ```csharp
-// 低端设备以纯 client 身份加入大型战场。
+// A low-end device joins a large battle as a pure client.
 NetworkRuntimeProfile profile = NetworkProfileComposer.Compose(
     NetworkPerformanceTier.Low, NetworkSessionScale.Battle, NetworkEndpointRole.Client);
 ```
 
 合成规则及其理由：
 
-- 容量按旋钮取 `max(tier, scale)`。 弱设备进大会话也能拿到会话需要的缓冲；强设备进小会话不会被套小预算。
-- 速率只来自 tier 轴。 数据新鲜度取决于机器能持续输出多少，与人数无关。
-- Client 忽略连接数。 `MaxConnections` 只对接受连接的端点有意义；纯 Client 保留 builder 默认值，因为该值对单连接端点没有语义。
+- 容量按旋钮取 `max(tier, scale)`。弱设备进大会话也能拿到会话需要的缓冲；强设备进小会话不会被套小预算。
+- 速率只来自 tier 轴。数据新鲜度取决于机器能持续输出多少，与人数无关。
+- Client 忽略连接数。`MaxConnections` 只对接受连接的端点有意义；纯 Client 保留 builder 默认值，因为该值对单连接端点没有语义。
 - `Massive` 拒绝 `ListenHost`，在 composition 期直接失败。玩家主机扛不住千级连接压力，显式失败好过运行时崩溃。
 - 超过 `Massive` 的规模是架构问题，不是 profile 问题：世界分区、兴趣管理和分片属于这个系统之上的层。
 
 ### 第四步：用实测代替猜测
 
-核心数是网络吞吐的很差的代理指标：big.LITTLE 异构核心、不同架构 2–3 倍的单核差距，会让静态表误判真实设备。`NetworkCapabilityProbe` 在有限时间预算内测量真实热路径（checksum + copy + pool 周转）：
+核心数是网络吞吐的很差的代理指标：big.LITTLE 异构核心、不同架构 2 到 3 倍的单核差距，会让静态表误判真实设备。`NetworkCapabilityProbe` 在有限时间预算内测量真实热路径（checksum + copy + pool 周转）：
 
 ```csharp
 double scoreMBps = NetworkCapabilityProbe.MeasureThroughputMBps();
@@ -258,11 +261,11 @@ NetworkPerformanceTier tier = NetworkDeviceProfiles.Classify(hardware);
 速率是 session 级契约。如果每个端点各自按 tier 推导节奏，两个 peer 可能在输入/快照时序上不一致，从而产生模拟时序差异。Server 从自己的 profile 派生 tuning，在 session 建立时交给 client（线上传输属于 handshake/adapter 层）：
 
 ```csharp
-// Server 侧：
+// Server side:
 NetworkSessionTuning tuning = NetworkSessionTuning.FromProfile(serverProfile);
-// …通过 session handshake 把 tuning 发给 client…
+// Send the tuning to clients through the session handshake.
 
-// Client 侧：
+// Client side:
 NetworkRuntimeProfile tuned = tuning.ApplyTo(localProfile);
 ```
 
@@ -277,17 +280,17 @@ NetworkRuntimeProfile tuned = tuning.ApplyTo(localProfile);
 系统里每张表都是可替换的数据。游戏在 composition/bootstrap 阶段、任何 profile 被消费之前完成覆盖：
 
 ```csharp
-// 为本产品重调某一档 tier：
+// Retune one tier for this product:
 NetworkTierRegistry tiers = NetworkTierRegistry.CreateStandard();
 tiers.RegisterTierOverride(NetworkPerformanceTier.Low,
     new NetworkTierSpec("tier-low", "Studio Low", maxConnections: 8, sendRate: 10));
 
-// 重调某一档会话规模（该 composition root 独占自己的 override）：
+// Retune one session scale. This composition root owns its overrides.
 var scales = new NetworkSessionScaleRegistry();
 scales.RegisterScaleOverride(
     NetworkSessionScale.Coop, new NetworkScaleSpec(4, maxConnections: 4));
 
-// 或者完全绕过表：
+// Or bypass the tables entirely:
 NetworkRuntimeProfile custom = NetworkDeviceProfiles.ForSpec(
     new NetworkTierSpec("tournament", "Tournament Rules", sendRate: 60));
 ```
@@ -296,9 +299,9 @@ NetworkRuntimeProfile custom = NetworkDeviceProfiles.ForSpec(
 
 当不同 profile 的设备同局游戏时，设计保证三条不变量：
 
-1. 协议锁死。 MTU、payload 上限和消息格式跨 tier 一致，不存在可错位的东西。
-2. 节奏单源。 速率来自 server 上限；没有设备能比会话更快，权威敏感的判定（伤害校验、模拟）都在 server 侧。
-3. 容量只影响自己。 更小的本地缓冲只会降低拥有者自己的体验；确定性溢出策略（`RejectNew` / `DropOldest`）丢的是这台设备自己排队的数据，永远不会丢对端的。
+1. 协议锁死。MTU、payload 上限和消息格式跨 tier 一致，不存在可错位的东西。
+2. 节奏单源。速率来自 server 上限；没有设备能比会话更快，权威敏感的判定（伤害校验、模拟）都在 server 侧。
+3. 容量只影响自己。更小的本地缓冲只会降低拥有者自己的体验；确定性溢出策略（`RejectNew` / `DropOldest`）丢的是这台设备自己排队的数据，永远不会丢对端的。
 
 集成层必须遵守一条约定：插值延迟是 session 常量（例如统一的 100 ms，经 session tuning 协商），不得从本地缓冲容量推导。`SnapshotBufferSize` 的作用是吸收抖动，而不是拉长延迟；否则弱设备看到的世界会比强设备晚。
 
@@ -321,7 +324,7 @@ NetworkRuntimeProfile custom = NetworkDeviceProfiles.ForSpec(
 | Mirage | Client/server Unity bridge。 | 所有 Mirage SDK 访问都留在 Unity main owner thread。Server send、broadcast 和 disconnect 只接受已认证 remote-client route；host-local 与 client-to-authority route 使用不同的内部角色。报告的 payload ceiling 取配置上限与已分配 `SocketFactory` 容量扣除 Mirage message ID、packed length 和 Cyclone header 后容量的较小值；缺失 factory 时报告零。 |
 | Nakama | Client-side auth、socket、realtime match、presence 和 matchmaking bridge。 | 只支持 reliable match-state channel。注入的 `ISocket` callback 与 task continuation 必须留在 Unity main owner thread；违反契约时立即失败且不排队。每个 connect epoch 使用一个新 socket：adapter 自有 socket 自动轮换，注入 socket 必须是新创建、未连接、从未使用且未被其他 adapter 持有的实例。Pending send、live connection route 和 socket-close operation 均有界。`SendToServer` 只支持 authoritative match；不支持 server-to-client 与 server-broadcast endpoint route；presence 来源的 state 按 peer-to-peer 分发。 |
 
-Mirror 与 Mirage 为每条 live directional route 分配一个 managed connection wrapper，并在 packet dispatch、error reporting、statistics 和 lifecycle callback 中复用。Disconnect、backend object 替换、server/client stop 或 adapter 销毁时，owner 会使 wrapper 失效、从 cache 移除并释放其 backend reference。Mirage host mode 会刻意保留独立的 authority 与 host-local wrapper，因为两条 route 的发送权限不同。该设计消除了 adapter dispatch 中每包一次的 struct 到 `INetConnection` 装箱。Nakama 同样为每条 authority 或 peer route 缓存一个有界 wrapper；match 替换、presence 离开、stop 或销毁时，会先移除 route 再通知，并清除 adapter、presence 与 target reference。失效 wrapper 只保留稳定的纯值诊断信息，并拒绝 routing 或 mutation。这些结论仅描述 adapter 内部的 allocation 与 lifetime 属性，不代表端到端零分配，因为 SDK serialization、transport、delegate 和产品 handler 仍可能产生分配。产品必须使用实际采用的 SDK 版本编译并测试对应 adapter，再依赖其运行时行为。
+Mirror 与 Mirage 为每条 live directional route 分配一个 managed connection wrapper，并在 packet dispatch、error reporting、statistics 和 lifecycle callback 中复用。Disconnect、backend object 替换、server/client stop 或 adapter 销毁时，owner 会使 wrapper 失效、从 cache 移除并释放其 backend reference。Mirage host mode 使用独立的 authority 与 host-local wrapper，因为两条 route 的发送权限不同。该设计消除了 adapter dispatch 中每包一次的 struct 到 `INetConnection` 装箱。Nakama 同样为每条 authority 或 peer route 缓存一个有界 wrapper；match 替换、presence 离开、stop 或销毁时，会先移除 route 再通知，并清除 adapter、presence 与 target reference。失效 wrapper 只保留稳定的纯值诊断信息，并拒绝 routing 或 mutation。这些结论仅描述 adapter 内部的 allocation 与 lifetime 属性，不代表端到端零分配，因为 SDK serialization、transport、delegate 和产品 handler 仍可能产生分配。产品必须使用实际采用的 SDK 版本编译并测试对应 adapter，再依赖其运行时行为。
 
 Adapter 使用显式 instance reference，并通过 `INetworkMessageEndpoint` 接收 canonical bytes；adapter 不选择 serializer。不支持的 channel、capability、未注册的非 system message ID 或 operation 会显式失败。产品代码必须按具体 API 处理 `NetworkSendStatus`/boolean failure 和 backend exception。
 
@@ -347,9 +350,107 @@ Nakama 可能返回 authoritative `MatchId`、relayed-match `Token`，或同时�
 | --- | --- | --- |
 | `UnityJsonSerializerAdapter` | 包含在 Unity Runtime 中，作为显式 codec building block。 | 会产生 managed string/UTF-8 工作，不是 zero-GC 热路径格式，并受 `JsonUtility` 限制。 |
 | `NewtonsoftJsonSerializerAdapter` | 显式 opt-in assembly；依赖 `com.unity.nuget.newtonsoft-json`。 | 会产生 managed string；默认关闭 type-name handling。Polymorphism 必须使用显式 allow-list binder。 |
-| `MessagePackSerializerAdapter` | 显式 opt-in assembly；依赖 `com.github.messagepack-csharp`。 | 使用 pooled/thread-local scratch storage，但必须验证 formatter registration、AOT 和 stripping。 |
+| `MessagePackSerializerAdapter` | 显式 opt-in assembly；默认使用带 Unity formatter 的 AOT-safe `MessagePackNetworkProfile`。 | 直接写入 caller-owned payload storage；`INetWriter` 路径保留有界 thread-local scratch；security、depth 与 payload limit 由 profile 控制。 |
 
-Serializer choice 属于每个 domain protocol 或产品 codec，并在调用 canonical byte endpoint 前完成。没有 ambient registration，也不会根据已安装 package 自动选择。Serializer type、option、generated formatter、compression 和 message schema 都是必须在 peer 间一致的 protocol fact。
+#### MessagePack adapter
+
+`MessagePackNetworkProfile` 属于 Networking package。安装 Networking 不要求 DataTable 或 Persistence MessagePack adapter。
+
+MessagePack 与 LiteNetLib adapter 不互相引用。通用组合接口位于 Networking Core：`INetSerializer`、`INetFrameSerializer`、`INetworkSerializedMessageEndpoint`、`INetCodecContractProvider`、`NetworkCodecContract` 和 `NetworkSessionProtocol`。
+
+##### Codec 与 session 身份
+
+`MessagePackSerializerAdapter.CodecContract` 标识 MessagePack 版本、formatter chain、framing 和 compression 配置。`NetworkSessionProtocol` 把该 contract 与完整 module set 绑定：
+
+```csharp
+var serializer = new MessagePackSerializerAdapter();
+var sessionProtocol = new NetworkSessionProtocol(
+    serializer.CodecContract,
+    manifestA,
+    manifestB);
+```
+
+默认 AOT profile 下，每个网络 DTO 都需要显式 key 和 generated formatter entry：
+
+```csharp
+using MessagePack;
+
+[MessagePackObject]
+public struct ExampleMessage
+{
+    [Key(0)] public int Sequence;
+    [Key(1)] public int Value;
+}
+
+[MessagePackSerializable(typeof(ExampleMessage))]
+public sealed partial class NetworkSerializationRoots
+{
+}
+```
+
+```mermaid
+flowchart LR
+    A["Module manifests"] --> S["NetworkSessionProtocol"]
+    C["MessagePack codec contract"] --> S
+    S --> F["Session fingerprint"]
+    F --> H["Exact-match handshake"]
+```
+
+Manifest 顺序不影响 session fingerprint。握手比较 schema 与 codec identity，不能替代 authentication 或 payload integrity。
+
+##### 自定义 MessageProcessor
+
+只有所有 peer 使用相同 framing 或 compression profile 时，才应启用 `MessagePackMessageProcessor`。Custom formatter factory 或 processor 必须使用独立的 `NetworkCodecContract`：
+
+```csharp
+MessagePackSerializerOptions processed =
+    MessagePackSerializerOptions.DefaultAot.WithFraming();
+var codecContract = new NetworkCodecContract(
+    "messagepack",
+    1,
+    NetworkCodecContract.ComputeImplementationFingerprint(
+        "game-messagepack-framed-v1"));
+var settings = new MessagePackNetworkProfileSettings(
+    allowMessageProcessor: true);
+
+MessagePackNetworkProfile profile = MessagePackNetworkProfile.CreateAot(
+    codecContract,
+    settings,
+    processor: processed.MessageProcessor);
+```
+
+`AllowMessageProcessor` 必须为 `true`。`CreateValidated` 还要求传入非内置 codec contract。
+
+##### 发送与接收
+
+LiteNetLib 通过 Core capability interface 发送 typed value：
+
+```csharp
+INetworkSerializedMessageEndpoint typedEndpoint = endpoint;
+typedEndpoint.SendToServer(
+    messageId,
+    in message,
+    serializer,
+    NetworkChannel.UnreliableSequenced);
+```
+
+未启用 protector 时，serializer 直接写入 frame body。启用 protector 时，plaintext 先写入 endpoint 工作缓冲，再构建 frame。Inbound handler 可以读取非 own 的 `Bytes` span；typed canonical decode 使用：
+
+```csharp
+Message actual = payload.DeserializeFrame<Message>(serializer);
+```
+
+底层 memory 不会从 payload 暴露。未启用 `MessageProcessor` 时，adapter 要求 formatter 同步消费完整 payload，并拒绝 trailing bytes。启用 processor 后，processor 负责完整的 encoded message boundary，必须自行校验 framing 和 trailing data。
+
+`LiteNetLibTransportOptions.ConnectionKey` 不提供 confidentiality。需要加密和真实性时，配置 authenticated `INetworkPayloadProtector`，并设置 `RequirePayloadProtection = true`。
+
+##### HybridCLR 与 stripping
+
+Networking MessagePack serializer assembly 必须留在 AOT Player。热更新 assembly 可以包含 message DTO、custom factory、profile settings 与 protocol composition，但不能重复打包 adapter assembly。加载或执行热更新 assembly 前，先读取构建输出的 `AOT.bytes` manifest，再用目标配置要求的 mode 通过 `HybridCLR.RuntimeApi.LoadMetadataForAOTAssembly` 加载其中列出的每个 metadata DLL。
+
+adapter assembly 带有 `[assembly: Preserve]`，且只在 `CYCLONEGAMES_HAS_MESSAGEPACK` 成立时编译。该 attribute 只控制 managed-code stripping，不注册 formatter，也不执行 runtime discovery。未安装 MessagePack package 时，adapter 和该 attribute 都不存在。需要保留更多外部类型时，在宿主项目的 `Assets` 下添加项目级 `link.xml`。Unity 2022.3 不读取 UPM package 内部的 `link.xml`。
+
+Serializer 选择由产品 composition 决定，没有 ambient registration，也不会根据已安装 package 自动选择。Codec 配置由 `NetworkCodecContract` 表达，message schema 由 `NetworkProtocolManifest` 表达。
 
 ### Editor 工作流
 
@@ -382,10 +483,10 @@ transport encryption、certificate validation、identity proof、key storage 与
 
 ### 长期运行契约
 
-- 复制 tick 是 32 位 modular 计数器。 `serverTick`、`LastSentTick` 与 ack tick 在 `int.MaxValue` 回绕后可以是负值。所有"距上次经过多少 tick"的比较必须使用 `NetworkTickMath`；裸 `int` 减法在回绕后是错的。同一对象两次比较之间的真实间隔必须小于 2^31 tick（60 tick/s 下约 414 天）。`RollbackNetcode` 的模拟帧号是另一套契约：它用于环形缓冲索引，在 `int.MaxValue` 处 fail-fast 并要求重新同步。
-- 周期性回收是宿主侧的显式责任。 每个网络 tick 调用一次 `IPollableTransport.PollEvents()`（或 `FragmentationTransport.PollEvents`）以清理未完成的重组组。在断线、对象销毁与会话结束时调用 `RateLimiter.PruneExpired` / `RemoveConnection`、`NetworkReplicationStateCache.RemoveConnection` / `RemoveObject`、`NetworkSnapshotAckStore.Remove` 以及消息/handler catalog 的 `Clear`。只有 `RateLimiter`（容量上限触发）与 `PollEvents` 会自动回收，其余长生命周期容器不会。
-- 哨兵值： `NetworkReplicatedObject.NEVER_SENT` 为 `-1`。写入复制状态的路径必须让存储的 tick 避开该值（`NetworkTickMath.AvoidSentinel`），避免回绕后的 tick 被误判为"从未发送"。
-- 可选统一编排。 `NetworkMaintenanceCoordinator`（Core、实例作用域、零分配）把周期性回收入口收敛为 `Poll(serverTick)`、把断线回收入口收敛为 `ReleaseConnection(connectionId)`。调度使用 `NetworkTickMath`，tick 回绕后仍正确。`Evaluate(...)` 返回确定性的覆盖率 issue 与 FNV-1a64 fingerprint（复用 `CycloneGames.Hash.Core`）便于 CI 比对。`NetworkMaintenanceRequirements` 列出遗漏即会泄漏的 id；Editor bootstrap 诊断会提示场景中缺失的 target。框架不把适配器强绑到具体组件（各组件时间语义不同），由产品注册薄适配器：
+- 复制 tick 是 32 位 modular 计数器。`serverTick`、`LastSentTick` 与 ack tick 在 `int.MaxValue` 回绕后可以是负值。所有"距上次经过多少 tick"的比较必须使用 `NetworkTickMath`；裸 `int` 减法在回绕后是错的。同一对象两次比较之间的真实间隔必须小于 2^31 tick（60 tick/s 下约 414 天）。`RollbackNetcode` 的模拟帧号是另一套契约：它用于环形缓冲索引，在 `int.MaxValue` 处 fail-fast 并要求重新同步。
+- 周期性回收是宿主侧的显式责任。每个网络 tick 调用一次 `IPollableTransport.PollEvents()`（或 `FragmentationTransport.PollEvents`）以清理未完成的重组组。在断线、对象销毁与会话结束时调用 `RateLimiter.PruneExpired` / `RemoveConnection`、`NetworkReplicationStateCache.RemoveConnection` / `RemoveObject`、`NetworkSnapshotAckStore.Remove` 以及消息/handler catalog 的 `Clear`。只有 `RateLimiter`（容量上限触发）与 `PollEvents` 会自动回收，其余长生命周期容器不会。
+- 哨兵值：`NetworkReplicatedObject.NEVER_SENT` 为 `-1`。写入复制状态的路径必须让存储的 tick 避开该值（`NetworkTickMath.AvoidSentinel`），避免回绕后的 tick 被误判为"从未发送"。
+- 可选统一编排。`NetworkMaintenanceCoordinator`（Core、实例作用域、零分配）把周期性回收入口收敛为 `Poll(serverTick)`、把断线回收入口收敛为 `ReleaseConnection(connectionId)`。调度使用 `NetworkTickMath`，tick 回绕后仍正确。`Evaluate(...)` 返回确定性的覆盖率 issue 与 FNV-1a64 fingerprint（复用 `CycloneGames.Hash.Core`）便于 CI 比对。`NetworkMaintenanceRequirements` 列出遗漏即会泄漏的 id；Editor bootstrap 诊断会提示场景中缺失的 target。框架不把适配器强绑到具体组件（各组件时间语义不同），由产品注册薄适配器：
 
 ```csharp
 sealed class PollTarget : INetworkPeriodicMaintenanceTarget
@@ -408,8 +509,8 @@ sealed class StateCacheTarget : INetworkConnectionReleaseTarget
 var coordinator = new NetworkMaintenanceCoordinator();
 coordinator.RegisterPeriodic(new PollTarget(transport));
 coordinator.RegisterConnectionRelease(new StateCacheTarget(cache));
-coordinator.Poll(serverTick);                  // 每个网络 tick 一次
-coordinator.ReleaseConnection(connectionId);  // 断线时
+coordinator.Poll(serverTick);                  // Once per network tick.
+coordinator.ReleaseConnection(connectionId);  // On disconnect.
 ```
 
 ### Contract 与发布规则

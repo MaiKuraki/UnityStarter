@@ -5,6 +5,10 @@ namespace CycloneGames.Networking.Serialization
     /// <summary>
     /// Abstraction for serializing network messages.
     /// </summary>
+    /// <remarks>
+    /// Adapters that can validate complete frame consumption may also implement
+    /// <see cref="INetFrameSerializer"/>.
+    /// </remarks>
     public interface INetSerializer
     {
         /// <summary>

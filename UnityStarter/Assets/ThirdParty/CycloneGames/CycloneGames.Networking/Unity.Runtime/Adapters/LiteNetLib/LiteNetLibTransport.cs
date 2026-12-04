@@ -70,6 +70,16 @@ namespace CycloneGames.Networking.LiteNetLib
                 throw new ArgumentOutOfRangeException(nameof(options), "MaxConnections must be positive.");
             }
 
+            if (options.UpdateIntervalMs <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(options), "UpdateIntervalMs must be positive.");
+            }
+
+            if (options.DisconnectTimeoutMs <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(options), "DisconnectTimeoutMs must be positive.");
+            }
+
             // Sized to the configured cap so a full server never resizes either collection.
             _connections = new Dictionary<int, LiteNetLibConnection>(options.MaxConnections);
             _connectionScratch = new List<LiteNetLibConnection>(options.MaxConnections);

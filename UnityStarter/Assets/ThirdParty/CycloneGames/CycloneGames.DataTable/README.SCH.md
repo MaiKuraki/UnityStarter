@@ -10,7 +10,7 @@ CycloneGames.DataTable 是面向 Unity、纯 C# Host、工具和服务器的强�
 
 - [从这里开始](#从这里开始)
 - [架构](#架构)
-- [五分钟 Core 教程](#五分钟-core-教程)
+- [Core 教程](#core-教程)
 - [构建概览](#构建概览)
 - [Runtime 加载管线](#runtime-加载管线)
 - [所有权与生命周期](#所有权与生命周期)
@@ -67,7 +67,7 @@ DataTable 面向按来源顺序排列、以读取为主的配置：物品定义�
 | `CycloneGames.DataTable.Integrations.Logging` | 可用，按需启用 | 引用 Core 和本地 `CycloneGames.Logging.Core`；`autoReferenced: false`。 |
 | `CycloneGames.DataTable.Integrations.Logging.Editor` | Editor 中可用 | 自动引用的 Editor bootstrap。仅在 DataTable diagnostics sink 未被占用时安装 Logging adapter。 |
 | `CycloneGames.DataTable.Unity.Runtime.Integrations.Luban` | 当前 checkout 未启用 | 需要 `[1.2.0,2.0.0)` 范围内的 `com.code-philosophy.luban`，使 Unity 生成 `LUBAN`；当前 manifest 不含该 package。 |
-| `CycloneGames.DataTable.Unity.Runtime.Integrations.MessagePack` | 当前 checkout 未启用 | 需要 `[3.1.8,4.0.0)` 范围内的 `com.github.messagepack-csharp`，使 Unity 生成 `MESSAGEPACK`，并引用 `MessagePack.dll`；当前 package 和 binary 均不存在。 |
+| `CycloneGames.DataTable.Unity.Runtime.Integrations.MessagePack` | 当前 checkout 可用 | 需要 `[4.0.0,5.0.0)` 范围内的 `com.messagepack-csharp.unity`，使 Unity 生成 `CYCLONEGAMES_HAS_MESSAGEPACK`，并引用 `MessagePack` NuGet binary。 |
 | `CycloneGames.DataTable.Unity.Runtime.Integrations.AssetManagement` | 当前 asset-style 布局中未启用 | 需要从 UPM package ID `com.cyclone-games.asset-management` 生成 `CYCLONE_ASSET_MANAGEMENT`。目标模块位于 `Assets` 下，其 `package.json` 不会激活这条 `versionDefines`。 |
 
 不要通过 PlayerSettings scripting symbol 掩盖未启用的 integration。把依赖安装或放置到 assembly 级启用规则成立的位置，或者直接基于 Core 实现产品 Provider。
@@ -143,7 +143,7 @@ stateDiagram-v2
 - Integration assembly 向内依赖 Core；Core 永远不依赖 integration。
 - 不使用 Runtime 类型发现。生成模型通过显式 `DataTableGeneratedTableCollector.TableDescriptor<TTableSet>` 进入 catalog。
 
-## 五分钟 Core 教程
+## Core 教程
 
 ### 1. 引用 Core
 
@@ -239,12 +239,12 @@ Key 或 contract 不存在时 `Get` 抛出 `KeyNotFoundException`，`TryGet` 是
 
 ### 下游 UPM 项目中的 CodeGen 工具
 
-产品通过 UPM 引用本模块时，工具随包分发在 `Tools~/CodeGen/`——Unity 不导入它，但 package 会分发它，Unity 的副本位于 `Library/PackageCache/com.cyclone-games.data-table@<hash>/Tools~/CodeGen/`。不要把下游的 `build_config.ini` 指向该位置：它只在 Unity 解析完 package 后才存在，被 Git 忽略，可能被 Unity 删除重建，目录名还会随每次 manifest pin 变化。管线也被设计为不依赖 Unity，且 CI 在任何 Unity 进程启动前运行 generation，PackageCache 路径无法满足。
+产品通过 UPM 引用本模块时，工具随包分发在 `Tools~/CodeGen/`。Unity 不导入该目录，但 package 会分发它，Unity 的副本位于 `Library/PackageCache/com.cyclone-games.data-table@<hash>/Tools~/CodeGen/`。不要把下游的 `build_config.ini` 指向该位置：它只在 Unity 解析完 package 后才存在，被 Git 忽略，可能被 Unity 删除重建，目录名还会随每次 manifest pin 变化。管线也被设计为不依赖 Unity，且 CI 在任何 Unity 进程启动前运行 generation，PackageCache 路径无法满足。
 
 下游项目二选一：
 
-1. **Vendor 工具（推荐）。** 从 pin 的 package commit 把 `*.cs`、`CycloneGames.DataTable.CodeGen.csproj` 与 `global.json` 拷入下游仓库（例如 `DataTable/CycloneGames.DataTable.CodeGen/`），让 `codegen_project` 指向该副本并提交，同时配套再同步脚本。参考实现：[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)，其工具位于 `DataTable/CycloneGames.DataTable.CodeGen/`，`codegen_project` 配置为 `../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj`。
-2. **Sibling 检出。** 把本仓库检出到产品仓库旁，直接引用包内路径。这会把产品构建耦合到框架检出，仅适合框架协同开发。
+1. Vendor 工具（推荐）。从 pin 的 package commit 把 `*.cs`、`CycloneGames.DataTable.CodeGen.csproj` 与 `global.json` 拷入下游仓库（例如 `DataTable/CycloneGames.DataTable.CodeGen/`），让 `codegen_project` 指向该副本并提交，同时配套再同步脚本。参考实现：[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)，其工具位于 `DataTable/CycloneGames.DataTable.CodeGen/`，`codegen_project` 配置为 `../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj`。
+2. Sibling 检出。把本仓库检出到产品仓库旁，直接引用包内路径。这会把产品构建耦合到框架检出，仅适合框架协同开发。
 
 vendored 副本过期不会被自动检测。manifest pin 变更后要重新同步工具源码，运行 `--self-test`，再执行 `inspect`、`generate` 与 `check`。权威契约见 [Luban 构建手册](../../../../../DataTable/Luban/README.SCH.md) 的 `[codegen]` 一节。
 
@@ -348,7 +348,7 @@ manifest.EnsureSchemaVersionSupported(1, 1);
 
 var locations = new DataTableLocationResolver(
     baseDirectory: "Config/DataTable",
-    dataExtension: "", // Resources runtime location 省略文件扩展名。
+    dataExtension: "", // Resources runtime locations omit the file extension.
     limits: limits);
 
 using var loader = new AssetManagementDataTableBytesLoader(
@@ -364,8 +364,8 @@ using var loader = new AssetManagementDataTableBytesLoader(
 
 await loader.LoadAsync(tableNames, cancellationToken);
 
-// 在当前 owner-thread scope dispose loader 前，将它作为
-// IDataTableBytesProvider 完成 manifest/decode/catalog 工作。
+// Use the loader as IDataTableBytesProvider for manifest, decode, and catalog work
+// before the owner-thread scope disposes it.
 ```
 
 两个 AssetManagement loader 都由 main thread 持有，每个实例只允许一个 in-flight load。每次 load 复制完 bytes 后释放 Provider handle。handle disposal 失败时，loader 会保留该精确 handle 并阻止下一次 load；在 owner thread 检查 `HasPendingHandleDisposal` 并调用 `RetryPendingHandleDisposal()`。`Dispose()` 会退役 loader 的 handle 与私有 byte cache，但不会清理 AssetManagement bucket 或销毁 package。bucket 命名、共享、`Clear`/`ClearHierarchy` 时机和 package shutdown 由产品负责；需要独立清理 DataTable 内容时，优先使用专用 bucket。
@@ -403,20 +403,67 @@ TTableSet tableSet = LubanDataTableDecoder.Decode(
 
 Callback 只在 factory 调用期间、当前调用线程上同步有效。Adapter 会规范化并限制每次请求，限制 aggregate bytes 与 table count，并在创建 `ByteBuf` 前把每个请求的 payload 复制到私有存储。生成 parser 内部的任意分配它无法限制。
 
-MessagePack 以显式 options 和 security 构建未压缩的顶层 row array：
+#### MessagePack row array
+
+MessagePack adapter 解码一个顶层 row object array。Row type 必须是具有显式 key 的 MessagePack contract。本节使用独立的 `MessagePackItemRow`，避免 Core 教程依赖可选 serializer：
 
 ```csharp
-DataTable<ItemRow> items = MessagePackDataTableDecoder.Build<ItemRow>(
+using MessagePack;
+
+[MessagePackObject]
+public sealed class MessagePackItemRow : IDataRow
+{
+    [Key(0)] public int Id { get; set; }
+    [Key(1)] public string Name { get; set; }
+    [Key(2)] public int MaxStack { get; set; }
+}
+```
+
+这些 setter 只供 formatter 构造对象使用。Table 发布后，所有 row instance 都应按不可变对象处理。
+
+其余代码位于 Runtime composition root：
+
+```csharp
+MessagePackDataTableProfile profile = MessagePackDataTableProfile.CreateAot(
+    maxBufferedMessageSize: limits.MaxBytesPerTable);
+
+DataTable<MessagePackItemRow> items = MessagePackDataTableDecoder.Build<MessagePackItemRow>(
     bytes,
-    serializerOptions,
-    security,
+    profile,
     limits,
     cancellationToken);
 ```
 
-MessagePack adapter 要求 `MessagePackCompression.None`，拒绝损坏、截断或带 trailing data 的 bytes，预检顶层 row count，并要求 decompressed-size limit 为正数且不大于 `MaxBytesPerTable`。IL2CPP/AOT 使用 source-generated resolver 与 formatter。
+`CreateAot` 从 `DefaultAot` chain 起步，启用 hash-flooding 防护与严格 validation，不配置 `MessageProcessor`。`MessagePackDataTableDecoder.Build` 在反序列化前读取顶层 array header，限制 row count，并要求 profile buffer limit 不超过 `limits.MaxBytesPerTable`。反序列化使用 `MessagePackReader`，payload 必须被完整消费。
 
-这些示例只有在对应 integration assembly 已启用并被引用时才能编译。当前 checkout 中 Luban 与 MessagePack integration 都未启用。
+IL2CPP/AOT 下，在拥有 DTO 的 assembly 中声明 formatter root：
+
+```csharp
+[MessagePackSerializable(typeof(MessagePackItemRow[]))]
+public sealed partial class ItemRowSerializationRoots
+{
+}
+```
+
+需要兼容旧生成契约、放宽 validation 时，显式创建 settings：
+
+```csharp
+var settings = new MessagePackDataTableProfileSettings(
+    maxDepth: 32,
+    maxBufferedMessageSize: 1024 * 1024,
+    validateRequiredMembers: false,
+    validateNullableAnnotations: false,
+    throwOnLegacyFormatter: false);
+
+MessagePackDataTableProfile compatibilityProfile =
+    MessagePackDataTableProfile.CreateAot(settings);
+```
+
+如果外部项目已经拥有完整的 `MessagePackSerializerOptions`，可用 `MessagePackDataTableProfile.CreateValidated(options)` 接入；它仍会检查 hash-flooding 防护、正数 limits，并拒绝 `MessageProcessor`。
+
+`MessagePackDataTableProfile` 只存在于该 integration assembly。DataTable 不依赖 Networking 或 Persistence MessagePack adapter。
+
+HybridCLR 场景下，把 `CycloneGames.DataTable.Unity.Runtime.Integrations.MessagePack` 保留在 AOT Player。热更新 assembly 提供 row DTO、formatter factory、profile settings 和 composition root。adapter assembly 带有 `[assembly: Preserve]`，且只在 `CYCLONEGAMES_HAS_MESSAGEPACK` 成立时参与编译。该 attribute 只控制 managed-code stripping，不注册 formatter，也不执行 runtime discovery。加载或执行热更新 assembly 前，先读取构建输出的 `AOT.bytes` manifest，再用目标配置要求的 mode 通过 `HybridCLR.RuntimeApi.LoadMetadataForAOTAssembly` 加载其中列出的每个 metadata DLL。若需要保留更多外部类型，在宿主项目的 `Assets` 下使用项目级 `link.xml`。
 
 ### 4. 校验产品规则
 
@@ -461,10 +508,10 @@ DataTablePublishResult result = store.TryPublish(candidate, before.Generation);
 if (!result.IsCommitted)
 {
     HandleRejectedCandidate(result.Status);
-    return; // using 会 dispose 仍由 caller 持有的 candidate
+    return; // using disposes the still caller-owned candidate.
 }
 
-// 长期存活的 subsystem 只注册一次。
+// A long-lived subsystem registers once.
 using DataTableReader reader = store.RegisterReader();
 IDataTable<ItemRow> currentItems = reader.Get<IDataTable<ItemRow>>();
 ```
@@ -562,8 +609,8 @@ while (!release.IsComplete);
 
 ```csharp
 DataTableConfigFingerprint local = DataTableConfigFingerprint.Compute(manifest);
-string wireForm = local.ToString(); // 64 个小写 hex 字符；发送给对端。
-bool identical = local.Equals(peerFingerprint); // 固定时间比较。
+string wireForm = local.ToString(); // 64 lowercase hex characters; send to the peer.
+bool identical = local.Equals(peerFingerprint); // Fixed-time comparison.
 ```
 
 `Equals` 与 `==` 使用常量时间比较，比较过程不会泄露第一个不同字节的位置。指纹覆盖的是声明身份（表名、长度、hash）；由于 manifest 在加载时已用这些声明校验过每个 payload 的真实字节，指纹相等即意味着已验证内容相等。
@@ -583,7 +630,7 @@ DataTableConfigReconciliationStatus status = DataTableConfigReconciliation.Class
 | `PeerAhead` | 对端 revision 更新。 | 先获取、校验并发布更新的内容。 |
 | `Mismatch` | revision 相同但内容不同。 | 拒绝；重同步无法调和一次分叉。 |
 
-指纹相等永远分类为 `Same`，即使 sequence 不同：重新发布相同内容不算分歧。更高的 sequence 是否可信属于 anti-rollback 范畴，是产品层的信任策略——与传给 `DataTableStore` 构造函数的 trusted revision-sequence floor 是同一条策略。
+指纹相等永远分类为 `Same`，即使 sequence 不同：重新发布相同内容不算分歧。更高的 sequence 是否可信属于 anti-rollback 范畴，是产品层的信任策略，与传给 `DataTableStore` 构造函数的 trusted revision-sequence floor 是同一条策略。
 
 ### 通用加入握手
 
@@ -611,7 +658,7 @@ sequenceDiagram
 
 文件、远程配置、patch、mod、命令行选择与用户控制的路径都应视为不可信输入。在昂贵操作前限制 payload count、bytes、row、名称、location、decompression、parser depth、string、diagnostics 与处理时间。可移植名称规范化会拒绝 rooted path、traversal、空 segment、control/surrogate/format character、平台无效字符与 reserved name。
 
-SHA-256 提供完整性校验：检测损坏或被篡改的内容，并标识 payload 声称的身份。它本身不构成信任。远程 manifest 与 payload identity 的信任决策——接受哪些 signature 或来源——属于产品层，必须在发布前完成。Core 中的 hash 比较使用固定时间相等性，比较过程不会泄露第一个差异出现的位置。不要记录完整恶意 payload 或 secret。
+SHA-256 提供完整性校验：检测损坏或被篡改的内容，并标识 payload 声称的身份。它本身不构成信任。远程 manifest 与 payload identity 的信任决策，即接受哪些 signature 或来源，属于产品层，必须在发布前完成。Core 中的 hash 比较使用固定时间相等性，比较过程不会泄露第一个差异出现的位置。不要记录完整恶意 payload 或 secret。
 
 Core 不写文件，也不使用 `EditorPrefs`、`PlayerPrefs` 或 `SessionState`。需要持久化的东西都是显式 artifact：
 

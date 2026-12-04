@@ -17,20 +17,19 @@ namespace CycloneGames.DataTable.Unity.Integrations.MessagePack
 
         /// <summary>
         /// Deserializes a MessagePack array payload without publishing it to a store.
-        /// Pass source-generated resolver options for IL2CPP/AOT and an explicit security policy.
+        /// Pass a shared AOT-safe wire profile. The profile owns resolver, security, and
+        /// single-value boundary policy.
         /// </summary>
         public static DataTable<TRow> Build<TRow>(
             ReadOnlyMemory<byte> bytes,
-            MessagePackSerializerOptions options,
-            MessagePackSecurity security,
+            MessagePackDataTableProfile profile,
             DataTableLoadLimits limits,
             CancellationToken cancellationToken = default)
             where TRow : IDataRow
         {
             TRow[] rows = DeserializeArray<TRow>(
                 bytes,
-                options,
-                security,
+                profile,
                 limits,
                 cancellationToken);
             return BuildRows(
@@ -45,14 +44,13 @@ namespace CycloneGames.DataTable.Unity.Integrations.MessagePack
         public static DataTable<TKey, TRow> Build<TKey, TRow>(
             ReadOnlyMemory<byte> bytes,
             Func<TRow, TKey> keySelector,
-            MessagePackSerializerOptions options,
-            MessagePackSecurity security,
+            MessagePackDataTableProfile profile,
             DataTableLoadLimits limits,
             IEqualityComparer<TKey> comparer = null,
             CancellationToken cancellationToken = default)
         {
             ValidateKeySelector(keySelector);
-            TRow[] rows = DeserializeArray<TRow>(bytes, options, security, limits, cancellationToken);
+            TRow[] rows = DeserializeArray<TRow>(bytes, profile, limits, cancellationToken);
             return BuildRows(
                 rows,
                 keySelector,
@@ -137,8 +135,7 @@ namespace CycloneGames.DataTable.Unity.Integrations.MessagePack
 
         private static void ValidateArguments<TRow>(
             ReadOnlyMemory<byte> bytes,
-            MessagePackSerializerOptions options,
-            MessagePackSecurity security,
+            MessagePackDataTableProfile profile,
             DataTableLoadLimits limits)
         {
             if (bytes.IsEmpty)
@@ -148,36 +145,19 @@ namespace CycloneGames.DataTable.Unity.Integrations.MessagePack
                     nameof(bytes));
             }
 
-            if (options == null)
+            if (profile == null)
             {
                 throw new ArgumentNullException(
-                    nameof(options),
-                    "MessagePack options must explicitly select the project's generated resolver.");
-            }
-
-            if (options.Compression != MessagePackCompression.None)
-            {
-                throw new ArgumentException(
-                    "MessagePack DataTable payloads must be uncompressed so the declared row count can be " +
-                    "validated before deserialization. Perform separately bounded decompression before decoding.",
-                    nameof(options));
-            }
-
-            if (security == null)
-            {
-                throw new ArgumentNullException(nameof(security));
+                    nameof(profile),
+                    "A MessagePack wire profile with an AOT-safe formatter chain is required.");
             }
 
             limits.EnsureValid(nameof(limits));
-            if (!security.HashCollisionResistant ||
-                security.MaximumObjectGraphDepth <= 0 ||
-                security.MaximumDecompressedSize <= 0 ||
-                security.MaximumDecompressedSize > limits.MaxBytesPerTable)
+            if (profile.MaxBufferedMessageSize > limits.MaxBytesPerTable)
             {
                 throw new ArgumentException(
-                    "MessagePack security must be based on MessagePackSecurity.UntrustedData, " +
-                    "use collision-resistant hashing, and bound decompressed bytes to the DataTable per-table limit.",
-                    nameof(security));
+                    "The MessagePack wire profile buffer limit cannot exceed the DataTable per-table byte limit.",
+                    nameof(profile));
             }
 
             limits.ValidatePayloadLength(typeof(TRow).FullName, bytes.Length);
@@ -186,30 +166,17 @@ namespace CycloneGames.DataTable.Unity.Integrations.MessagePack
 
         private static TRow[] DeserializeArray<TRow>(
             ReadOnlyMemory<byte> bytes,
-            MessagePackSerializerOptions options,
-            MessagePackSecurity security,
+            MessagePackDataTableProfile profile,
             DataTableLoadLimits limits,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ValidateArguments<TRow>(bytes, options, security, limits);
+            ValidateArguments<TRow>(bytes, profile, limits);
             ValidateArrayHeader(bytes, limits.MaxRowsPerTable);
 
             try
             {
-                TRow[] rows = MessagePackSerializer.Deserialize<TRow[]>(
-                                  bytes,
-                                  options.WithSecurity(security),
-                                  out int bytesRead,
-                                  cancellationToken) ??
-                              Array.Empty<TRow>();
-                if (bytesRead != bytes.Length)
-                {
-                    throw new InvalidDataException(
-                        $"MessagePack DataTable payload contains {bytes.Length - bytesRead} trailing bytes.");
-                }
-
-                return rows;
+                return profile.Deserialize<TRow[]>(bytes, cancellationToken) ?? Array.Empty<TRow>();
             }
             catch (OperationCanceledException)
             {

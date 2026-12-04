@@ -7,7 +7,7 @@
   "unityRelease": "0f1",
   "dependencies": {
     "com.cyclone-games.persistence": "1.0.0",
-    "com.github.messagepack-csharp": "3.1.8"
+    "com.messagepack-csharp.unity": "4.0.0"
   },
   "keywords": [
     "CycloneGames",

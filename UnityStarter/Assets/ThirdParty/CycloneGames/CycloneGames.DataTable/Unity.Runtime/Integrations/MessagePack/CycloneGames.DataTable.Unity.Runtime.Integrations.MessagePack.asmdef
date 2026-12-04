@@ -13,13 +13,13 @@
     ],
     "autoReferenced": false,
     "defineConstraints": [
-        "MESSAGEPACK"
+        "CYCLONEGAMES_HAS_MESSAGEPACK"
     ],
     "versionDefines": [
         {
-            "name": "com.github.messagepack-csharp",
-            "expression": "[3.1.8,4.0.0)",
-            "define": "MESSAGEPACK"
+            "name": "com.messagepack-csharp.unity",
+            "expression": "[4.0.0,5.0.0)",
+            "define": "CYCLONEGAMES_HAS_MESSAGEPACK"
         }
     ],
     "noEngineReferences": true
