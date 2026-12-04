@@ -1,8 +1,8 @@
 # CycloneGames.Networking
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
-CycloneGames.Networking is a transport-neutral foundation for fingerprinted message protocols, transport integration, bounded memory ownership, replication planning, deterministic-simulation coordination, session recovery, security policy, and diagnostics. Pure C# contracts stay in Core; Unity behavior, Editor tooling, serializers, and third-party SDK bridges stay in separate assemblies. Topology, authority, authentication, key management, matchmaking, backend deployment, schema rollout, and content compatibility remain product-owned.
+CycloneGames.Networking provides transport-neutral Core contracts for message protocols, transport integration, bounded memory ownership, replication planning, deterministic simulation, session recovery, security policy, and diagnostics. Pure C# contracts stay in Core; Unity behavior, Editor tooling, serializers, and third-party SDK bridges stay in separate assemblies. Topology, authority, authentication, key management, matchmaking, backend deployment, schema rollout, and content compatibility remain product-owned.
 
 ## Table of Contents
 
@@ -16,19 +16,22 @@ CycloneGames.Networking is a transport-neutral foundation for fingerprinted mess
 - [Common Scenarios](#common-scenarios)
 - [Performance and Memory](#performance-and-memory)
 - [Troubleshooting](#troubleshooting)
+- [Validation](#validation)
+- [Related Packages](#related-packages)
+- [Memory Diagnostics and Bounded Maintenance](#memory-diagnostics-and-bounded-maintenance)
 
 If you are new to this module, read Overview, Quick Start, then Steps 1 through 6 in order. Each step adds one concept and ends with a runnable code sample. If you already work with transport layers, start at Core Concepts, then Advanced Topics for the protocol, security and long-running contracts.
 
 ## Overview
 
-The module provides transport, connection, runtime-context, serializer, and canonical message-endpoint contracts. Protocol registration is manifest-only, with explicit ID ranges, contract identities, payload budgets, channels, contract identities and fingerprints. Bounded buffers, queues, rate-limit state, sequence windows, reconnection reservations, and simulation histories are owned explicitly by the product composition root or its subsystems. Replication, interest, prediction, lockstep, rollback, session, and host-handoff primitives are building blocks for explicit product composition. Unity runtime bridges, LAN-host permission guidance, Editor diagnostics, and optional backend/serializer integrations complete the package.
+The module separates transport-neutral Core contracts from Unity runtime bridges, SDK adapters, and serializer adapters. Protocol registration uses manifests with explicit ID ranges, contract identities, payload budgets, channels, and fingerprints. Bounded buffers, queues, rate-limit state, sequence windows, reconnection reservations, and simulation histories are owned explicitly by the product composition root or its subsystems. Replication, interest, prediction, lockstep, rollback, session, and host-handoff primitives are building blocks for explicit product composition.
 
 RPC frameworks, generic Service Locators, and automatic state-variable replication stay outside the module. Request, response, command, and notification semantics are product-owned contract-identified messages. Composition is explicit and instance-owned.
 
 ### Key Features
 
 - Transport, connection, runtime-context, serializer, and canonical message-endpoint contracts.
-- Manifest-only protocol registration with explicit ID ranges, contract identities, payload budgets, channels, contract identities and fingerprints.
+- Manifest-only protocol registration with explicit ID ranges, contract identities, payload budgets, channels, and fingerprints.
 - Bounded buffers, queues, rate-limit state, sequence windows, reconnection reservations, and simulation histories.
 - Replication, interest, prediction, lockstep, rollback, session, and host-handoff primitives.
 - Unity runtime bridges, LAN-host permission guidance, Editor diagnostics, and optional backend/serializer integrations.
@@ -47,14 +50,14 @@ This asset-style package lives below `Assets/ThirdParty/CycloneGames`; its `pack
 | `CycloneGames.Networking.DOD.Runtime` | NativeContainer-backed interest managers; it does not schedule Jobs or use Burst. | Explicit asmdef reference; requires `Unity.Collections` and `Unity.Mathematics`. |
 | `CycloneGames.Networking.Tests.Editor` | EditMode tests. | Test Runner only; explicit asmdef reference. |
 | `CycloneGames.Networking.Serializer.NewtonsoftJson` | Newtonsoft JSON adapter. | Explicit asmdef reference; requires `com.unity.nuget.newtonsoft-json`. |
-| `CycloneGames.Networking.Serializer.MessagePack` | MessagePack adapter. | Explicit asmdef reference; requires `com.github.messagepack-csharp`. |
+| `CycloneGames.Networking.Serializer.MessagePack` | Package-local MessagePack adapter with `MessagePackNetworkProfile`. | Explicit asmdef reference; requires `com.messagepack-csharp.unity` in `[4.0.0,5.0.0)` and the matching `MessagePack` NuGet package. |
 | `CycloneGames.Networking.Adapter.Mirror` | Mirror transport bridge. | Explicit asmdef reference; requires `com.mirror-networking.mirror`. |
 | `CycloneGames.Networking.Adapter.Mirage` | Mirage transport bridge. | Explicit asmdef reference; requires `com.miragenet.mirage`. |
 | `CycloneGames.Networking.Adapter.Nakama` | Nakama client/backend bridge. | Explicit asmdef reference; requires `com.heroiclabs.nakama-unity` and UniTask. |
 
 An optional assembly is eligible to compile when its target platform matches, every assembly reference resolves, its `versionDefines` capability symbols are generated, and its `defineConstraints` pass. `autoReferenced: false` does not disable assembly compilation; it means a consumer must add an explicit asmdef reference before using that assembly's API. Do not duplicate generated capability symbols in PlayerSettings.
 
-Core, Unity Runtime, Permissions, Editor, Tests, DOD, NewtonsoftJson, and the domain Networking packages use direct assembly references. Mirror, Mirage, Nakama, and MessagePack adapters compile only when Unity Package Manager resolves their declared packages. Their `versionDefines` expressions are currently empty, so no version range is enforced; the product must pin and verify the exact SDK version at integration time. A consumer that does not install an optional dependency does not reference or use its adapter assembly.
+Core, Unity Runtime, Permissions, Editor, Tests, DOD, NewtonsoftJson, and the domain Networking packages use direct assembly references. Mirror, Mirage, Nakama, and MessagePack adapters compile only when Unity Package Manager resolves their declared packages. The MessagePack adapter uses `[4.0.0,5.0.0)` and `CYCLONEGAMES_HAS_MESSAGEPACK`; the remaining optional adapter `versionDefines` expressions do not enforce a version range. The product must pin and verify each exact SDK version at integration time. A consumer that does not install an optional dependency does not reference or use its adapter assembly.
 
 ### Ownership
 
@@ -235,7 +238,7 @@ Composition rules, and the reasoning behind them:
 
 ### Step 4: Measure instead of guessing
 
-Core count is a poor proxy for networking throughput: heterogeneous big.LITTLE cores and 2–3x per-core spreads across architectures make static tables misjudge real devices. `NetworkCapabilityProbe` measures the actual hot path (checksum + copy + pool churn) in a bounded time budget:
+Core count is a poor proxy for networking throughput: heterogeneous big.LITTLE cores and 2x to 3x per-core spreads across architectures make static tables misjudge real devices. `NetworkCapabilityProbe` measures the actual hot path (checksum + copy + pool churn) in a bounded time budget:
 
 ```csharp
 double scoreMBps = NetworkCapabilityProbe.MeasureThroughputMBps();
@@ -270,7 +273,7 @@ NetworkRuntimeProfile tuned = tuning.ApplyTo(localProfile);
 
 ### Protocol invariants vs deployment defaults
 
-`NetworkConstants` contains only protocol invariants and baseline values: message-id ranges, MTU limits, tick-rate bounds and baseline defaults. These are compile-time constants because changing them changes the wire contract. Deployment budgets — connection count, tick/send rate, MTU, buffer and pool sizes, timeouts — belong to an instance of `NetworkDeploymentDefaults` passed to `NetworkRuntimeProfileBuilder`. Each composition root can use different budgets without mutating a process-wide constant.
+`NetworkConstants` contains only protocol invariants and baseline values: message-id ranges, MTU limits, tick-rate bounds and baseline defaults. These are compile-time constants because changing them changes the wire contract. Deployment budgets (connection count, tick/send rate, MTU, buffer and pool sizes, timeouts) belong to an instance of `NetworkDeploymentDefaults` passed to `NetworkRuntimeProfileBuilder`. Each composition root can use different budgets without mutating a process-wide constant.
 
 ### Step 6: Customize without touching core code
 
@@ -347,9 +350,107 @@ Before shipping, verify the installed SDK version, native/browser transport, cal
 | --- | --- | --- |
 | `UnityJsonSerializerAdapter` | Included in Unity Runtime as an explicit codec building block. | Managed string/UTF-8 work; not a zero-GC hot-path format; limited by `JsonUtility`. |
 | `NewtonsoftJsonSerializerAdapter` | Explicit opt-in assembly; requires `com.unity.nuget.newtonsoft-json`. | Managed string work; default type-name handling is disabled. Polymorphism requires an explicit allow-list binder. |
-| `MessagePackSerializerAdapter` | Explicit opt-in assembly; requires `com.github.messagepack-csharp`. | Pooled/thread-local scratch storage, but requires verified formatter registration, AOT, and stripping behavior. |
+| `MessagePackSerializerAdapter` | Explicit opt-in assembly; defaults to an AOT-safe `MessagePackNetworkProfile` with Unity formatters. | Writes directly into caller-owned payload storage, retains a bounded thread-local scratch path for `INetWriter`, and enforces profile depth and payload limits. |
 
-Serializer choice belongs to each domain protocol or product codec and occurs before calling the canonical byte endpoint. There is no ambient registration or automatic selection based on installed packages. Serializer type, options, generated formatters, compression, and message schema remain protocol facts that must agree across peers.
+#### MessagePack adapter
+
+`MessagePackNetworkProfile` belongs to the Networking package. Installing Networking does not require DataTable or Persistence MessagePack adapters.
+
+The MessagePack and LiteNetLib adapters do not reference each other. Networking Core owns the composition interfaces: `INetSerializer`, `INetFrameSerializer`, `INetworkSerializedMessageEndpoint`, `INetCodecContractProvider`, `NetworkCodecContract`, and `NetworkSessionProtocol`.
+
+##### Codec and session identity
+
+`MessagePackSerializerAdapter.CodecContract` identifies the MessagePack version, formatter chain, framing, and compression configuration. `NetworkSessionProtocol` binds that contract to the complete module set:
+
+```csharp
+var serializer = new MessagePackSerializerAdapter();
+var sessionProtocol = new NetworkSessionProtocol(
+    serializer.CodecContract,
+    manifestA,
+    manifestB);
+```
+
+For the default AOT profile, each network DTO needs explicit keys and a generated formatter entry:
+
+```csharp
+using MessagePack;
+
+[MessagePackObject]
+public struct ExampleMessage
+{
+    [Key(0)] public int Sequence;
+    [Key(1)] public int Value;
+}
+
+[MessagePackSerializable(typeof(ExampleMessage))]
+public sealed partial class NetworkSerializationRoots
+{
+}
+```
+
+```mermaid
+flowchart LR
+    A["Module manifests"] --> S["NetworkSessionProtocol"]
+    C["MessagePack codec contract"] --> S
+    S --> F["Session fingerprint"]
+    F --> H["Exact-match handshake"]
+```
+
+Manifest order does not affect the session fingerprint. The handshake compares schema and codec identity; it does not replace authentication or payload integrity.
+
+##### Custom processor
+
+Enable `MessagePackMessageProcessor` only when every peer uses the same framing or compression profile. A custom formatter factory or processor requires a distinct `NetworkCodecContract`:
+
+```csharp
+MessagePackSerializerOptions processed =
+    MessagePackSerializerOptions.DefaultAot.WithFraming();
+var codecContract = new NetworkCodecContract(
+    "messagepack",
+    1,
+    NetworkCodecContract.ComputeImplementationFingerprint(
+        "game-messagepack-framed-v1"));
+var settings = new MessagePackNetworkProfileSettings(
+    allowMessageProcessor: true);
+
+MessagePackNetworkProfile profile = MessagePackNetworkProfile.CreateAot(
+    codecContract,
+    settings,
+    processor: processed.MessageProcessor);
+```
+
+The processor is rejected unless `AllowMessageProcessor` is enabled. `CreateValidated` applies the same rule and rejects the built-in codec contract.
+
+##### Send and receive
+
+LiteNetLib sends typed values through the Core capability interface:
+
+```csharp
+INetworkSerializedMessageEndpoint typedEndpoint = endpoint;
+typedEndpoint.SendToServer(
+    messageId,
+    in message,
+    serializer,
+    NetworkChannel.UnreliableSequenced);
+```
+
+Without a protector, the serializer writes directly into the frame body. With a protector, plaintext first enters the endpoint working buffer. Inbound handlers can inspect the non-owning `Bytes` span for custom binary codecs. Typed canonical decoding uses:
+
+```csharp
+Message actual = payload.DeserializeFrame<Message>(serializer);
+```
+
+The frame buffer never escapes the callback. Without a `MessageProcessor`, the adapter requires complete payload consumption and rejects trailing bytes. When a processor is enabled, the processor owns the complete encoded message boundary and must perform its own framing and trailing-data validation.
+
+`LiteNetLibTransportOptions.ConnectionKey` does not provide confidentiality. Configure an authenticated `INetworkPayloadProtector` and set `RequirePayloadProtection = true` when encryption and authenticity are required.
+
+##### HybridCLR and stripping
+
+Keep the Networking MessagePack serializer assembly in the AOT Player. Hot-update assemblies may contain message DTOs, custom factories, profile settings, and protocol composition, but must not include another copy of the adapter assembly. Before loading or executing a hot-update assembly, read the build output's `AOT.bytes` manifest and load each referenced metadata DLL through `HybridCLR.RuntimeApi.LoadMetadataForAOTAssembly` with the mode required by the target configuration.
+
+The adapter assembly carries `[assembly: Preserve]` and is compiled only while `CYCLONEGAMES_HAS_MESSAGEPACK` is active. The attribute only controls managed-code stripping; it does not register formatters or perform runtime discovery. When the MessagePack package is absent, the adapter and its preservation attribute do not exist. For broader external-type preservation, add a project-level `link.xml` under the host project's `Assets` folder. Unity 2022.3 does not consume a `link.xml` shipped inside a UPM package.
+
+Serializer selection belongs to product composition. There is no ambient registration or automatic selection from installed packages. `NetworkCodecContract` identifies codec configuration, and `NetworkProtocolManifest` identifies message schemas.
 
 ### Editor workflow
 

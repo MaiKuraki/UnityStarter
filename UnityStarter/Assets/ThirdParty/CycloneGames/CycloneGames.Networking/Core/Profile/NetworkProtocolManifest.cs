@@ -54,6 +54,19 @@ namespace CycloneGames.Networking
             }
         }
 
+        /// <summary>Computes the stable FNV-1a64 schema hash for a contract id.</summary>
+        public static ulong ComputeSchemaHash(string contractId)
+        {
+            if (string.IsNullOrEmpty(contractId))
+            {
+                throw new ArgumentException(
+                    "A network contract id must be explicit and non-empty.",
+                    nameof(contractId));
+            }
+
+            return NetworkMessageCatalog.ComputeAsciiFnv1a64(contractId);
+        }
+
         private void Validate()
         {
             if (string.IsNullOrEmpty(Owner))
@@ -96,7 +109,7 @@ namespace CycloneGames.Networking
                         + $"Use {nameof(NetworkMessageSemanticsPolicy.PreferredChannel)} or a channel that preserves the declared guarantee.");
                 }
 
-                if (NetworkMessageCatalog.ComputeAsciiFnv1a64(descriptor.ContractId) != descriptor.SchemaHash)
+                if (ComputeSchemaHash(descriptor.ContractId) != descriptor.SchemaHash)
                 {
                     throw new ArgumentException(
                         $"Message id {descriptor.MessageId} schema hash does not match contract id '{descriptor.ContractId}'.");
@@ -143,7 +156,7 @@ namespace CycloneGames.Networking
                 hash = Combine(hash, (ushort)descriptor.DefaultChannel);
                 hash = Combine(hash, descriptor.SchemaHash);
                 hash = Combine(hash, descriptor.MaxPayloadSize);
-                hash = Combine(hash, NetworkMessageCatalog.ComputeAsciiFnv1a64(descriptor.ContractId));
+                hash = Combine(hash, ComputeSchemaHash(descriptor.ContractId));
             }
 
             return hash == 0UL ? NetworkMessageCatalog.ComputeAsciiFnv1a64(Owner) : hash;

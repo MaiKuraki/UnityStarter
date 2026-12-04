@@ -3,7 +3,6 @@ using System.Buffers;
 using System.IO;
 using CycloneGames.Persistence.MessagePack;
 using MessagePack;
-using MessagePack.Resolvers;
 using NUnit.Framework;
 
 namespace CycloneGames.Persistence.Tests.MessagePack
@@ -11,17 +10,24 @@ namespace CycloneGames.Persistence.Tests.MessagePack
     [TestFixture]
     public sealed class MessagePackPersistenceCodecTests
     {
-        private static readonly MessagePackSecurity Security =
-            MessagePackSecurity.UntrustedData
-                .WithMaximumObjectGraphDepth(64)
-                .WithMaximumDecompressedSize(PersistenceLimits.HardMaximumPayloadBytes);
+        private static readonly MessagePackPersistenceProfile Profile =
+            MessagePackPersistenceProfile.CreateAot(
+                "messagepack-nocompress",
+                maxDepth: 64,
+                maxBufferedMessageSize: PersistenceLimits.HardMaximumPayloadBytes);
+
+        private static readonly MessagePackSerializerOptions WireOptions =
+            MessagePackSerializerOptions.DefaultAot with
+            {
+                MaxDepth = 64,
+                MaxBufferedMessageSize = PersistenceLimits.HardMaximumPayloadBytes
+            };
 
         [Test]
         public void Codec_RoundTripsGeneratedClassAndUsesStableIdentifier()
         {
             var codec = new MessagePackPersistenceCodec<MessagePackClassContract>(
-                GeneratedMessagePackResolver.Instance,
-                Security);
+                Profile);
             var expected = new MessagePackClassContract
             {
                 Revision = 3,
@@ -45,8 +51,7 @@ namespace CycloneGames.Persistence.Tests.MessagePack
         public void Codec_RoundTripsGeneratedStruct()
         {
             var codec = new MessagePackPersistenceCodec<MessagePackStructContract>(
-                GeneratedMessagePackResolver.Instance,
-                Security);
+                Profile);
             var expected = new MessagePackStructContract
             {
                 Level = 17,
@@ -69,8 +74,7 @@ namespace CycloneGames.Persistence.Tests.MessagePack
         public void Codec_RejectsTrailingAndTruncatedPayloads()
         {
             var codec = new MessagePackPersistenceCodec<MessagePackClassContract>(
-                GeneratedMessagePackResolver.Instance,
-                Security);
+                Profile);
             var value = new MessagePackClassContract { Revision = 1, Name = "one" };
             var writer = new ArrayBufferWriter<byte>();
             PersistenceWriteContext writeContext = default;
@@ -91,12 +95,91 @@ namespace CycloneGames.Persistence.Tests.MessagePack
         }
 
         [Test]
-        public void Constructor_RejectsTrustedDataPolicy()
+        public void Constructor_RejectsNullProfile()
         {
+            Assert.Throws<ArgumentNullException>(() =>
+                new MessagePackPersistenceCodec<MessagePackClassContract>(
+                    null));
+        }
+
+        [Test]
+        public void Constructor_RejectsProfileBeyondPersistenceHardLimit()
+        {
+            MessagePackPersistenceProfile profile = MessagePackPersistenceProfile.CreateAot(
+                "messagepack-too-large",
+                maxDepth: 64,
+                maxBufferedMessageSize: PersistenceLimits.HardMaximumPayloadBytes + 1);
+
             Assert.Throws<ArgumentException>(() =>
                 new MessagePackPersistenceCodec<MessagePackClassContract>(
-                    GeneratedMessagePackResolver.Instance,
-                    MessagePackSecurity.TrustedData));
+                    profile));
+        }
+
+        [Test]
+        public void Codec_UsesProfileWireIdAsCodecIdentity()
+        {
+            MessagePackPersistenceProfile profile = MessagePackPersistenceProfile.CreateAot(
+                "messagepack-compat-v1",
+                maxDepth: 64,
+                maxBufferedMessageSize: PersistenceLimits.HardMaximumPayloadBytes);
+            var codec = new MessagePackPersistenceCodec<MessagePackClassContract>(profile);
+
+            Assert.That(codec.CodecId.Value, Is.EqualTo("messagepack-compat-v1"));
+        }
+
+        [Test]
+        public void Profile_RejectsWeakBaseSelectionInvalidWireIdAndLimits()
+        {
+            Assert.Throws<ArgumentException>(() =>
+                MessagePackPersistenceProfile.CreateAot(
+                    "messagepack-invalid",
+                    MessagePackFormatterFactory.Default));
+            Assert.Throws<ArgumentException>(() =>
+                MessagePackPersistenceProfile.CreateAot("Invalid"));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                MessagePackPersistenceProfile.CreateAot("valid-id", maxDepth: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                MessagePackPersistenceProfile.CreateAot("valid-id", maxBufferedMessageSize: 0));
+        }
+
+        [Test]
+        public void Profile_SupportsCompatibilitySettingsAndValidatedOptions()
+        {
+            var settings = new MessagePackPersistenceProfileSettings(
+                "messagepack-compatible-v1",
+                maxDepth: 32,
+                maxBufferedMessageSize: 4096,
+                validateRequiredMembers: false,
+                validateNullableAnnotations: false,
+                throwOnLegacyFormatter: false);
+            MessagePackPersistenceProfile profile =
+                MessagePackPersistenceProfile.CreateAot(settings);
+
+            Assert.That(profile.WireId, Is.EqualTo("messagepack-compatible-v1"));
+            Assert.That(profile.Settings.ValidateRequiredMembers, Is.False);
+            Assert.That(profile.Settings.ValidateNullableAnnotations, Is.False);
+            Assert.That(profile.Settings.ThrowOnLegacyFormatter, Is.False);
+
+            MessagePackSerializerOptions options = MessagePackSerializerOptions.DefaultAot with
+            {
+                MaxDepth = 32,
+                MaxBufferedMessageSize = 4096
+            };
+            MessagePackPersistenceProfile validated =
+                MessagePackPersistenceProfile.CreateValidated("messagepack-validated-v1", options);
+            Assert.That(validated.MaxDepth, Is.EqualTo(32));
+        }
+
+        [Test]
+        public void CreateValidated_RejectsMessageProcessor()
+        {
+            MessagePackSerializerOptions processed =
+                MessagePackSerializerOptions.DefaultAot.WithFraming();
+
+            Assert.Throws<ArgumentException>(() =>
+                MessagePackPersistenceProfile.CreateValidated(
+                    "messagepack-processed-v1",
+                    processed));
         }
 
         [Test]
@@ -104,20 +187,12 @@ namespace CycloneGames.Persistence.Tests.MessagePack
         {
             var value = new MessagePackClassContract { Revision = 5, Name = "stable" };
             var codec = new MessagePackPersistenceCodec<MessagePackClassContract>(
-                GeneratedMessagePackResolver.Instance,
-                Security);
+                Profile);
             var writer = new ArrayBufferWriter<byte>();
             PersistenceWriteContext context = default;
 
             codec.Serialize(in value, writer, in context);
-            byte[] expected = MessagePackSerializer.Serialize(
-                value,
-                new MessagePackSerializerOptions(GeneratedMessagePackResolver.Instance)
-                    .WithCompression(MessagePackCompression.None)
-                    .WithOldSpec(false)
-                    .WithOmitAssemblyVersion(false)
-                    .WithAllowAssemblyVersionMismatch(false)
-                    .WithSecurity(Security));
+            byte[] expected = MessagePackSerializer.Serialize(value, WireOptions);
 
             CollectionAssert.AreEqual(expected, writer.WrittenSpan.ToArray());
         }

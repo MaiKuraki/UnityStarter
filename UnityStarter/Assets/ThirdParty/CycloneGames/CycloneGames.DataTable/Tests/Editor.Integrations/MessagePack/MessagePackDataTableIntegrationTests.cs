@@ -1,23 +1,32 @@
 using System;
 using System.IO;
 using System.Threading;
+using CycloneGames.DataTable.Unity.Integrations.MessagePack;
 using MessagePack;
-using MessagePack.Resolvers;
 using NUnit.Framework;
 using UnityEditor.PackageManager;
 using MessagePackIntegration = CycloneGames.DataTable.Unity.Integrations.MessagePack;
 
 namespace CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack
 {
+    [MessagePackSerializable(typeof(TestRow[]))]
+    public sealed partial class TestRowSerializationRoots
+    {
+    }
+
     public sealed class MessagePackDataTableIntegrationTests
     {
         private static readonly MessagePackSerializerOptions Options =
-            MessagePackSerializerOptions.Standard.WithResolver(StandardResolver.Instance);
+            MessagePackSerializerOptions.DefaultAot with
+            {
+                MaxDepth = 16,
+                MaxBufferedMessageSize = 1024 * 1024
+            };
 
-        private static readonly MessagePackSecurity Security =
-            MessagePackSecurity.UntrustedData
-                .WithMaximumObjectGraphDepth(16)
-                .WithMaximumDecompressedSize(1024 * 1024);
+        private static readonly MessagePackDataTableProfile Profile =
+            MessagePackDataTableProfile.CreateAot(
+                maxDepth: 16,
+                maxBufferedMessageSize: 1024 * 1024);
 
         private static readonly DataTableLoadLimits Limits = new DataTableLoadLimits(
             maxTableCount: 8,
@@ -29,7 +38,7 @@ namespace CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack
         [Test]
         public void InstalledUnityClientAndRuntimeAssemblies_HaveMatchingVersions()
         {
-            PackageInfo package = PackageInfo.FindForPackageName("com.github.messagepack-csharp");
+            PackageInfo package = PackageInfo.FindForPackageName("com.messagepack-csharp.unity");
             Assert.That(package, Is.Not.Null, "The MessagePack Unity client package must be registered.");
 
             string semanticVersion = package.version.Split('-', '+')[0];
@@ -38,20 +47,15 @@ namespace CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack
                 packageVersion,
                 typeof(MessagePackSerializer).Assembly.GetName().Version,
                 "MessagePack.dll");
-            AssertMatchingVersion(
-                packageVersion,
-                typeof(MessagePackObjectAttribute).Assembly.GetName().Version,
-                "MessagePack.Annotations.dll");
+            Assert.That(
+                typeof(MessagePackObjectAttribute).Assembly,
+                Is.SameAs(typeof(MessagePackSerializer).Assembly),
+                "MessagePack annotations must be part of MessagePack.dll in MessagePack 4.0.");
         }
 
         [Test]
-        public void Build_UsesGeneratedResolverAndBuildsImmutableLookup()
+        public void Build_UsesSourceGeneratedFormattersAndBuildsImmutableLookup()
         {
-            Assert.That(
-                GeneratedMessagePackResolver.Instance.GetFormatter<TestRow>(),
-                Is.Not.Null,
-                "The test DTO must have a source-generated formatter before the standard resolver handles its array container.");
-
             TestRow[] rows =
             {
                 new TestRow { Id = 7, Name = "alpha" },
@@ -61,8 +65,7 @@ namespace CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack
 
             DataTable<TestRow> table = MessagePackIntegration.MessagePackDataTableDecoder.Build<TestRow>(
                 payload,
-                Options,
-                Security,
+                Profile,
                 Limits);
 
             Assert.That(table.Count, Is.EqualTo(2));
@@ -84,8 +87,7 @@ namespace CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack
             Assert.Throws<InvalidDataException>(() =>
                 MessagePackIntegration.MessagePackDataTableDecoder.Build<TestRow>(
                     payload,
-                    Options,
-                    Security,
+                    Profile,
                     Limits));
         }
 
@@ -101,29 +103,23 @@ namespace CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack
             Assert.Throws<InvalidDataException>(() =>
                 MessagePackIntegration.MessagePackDataTableDecoder.Build<TestRow>(
                     truncated,
-                    Options,
-                    Security,
+                    Profile,
                     Limits));
         }
 
-        [TestCase(MessagePackCompression.Lz4Block)]
-        [TestCase(MessagePackCompression.Lz4BlockArray)]
-        public void Build_RejectsCompressedOptionsBeforeDeserialization(
-            MessagePackCompression compression)
+        [Test]
+        public void Build_RejectsFramedPayload()
         {
-            MessagePackSerializerOptions compressedOptions = Options.WithCompression(compression);
+            MessagePackSerializerOptions processedOptions = Options.WithFraming();
             byte[] payload = MessagePackSerializer.Serialize(
                 new[] { new TestRow { Id = 1, Name = "one" } },
-                compressedOptions);
+                processedOptions);
 
-            ArgumentException exception = Assert.Throws<ArgumentException>(() =>
+            Assert.Throws<InvalidDataException>(() =>
                 MessagePackIntegration.MessagePackDataTableDecoder.Build<TestRow>(
                     payload,
-                    compressedOptions,
-                    Security,
+                    Profile,
                     Limits));
-
-            Assert.That(exception.ParamName, Is.EqualTo("options"));
         }
 
         [Test]
@@ -138,15 +134,14 @@ namespace CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack
                 maxTotalBytes: 1,
                 maxRowsPerTable: 4,
                 maxTableNameLength: 32);
-            MessagePackSecurity security = MessagePackSecurity.UntrustedData
-                .WithMaximumObjectGraphDepth(16)
-                .WithMaximumDecompressedSize(1);
+            MessagePackDataTableProfile oneByteProfile = MessagePackDataTableProfile.CreateAot(
+                maxDepth: 16,
+                maxBufferedMessageSize: 1);
 
             Assert.Throws<InvalidOperationException>(() =>
                 MessagePackIntegration.MessagePackDataTableDecoder.Build<TestRow>(
                     payload,
-                    Options,
-                    security,
+                    oneByteProfile,
                     oneByteLimit));
         }
 
@@ -162,8 +157,7 @@ namespace CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack
             Assert.Throws<OperationCanceledException>(() =>
                 MessagePackIntegration.MessagePackDataTableDecoder.Build<TestRow>(
                     payload,
-                    Options,
-                    Security,
+                    Profile,
                     Limits,
                     cancellation.Token));
         }
@@ -188,24 +182,87 @@ namespace CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack
             Assert.Throws<InvalidDataException>(() =>
                 MessagePackIntegration.MessagePackDataTableDecoder.Build<TestRow>(
                     payload,
-                    Options,
-                    Security,
+                    Profile,
                     oneRowLimit));
         }
 
         [Test]
-        public void Build_RejectsTrustedDataSecurityPolicy()
+        public void Build_RejectsProfileBufferLimitBeyondTableLimit()
+        {
+            byte[] payload = MessagePackSerializer.Serialize(
+                new[] { new TestRow { Id = 1, Name = "one" } },
+                Options);
+            MessagePackDataTableProfile oversizedProfile = MessagePackDataTableProfile.CreateAot(
+                maxDepth: 16,
+                maxBufferedMessageSize: 2 * 1024 * 1024);
+
+            ArgumentException exception = Assert.Throws<ArgumentException>(() =>
+                MessagePackIntegration.MessagePackDataTableDecoder.Build<TestRow>(
+                    payload,
+                    oversizedProfile,
+                    Limits));
+
+            Assert.That(exception.ParamName, Is.EqualTo("profile"));
+        }
+
+        [Test]
+        public void Build_RejectsNullProfile()
         {
             byte[] payload = MessagePackSerializer.Serialize(
                 new[] { new TestRow { Id = 1, Name = "one" } },
                 Options);
 
-            Assert.Throws<ArgumentException>(() =>
+            Assert.Throws<ArgumentNullException>(() =>
                 MessagePackIntegration.MessagePackDataTableDecoder.Build<TestRow>(
                     payload,
-                    Options,
-                    MessagePackSecurity.TrustedData,
+                    null,
                     Limits));
+        }
+
+        [Test]
+        public void Profile_RejectsWeakBaseSelectionAndInvalidLimits()
+        {
+            Assert.Throws<ArgumentException>(() =>
+                MessagePackDataTableProfile.CreateAot(MessagePackFormatterFactory.Default));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                MessagePackDataTableProfile.CreateAot(maxDepth: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                MessagePackDataTableProfile.CreateAot(maxBufferedMessageSize: 0));
+        }
+
+        [Test]
+        public void Profile_SupportsCompatibilitySettingsAndValidatedOptions()
+        {
+            var settings = new MessagePackDataTableProfileSettings(
+                maxDepth: 32,
+                maxBufferedMessageSize: 4096,
+                validateRequiredMembers: false,
+                validateNullableAnnotations: false,
+                throwOnLegacyFormatter: false);
+            MessagePackDataTableProfile profile = MessagePackDataTableProfile.CreateAot(settings);
+
+            Assert.That(profile.Settings.ValidateRequiredMembers, Is.False);
+            Assert.That(profile.Settings.ValidateNullableAnnotations, Is.False);
+            Assert.That(profile.Settings.ThrowOnLegacyFormatter, Is.False);
+
+            MessagePackSerializerOptions options = MessagePackSerializerOptions.DefaultAot with
+            {
+                MaxDepth = 32,
+                MaxBufferedMessageSize = 4096
+            };
+            MessagePackDataTableProfile validated =
+                MessagePackDataTableProfile.CreateValidated(options);
+            Assert.That(validated.MaxDepth, Is.EqualTo(32));
+        }
+
+        [Test]
+        public void CreateValidated_RejectsMessageProcessor()
+        {
+            MessagePackSerializerOptions processed =
+                MessagePackSerializerOptions.DefaultAot.WithFraming();
+
+            Assert.Throws<ArgumentException>(() =>
+                MessagePackDataTableProfile.CreateValidated(processed));
         }
 
         private static void AssertMatchingVersion(
