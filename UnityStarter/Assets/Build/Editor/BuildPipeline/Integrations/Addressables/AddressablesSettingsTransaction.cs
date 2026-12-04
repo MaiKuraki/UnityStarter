@@ -49,6 +49,8 @@ namespace Build.Pipeline.Editor
         private readonly string stateRoot;
         private readonly string journalPath;
         private readonly bool importAssets;
+        private readonly Action<IReadOnlyList<string>> forceReserializeAssets;
+        private readonly Action<string> importAsset;
         private Journal journal;
         private bool completed;
         private bool disposed;
@@ -57,12 +59,17 @@ namespace Build.Pipeline.Editor
             string projectRoot,
             string stateRoot,
             Journal journal,
-            bool importAssets)
+            bool importAssets,
+            Action<IReadOnlyList<string>> forceReserializeAssets,
+            Action<string> importAsset)
         {
             this.projectRoot = projectRoot;
             this.stateRoot = stateRoot;
             this.journal = journal;
             this.importAssets = importAssets;
+            this.forceReserializeAssets =
+                forceReserializeAssets ?? ForceReserializeRestoredAssets;
+            this.importAsset = importAsset ?? ImportRestoredAsset;
             journalPath = Path.Combine(stateRoot, JournalFileName);
         }
 
@@ -85,7 +92,9 @@ namespace Build.Pipeline.Editor
             string projectRoot,
             IReadOnlyList<AddressablesBuilder.AssetFileSnapshot> snapshots,
             bool importAssets,
-            Action<string> checkpoint)
+            Action<string> checkpoint,
+            Action<IReadOnlyList<string>> forceReserializeAssets = null,
+            Action<string> importAsset = null)
         {
             string normalizedProjectRoot = NormalizeProjectRoot(projectRoot);
             string stateRoot = GetStateRoot(normalizedProjectRoot);
@@ -162,7 +171,9 @@ namespace Build.Pipeline.Editor
                     normalizedProjectRoot,
                     stateRoot,
                     journal,
-                    importAssets);
+                    importAssets,
+                    forceReserializeAssets,
+                    importAsset);
             }
             catch (AddressablesSettingsSimulatedTerminationException)
             {
@@ -238,7 +249,9 @@ namespace Build.Pipeline.Editor
         internal static void RecoverPending(
             string projectRoot,
             bool importAssets,
-            Action<string> checkpoint)
+            Action<string> checkpoint,
+            Action<IReadOnlyList<string>> forceReserializeAssets = null,
+            Action<string> importAsset = null)
         {
             string normalizedProjectRoot = NormalizeProjectRoot(projectRoot);
             string stateRoot = GetStateRoot(normalizedProjectRoot);
@@ -278,7 +291,13 @@ namespace Build.Pipeline.Editor
 
             if (string.Equals(journal.phase, ActivePhase, StringComparison.Ordinal))
             {
-                RestoreRecords(normalizedProjectRoot, stateRoot, journal, importAssets);
+                RestoreRecords(
+                    normalizedProjectRoot,
+                    stateRoot,
+                    journal,
+                    importAssets,
+                    forceReserializeAssets,
+                    importAsset);
                 journal.phase = RestoredPhase;
                 WriteJournal(journalPath, journal, createNew: false);
                 checkpoint?.Invoke(RestoredCheckpoint);
@@ -299,7 +318,12 @@ namespace Build.Pipeline.Editor
         internal void RestoreAndComplete(Action<string> checkpoint)
         {
             ThrowIfUnavailable();
-            RecoverPending(projectRoot, importAssets, checkpoint);
+            RecoverPending(
+                projectRoot,
+                importAssets,
+                checkpoint,
+                forceReserializeAssets,
+                importAsset);
             completed = true;
         }
 
@@ -316,7 +340,12 @@ namespace Build.Pipeline.Editor
                 return;
             }
 
-            RecoverPending(projectRoot, importAssets, checkpoint: null);
+            RecoverPending(
+                projectRoot,
+                importAssets,
+                checkpoint: null,
+                forceReserializeAssets: forceReserializeAssets,
+                importAsset: importAsset);
             completed = true;
         }
 
@@ -446,21 +475,16 @@ namespace Build.Pipeline.Editor
             string projectRoot,
             string stateRoot,
             Journal journal,
-            bool importAssets)
+            bool importAssets,
+            Action<IReadOnlyList<string>> forceReserializeAssets,
+            Action<string> importAsset)
         {
             string transactionDirectory = GetTransactionDirectory(stateRoot, journal);
             ValidateTransactionDirectory(
                 projectRoot,
                 transactionDirectory,
                 journal.transactionId);
-            for (int index = 0; index < journal.records.Length; index++)
-            {
-                FileRecord record = journal.records[index];
-                string snapshotPath = Path.Combine(transactionDirectory, record.snapshotFileName);
-                byte[] bytes = ReadAndVerifySnapshot(snapshotPath, record);
-                string targetPath = ResolveRecordPath(projectRoot, record.relativePath);
-                RestoreRecord(transactionDirectory, index, targetPath, bytes, record);
-            }
+            RestoreSnapshotFiles(projectRoot, transactionDirectory, journal);
 
             if (importAssets)
             {
@@ -470,29 +494,55 @@ namespace Build.Pipeline.Editor
                     string relativePath = journal.records[index].relativePath;
                     if (!relativePath.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
                     {
-                        AssetDatabase.ImportAsset(
-                            relativePath,
-                            ImportAssetOptions.ForceUpdate
-                            | ImportAssetOptions.ForceSynchronousImport);
+                        (importAsset ?? ImportRestoredAsset)(relativePath);
                         restoredAssetPaths.Add(relativePath);
                     }
                 }
 
-                // ImportAsset alone cannot clear the in-memory dirty flag of
-                // loaded configuration assets that remain referenced by the
-                // caller, so a restored AddressableAssetSettings kept failing
-                // the "configuration has unsaved changes" preflight on every
-                // later build. Force-reserialize reloads each loaded object
-                // from the restored bytes, discards unsaved in-memory state,
-                // and clears the dirty flag. The transaction therefore
-                // restores the Unity serialization state, not just files.
                 if (restoredAssetPaths.Count > 0)
                 {
-                    AssetDatabase.ForceReserializeAssets(restoredAssetPaths);
+                    (forceReserializeAssets ?? ForceReserializeRestoredAssets)(
+                        restoredAssetPaths);
+
+                    // ForceReserializeAssets flushes loaded Addressables objects
+                    // and clears their dirty flags, but those objects can still
+                    // contain build-time state such as the current content hash.
+                    // Reapply the durable snapshots so the serialized files are
+                    // byte-identical to the originals before the journal retires.
+                    RestoreSnapshotFiles(projectRoot, transactionDirectory, journal);
                 }
             }
 
             VerifyOriginalRecords(projectRoot, journal);
+        }
+
+        private static void RestoreSnapshotFiles(
+            string projectRoot,
+            string transactionDirectory,
+            Journal journal)
+        {
+            for (int index = 0; index < journal.records.Length; index++)
+            {
+                FileRecord record = journal.records[index];
+                string snapshotPath = Path.Combine(transactionDirectory, record.snapshotFileName);
+                byte[] bytes = ReadAndVerifySnapshot(snapshotPath, record);
+                string targetPath = ResolveRecordPath(projectRoot, record.relativePath);
+                RestoreRecord(transactionDirectory, index, targetPath, bytes, record);
+            }
+        }
+
+        private static void ImportRestoredAsset(string relativePath)
+        {
+            AssetDatabase.ImportAsset(
+                relativePath,
+                ImportAssetOptions.ForceUpdate
+                | ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        private static void ForceReserializeRestoredAssets(
+            IReadOnlyList<string> relativePaths)
+        {
+            AssetDatabase.ForceReserializeAssets(relativePaths);
         }
 
         private static void RestoreRecord(

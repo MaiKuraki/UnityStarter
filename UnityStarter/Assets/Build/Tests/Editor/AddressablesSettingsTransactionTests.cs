@@ -78,6 +78,30 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void RestoreAndComplete_ReappliesSnapshotsAfterReserialization()
+        {
+            AddressablesSettingsTransaction transaction = AddressablesSettingsTransaction.Begin(
+                projectRoot,
+                CreateSnapshots(),
+                importAssets: true,
+                checkpoint: null,
+                forceReserializeAssets: _ =>
+                {
+                    // Simulate Unity serializing the loaded Addressables objects
+                    // with transient build-time state.
+                    File.WriteAllBytes(assetPath, new byte[] { 20, 21, 22 });
+                    File.WriteAllBytes(metaPath, new byte[] { 23, 24, 25 });
+                },
+                importAsset: _ => { });
+            MutateConfigurationFiles();
+
+            transaction.RestoreAndComplete();
+
+            AssertOriginalIdentity();
+            AssertStateCleared();
+        }
+
+        [Test]
         public void EnsureNoPendingRecovery_WhenNoStateExists_IsZeroWrite()
         {
             string stateRoot = GetStateRoot();
