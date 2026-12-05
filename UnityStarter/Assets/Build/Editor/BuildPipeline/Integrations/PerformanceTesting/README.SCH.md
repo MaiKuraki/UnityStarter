@@ -1,78 +1,24 @@
-# Performance Testing 构建 Guard
+# Performance Testing 构建集成
 
 [English](README.md)
 
-Unity Performance Testing 会在 Player Build 前后写入 `Assets/Resources` 下的临时资产。该集成保护这些文件、其 `.meta`、`Assets/Resources.meta` 以及 `PT_ResourcesCleanup` Editor Preference。
+项目在 `Packages/manifest.json` 中将 `com.unity.test-framework.performance` 固定为 3.6.0。不要降低此版本。
 
-Guard 使用共享的[集成兼容](../../../../COMPATIBILITY.SCH.md) Contract。`Active` 挂载 Transaction；`Inert` 与 `Passive` 不挂载 Guard；`Blocked` 在修改前失败。Batch Build 缺少 Agent 资格记录时解析为 `Blocked`；交互式 Editor 缺少资格记录时使用 `Passive`，本地打包不依赖手工恢复机器状态。
+## 为什么要求 3.6.0
 
-## 组件
+3.5.x 的 Test Player Build 会在 `Assets/Resources` 下写入临时 JSON，并把清理状态保存到 `PT_ResourcesCleanup` Editor Preference。若该 Preference 在构建中断后残留，下一次 Cleanup 会递归删除 `Assets/Resources` 及其中的用户文件。因此，Batch Build 必须为 Guarded Transaction 提供 Agent Qualification。
 
-| 类型 | 职责 |
-| --- | --- |
-| `PerformanceTestingCompatibility` | 解析并记录 Build Decision |
-| `PerformanceTestingBuildAssetTransaction` | Journal、Snapshot、Stage、Restore 和 Recover |
-| `PerformanceTestingRecoveryParticipant` | 向 Workspace Recovery 暴露 Pending State |
-| `PerformanceTestingBuildProcessor` | 执行 Early Player Build Callback |
+3.6.0 在未包含 Test Assembly 的构建中跳过 JSON，把 Cleanup 状态移到 `SessionState` 并删除旧 Preference，只删除当前 Session 创建且为空的 `Assets/Resources` 目录，同时把 `.meta` 缓存到 `Library/PerformanceTesting/MetaCache`。兼容 Decision 为 `Inert`，不需要 Qualification Catalog。
 
-## 生命周期
+## 保留文件
 
-```mermaid
-flowchart LR
-    A["Early Build Callback"] --> B["解析 Compatibility"]
-    B --> C{"Active?"}
-    C -->|"否"| D["不写状态，继续构建"]
-    C -->|"是"| E["写 Journal 与 State Snapshot"]
-    E --> F["Player Build 期间保护 Resources"]
-    F --> G["恢复 State"]
-    G --> H["确认终态发布"]
-```
-
-Processor 使用 `callbackOrder = int.MinValue`。`Active` 要求：
-
-- 没有 Pending Transaction Evidence
-- Project State Root 可写
-- `PT_ResourcesCleanup` Preference 可读取
-- `Assets/Resources` 存在，或不存在状态可恢复
-
-## 受保护状态
-
-- `Assets/Resources/`
-- `Assets/Resources.meta`
-- 生成的 JSON 文件及其 `.meta`
-- `PT_ResourcesCleanup`
-
-未知文件和已变化身份会保留给 Recovery，不会被覆盖。
-
-## 恢复
-
-Transaction State：
+Test Player Build 使用以下路径：
 
 ```text
-.buildpipeline/transactions/performance-testing/
+Assets/Resources/PerformanceTestRunInfo.json
+Assets/Resources/PerformanceTestRunInfo.json.meta
+Assets/Resources/PerformanceTestRunSettings.json
+Assets/Resources/PerformanceTestRunSettings.json.meta
 ```
 
-Compatibility Evidence：
-
-```text
-.buildpipeline/compatibility/active.json
-```
-
-中断后使用 **Workspace Health** 或 `-pipelineRecoverOnly`。不要手工删除 Transaction Directory。
-
-## CI
-
-1. 恢复锁定的 Unity 与 Performance Testing Package。
-2. 确认 Compatibility Evidence 包含预期 Contract 和 Policy。
-3. 调用规范 Batch Mode Build。
-4. 归档 Unity Log、Terminal Result Evidence 和 Compatibility Evidence。
-
-## 故障排查
-
-| 现象 | 处理 |
-| --- | --- |
-| Decision 为 `Passive` | 添加合格规则，或不使用 Guard |
-| Pending Evidence 阻止构建 | 恢复 Pending Transaction |
-| Resources 文件残留 | 打开 Workspace Health 并执行 Recovery |
-| Preference 被意外修改 | 下一次 Player Build 前先恢复 |
-| Vendor Callback 失败 | 检查 Vendor Log；Compatibility 不替代 Vendor 验证 |
+不要让项目资产使用这些文件名。Package 不访问 `Assets/UnityStarter/Resources`。

@@ -194,7 +194,7 @@ Player extension markers run in selection order and are disposed in reverse orde
 | HybridCLR | `com.code-philosophy.hybridclr` | [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md) |
 | HybridCLR + Obfuz | HybridCLR, Obfuz, Obfuz4HybridCLR | [HybridCLR + Obfuz](Editor/BuildPipeline/Integrations/HybridCLRObfuz/README.md) |
 | Obfuz Player assembly obfuscation | `com.code-philosophy.obfuz` | [Obfuz Player](Editor/BuildPipeline/Integrations/Obfuz/README.md) |
-| Performance Testing guard | `com.unity.test-framework.performance` | [Performance Testing](Editor/BuildPipeline/Integrations/PerformanceTesting/README.md) |
+| Performance Testing integration | `com.unity.test-framework.performance` | [Performance Testing](Editor/BuildPipeline/Integrations/PerformanceTesting/README.md) |
 
 Optional integrations that require compile-time package types are isolated by assembly references and version defines. `atlas-pipeline` is provider-neutral. The CycloneGames provider is resolved through reflection, so the step remains available when that package is absent and reports a validation error only when the provider is enabled.
 
