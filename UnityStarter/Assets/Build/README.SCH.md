@@ -194,7 +194,7 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 | HybridCLR | `com.code-philosophy.hybridclr` | [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.SCH.md) |
 | HybridCLR + Obfuz | HybridCLR、Obfuz、Obfuz4HybridCLR | [HybridCLR + Obfuz](Editor/BuildPipeline/Integrations/HybridCLRObfuz/README.SCH.md) |
 | Obfuz Player 程序集混淆 | `com.code-philosophy.obfuz` | [Obfuz Player](Editor/BuildPipeline/Integrations/Obfuz/README.SCH.md) |
-| Performance Testing Guard | `com.unity.test-framework.performance` | [Performance Testing](Editor/BuildPipeline/Integrations/PerformanceTesting/README.SCH.md) |
+| Performance Testing 集成 | `com.unity.test-framework.performance` | [Performance Testing](Editor/BuildPipeline/Integrations/PerformanceTesting/README.SCH.md) |
 
 需要 Package 编译期类型的可选集成由独立程序集引用和 Version Define 隔离。`atlas-pipeline` 与 Provider 无关；CycloneGames Provider 通过反射解析，因此 Package 缺失时 Step 仍然存在，仅在启用该 Provider 后报告校验错误。
 
