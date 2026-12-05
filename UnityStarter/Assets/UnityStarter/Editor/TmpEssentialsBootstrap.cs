@@ -7,8 +7,8 @@ namespace UnityStarter.Editor
 {
     /// <summary>
     /// Restores the TMP shaders needed by the project's own font assets, and drops the sample fonts
-    /// and materials that ship with the package. Those resources are Unity-licensed and stay out of
-    /// version control, so a clone has no shaders until this runs.
+    /// and materials that ship with the package. This starter does not version control the
+    /// Unity-licensed resources; downstream projects can commit them if their license terms allow.
     ///
     /// Shader presence is the trigger. Checking settings alone would report a healthy install while
     /// every TMP material renders through the error shader.
@@ -140,14 +140,25 @@ namespace UnityStarter.Editor
         // Returns true once the target exists or nothing is left to move.
         private static bool RelocateImportedResources()
         {
-            if (AssetDatabase.IsValidFolder(TargetRoot))
-            {
-                return true;
-            }
-
+            bool targetExists = AssetDatabase.IsValidFolder(TargetRoot);
             if (!AssetDatabase.IsValidFolder(ImportedRoot))
             {
-                return false;
+                return targetExists;
+            }
+
+            if (targetExists)
+            {
+                if (MergeMissingAssetChildren(ImportedRoot, TargetRoot))
+                {
+                    AssetDatabase.DeleteAsset(ImportedRoot);
+                }
+                else
+                {
+                    Debug.LogWarning(
+                        "Some TMP Essential Resources could not be merged into " + TargetRoot + ".");
+                }
+
+                return true;
             }
 
             string parent = TargetRoot.Substring(0, TargetRoot.LastIndexOf('/'));
@@ -165,6 +176,77 @@ namespace UnityStarter.Editor
 
             Debug.Log("Moved TMP Essential Resources to " + TargetRoot);
             return true;
+        }
+
+        private static bool MergeMissingAssetChildren(string sourceRoot, string targetRoot)
+        {
+            string sourcePhysical = GetPhysicalPath(sourceRoot);
+            string targetPhysical = GetPhysicalPath(targetRoot);
+            if (!Directory.Exists(sourcePhysical))
+            {
+                return true;
+            }
+
+            bool complete = true;
+            foreach (string sourceDirectory in Directory.GetDirectories(sourcePhysical))
+            {
+                string name = Path.GetFileName(sourceDirectory);
+                complete &= MoveMissingAsset(
+                    sourceRoot + "/" + name,
+                    targetRoot + "/" + name);
+            }
+
+            foreach (string sourceFile in Directory.GetFiles(sourcePhysical))
+            {
+                if (sourceFile.EndsWith(".meta", System.StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string name = Path.GetFileName(sourceFile);
+                string targetPath = Path.Combine(targetPhysical, name);
+                if (File.Exists(targetPath) || Directory.Exists(targetPath))
+                {
+                    continue;
+                }
+
+                complete &= MoveMissingAsset(
+                    sourceRoot + "/" + name,
+                    targetRoot + "/" + name);
+            }
+
+            return complete;
+        }
+
+        private static bool MoveMissingAsset(string sourceAssetPath, string targetAssetPath)
+        {
+            if (AssetDatabase.IsValidFolder(targetAssetPath))
+            {
+                return MergeMissingAssetChildren(sourceAssetPath, targetAssetPath);
+            }
+
+            if (File.Exists(GetPhysicalPath(targetAssetPath)))
+            {
+                return true;
+            }
+
+            string error = AssetDatabase.MoveAsset(sourceAssetPath, targetAssetPath);
+            if (string.IsNullOrEmpty(error))
+            {
+                return true;
+            }
+
+            Debug.LogWarning(
+                "Could not move TMP asset '" + sourceAssetPath +
+                "' to '" + targetAssetPath + "': " + error);
+            return false;
+        }
+
+        private static string GetPhysicalPath(string assetPath)
+        {
+            return Path.Combine(
+                Path.GetDirectoryName(Application.dataPath),
+                assetPath.Replace('/', Path.DirectorySeparatorChar));
         }
     }
 }
