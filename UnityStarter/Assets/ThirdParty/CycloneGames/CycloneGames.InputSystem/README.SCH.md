@@ -81,6 +81,7 @@ public sealed class PlayerInputBootstrap : MonoBehaviour
 
     private InputManager _manager;
     private InputContext _gameplay;
+    private IInputContextLease _gameplayLease;
 
     private void Awake()
     {
@@ -107,7 +108,7 @@ public sealed class PlayerInputBootstrap : MonoBehaviour
             .AddBinding(
                 player.GetButtonObservable("Gameplay", "PlayerActions", "Confirm"),
                 new ActionCommand(OnConfirm));
-        player.PushContext(_gameplay);
+        _gameplayLease = player.AcquireContextLease(_gameplay, this);
     }
 
     private void OnConfirm()
@@ -117,6 +118,7 @@ public sealed class PlayerInputBootstrap : MonoBehaviour
 
     private void OnDestroy()
     {
+        _gameplayLease?.Dispose();
         _gameplay?.Dispose();
         _manager?.Dispose();
     }
@@ -176,14 +178,14 @@ InputContext menu = new InputContext(
         player.GetButtonObservable("Menu", "UIActions", "Submit"),
         new ActionCommand(SubmitMenu));
 
-player.PushContext(menu);
+IInputContextLease menuLease = player.AcquireContextLease(menu, this);
 
 // Gameplay resumes when the menu context is removed or disposed.
-player.RemoveContext(menu);
+menuLease.Dispose();
 menu.Dispose();
 ```
 
-在 push 前绑定 command。Context 持有 command mapping；context active 时，player 持有 live subscription。每个 context、capture scope、block scope 和 direct stream subscription 都必须有可见的 owner。
+调用 `AcquireContextLease` 前先绑定 command。Lease 持有该 player 的一个 registration，但不拥有 context。传入 Unity component 后，component 销毁时自动释放 lease。
 
 需要 generated constant 时，打开 `Tools > CycloneGames > Input System Editor`，选择 code output folder 与 namespace，生成 `InputActions.cs`。Context、map 或 action identity 变化后重新生成。
 
@@ -192,6 +194,8 @@ menu.Dispose();
 Composition root 为一个 input session 持有一个 `InputManager`，负责创建与移除 player、跟踪 `OnPlayerInputReady`、释放 feature context，并在 shutdown 时释放 manager。
 
 Unity Input System object 与 `InputPlayer` operation 都属于 Unity main thread。Async file 与 URL read 可以异步执行，但修改 manager 前必须回到 main thread。Loading 与 join 要传递产品 cancellation token。
+
+`SetActive(false)` 调用 `OnDisable`，不调用 `OnDestroy`，所以 component-bound lease 会继续有效。参见 [component 启停生命周期](Documentation~/RuntimeGuide.SCH.md#component-启停生命周期)。
 
 `ReinitializeWithResult` 是 session boundary。先停止 lobby listening、移除 player、释放 context，应用 validated content，再创建 player，最后恢复已接受的 binding profile。Replacement 失败时保留当前 committed configuration。
 

@@ -125,7 +125,7 @@ var gameplay = new InputContext(
         player.GetButtonObservable("Gameplay", "PlayerActions", "Confirm"),
         new ActionCommand(Confirm));
 
-player.PushContext(gameplay);
+IInputContextLease gameplayLease = player.AcquireContextLease(gameplay, this);
 ```
 
 Higher-priority contexts are evaluated first. A blocking context suppresses dispatch from lower-priority contexts.
@@ -142,12 +142,13 @@ var menu = new InputContext(
         player.GetButtonObservable("Menu", "MenuActions", "Submit"),
         new ActionCommand(Submit));
 
-player.PushContext(menu);
+IInputContextLease menuLease = player.AcquireContextLease(menu, this);
 ```
 
-Dispose or pop the menu context to restore gameplay dispatch:
+Dispose the menu lease and context to restore gameplay dispatch:
 
 ```csharp
+menuLease.Dispose();
 menu.Dispose();
 ```
 
@@ -164,6 +165,43 @@ player.ClearContextPolicy(dialog);
 The policy is stored per player, so a context shared by two players can behave differently on each. A changed policy triggers one context refresh.
 
 Use capture scopes for temporary modal ownership when several systems must restore context state reliably after nested operations.
+
+### Component activation lifecycle
+
+`SetActive(false)` calls `OnDisable`, not `OnDestroy`. A lease created with a component therefore remains active. Release the lease in `OnDisable` and acquire it again in `OnEnable` when input should follow the object's active state.
+
+```csharp
+private IInputContextLease gameplayLease;
+
+private void OnEnable()
+{
+    AcquireGameplayLease();
+}
+
+private void OnDisable()
+{
+    ReleaseGameplayLease();
+}
+
+private void AcquireGameplayLease()
+{
+    if (!isActiveAndEnabled || gameplayLease != null ||
+        inputPlayer == null || gameplayContext == null)
+    {
+        return;
+    }
+
+    gameplayLease = inputPlayer.AcquireContextLease(gameplayContext, this);
+}
+
+private void ReleaseGameplayLease()
+{
+    gameplayLease?.Dispose();
+    gameplayLease = null;
+}
+```
+
+Call `AcquireGameplayLease` after `BindInput` creates `gameplayContext`.
 
 ### Event-driven and polled input
 

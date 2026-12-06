@@ -108,7 +108,7 @@ var gameplayContext = new InputContext(
         new ActionCommand(controller.OnConfirm));
 
 gameplayContext.AddTo(controller.destroyCancellationToken);
-inputPlayer.PushContext(gameplayContext);
+inputPlayer.AcquireContextLease(gameplayContext, controller);
 ```
 
 `MoveCommand`, `ActionCommand`, and the controller methods are product code. The context decides when the bindings are active; the player owns live subscriptions while the context is active.

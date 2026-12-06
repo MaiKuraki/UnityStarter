@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using R3;
 using UnityEngine;
 
@@ -16,19 +18,15 @@ namespace CycloneGames.InputSystem.Runtime
         /// <summary>Raised after the active set changes and the projection is applied.</summary>
         event Action<string> OnContextChanged;
 
-        /// <summary>Pushes a context, moving it to the top when it is already on the stack.</summary>
-        void PushContext(InputContext context);
+        /// <summary>Registers a context and returns an idempotent lease. Cancellation releases it.</summary>
+        IInputContextLease AcquireContextLease(
+            InputContext context,
+            CancellationToken lifetimeToken = default);
 
         /// <summary>
         /// Captures a context above the stack. The returned scope releases the capture and may be disposed once.
         /// </summary>
         IDisposable CaptureContext(InputContext context);
-
-        /// <summary>Removes a context from the stack and from any capture.</summary>
-        bool RemoveContext(InputContext context);
-
-        /// <summary>Pops the top context. Does nothing when the stack is empty.</summary>
-        void PopContext();
 
         /// <summary>Recomputes the active set without changing the stack.</summary>
         void RefreshActiveContext();
@@ -59,5 +57,38 @@ namespace CycloneGames.InputSystem.Runtime
 
         /// <summary>Releases one block level. Dispatch resumes at zero.</summary>
         void UnblockInput();
+    }
+
+    /// <summary>Owns one player-context registration. It does not own the context.</summary>
+    public interface IInputContextLease : IDisposable
+    {
+    }
+
+    public static class InputContextLeaseExtensions
+    {
+        /// <summary>Registers a context with component-destruction lifetime.</summary>
+        public static IInputContextLease AcquireContextLease(
+            this IInputContextController controller,
+            InputContext context,
+            Component lifetimeOwner)
+        {
+            if (lifetimeOwner == null) throw new ArgumentNullException(nameof(lifetimeOwner));
+            return controller.AcquireContextLease(
+                context,
+                lifetimeOwner.GetCancellationTokenOnDestroy());
+        }
+    }
+
+    internal sealed class InactiveInputContextLease : IInputContextLease
+    {
+        internal static readonly InactiveInputContextLease Instance = new InactiveInputContextLease();
+
+        private InactiveInputContextLease()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }

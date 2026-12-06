@@ -42,6 +42,17 @@ namespace CycloneGames.InputSystem.Tests.Editor
         }
 
         [Test]
+        public void ContextApi_ExposesLeaseRegistrationOnly()
+        {
+            MethodInfo[] methods = typeof(IInputContextController).GetMethods();
+
+            Assert.That(Array.Exists(methods, method => method.Name == nameof(IInputContextController.AcquireContextLease)), Is.True);
+            Assert.That(Array.Exists(methods, method => method.Name == "PushContext"), Is.False);
+            Assert.That(Array.Exists(methods, method => method.Name == "RemoveContext"), Is.False);
+            Assert.That(Array.Exists(methods, method => method.Name == "PopContext"), Is.False);
+        }
+
+        [Test]
         public void Player_SatisfiesEveryNarrowInterface()
         {
             _pad = UIS.AddDevice<Gamepad>("Contract_Pad");
