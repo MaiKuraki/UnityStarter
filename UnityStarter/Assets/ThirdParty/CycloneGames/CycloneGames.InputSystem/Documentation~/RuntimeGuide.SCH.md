@@ -125,7 +125,7 @@ var gameplay = new InputContext(
         player.GetButtonObservable("Gameplay", "PlayerActions", "Confirm"),
         new ActionCommand(Confirm));
 
-player.PushContext(gameplay);
+IInputContextLease gameplayLease = player.AcquireContextLease(gameplay, this);
 ```
 
 较高 priority context 先执行。Blocking context 会禁止较低 priority context dispatch。
@@ -142,12 +142,13 @@ var menu = new InputContext(
         player.GetButtonObservable("Menu", "MenuActions", "Submit"),
         new ActionCommand(Submit));
 
-player.PushContext(menu);
+IInputContextLease menuLease = player.AcquireContextLease(menu, this);
 ```
 
-Dispose 或 pop menu context 后恢复 gameplay dispatch：
+Dispose menu lease 与 context 后恢复 gameplay dispatch：
 
 ```csharp
+menuLease.Dispose();
 menu.Dispose();
 ```
 
@@ -164,6 +165,43 @@ player.ClearContextPolicy(dialog);
 策略按玩家保存，所以两个玩家共享的同一个 context 可以各不相同。策略变化触发一次 context refresh。
 
 多个系统需要在 nested operation 后可靠恢复 context state 时，使用 capture scope 持有临时 modal ownership。
+
+### Component 启停生命周期
+
+`SetActive(false)` 调用 `OnDisable`，不调用 `OnDestroy`。使用 component lifetime 创建的 lease 会继续有效。输入需要跟随对象启停状态时，在 `OnDisable` 释放 lease，并在 `OnEnable` 重新获取。
+
+```csharp
+private IInputContextLease gameplayLease;
+
+private void OnEnable()
+{
+    AcquireGameplayLease();
+}
+
+private void OnDisable()
+{
+    ReleaseGameplayLease();
+}
+
+private void AcquireGameplayLease()
+{
+    if (!isActiveAndEnabled || gameplayLease != null ||
+        inputPlayer == null || gameplayContext == null)
+    {
+        return;
+    }
+
+    gameplayLease = inputPlayer.AcquireContextLease(gameplayContext, this);
+}
+
+private void ReleaseGameplayLease()
+{
+    gameplayLease?.Dispose();
+    gameplayLease = null;
+}
+```
+
+`BindInput` 创建 `gameplayContext` 后，调用 `AcquireGameplayLease`。
 
 ### Event-driven 与 polling input
 

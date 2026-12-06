@@ -18,6 +18,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
         private readonly List<InputPlayer> _players = new List<InputPlayer>();
         private readonly List<InputDevice> _devices = new List<InputDevice>();
         private readonly List<InputContext> _contexts = new List<InputContext>();
+        private readonly List<IDisposable> _contextLeases = new List<IDisposable>();
         private readonly List<IDisposable> _subscriptions = new List<IDisposable>();
         private InputUser[] _users = Array.Empty<InputUser>();
 
@@ -52,7 +53,12 @@ namespace CycloneGames.InputSystem.Tests.Editor
                 var player = new InputPlayer(playerIndex, user, slot, limits, primary);
                 rig._players.Add(player);
 
-                if (pushContexts) rig._contexts.AddRange(PerfScenarioBuilder.PushAllContexts(player, scenario));
+                if (pushContexts)
+                {
+                    rig._contexts.AddRange(
+                        PerfScenarioBuilder.AcquireAllContexts(player, scenario, out List<IDisposable> leases));
+                    rig._contextLeases.AddRange(leases);
+                }
                 if (subscribe) rig._subscriptions.Add(PerfScenarioBuilder.SubscribeAll(player, scenario, rig.Sink));
             }
 
@@ -156,6 +162,19 @@ namespace CycloneGames.InputSystem.Tests.Editor
             }
 
             _subscriptions.Clear();
+
+            for (int i = 0; i < _contextLeases.Count; i++)
+            {
+                try
+                {
+                    _contextLeases[i].Dispose();
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            _contextLeases.Clear();
 
             for (int i = 0; i < _contexts.Count; i++)
             {

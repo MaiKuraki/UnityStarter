@@ -81,6 +81,7 @@ public sealed class PlayerInputBootstrap : MonoBehaviour
 
     private InputManager _manager;
     private InputContext _gameplay;
+    private IInputContextLease _gameplayLease;
 
     private void Awake()
     {
@@ -107,7 +108,7 @@ public sealed class PlayerInputBootstrap : MonoBehaviour
             .AddBinding(
                 player.GetButtonObservable("Gameplay", "PlayerActions", "Confirm"),
                 new ActionCommand(OnConfirm));
-        player.PushContext(_gameplay);
+        _gameplayLease = player.AcquireContextLease(_gameplay, this);
     }
 
     private void OnConfirm()
@@ -117,6 +118,7 @@ public sealed class PlayerInputBootstrap : MonoBehaviour
 
     private void OnDestroy()
     {
+        _gameplayLease?.Dispose();
         _gameplay?.Dispose();
         _manager?.Dispose();
     }
@@ -176,14 +178,14 @@ InputContext menu = new InputContext(
         player.GetButtonObservable("Menu", "UIActions", "Submit"),
         new ActionCommand(SubmitMenu));
 
-player.PushContext(menu);
+IInputContextLease menuLease = player.AcquireContextLease(menu, this);
 
 // Gameplay resumes when the menu context is removed or disposed.
-player.RemoveContext(menu);
+menuLease.Dispose();
 menu.Dispose();
 ```
 
-Bind commands before pushing the context. The context owns command mappings; the player owns live subscriptions while the context is active. Dispose every context, capture scope, block scope, and direct stream subscription from a visible owner.
+Bind commands before calling `AcquireContextLease`. The returned lease owns one player registration and never disposes the context. The component overload releases the lease when the component is destroyed.
 
 For generated constants, open `Tools > CycloneGames > Input System Editor`, select a code output folder and namespace, then generate `InputActions.cs`. Regenerate after changing any context, map, or action identity.
 
@@ -192,6 +194,8 @@ For generated constants, open `Tools > CycloneGames > Input System Editor`, sele
 The composition root owns one `InputManager` for one input session, creates and removes players, tracks `OnPlayerInputReady`, disposes feature contexts, and releases the manager during shutdown.
 
 Unity Input System objects and `InputPlayer` operations are main-thread confined. Async file and URL reads can run asynchronously, but return to the Unity main thread before manager mutation. Carry the product cancellation token through loading and joins.
+
+`SetActive(false)` calls `OnDisable`, not `OnDestroy`, so a component-bound lease remains active. See [component activation lifecycle](Documentation~/RuntimeGuide.md#component-activation-lifecycle).
 
 `ReinitializeWithResult` is a session boundary. Stop lobby listening, remove players, dispose contexts, apply validated content, recreate players, then restore an accepted binding profile. A failed replacement leaves the committed configuration unchanged.
 

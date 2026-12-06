@@ -108,7 +108,7 @@ var gameplayContext = new InputContext(
         new ActionCommand(controller.OnConfirm));
 
 gameplayContext.AddTo(controller.destroyCancellationToken);
-inputPlayer.PushContext(gameplayContext);
+inputPlayer.AcquireContextLease(gameplayContext, controller);
 ```
 
 `MoveCommand`、`ActionCommand` 和 controller method 都属于产品代码。Context 决定 binding 何时 active；active 期间由 player 持有 live subscription。
