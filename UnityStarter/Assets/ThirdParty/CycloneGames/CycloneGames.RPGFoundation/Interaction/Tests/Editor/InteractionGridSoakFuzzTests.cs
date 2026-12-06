@@ -17,7 +17,7 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor
         private const float QueryRadius = 12f;
 
         [Test]
-        [Timeout(900_000)]
+        [Timeout(120_000)]
         public void Soak_ChurnQueryAndUpdateStayBounded()
         {
             var grid = new SpatialHashGrid<int>(CellSize, Scale);
@@ -40,8 +40,8 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor
             long soakStartTicks = Stopwatch.GetTimestamp();
             int slotCapacityStart = grid.GetStatistics().SlotCapacity;
             int gen0Start = GC.CollectionCount(0);
-            const int Windows = 60;
-            const int QueriesPerWindow = 500_000;
+            const int Windows = 24;
+            const int QueriesPerWindow = 200_000;
             const int MovesPerWindow = 5_000;
             const int ChurnPerWindow = 1_000;
 

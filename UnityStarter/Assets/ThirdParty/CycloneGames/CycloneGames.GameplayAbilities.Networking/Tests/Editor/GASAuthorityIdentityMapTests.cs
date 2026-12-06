@@ -178,17 +178,16 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Editor
             map.TryGetEffectId(1, out _);
             map.TryGetEffectReconciliationId(effect, out _);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1024; i++)
+            NetAllocationProbe.AssertNoAllocation(() =>
             {
-                map.TryGetGrantId(1, out _);
-                map.TryGetAbilitySpecHandle(grant, out _);
-                map.TryGetEffectId(1, out _);
-                map.TryGetEffectReconciliationId(effect, out _);
-            }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            NetAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
+                for (int i = 0; i < 1024; i++)
+                {
+                    map.TryGetGrantId(1, out _);
+                    map.TryGetAbilitySpecHandle(grant, out _);
+                    map.TryGetEffectId(1, out _);
+                    map.TryGetEffectReconciliationId(effect, out _);
+                }
+            }, "Steady state must not allocate managed memory.");
         }
 
         [Test]

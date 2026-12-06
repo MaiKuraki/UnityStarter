@@ -56,17 +56,7 @@ namespace CycloneGames.Choreography.Core
         /// <summary>Raised once when the batch finishes (completed, failed, or cancelled).</summary>
         public event Action<PreloadResult> Completed;
 
-        /// <summary>Creates a runner with the compatibility defaults used before capacity tuning was exposed.</summary>
-        public PreloadRunner(IResourceProvider provider)
-            : this(
-                provider,
-                NullChoreographyDiagnostics.Instance,
-                DefaultMaximumReferenceCount,
-                DefaultMaximumConcurrentLoadCount,
-                DefaultMaximumAssetNodeScanCount)
-        {
-        }
-
+        /// <summary>Creates a runner with the default reference, concurrency and asset scan limits.</summary>
         public PreloadRunner(IResourceProvider provider, IChoreographyDiagnostics diagnostics)
             : this(
                 provider,
@@ -74,20 +64,6 @@ namespace CycloneGames.Choreography.Core
                 DefaultMaximumReferenceCount,
                 DefaultMaximumConcurrentLoadCount,
                 DefaultMaximumAssetNodeScanCount)
-        {
-        }
-
-        /// <summary>Creates a bounded runner without requiring a diagnostics implementation.</summary>
-        public PreloadRunner(
-            IResourceProvider provider,
-            int maximumReferenceCount,
-            int maximumConcurrentLoadCount)
-            : this(
-                provider,
-                NullChoreographyDiagnostics.Instance,
-                maximumReferenceCount,
-                maximumConcurrentLoadCount,
-                DeriveAssetNodeScanCount(maximumReferenceCount))
         {
         }
 
@@ -110,20 +86,6 @@ namespace CycloneGames.Choreography.Core
         /// Creates a bounded runner. The asset-node scan ceiling covers sections, tracks, and clips visited while
         /// collecting references, preventing an asset from causing unbounded traversal before admission.
         /// </summary>
-        public PreloadRunner(
-            IResourceProvider provider,
-            int maximumReferenceCount,
-            int maximumConcurrentLoadCount,
-            int maximumAssetNodeScanCount)
-            : this(
-                provider,
-                NullChoreographyDiagnostics.Instance,
-                maximumReferenceCount,
-                maximumConcurrentLoadCount,
-                maximumAssetNodeScanCount)
-        {
-        }
-
         public PreloadRunner(
             IResourceProvider provider,
             IChoreographyDiagnostics diagnostics,
@@ -235,7 +197,7 @@ namespace CycloneGames.Choreography.Core
         /// <summary>
         /// Collects and begins an asset batch, failing closed before backend work when either configured ceiling is
         /// exceeded. Assets implementing <see cref="IBoundedChoreographyResourceCollector"/> enforce both limits
-        /// during collection; legacy assets are validated after their public collection method returns.
+        /// during collection; other assets are validated after their public collection method returns.
         /// </summary>
         public bool TryBegin(IChoreographyAsset asset, PreloadOptions options)
         {

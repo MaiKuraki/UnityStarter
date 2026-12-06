@@ -217,16 +217,13 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// </summary>
         public virtual void PostGameplayEffectExecute(GameplayEffectModCallbackData data)
         {
-            // --- Pre-Process ---
             if (PreProcessInstantEffect(data))
             {
                 return;
             }
 
-            // --- Default-Process ---
             ApplyDefaultInstantEffectModification(data);
 
-            // --- Post-Process ---
             PostProcessInstantEffect(data);
         }
 

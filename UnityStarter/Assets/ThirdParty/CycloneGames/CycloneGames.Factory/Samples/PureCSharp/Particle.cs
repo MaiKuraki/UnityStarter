@@ -56,7 +56,7 @@ namespace CycloneGames.Factory.Samples.PureCSharp
         // Dispose is called when the pool is cleared permanently
         public void Dispose()
         {
-            // No unmanaged resources, so we just log a message
+            // This sample owns no unmanaged resources.
             Log.Info("Particle instance permanently destroyed.");
         }
     }

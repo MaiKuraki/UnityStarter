@@ -6,7 +6,7 @@ English | [简体中文](./README.SCH.md)
 
 The package version is `1.0.0`.
 
-## Capabilities and boundaries
+## Features and boundaries
 
 The package provides:
 
@@ -38,38 +38,38 @@ The product composition root remains responsible for:
 
 Mirror, Mirage, and Nakama are optional `CycloneGames.Networking` adapters. They do not appear in this package's public contracts.
 
-## Assemblies
+## Installation and assemblies
 
 | Assembly | Main responsibility | Unity API | `autoReferenced` |
 | --- | --- | --- | --- |
 | `CycloneGames.GameplayAbilities.Networking.Core` | Protocol, codecs, endpoint, state buffers, identity maps, replay, catalog | No | `false` |
 | `CycloneGames.GameplayAbilities.Networking.Runtime` | ASC bridges, prediction controller, runtime content resolver, catalog asset | Yes | `false` |
 | `CycloneGames.GameplayAbilities.Networking.Editor` | Catalog Inspector and authoring validation | Editor only | `false` |
-| `CycloneGames.GameplayAbilities.Networking.Tests.Editor` | Pure protocol and endpoint tests | No | `false` |
+| `CycloneGames.GameplayAbilities.Networking.Tests.Editor` | Protocol, endpoint, and allocation tests | Unity Profiling only | `false` |
 | `CycloneGames.GameplayAbilities.Networking.Tests.Runtime.Editor` | Runtime bridge, content resolver, and Inspector tests | Editor only | `false` |
 
-The assembly-reference direction is:
+Add the Core assembly to engine-free consumers and the Runtime assembly to Unity composition. The product supplies one `INetworkMessageEndpoint`, a content catalog, the GameplayTags manifest hash, and a backend that implements every channel declared by the protocol manifest.
 
-```mermaid
-flowchart LR
-    GANR[GameplayAbilities.Networking.Runtime] --> GANC[GameplayAbilities.Networking.Core]
-    GANR --> GAR[GameplayAbilities.Runtime]
-    GANR --> GAC[GameplayAbilities.Core]
-    GANR --> GT[GameplayTags.Core]
-    GANC --> GAC
-    GANC --> GN[Networking.Core]
-    GANC --> GH[Hash.Core]
-    BA[Optional backend adapter] --> GN
-    CR[Product composition root] --> GANR
-    CR --> BA
+## Quick start
 
-    classDef core fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef integration fill:#dcfce7,stroke:#16a34a,color:#052e16
-    classDef backend fill:#fef3c7,stroke:#d97706,color:#451a03
-    class GAR,GAC,GN,GH,GT core
-    class GANR,GANC,CR integration
-    class BA backend
-```
+1. Install the four package dependencies listed in `package.json`.
+2. Build a `GASNetworkContentCatalogAsset` with every network-visible ability, effect, attribute, SetByCaller name, and target surface.
+3. Create `GASNetworkEndpoint` after the backend endpoint is ready.
+4. Exchange handshakes and wait for both sides to commit a compatible fingerprint.
+5. Route authoritative commands, state, and cues through the endpoint and its Runtime adapters.
+
+The complete composition sequence appears in [Endpoint composition](#first-workflow-endpoint-composition).
+
+## Core concepts
+
+| Concept | Contract |
+| --- | --- |
+| Stream epoch | Replaced when the command, state, cue, and identity sequence must restart. |
+| Content catalog | Defines stable content identities and revisions used by the compatibility handshake. |
+| Authority command | Executes once only after product authorization and endpoint readiness. |
+| Prediction window | Correlates local presentation with one command sequence and rolls back on failure. |
+| State stream | Uses bounded snapshot/delta chunks, checksums, acknowledgements, and resync requests. |
+| Cue stream | Uses an unreliable sequenced channel and bounded prediction suppression. |
 
 ## Message semantics
 
@@ -188,7 +188,7 @@ Persistence behavior is explicit:
 | Runtime state, identity, replay, prediction, cue tracking, and decode storage | Session/composition owner in managed memory | Bounded arrays, maps, and buffers; never committed | Reset on epoch replacement and clear/dispose during shutdown. Rebuild from authoritative state after loss. |
 | Package-owned persistent cache or preference | None | No file, `EditorPrefs`, `PlayerPrefs`, registry, or plist writes | Not applicable. |
 
-## Endpoint composition
+## First workflow: endpoint composition
 
 Construct one `GASNetworkEndpoint` per network session and role after the underlying `INetworkMessageEndpoint` is ready. The endpoint registers all seven GAS handlers, owns their leases, and sends each message on the channel bound by the protocol manifest. Configure the backend adapter so every bound channel is available within its documented payload ceiling.
 

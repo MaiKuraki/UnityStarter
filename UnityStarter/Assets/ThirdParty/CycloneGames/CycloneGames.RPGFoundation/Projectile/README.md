@@ -11,11 +11,11 @@ allocates once, and it returns `false` instead of growing when the capacity is r
 
 ## Contents
 
-1. [Scope](#1-scope)
+1. [Features and boundaries](#1-features-and-boundaries)
 2. [Install](#2-install)
-3. [First projectile](#3-first-projectile)
+3. [Quick start and first workflow](#3-quick-start-and-first-workflow-spawn-step-and-read-state)
 4. [The same thing in Unity](#4-the-same-thing-in-unity)
-5. [Definitions](#5-definitions)
+5. [Core concepts](#5-core-concepts-definitions-and-budgets)
 6. [Handles and state](#6-handles-and-state)
 7. [Stepping and time](#7-stepping-and-time)
 8. [Collision](#8-collision)
@@ -29,9 +29,7 @@ allocates once, and it returns `false` instead of growing when the capacity is r
 16. [Testing](#16-testing)
 17. [Troubleshooting](#17-troubleshooting)
 
----
-
-## 1. Scope
+## 1. Features and boundaries
 
 In scope:
 
@@ -62,18 +60,10 @@ Four assemblies, split so the simulation can run without an engine.
 the asmdef reference will not resolve. Core itself has no package dependencies, so a server or
 headless build can ignore both.
 
-```mermaid
-flowchart TD
-    runtime["Projectile.Runtime<br/>monobehaviours, Unity physics, views"] --> core["Projectile.Core<br/>world, state, contracts"]
-    fixed["Integrations.DeterministicMath<br/>fixed-point state"] --> core
-    editor["Projectile.Editor<br/>inspectors"] --> runtime
-    runtime --> factory["CycloneGames.Factory<br/>object pool"]
-```
-
 A server, a headless test, or an ECS job can use Core alone. Only add Runtime when you need Unity
 physics or scene objects.
 
-## 3. First projectile
+## 3. Quick start and first workflow: spawn, step, and read state
 
 The smallest working example uses no engine types. Create a world, spawn one projectile, step it,
 read the result.
@@ -202,7 +192,7 @@ projectiles.TargetProvider = myTargetService; // implements IProjectileTargetPro
 The property is `[NonSerialized]`: a scene reference to a targeting service couples the projectile
 system to that service, so it is assigned by the composition root at runtime.
 
-## 5. Definitions
+## 5. Core concepts: definitions and budgets
 
 A `ProjectileDefinition` is immutable tuning data. It is copied into the world at spawn, so
 mutating your local copy afterwards has no effect on live projectiles.
@@ -509,7 +499,7 @@ Two things break the linear picture:
 The number that decides the budget is therefore not "how fast is the module" but "how many
 projectiles are in contact this frame". Profile that before choosing capacity.
 
-Three knobs move the budget:
+These knobs move the budget:
 
 - `capacity` sizes all storage at construction. Size it per encounter or per room, not per project.
 - `enableNetworkEntityIdIndex` trades memory for lookup complexity. The index is two arrays of

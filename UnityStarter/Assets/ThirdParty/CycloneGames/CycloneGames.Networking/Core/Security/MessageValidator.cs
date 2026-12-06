@@ -9,7 +9,7 @@ namespace CycloneGames.Networking.Security
     /// <summary>
     /// Validates incoming message payloads before deserialization.
     /// Prevents buffer overflow attacks, oversized messages, and malformed packets.
-    /// 
+    ///
     /// NOTE: This performs structural validation only (size, message ID range).
     /// It does NOT provide cryptographic integrity verification (HMAC/signatures).
     /// For authentication and tamper protection, use transport-level encryption (TLS/DTLS)

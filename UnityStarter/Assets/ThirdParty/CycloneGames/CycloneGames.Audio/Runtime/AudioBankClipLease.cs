@@ -43,7 +43,8 @@ namespace CycloneGames.Audio.Runtime
 
     /// <summary>
     /// Optional capability for callers that require deterministic external clip residency.
-    /// Kept separate from IAudioService so existing service implementations remain compatible.
+    /// Composition roots can provide it without making every <see cref="IAudioService"/> support
+    /// external clip leasing.
     /// </summary>
     public interface IAudioBankClipLeaseProvider
     {

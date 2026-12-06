@@ -2,14 +2,25 @@
 
 [English](README.md)
 
-- [设计目的](#purpose)
-- [程序集与依赖](#assemblies)
-- [设计模型](#model)
-- [使用步骤](#usage)
+- [特性](#features)
+- [安装与依赖](#assemblies)
+- [快速开始](#usage)
+- [核心概念](#model)
+- [第一个工作流](#first-workflow)
 - [语义约定](#semantics)
-- [复杂度与内存](#cost)
+- [性能与容量](#cost)
 - [API](#api)
 - [已知边界](#limits)
+- [验证](#validation)
+
+## <a id="features"></a>特性
+
+- 把一个传感器的结果复制到有界、按距离升序的目标缓冲区。
+- 把可见性、距离、位置、句柄、记忆状态与数量发布到黑板。
+- 按句柄合并多路传感器，优先实时检测，再比较距离。
+- 复用固定缓冲区，并拒绝跨线程访问。
+
+桥接器只消费 AIPerception 的结果，不计算视野、记忆或阵营态度，也不选择玩法目标优先级。
 
 ## <a id="purpose"></a>设计目的
 
@@ -17,7 +28,7 @@
 
 适配器只搬运传感器已经算好的数据。它不判定视野、记忆或阵营态度，也不决定"哪个目标更要紧"，只取传感器给出的最近目标。
 
-## <a id="assemblies"></a>程序集与依赖
+## <a id="assemblies"></a>安装与依赖
 
 | Assembly | 作用 | 使用方引用方式 |
 | --- | --- | --- |
@@ -26,7 +37,7 @@
 
 程序集引用 `CycloneGames.BehaviorTree.Core` 与 `CycloneGames.AIPerception`，且 `autoReferenced: false`：不读感知的项目不会编译到它。
 
-## <a id="model"></a>设计模型
+## <a id="model"></a>核心概念
 
 传感器维护的结果按距离升序排列，最近的在首位。适配器把前 `capacity` 条复制进一段连续的 `PerceptionTarget` 数组，因此索引 0 始终是上一次更新时的最近目标。
 
@@ -42,17 +53,20 @@
 
 距离按传感器的单位发布，即线性距离。Spatial 适配器发布的是平方距离，因为那是空间索引的原始单位。两者混用等于混用单位，键名应当写明存的是哪一种。
 
-## <a id="usage"></a>使用步骤
+## <a id="usage"></a>快速开始
 
-### 1. 每个传感器一个适配器
+在感知 owner 初始化后，为每个传感器创建一个桥接器，并在同一 owner 线程更新与发布。
+
+## <a id="first-workflow"></a>第一个工作流
 
 ```csharp
+// Runtime：使用提交 AIPerception 结果的线程。
 var bridge = new PerceptionBlackboardBridge(perception.SightSensor, capacity: 4);
 ```
 
 `capacity` 只约束每次更新复制多少条目标，不改变传感器本身的计算量。
 
-### 2. 每帧更新一次，位于感知之后
+### 每帧更新一次，位于感知之后
 
 ```csharp
 bridge.Update();
@@ -69,7 +83,7 @@ bridge.PublishNearestFromMemory(blackboard, fromMemoryKey);
 
 调用点必须在提交感知结果的同一线程上，且位于感知更新之后。适配器在构造时记录线程，其他线程调用会被拒绝。
 
-### 3. 在树里读这些槽位
+### 在树里读这些槽位
 
 ```csharp
 builder.Condition(bb => bb.GetBool(visibleKey));
@@ -80,7 +94,7 @@ builder.Action(bb => bb.GetFloat(distanceKey) < 12f
 
 槽位就是普通黑板键，任何条件、装饰器或比较节点都能用，无需知道感知的存在。
 
-### 4. 合并多路感知
+### 合并多路感知
 
 一个桥服务一个传感器。当树需要按"几路感知中最近的那个"反应时，用聚合器把它们合成一份列表与一组键。
 
@@ -106,7 +120,7 @@ aggregator.PublishNearestHandle(blackboard, handleKey);
 
 合并先收集全部目标再压缩重复项，因此结果不依赖各桥的上报顺序。`Add` 会按需扩展内部缓冲，是唯一的分配点；`Update` 与各发布方法不再分配。
 
-### 5. 容量吃紧时检查截断
+### 容量吃紧时检查截断
 
 ```csharp
 if (bridge.IsTruncated)
@@ -132,7 +146,7 @@ if (aggregator.IsTruncated)
 - `PerceptionAggregator.Update` 会对每个已注册的桥调用 `Update`。注册进聚合器的桥不应在同一帧再被调用方更新一次，否则传感器读取会重复。
 - 聚合器有自己的 owner 线程检查；所有已注册的桥必须属于同一线程。
 
-## <a id="cost"></a>复杂度与内存
+## <a id="cost"></a>性能与容量
 
 | 操作 | 复杂度 |
 | --- | --- |
@@ -191,3 +205,7 @@ ReadOnlySpan<PerceptionTarget> Targets { get; }
 - 聚合器只按距离排序。按阵营、威胁度或可见性的优选由调用方在合并之后处理。
 - 聚合器先暂存全部目标再合并，因此暂存缓冲按已注册桥的容量之和确定。注册更多桥或更大的桥会在 `Add` 时一次性抬高内存。
 - 身份发布是可选行为。基础发布只写标志与距离，不需要句柄的树不为此付出成本。
+
+## <a id="validation"></a>验证
+
+运行 `CycloneGames.BehaviorTree.Integrations.Perception.Tests.Editor`。测试覆盖桥接发布、句柄打包、合并规则、截断、owner 线程约束、释放、稳态分配，以及显式 benchmark 与 soak 路径。

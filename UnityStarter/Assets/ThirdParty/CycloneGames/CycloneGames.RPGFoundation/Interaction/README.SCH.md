@@ -2,7 +2,7 @@
 
 [English | 简体中文](README.SCH.md)
 
-Unity 的 3D / 2D 交互运行时。它决定玩家能交互附近哪个物体，驱动交互生命周期，并在权威服务器上校验请求。检测可以走物理查询，也可以走空间哈希网格；后者让单场景上万可交互物成为可行的配置。
+Unity 的 3D / 2D 交互运行时。它决定玩家能交互附近哪个物体，驱动交互生命周期，并在权威服务器上校验请求。检测可以使用物理查询或空间哈希网格；空间哈希适合交互物数量较大的场景。
 
 典型用途：可拾取的世界、带对话与任务的 NPC 层、由手柄或鼠标驱动的交互提示 UI，以及需要拒绝非法交互请求的服务器。
 
@@ -10,9 +10,9 @@ Unity 的 3D / 2D 交互运行时。它决定玩家能交互附近哪个物体�
 
 ## 目录
 
-- [1. 概览](#1-概览)
+- [1. 功能、边界与核心概念](#1-功能边界与核心概念)
 - [2. 安装与依赖](#2-安装与依赖)
-- [3. 第一个交互](#3-第一个交互)
+- [3. 快速开始与首个工作流](#3-快速开始与首个工作流)
 - [4. 检测是怎么工作的](#4-检测机制)
 - [5. 编写交互逻辑](#5-编写交互逻辑)
 - [6. 多个目标之间如何选择](#6-多目标选择)
@@ -23,7 +23,7 @@ Unity 的 3D / 2D 交互运行时。它决定玩家能交互附近哪个物体�
 - [11. 故障排查](#11-故障排查)
 - [12. 验证](#12-验证)
 
-## 1. 概览
+## 1. 功能、边界与核心概念
 
 一次交互由四部分组成，模块把它们拆开，让每一部分可以独立变化：
 
@@ -63,7 +63,7 @@ graph TD
 | Interaction.DeterministicMath | 可选 | 定点数权威，用于 lockstep 或回放 |
 | Interaction.DeterministicMath.GF | 可选 | `Actor` 到定点数的适配 |
 
-每个可选包都是独立程序集。只引用你用的那些，不涉及任何 scripting define symbol。
+每个可选包都是独立程序集，只引用实际使用的程序集。Integration asmdef 可以消费由 package 派生的 capability symbol，但不需要在产品 PlayerSettings 中重复定义。
 
 ```text
 CycloneGames.RPGFoundation/Interaction/
@@ -73,7 +73,7 @@ CycloneGames.RPGFoundation/Interaction/
   Tests/      EditMode 测试套件
 ```
 
-## 3. 第一个交互
+## 3. 快速开始与首个工作流
 
 做完这一节，你会有一个能走到箱子前按键打开的玩家。五步，不写脚本。
 
@@ -169,7 +169,7 @@ public sealed class PromptLabel : MonoBehaviour
 }
 ```
 
-到这里交互已经能用了。第 4、5 节解释检测器实际做了什么，以及如何替换默认行为。
+完成这些步骤后，交互已经可以运行。
 
 ## 4. 检测机制
 
@@ -200,7 +200,7 @@ sequenceDiagram
 
 ### 评分公式
 
-```
+```text
 score = Priority * priorityWeight
       + Dot(forward, direction) * angleWeight
       - (distance / detectionRadius) * distanceWeight
@@ -219,7 +219,7 @@ score = Priority * priorityWeight
 | 很远 | 小于 `disableDistance`（50） | `veryFarIntervalMs`（300） |
 | 休眠 | 无目标持续 `sleepEnterMs`（1000） | `sleepIntervalMs`（500） |
 
-LOD 是上百个检测器仍然可承受的原因。没有它，每个检测器每帧都要跑完整查询。
+LOD 会降低空闲检测器的查询频率。
 
 ### 通道
 
@@ -237,8 +237,6 @@ public static class GameChannels
 检测器的 `Channel Mask` 设为该玩家应该看到的通道并集。
 
 ## 5. 编写交互逻辑
-
-每个小节回答同样三个问题：什么时候用、代码长什么样、通常会在哪里出错。
 
 ### 5.1 自定义行为
 
@@ -331,7 +329,7 @@ public class GoldCoin : PickableItem
 }
 ```
 
-模块刻意不内置特效池。池化与特效播放在不同项目之间差异太大，不属于这里；需要池化时 `CycloneGames.Factory` 已经覆盖。
+模块不内置特效池。池化与特效播放由项目决定；需要池化时可使用 `CycloneGames.Factory`。
 
 ### 5.6 多动作
 
@@ -365,7 +363,7 @@ target.TryInteractAsync("break", cancellationToken).Forget();
 
 `Priority` 在注册时被投影到网格的 32 个 layer 位上。检测器从高档向低档遍历，只在低档上花剩余的预算。
 
-```
+```text
 tier 31  最高优先级，最先收集
   ...
 tier 0   最低优先级，最后收集
@@ -418,7 +416,7 @@ public sealed class NetworkPlayerInstigator : InstigatorHandle
 
 在可交互物上设置 `Max Interaction Range`，系统会逐帧检查距离。超出后以 `OutOfRange` 取消。
 
-监控表带索引，注册与移除都是 O(1)。几十个并发监控没有可测量的开销。
+监控表带索引，注册与移除都是 O(1)。
 
 ### 取消原因
 
@@ -464,7 +462,7 @@ if (!result.IsAccepted)
 
 达到容量后，已有条目仍可更新、移除和清空。如果单个权威确实需要更多，请按 world 分片，而不是调高常量。
 
-限流窗口使用带索引的过期堆，每次调用最多清理 256 条，所以身份churn 不会永久占用容量，清理也不会变成单帧尖峰。
+限流窗口使用带索引的过期堆，每次调用最多清理 256 条。身份频繁变化时不会永久占用容量，清理工作也被分散到多次调用中。
 
 ### 优先级不是访问控制
 

@@ -7,7 +7,7 @@ namespace CycloneGames.EventBus.Runtime
     /// <summary>
     /// Composition-root facade: one entry point for the buses, the command publisher, and the root
     /// subscription scope, with explicit disposal order (subscriptions, child scopes, owned buses,
-    /// command backend). Single-thread-confined; deliberately no process-global singleton — the
+    /// command backend). Single-thread-confined; deliberately no process-global singleton: the
     /// host owns the instance and passes it where needed.
     /// </summary>
     public sealed class EventBusContext : IDisposable

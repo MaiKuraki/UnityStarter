@@ -23,11 +23,11 @@ namespace CycloneGames.AtlasPipeline
         Dxt5 = 6,
         Bc7 = 7,
 
-        // Legacy-mobile fallbacks, appended when the ASTC-only list turned out to be unusable for
+        // Mobile fallback formats, appended when the ASTC-only list turned out to be unusable for
         // projects whose minimum device spec predates ASTC. ASTC needs OpenGL ES 3.1 / Vulkan on
         // Android and an A8 GPU or later on iOS; devices below that must fall back to ETC2 and PVRTC
-        // respectively. Before these existed, RGBA32 was the only non-ASTC option on mobile, and an
-        // uncompressed 2048px atlas costs 16 MB of VRAM against 0.5 MB for ETC2 RGBA8.
+        // respectively. An uncompressed 2048px atlas costs 16 MB of VRAM against 0.5 MB for ETC2
+        // RGBA8.
         //
         // The numeric values are serialized into AtlasPipelineSettings assets. Never renumber them;
         // only append.
@@ -117,17 +117,14 @@ namespace CycloneGames.AtlasPipeline
         // copies sprite regions out of the packed pages). Extraction reads rectangular regions and
         // samples the page pixels directly, so the preset hard-forces rotation off, tight packing
         // off and RGBA32 on every platform, overriding the global toggles and this rule's own
-        // format fields. Default false: rules serialized before this field existed keep their exact
-        // previous behaviour.
+        // format fields. Omitted serialized values default to disabled.
         [SerializeField] private bool runtimeExtraction;
         [SerializeField] private string atlasGroup = "General";
         [SerializeField] private int recommendedMaxTextureSize = 2048;
         [SerializeField] private int atlasMaxTextureSize = 2048;
 
-        // Per-platform atlas texture size overrides. Zero means "inherit atlasMaxTextureSize", which
-        // is both the migration-safe default for assets written before these fields existed and the
-        // least surprising authoring model: the single "Atlas Max" field stays authoritative until a
-        // platform is overridden explicitly.
+        // Per-platform atlas texture size overrides. Zero inherits atlasMaxTextureSize, so the
+        // global limit remains authoritative until a platform is overridden explicitly.
         // This is the cheapest low-end lever available — a smaller atlas on Android costs nothing in
         // package size, unlike shipping a second resolution — but it is a quality lever, not a
         // capacity lever: halving the atlas size makes the same content four times less likely to
@@ -137,9 +134,8 @@ namespace CycloneGames.AtlasPipeline
         [SerializeField] private int webglAtlasMaxSize;
         [SerializeField] private int standaloneAtlasMaxSize;
 
-        // Tri-state overrides for atlas-level toggles. Inherit (0) is both the migration-safe
-        // default for assets written before these fields existed and the least surprising authoring
-        // model: the global switch stays authoritative until a rule overrides it.
+        // Tri-state overrides for atlas-level toggles. Inherit makes the global switch authoritative
+        // until a rule overrides it.
         [SerializeField] private AtlasToggleOverride includeInBuildOverride;
         [SerializeField] private AtlasToggleOverride alphaDilationOverride;
         [SerializeField] private bool warnTextureSize = true;
@@ -148,8 +144,8 @@ namespace CycloneGames.AtlasPipeline
         [SerializeField] private List<string> excludedNameKeywords = new List<string>();
 
         // Where this rule's atlases are written, relative to the project-wide output folder. Empty
-        // means the output root itself, which is the behaviour every project had before this field
-        // existed. Several rules naming the same subfolder share one package — that is how a project
+        // means the output root. Several rules naming the same subfolder share one package, which
+        // lets a project
         // splits its atlases across asset packages without giving up the single output root the
         // exclusion test and the orphan sweep depend on.
         [SerializeField] private string outputSubfolder = string.Empty;
@@ -328,7 +324,7 @@ namespace CycloneGames.AtlasPipeline
         /// Resolves the source folder's current path. The folder GUID is resolved first, so a
         /// folder renamed inside Unity (its .meta GUID is stable) keeps the rule pointing at the
         /// new path. If the GUID is empty or stale (the folder and its meta were deleted), the
-        /// historical path string is used as a fallback so validation reports a missing folder
+        /// serialized path string is used as a fallback so validation reports a missing folder
         /// instead of silently failing to match.
         /// </summary>
         private string ResolveSourceFolderNow()
@@ -368,7 +364,7 @@ namespace CycloneGames.AtlasPipeline
         }
 
         /// <summary>
-        /// One-time migration for legacy rules that have a path but no GUID: resolves the GUID
+        /// One-time migration for path-only rules that have a path but no GUID: resolves the GUID
         /// from the current path and caches it. Returns whether a value was written (callers use
         /// it to decide whether to mark the settings dirty).
         /// </summary>

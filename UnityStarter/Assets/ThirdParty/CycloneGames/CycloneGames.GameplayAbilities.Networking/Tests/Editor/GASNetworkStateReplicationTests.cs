@@ -486,13 +486,13 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Editor
             for (int i = 0; i < 64; i++)
                 checksum += ExerciseWarmStatePath(baseline, current, delta, receiver, ref streamEpoch);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 4_096; i++)
-                checksum += ExerciseWarmStatePath(baseline, current, delta, receiver, ref streamEpoch);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            NetAllocationProbe.AssertNoAllocation(() =>
+            {
+                for (int i = 0; i < 4_096; i++)
+                    checksum += ExerciseWarmStatePath(baseline, current, delta, receiver, ref streamEpoch);
+            }, "Steady state must not allocate managed memory.");
 
             Assert.That(checksum, Is.GreaterThan(0));
-            NetAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
         }
 
         [Test]

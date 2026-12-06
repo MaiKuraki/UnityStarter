@@ -180,7 +180,7 @@ namespace CycloneGames.Networking.Session
             }
 
             slot.State = ReconnectState.CatchingUp;
-            slot.NewConnection = newConnection;
+            slot.ReplacementConnection = newConnection;
             _reservedSlots[originalConnectionId] = slot;
 
             if (_catchUp != null)
@@ -197,7 +197,7 @@ namespace CycloneGames.Networking.Session
                     if (!_reservedSlots.TryGetValue(originalConnectionId, out ReconnectSlot activeSlot)
                         || activeSlot.State != ReconnectState.CatchingUp
                         || activeSlot.Token.Nonce != slot.Token.Nonce
-                        || !ReferenceEquals(activeSlot.NewConnection, newConnection))
+                        || !ReferenceEquals(activeSlot.ReplacementConnection, newConnection))
                     {
                         throw;
                     }
@@ -266,7 +266,7 @@ namespace CycloneGames.Networking.Session
                 return;
             if (slot.State != ReconnectState.CatchingUp
                 || slot.Token.Nonce != attemptNonce
-                || !ReferenceEquals(slot.NewConnection, newConnection))
+                || !ReferenceEquals(slot.ReplacementConnection, newConnection))
             {
                 return;
             }
@@ -359,7 +359,7 @@ namespace CycloneGames.Networking.Session
             public ReconnectToken Token;
             public double DisconnectTime;
             public ReconnectState State;
-            public INetConnection NewConnection;
+            public INetConnection ReplacementConnection;
         }
 
         private enum ReconnectState : byte

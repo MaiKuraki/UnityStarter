@@ -24,9 +24,27 @@ namespace CycloneGames.AnimationRuntime.Tests
         {
             var negative = new AnimationLayerDescriptor(null, false, -5f, 4);
             var above = new AnimationLayerDescriptor(null, false, 1f, 4);
+            var nan = new AnimationLayerDescriptor(null, false, float.NaN, 4);
+            var positiveInfinity = new AnimationLayerDescriptor(null, false, float.PositiveInfinity, 4);
+            var negativeInfinity = new AnimationLayerDescriptor(null, false, float.NegativeInfinity, 4);
 
             Assert.AreEqual(0f, negative.Weight, 1e-6f);
             Assert.AreEqual(1f, above.Weight, 1e-6f);
+            Assert.AreEqual(0f, nan.Weight);
+            Assert.AreEqual(1f, positiveInfinity.Weight);
+            Assert.AreEqual(0f, negativeInfinity.Weight);
+        }
+
+        [TestCase(float.NaN, 0f)]
+        [TestCase(float.PositiveInfinity, 1f)]
+        [TestCase(float.NegativeInfinity, 0f)]
+        [TestCase(-1f, 0f)]
+        [TestCase(0.25f, 0.25f)]
+        [TestCase(1f, 1f)]
+        [TestCase(2f, 1f)]
+        public void SanitizeWeight01_UsesOneFiniteUnitRange(float input, float expected)
+        {
+            Assert.AreEqual(expected, AnimationWeightMath.SanitizeWeight01(input));
         }
 
         [Test]
@@ -43,16 +61,19 @@ namespace CycloneGames.AnimationRuntime.Tests
         }
 
         [Test]
-        public void Descriptor_DoesNotCarryPerLayerRootMotion()
+        public void Descriptor_CarriesOneRootMotionPolicy()
         {
-            // Root motion is produced once per output, so a per-layer axis filter could never be honoured.
-            // The fields were removed; this guard fails if they come back without a consumer.
             FieldInfo[] fields = typeof(AnimationLayerDescriptor).GetFields(BindingFlags.Public | BindingFlags.Instance);
-            for (int i = 0; i < fields.Length; i++)
-            {
-                Assert.AreNotEqual("RootMotion", fields[i].Name);
-                Assert.AreNotEqual("RootMotionScale", fields[i].Name);
-            }
+
+            Assert.IsNotNull(
+                System.Array.Find(fields, field => field.Name == nameof(AnimationLayerDescriptor.RootMotionPolicy)),
+                "a layer owns one policy that playback requests inherit");
+            Assert.IsNull(
+                System.Array.Find(fields, field => field.Name == "RootMotion"),
+                "the old unused scalar field must not return");
+            Assert.IsNull(
+                System.Array.Find(fields, field => field.Name == "RootMotionScale"),
+                "scaling belongs to the root-motion policy, not a separate layer field");
         }
 
         [Test]

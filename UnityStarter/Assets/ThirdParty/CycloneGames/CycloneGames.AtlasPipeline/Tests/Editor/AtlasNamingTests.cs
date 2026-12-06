@@ -6,8 +6,7 @@ using NUnit.Framework;
 namespace CycloneGames.AtlasPipeline.Tests
 {
     /// <summary>
-    /// Pure-logic tests for AtlasNaming. Locks the naming policy's boundary behavior so later
-    /// refactors (e.g. the SanitizeAtlasPart fast path) cannot silently change semantics.
+    /// Pure-logic tests for AtlasNaming policy boundaries.
     /// </summary>
     [TestFixture]
     public sealed class AtlasNamingTests
@@ -15,17 +14,9 @@ namespace CycloneGames.AtlasPipeline.Tests
         [SetUp]
         public void SetUp()
         {
-            // This fixture tests under the un-tightened policy. The static flag is synced by the
-            // pipeline from the settings asset (true after the user enables ASCII-Only), so it must
-            // be pinned here — otherwise test results depend on the user's current config, which was
-            // the root cause of a failing case (with ASCII-Only on, "图标.png" is correctly rejected
-            // while the test still asserted the default accept).
+            // The static flag mirrors project settings, so pin the permissive policy for isolation.
             AtlasNaming.AsciiOnlyNames = false;
         }
-
-        // ----------------------------------------------------------------
-        // IsValidAtlasFileName
-        // ----------------------------------------------------------------
 
         [TestCase("icon_1.png", ExpectedResult = true)]
         [TestCase("a-b.png", ExpectedResult = true)]
@@ -73,10 +64,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             // the other side is covered by the AsciiOnlyNames_WhenEnabled_* cases.
             Assert.IsTrue(AtlasNaming.IsValidAtlasFileName("图标.png"));
         }
-
-        // ----------------------------------------------------------------
         // TrySuggestSafeFileName
-        // ----------------------------------------------------------------
 
         [Test]
         public void TrySuggestSafeFileName_ReplacesSeparatorsWithSingleUnderscore()
@@ -104,7 +92,7 @@ namespace CycloneGames.AtlasPipeline.Tests
                 out string safe));
             Assert.AreEqual("CON_.png", safe);
 
-            // The suggested name must actually be valid, otherwise this loops forever (BUG-002).
+            // The suggested name must remain valid, otherwise validation can loop forever.
             Assert.IsTrue(AtlasNaming.IsValidAtlasFileName(safe));
         }
 
@@ -146,10 +134,7 @@ namespace CycloneGames.AtlasPipeline.Tests
                 "   ",
                 out _));
         }
-
-        // ----------------------------------------------------------------
         // ASCII-Only naming policy (default allows Unicode; can be tightened)
-        // ----------------------------------------------------------------
 
         [Test]
         public void AsciiOnlyNames_WhenEnabled_RejectsNonAscii()
@@ -190,19 +175,10 @@ namespace CycloneGames.AtlasPipeline.Tests
                 AtlasNaming.AsciiOnlyNames = previous;
             }
         }
-
-        // ----------------------------------------------------------------
-        // MakeUniqueTargetFileName (CollectInvalidAtlasNames cannot be unit-tested without
-        // AssetDatabase, so reflection covers the unique-naming algorithm itself)
-        // ----------------------------------------------------------------
-
         [Test]
         public void MakeUniqueTargetFileName_SuffixRespectsStemLimit()
         {
-            // BUG-002 regression: a 100-char stem appended with _2 used to become 102 chars,
-            // causing an "still invalid after rename → rescan → rename again" loop. Scenario: an
-            // invalid name (trailing space) cleans to exactly 100 chars, and the target is already
-            // taken by another file.
+            // A suffix must fit inside the stem limit even when the cleaned target is occupied.
             var method = typeof(AtlasNaming).GetMethod(
                 "MakeUniqueTargetFileName",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
@@ -230,10 +206,7 @@ namespace CycloneGames.AtlasPipeline.Tests
                 $"The unique file name must still be valid, got {result}");
             StringAssert.EndsWith("_2.png", result, "Should append the _2 suffix");
         }
-
-        // ----------------------------------------------------------------
         // BuildPreview
-        // ----------------------------------------------------------------
 
         [Test]
         public void BuildPreview_TruncatesAndReportsRemaining()

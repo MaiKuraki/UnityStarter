@@ -6,7 +6,14 @@ English | [Simplified Chinese](./README.SCH.md)
 
 The base Interaction module remains usable without `CycloneGames.Networking`. This bridge is only required when interaction requests or results cross a Cyclone network boundary.
 
-## Package Layout
+## Features and boundaries
+
+- Converts Interaction requests, cancellations, results, and vectors to transport-neutral DTOs.
+- Registers the interaction message range and its fingerprintable descriptors.
+- Validates or queues requests through `InteractionAuthorityBridge`.
+- Leaves transport, serialization, authentication, and connection ownership to the product.
+
+## Installation and package layout
 
 ```text
 CycloneGames.RPGFoundation.Interaction.Networking/
@@ -47,7 +54,7 @@ The Core and EditMode test assemblies use `autoReferenced: false`. Consumer asmd
 | `InteractionNetworkVectorExtensions` | Converts between Interaction vectors and `NetworkVector3`. |
 | `InteractionNetworkProtocol` | Owns the Interaction message range and catalog descriptors. |
 
-## Request Flow
+## Quick start and first workflow
 
 ```mermaid
 graph LR

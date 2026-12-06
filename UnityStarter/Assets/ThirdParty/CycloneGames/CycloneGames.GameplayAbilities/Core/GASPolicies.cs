@@ -18,7 +18,7 @@ namespace CycloneGames.GameplayAbilities.Core
 
     /// <summary>
     /// Arithmetic operation applied by a modifier to its target attribute.
-    /// Override bypasses all stacking — the attribute's value is set directly
+    /// Override bypasses all stacking; the attribute's value is set directly
     /// to the modifier's magnitude, ignoring any Add/Multiply/Divide contributions.
     /// </summary>
     public enum GASModifierOp : byte

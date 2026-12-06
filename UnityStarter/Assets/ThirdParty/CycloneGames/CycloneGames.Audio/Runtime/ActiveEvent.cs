@@ -283,8 +283,6 @@ namespace CycloneGames.Audio.Runtime
         private const int MaxProcessedGraphNodes = 1024;
         private const int MaxGraphStackDepth = 128;
         private const int MaxSnapshotTransitionsPerEvent = 8;
-
-        // ---- Hot path fields (accessed every frame in Update) ----
         // Grouped at top for better cache line utilization
         public EventStatus status = EventStatus.Initialized;
         private int sourceCount;
@@ -327,8 +325,6 @@ namespace CycloneGames.Audio.Runtime
         private Vector3 lastOcclusionEmitterPos;
         private Vector3 lastOcclusionListenerPos;
         private float nextOcclusionRefreshTime;
-
-        // ---- Warm path fields (accessed during play/stop) ----
         public string name = "";
         public AudioEvent rootEvent { get; private set; }
         private EventSource[] sourcesArray = new EventSource[MaxSourcesPerEvent];
@@ -357,12 +353,10 @@ namespace CycloneGames.Audio.Runtime
         private readonly AudioNode[] graphNodeStack = new AudioNode[MaxGraphStackDepth];
         private int graphNodeStackCount;
         private int processedGraphNodeCount;
-
-        // ---- Cold path fields (rarely accessed) ----
         private Transform gazeReference;
         private bool useGaze;
         /// <summary>
-        /// Minimum time in seconds after PlayAllSources before we consider the event
+        /// Minimum time in seconds after PlayAllSources before the event is treated
         /// complete. Prevents false completion when AudioSource.isPlaying hasn't
         /// yet returned true on the frame immediately after Play().
         /// </summary>
@@ -565,8 +559,6 @@ namespace CycloneGames.Audio.Runtime
                 ApplySnapshotTransitions();
             }
 
-            // ---- Critical path: always runs every frame ----
-
             if (playbackClockStarted && currentFadeTime < targetFadeTime)
             {
                 UpdateFade(dt);
@@ -605,8 +597,6 @@ namespace CycloneGames.Audio.Runtime
                     return;
                 }
             }
-
-            // ---- LOD path: position, parameters, gaze can run at reduced frequency ----
             // updateInterval=1 means every frame; >1 means skip non-critical work
             if (updateInterval > 1)
             {
@@ -1249,15 +1239,11 @@ namespace CycloneGames.Audio.Runtime
             float normDist = (range > 0.001f)
                 ? Mathf.Clamp01((dist - minDistance) / range)
                 : (dist >= maxDistance ? 1f : 0f);
-
-            // ---- Distance Low-Pass (air absorption) ----
             float targetDistLP = 22000f;
             AnimationCurve distanceLowPassCurve = output.EffectiveDistanceLowPassCurve;
             if (output.EffectiveUseDistanceLowPass && distanceLowPassCurve != null)
                 targetDistLP = distanceLowPassCurve.Evaluate(normDist);
             distanceLPCutoff = targetDistLP;
-
-            // ---- Spread Curve ----
             AnimationCurve spreadCurve = output.EffectiveSpreadCurve;
             if (output.EffectiveUseSpreadCurve && spreadCurve != null)
             {
@@ -1272,8 +1258,6 @@ namespace CycloneGames.Audio.Runtime
                     }
                 }
             }
-
-            // ---- Cone Attenuation ----
             float newConeScale = 1f;
             if (output.EffectiveUseConeAttenuation && emitterTransform != null)
             {
@@ -1299,8 +1283,6 @@ namespace CycloneGames.Audio.Runtime
                 }
             }
             coneVolumeScale = newConeScale;
-
-            // ---- Occlusion Raycast ----
             float occlusionCutoff = 22000f;
             float occlusionVolumeScale = 1f;
             var occlSettings = AudioManager.ActiveOcclusionSettings;
@@ -1321,8 +1303,6 @@ namespace CycloneGames.Audio.Runtime
                 occlusionCutoff = Mathf.Lerp(22000f, occlSettings.occludedCutoffHz, occlusionFactor);
                 occlusionVolumeScale = Mathf.Lerp(1f, occlSettings.occludedVolumeScale, occlusionFactor);
             }
-
-            // ---- Apply to AudioSources ----
             float finalLPCutoff = Mathf.Min(distanceLPCutoff, occlusionCutoff);
             bool needsLPF = output.EffectiveUseDistanceLowPass || occlusionFactor > 0.001f;
             float combinedVolumeScale = coneVolumeScale * occlusionVolumeScale;

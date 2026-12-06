@@ -3,7 +3,9 @@
     "rootNamespace": "CycloneGames.AnimationRuntime",
     "references": [
         "CycloneGames.AnimationRuntime.Core",
-        "CycloneGames.Logging.Core"
+        "CycloneGames.Logging.Core",
+        "Unity.Burst",
+        "Unity.Collections"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

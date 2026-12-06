@@ -260,13 +260,12 @@ namespace CycloneGames.GameplayAbilities.Runtime
         private GASOverlayConfig config;
         private string configSourceLabel = "Defaults";
 
-        // Reusable dragging state.
         private int currentlyDraggingPanelKey = -1;
         private Vector2 cachedMousePos = Vector2.zero;
-        private Vector2 dragStartMousePos = Vector2.zero;  // Position where drag started
+        private Vector2 dragStartMousePos = Vector2.zero;
         private Vector2 dragStartPanelOffset = Vector2.zero;
         private readonly Dictionary<int, Vector2> panelDragOffsets = new Dictionary<int, Vector2>(8);
-        // Stable layout (auto-layout only on first appearance)
+        // Layout is computed only when a panel first appears.
         private readonly Dictionary<int, Vector2> panelAnchorPositions = new Dictionary<int, Vector2>(8);
         private bool autoLayoutCursorInitialized;
         private float nextAutoLayoutX;
@@ -832,7 +831,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
             bool drawStackedLinks = config.DrawConnectionLinesInStackedMode;
             float stackedLinkAlpha = config.StackedConnectionLineAlpha;
 
-            // Config button uses baseScale only --stays fixed regardless of runtimeScale
+            // The configuration button uses baseScale so it stays fixed when runtimeScale changes.
             float configW = 44 * baseScale;
             float configH = 18 * baseScale;
             Rect configRect = new Rect(Screen.width - configW - margin, margin, configW, configH);
@@ -867,7 +866,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
                     : CalculatePanelHeight(entry.ASC, scale, lineH, barH);
                 if (panelHeight <= 0) continue;
 
-                // Clamp panel height to prevent it from exceeding screen bounds dramatically
                 float maxPanelHeight = maxAvailableHeight;
                 if (panelHeight > maxPanelHeight)
                     panelHeight = maxPanelHeight;
@@ -907,7 +905,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 {
                     if (!panelAnchorPositions.TryGetValue(panelKey, out Vector2 anchor))
                     {
-                        // Auto-layout only once when panel first appears.
                         anchor = AllocateStackedAnchor(panelWidth, panelHeight, margin, panelSpacing, layoutRightBound, stackedSingleColumn);
                         panelAnchorPositions[panelKey] = anchor;
                     }
@@ -932,14 +929,12 @@ namespace CycloneGames.GameplayAbilities.Runtime
                     }
                 }
 
-                // Apply the cached drag offset for this panel.
                 if (panelDragOffsets.TryGetValue(panelKey, out Vector2 dragOffset))
                 {
                     panelRect.x += dragOffset.x;
                     panelRect.y += dragOffset.y;
                 }
 
-                // Final hard clamp (applies to both auto-layout and dragged panels)
                 float maxX = Mathf.Max(margin, layoutRightBound - panelRect.width);
                 float maxY = Mathf.Max(margin, Screen.height - panelRect.height - margin);
                 panelRect.x = Mathf.Clamp(panelRect.x, margin, maxX);
@@ -1017,7 +1012,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
             GUILayout.Space(4);
 
-            // config is a runtime-owned clone; these edits never touch a project asset.
             config.PreferTopLeftStackLayout = GUILayout.Toggle(config.PreferTopLeftStackLayout, " Top-Left Stacked Layout");
             if (config.PreferTopLeftStackLayout)
             {
@@ -1095,7 +1089,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             var savedColor = GUI.color;
             GUIUtility.RotateAroundPivot(angle, from);
 
-            // Draw dark outline (high contrast)
             if (useHighContrast)
             {
                 Color darkOutline = config.ConnectionLineDarkOutlineColor;
@@ -1103,19 +1096,16 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 GUI.color = darkOutline;
                 GUI.DrawTexture(new Rect(from.x, from.y - (baseThickness * 2.1f) * 0.5f, dist, baseThickness * 2.1f), barFillTex);
 
-                // Draw light outline
                 Color lightOutline = config.ConnectionLineLightOutlineColor;
                 GUI.color = lightOutline;
                 GUI.DrawTexture(new Rect(from.x, from.y - (baseThickness * 1.5f) * 0.5f, dist, baseThickness * 1.5f), barFillTex);
             }
 
-            // Draw main line (straight line - no curves)
             GUI.color = color;
             GUI.DrawTexture(new Rect(from.x, from.y - baseThickness * 0.5f, dist, baseThickness), barFillTex);
             GUI.matrix = matrixBackup;
             GUI.color = savedColor;
 
-            // Endpoint markers improve association speed in dense scenes.
             float markerSize = Mathf.Clamp(baseThickness * 2.2f, 3f, 8f);
             DrawConnectionEndpoint(from, markerSize, color);
             DrawConnectionEndpoint(to, markerSize, color);
@@ -1182,7 +1172,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             // Stable control ID for this panel's drag interaction.
             int dragControlID = GUIUtility.GetControlID(FocusType.Passive);
 
-            // Highlight if dragging or hovering.
             bool isPanelHovered = rect.Contains(cachedMousePos);
             if (GUIUtility.hotControl == dragControlID)
             {
@@ -1218,7 +1207,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
                     foreach (var attr in attrSet.GetAttributes())
                     {
                         if (bestAttr == null) bestAttr = attr;
-                        // Try matching against config's preference list (if available)
                         if (!found && primaryCount > 0)
                         {
                             string n = attr.Name;
@@ -1264,12 +1252,10 @@ namespace CycloneGames.GameplayAbilities.Runtime
             Rect toggleRect = new Rect(x, y, toggleW, lineH);
             GUI.Label(headerRect, sb.ToString(), compactHeaderStyle);
 
-            // Handle mouse interaction
             if (Event.current.type == EventType.MouseDown && headerRect.Contains(Event.current.mousePosition))
             {
                 if (Event.current.button == 0 && toggleRect.Contains(Event.current.mousePosition))
                 {
-                    // Left-click triangle area: expand/collapse only.
                     collapsedPanels.Remove(panelKey);
                     Event.current.Use();
                 }
@@ -1359,7 +1345,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             // Stable control ID for this panel's drag interaction (sequential, consistent per draw order).
             int dragControlID = GUIUtility.GetControlID(FocusType.Passive);
 
-            // Highlight if dragging or hovering.
             bool isPanelHovered = rect.Contains(cachedMousePos);
             if (GUIUtility.hotControl == dragControlID)
             {
@@ -1384,12 +1369,10 @@ namespace CycloneGames.GameplayAbilities.Runtime
             sb.Append("\u25BE <b>").Append(entry.DisplayName).Append("</b>");
             GUI.Label(headerRect, sb.ToString(), headerStyle);
 
-            // Handle mouse interaction
             if (Event.current.type == EventType.MouseDown && headerRect.Contains(Event.current.mousePosition))
             {
                 if (Event.current.button == 0 && toggleRect.Contains(Event.current.mousePosition))
                 {
-                    // Left-click triangle area: expand/collapse only.
                     collapsedPanels.Add(panelKey);
                     Event.current.Use();
                 }
@@ -1495,7 +1478,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
                     hasAny = true;
                     string tagName = tag.Name;
 
-                    // Get tag color from config - use config's semantic classification
+                    // Use the configured semantic classification to select the tag color.
                     Color tagColor = config.GetTagColor(tagName);
                     string hex = GetHexCached(tagColor);
 
@@ -1520,7 +1503,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         #region Drawing Helpers
 
-        // Single-row attribute layout: [Name 32%] [Bar 40%] [Value 28%]
         private void DrawAttributeRow(float x, float y, float w, float lineH, float barH, GameplayAttribute attr, Dictionary<string, GameplayAttribute> attributeLookup, float scale)
         {
             string name = GetShortName(attr.Name);
@@ -1538,10 +1520,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
             float inlineBarH = Mathf.Max(barH, 6 * scale);
             float barY = y + (lineH - inlineBarH) * 0.5f;
 
-            // Professional resource normalization:
-            // 1) Current/MaxAttribute (configured mapping) -> best for Health/Mana/Stamina style bars
-            // 2) Current/BaseValue -> stable fallback when no Max attribute exists
-            // 3) Dynamic max(Current, Base, 1) -> safe generic fallback for unknown attributes
+            // Prefer a configured max attribute, then a positive base value, then a safe dynamic denominator.
             bool hasMappedMax = TryResolveMaxValue(attr, attributeLookup, out float mappedMax);
             float denominator;
             if (hasMappedMax)
@@ -1555,31 +1534,25 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
             GUI.DrawTexture(new Rect(barX, barY, barW, inlineBarH), barBgTex);
 
-            // Bar colors come from the runtime configuration clone.
             Color barColor;
             if (attr.CurrentValue > denominator + 0.01f)
             {
-                // Over-capacity state - use a neutral accent color
                 barColor = config.ConnectionLineCoreColor;
             }
             else if (fill <= 0f)
             {
-                // Empty
                 barColor = Color.gray;
             }
             else if (fill <= 0.33f)
             {
-                // Low - use config's debuff color if available (warning indicator)
                 barColor = config.DebuffEffectColor;
             }
             else if (fill <= 0.66f)
             {
-                // Mid - neutral color
                 barColor = new Color(0.5f, 0.7f, 1f, 1f);
             }
             else
             {
-                // Full - use config's normal effect color if available (healthy indicator)
                 barColor = config.NormalEffectColor;
             }
             

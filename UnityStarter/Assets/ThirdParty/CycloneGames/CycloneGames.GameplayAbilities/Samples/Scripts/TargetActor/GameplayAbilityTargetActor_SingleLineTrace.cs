@@ -37,7 +37,7 @@ namespace CycloneGames.GameplayAbilities.Sample
                 }
             }
 
-            // If trace fails or caster is invalid, we consider it a "cancel" or "no valid data".
+            // A failed trace or invalid caster produces no target data, which ends the task through cancellation.
             BroadcastCancelled();
         }
 

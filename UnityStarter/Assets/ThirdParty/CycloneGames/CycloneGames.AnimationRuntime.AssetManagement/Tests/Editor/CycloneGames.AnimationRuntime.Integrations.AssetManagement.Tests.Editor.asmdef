@@ -1,0 +1,25 @@
+{
+    "name": "CycloneGames.AnimationRuntime.Integrations.AssetManagement.Tests.Editor",
+    "rootNamespace": "CycloneGames.AnimationRuntime.Integrations.AssetManagement.Tests",
+    "references": [
+        "CycloneGames.AnimationRuntime",
+        "CycloneGames.AnimationRuntime.Integrations.AssetManagement",
+        "CycloneGames.AnimationRuntime.Integrations.AssetManagement.Tests.Shared",
+        "CycloneGames.AssetManagement.Runtime",
+        "UniTask"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

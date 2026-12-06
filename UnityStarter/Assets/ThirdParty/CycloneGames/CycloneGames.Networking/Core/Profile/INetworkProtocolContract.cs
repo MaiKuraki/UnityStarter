@@ -1,7 +1,7 @@
 namespace CycloneGames.Networking
 {
     /// <summary>
-    /// Common read-only compatibility surface for module or session protocol contracts.
+    /// Common read-only identity surface for module and session protocol contracts.
     /// </summary>
     public interface INetworkProtocolContract
     {

@@ -17,7 +17,6 @@ namespace CycloneGames.Audio.Runtime
     /// </summary>
     public class AudioBlendFile : AudioNode
     {
-        // ---- Source mode ----
         [SerializeField]
         private AudioFile.AudioFileSourceMode sourceMode = AudioFile.AudioFileSourceMode.EmbeddedClip;
 
@@ -26,8 +25,6 @@ namespace CycloneGames.Audio.Runtime
 
         [SerializeField]
         private AudioClipReference externalReference = null;
-
-        // ---- Blend fields ----
         [SerializeField]
         private AudioParameter parameter = null;
 
@@ -40,8 +37,6 @@ namespace CycloneGames.Audio.Runtime
         public float maxStartTime = 0;
 
         public float startTime { get; private set; }
-
-        // ---- Source mode helpers ----
         public AudioFile.AudioFileSourceMode SourceMode
         {
             get => this.sourceMode;
@@ -80,8 +75,6 @@ namespace CycloneGames.Audio.Runtime
             set => this.file = value;
 #endif
         }
-
-        // ---- ProcessNode ----
         public override void ProcessNode(ActiveEvent activeEvent)
         {
             AudioFile.AudioFileSourceMode effectiveMode = GetEffectiveSourceMode();
@@ -182,12 +175,6 @@ namespace CycloneGames.Audio.Runtime
                 : clampedMin;
             this.startTime = clip.length * ratio;
             return this.startTime;
-        }
-
-        // Keep backwards-compatible public API
-        public void RandomStartTime()
-        {
-            if (this.file != null) CalculateStartTime(this.file);
         }
 
 #if UNITY_EDITOR

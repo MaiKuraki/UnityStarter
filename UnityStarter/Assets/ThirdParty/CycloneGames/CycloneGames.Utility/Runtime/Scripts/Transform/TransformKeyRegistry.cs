@@ -132,6 +132,7 @@ namespace CycloneGames.Utility.Runtime
         private TransformKeyRegistry[] _nestedRegistries = EmptyRegistries;
         private TransformKeyRegistry _parentRegistry;
         private Transform _cachedTransform;
+        private string _cachedName;
         private int _runtimeEntryCount;
         private int _duplicateKeyCount;
         private int _invalidEntryCount;
@@ -166,6 +167,7 @@ namespace CycloneGames.Utility.Runtime
         private void Awake()
         {
             _cachedTransform = transform;
+            _cachedName = name;
             _parentRegistry = ResolveParentRegistry();
             RefreshAncestorSegments();
             if (AutoBuildOnAwake)
@@ -177,6 +179,7 @@ namespace CycloneGames.Utility.Runtime
         private void OnEnable()
         {
             _cachedTransform = transform;
+            _cachedName = name;
             _parentRegistry = ResolveParentRegistry();
             RefreshAncestorSegments();
             if (AutoBuildOnAwake && !_isBuilt)
@@ -221,6 +224,7 @@ namespace CycloneGames.Utility.Runtime
             if (!Application.isPlaying)
             {
                 _cachedTransform = transform;
+                _cachedName = name;
                 _parentRegistry = ResolveParentRegistry();
                 RefreshAncestorSegments();
             }
@@ -238,6 +242,11 @@ namespace CycloneGames.Utility.Runtime
             if (_cachedTransform == null)
             {
                 _cachedTransform = transform;
+            }
+
+            if (_cachedName == null)
+            {
+                _cachedName = name;
             }
 
             TransformKeyEntry[] sourceEntries = Entries ?? Array.Empty<TransformKeyEntry>();
@@ -376,7 +385,7 @@ namespace CycloneGames.Utility.Runtime
         /// <summary>
         /// Prefix for <paramref name="target"/>'s parent, memoized per node. A child reuses its own parent's
         /// already-composed prefix and appends one segment, so a chain of n distinct nodes costs n concats instead
-        /// of n full ancestor walks -- the difference between linear and quadratic on a deep hierarchy.
+        /// of n full ancestor walks: the difference between linear and quadratic on a deep hierarchy.
         /// </summary>
         private string ResolveRelativePrefix(Transform root, Transform target)
         {
@@ -575,7 +584,9 @@ namespace CycloneGames.Utility.Runtime
 
                 // Bare key under a nested registry, or a chain that starts at this descendant. An exact name
                 // match yields an empty remainder, which can never match an authored entry, so it is skipped.
-                if (TryStripRegistryPrefix(key, registry.name, out ReadOnlySpan<char> remainder) &&
+                string registryName = registry._cachedName;
+                if (registryName != null &&
+                    TryStripRegistryPrefix(key, registryName, out ReadOnlySpan<char> remainder) &&
                     remainder.Length > 0)
                 {
                     if (registry.TryGetLocalTransformInternal(ComputeStableHash(remainder), remainder, out value))
@@ -741,8 +752,8 @@ namespace CycloneGames.Utility.Runtime
         }
 
         /// <summary>
-        /// Resolves through the authored index and optionally falls back to <see cref="Transform.Find(string)"/>,
-        /// which re-walks the subtree per call and is therefore for cold compatibility paths only.
+        /// Resolves through the authored index and optionally falls back to <see cref="Transform.Find(string)"/>.
+        /// The fallback re-walks the subtree per call and is intended for cold paths only.
         /// </summary>
         public Transform GetTransformOrFind(string key)
         {

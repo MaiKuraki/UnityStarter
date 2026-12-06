@@ -1,0 +1,26 @@
+{
+  "name": "com.cyclone-games.gameplay-abilities-choreography",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.GameplayAbilities.Choreography",
+  "description": "Optional prediction-aware GameplayAbilities task and presenter for CycloneGames.Choreography.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.choreography": "1.0.0",
+    "com.cyclone-games.gameplay-abilities": "1.0.0",
+    "com.cyclone-games.gameplay-tags": "1.0.0",
+    "com.cyclone-games.logging": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "GameplayAbilities",
+    "Choreography",
+    "Prediction"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  },
+  "samples": []
+}

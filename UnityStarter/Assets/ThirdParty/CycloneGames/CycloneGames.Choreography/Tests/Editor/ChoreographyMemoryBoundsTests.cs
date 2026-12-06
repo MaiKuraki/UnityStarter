@@ -8,7 +8,7 @@ namespace CycloneGames.Choreography.Tests
     public sealed class ChoreographyMemoryBoundsTests
     {
         [Test]
-        public void DefaultOptions_UseExplicitCompatibleCapacities()
+        public void DefaultOptions_UseExplicitCapacityLimits()
         {
             ChoreographySchedulerOptions options = ChoreographySchedulerOptions.Default;
 
@@ -50,7 +50,11 @@ namespace CycloneGames.Choreography.Tests
         public void PreloadRunner_FailsClosedBeforeBackendWorkWhenBatchExceedsLimit()
         {
             var provider = new FakeResourceProvider();
-            var runner = new PreloadRunner(provider, maximumReferenceCount: 1, maximumConcurrentLoadCount: 1);
+            var runner = new PreloadRunner(
+                provider,
+                NullChoreographyDiagnostics.Instance,
+                maximumReferenceCount: 1,
+                maximumConcurrentLoadCount: 1);
             var references = new List<ChoreographyResourceReference>
             {
                 new ChoreographyResourceReference("a", ChoreographyResourceKind.Generic),
@@ -72,7 +76,11 @@ namespace CycloneGames.Choreography.Tests
         public void PreloadRunner_AssetCollectionChecksCapacityBeforeAppendingBeyondLimit()
         {
             var provider = new FakeResourceProvider();
-            var runner = new PreloadRunner(provider, maximumReferenceCount: 1, maximumConcurrentLoadCount: 1);
+            var runner = new PreloadRunner(
+                provider,
+                NullChoreographyDiagnostics.Instance,
+                maximumReferenceCount: 1,
+                maximumConcurrentLoadCount: 1);
             var asset = new TestChoreographyAsset(
                 "bounded",
                 TestFactory.Section(
@@ -98,6 +106,7 @@ namespace CycloneGames.Choreography.Tests
             var provider = new FakeResourceProvider();
             var runner = new PreloadRunner(
                 provider,
+                NullChoreographyDiagnostics.Instance,
                 maximumReferenceCount: 2,
                 maximumConcurrentLoadCount: 1,
                 maximumAssetNodeScanCount: 3);
@@ -118,14 +127,18 @@ namespace CycloneGames.Choreography.Tests
         }
 
         [Test]
-        public void PreloadRunner_LegacyAssetCollectionPreservesHiddenDependencies()
+        public void PreloadRunner_UnboundedAssetCollectionPreservesHiddenDependencies()
         {
             var provider = new FakeResourceProvider();
             var hiddenReference = new ChoreographyResourceReference(
                 "hidden/precomputed",
                 ChoreographyResourceKind.Generic);
-            var asset = new LegacyHiddenDependencyAsset("legacy-hidden", hiddenReference);
-            var runner = new PreloadRunner(provider, maximumReferenceCount: 1, maximumConcurrentLoadCount: 1);
+            var asset = new UnboundedHiddenDependencyAsset("unbounded-hidden", hiddenReference);
+            var runner = new PreloadRunner(
+                provider,
+                NullChoreographyDiagnostics.Instance,
+                maximumReferenceCount: 1,
+                maximumConcurrentLoadCount: 1);
 
             Assert.That(runner.TryBegin(asset, PreloadOptions.Default), Is.True);
             Assert.That(asset.CollectCallCount, Is.EqualTo(1));
@@ -136,18 +149,22 @@ namespace CycloneGames.Choreography.Tests
         }
 
         [Test]
-        public void PreloadRunner_BoundedCollectorRejectsBeforeBackendWithoutLegacyFallback()
+        public void PreloadRunner_BoundedCollectorRejectsBeforeBackendWithoutUnboundedFallback()
         {
             var provider = new FakeResourceProvider();
             var asset = new RecordingBoundedAsset(
                 "bounded-hidden",
                 new ChoreographyResourceReference("hidden/a", ChoreographyResourceKind.Generic),
                 new ChoreographyResourceReference("hidden/b", ChoreographyResourceKind.Generic));
-            var runner = new PreloadRunner(provider, maximumReferenceCount: 1, maximumConcurrentLoadCount: 1);
+            var runner = new PreloadRunner(
+                provider,
+                NullChoreographyDiagnostics.Instance,
+                maximumReferenceCount: 1,
+                maximumConcurrentLoadCount: 1);
 
             Assert.That(runner.TryBegin(asset, PreloadOptions.Default), Is.False);
             Assert.That(asset.BoundedCollectCallCount, Is.EqualTo(1));
-            Assert.That(asset.LegacyCollectCallCount, Is.Zero);
+            Assert.That(asset.UnboundedCollectCallCount, Is.Zero);
             Assert.That(asset.MaximumObservedResultCount, Is.EqualTo(1));
             Assert.That(provider.LoadCount, Is.Zero);
             Assert.That(runner.TotalCount, Is.Zero);
@@ -179,7 +196,11 @@ namespace CycloneGames.Choreography.Tests
                                 TestFactory.Clip("warm", 0d, 1d))
                         })
                 });
-            var runner = new PreloadRunner(provider, maximumReferenceCount: 1, maximumConcurrentLoadCount: 1);
+            var runner = new PreloadRunner(
+                provider,
+                NullChoreographyDiagnostics.Instance,
+                maximumReferenceCount: 1,
+                maximumConcurrentLoadCount: 1);
 
             Assert.That(runner.TryBegin(asset, PreloadOptions.Default), Is.True);
             runner.ReleaseAll();
@@ -199,23 +220,63 @@ namespace CycloneGames.Choreography.Tests
         }
 
         [Test]
-        public void PreloadRunner_ExposesExplicitCoreDiagnosticsConstructor()
+        public void PreloadRunner_ExposesOnlyCurrentBoundedConstructors()
         {
-            Assert.That(
-                typeof(PreloadRunner).GetConstructor(new[]
+            var expected = new[]
+            {
+                new[] { typeof(IResourceProvider), typeof(IChoreographyDiagnostics) },
+                new[]
                 {
                     typeof(IResourceProvider),
-                    typeof(IChoreographyDiagnostics)
-                }),
-                Is.Not.Null);
+                    typeof(IChoreographyDiagnostics),
+                    typeof(int),
+                    typeof(int)
+                },
+                new[]
+                {
+                    typeof(IResourceProvider),
+                    typeof(IChoreographyDiagnostics),
+                    typeof(int),
+                    typeof(int),
+                    typeof(int)
+                }
+            };
+            var actual = new List<string>();
+            foreach (var constructor in typeof(PreloadRunner).GetConstructors())
+            {
+                var parameters = constructor.GetParameters();
+                var names = new string[parameters.Length];
+                for (int i = 0; i < parameters.Length; i++)
+                {
+                    names[i] = parameters[i].ParameterType.FullName;
+                }
+
+                actual.Add(string.Join("|", names));
+            }
+
+            var expectedNames = new List<string>();
+            for (int i = 0; i < expected.Length; i++)
+            {
+                var names = new string[expected[i].Length];
+                for (int j = 0; j < expected[i].Length; j++)
+                {
+                    names[j] = expected[i][j].FullName;
+                }
+
+                expectedNames.Add(string.Join("|", names));
+            }
+
+            actual.Sort(StringComparer.Ordinal);
+            expectedNames.Sort(StringComparer.Ordinal);
+            Assert.That(actual, Is.EqualTo(expectedNames));
         }
 
-        private sealed class LegacyHiddenDependencyAsset : IChoreographyAsset
+        private sealed class UnboundedHiddenDependencyAsset : IChoreographyAsset
         {
             private static readonly ChoreographySection[] EmptySections = new ChoreographySection[0];
             private readonly ChoreographyResourceReference _hiddenReference;
 
-            public LegacyHiddenDependencyAsset(string id, ChoreographyResourceReference hiddenReference)
+            public UnboundedHiddenDependencyAsset(string id, ChoreographyResourceReference hiddenReference)
             {
                 Id = id;
                 _hiddenReference = hiddenReference;
@@ -254,12 +315,12 @@ namespace CycloneGames.Choreography.Tests
             public double TotalDuration => 0d;
             public IReadOnlyList<ChoreographySection> Sections => EmptySections;
             public int BoundedCollectCallCount { get; private set; }
-            public int LegacyCollectCallCount { get; private set; }
+            public int UnboundedCollectCallCount { get; private set; }
             public int MaximumObservedResultCount { get; private set; }
 
             public int CollectResourceReferences(List<ChoreographyResourceReference> results)
             {
-                LegacyCollectCallCount++;
+                UnboundedCollectCallCount++;
                 int addedCount = 0;
                 for (int i = 0; i < _references.Length; i++)
                 {

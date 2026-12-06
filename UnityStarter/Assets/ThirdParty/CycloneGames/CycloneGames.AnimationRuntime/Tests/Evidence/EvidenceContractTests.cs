@@ -15,16 +15,14 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
     /// </summary>
     public sealed class EvidenceContractTests : EvidenceTestBase
     {
-        // ---------------------------------------------------------------- H01
-
         [Test]
-        public void H01_PlaybackHandle_IsTwelveBytesAsDocumented()
+        public void PlaybackHandle_IsTwelveBytesAsDocumented()
         {
             int handleSize = LayoutSize(typeof(AnimationPlaybackHandle), out string layout);
             int marshalled = Marshal.SizeOf(typeof(AnimationPlaybackHandle));
 
             NoteEvidence(
-                "H01",
+                "playback-handle-layout",
                 "AnimationPlaybackHandle managed size " + handleSize + " B, marshalled size " + marshalled
                 + " B, layout " + layout + ", AnimationRuntimeGraph.PlaybackStructSize "
                 + AnimationRuntimeGraph.PlaybackStructSize + " B");
@@ -34,7 +32,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void H01b_PlaybackStruct_IsExactlyOneCacheLine_AndAppliedTimeWouldSpillTo72()
+        public void PlaybackStruct_IsExactlyOneCacheLine_AndAppliedTimeWouldSpillTo72()
         {
             int measuredPlaybackSize = AnimationRuntimeGraph.PlaybackStructSize;
 
@@ -49,7 +47,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             int computedWithAppliedTime = LayoutSize(typeof(PlaybackWithAppliedTime), out string variantLayout);
 
             NoteEvidence(
-                "H01b",
+                "playback-cache-line-layout",
                 "Playback measured by the module = " + measuredPlaybackSize + " B, recomputed = " + computedPlaybackSize
                 + " B [" + playbackLayout + "]; same layout plus one double AppliedTime = "
                 + computedWithAppliedTime + " B [" + variantLayout + "]; cache line = 64 B");
@@ -144,12 +142,38 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             public float Length;
             public byte Flags;
             public byte ClipChannel;
+
+            private PlaybackWithAppliedTime(
+                Playable playable,
+                AnimationClip clip,
+                AnimationClip boundClip,
+                int instanceId,
+                int playbackChannel,
+                double time,
+                double appliedTime,
+                float weight,
+                float appliedWeight,
+                float length,
+                byte flags,
+                byte clipChannel)
+            {
+                Playable = playable;
+                Clip = clip;
+                BoundClip = boundClip;
+                InstanceId = instanceId;
+                PlaybackChannel = playbackChannel;
+                Time = time;
+                AppliedTime = appliedTime;
+                Weight = weight;
+                AppliedWeight = appliedWeight;
+                Length = length;
+                Flags = flags;
+                ClipChannel = clipChannel;
+            }
         }
 
-        // ---------------------------------------------------------------- H09
-
         [Test]
-        public void H09_ProfileAndDescriptor_NormaliseCapacityTheSameWay()
+        public void ProfileAndDescriptor_NormaliseCapacityTheSameWay()
         {
             var profile = ScriptableObject.CreateInstance<AnimationLayerProfile>();
             try
@@ -169,7 +193,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 AnimationLayerDescriptor[] descriptors = profile.ToDescriptors();
 
                 NoteEvidence(
-                    "H09",
+                    "profile-capacity-normalization",
                     "authored capacity 0 -> OnValidate writes " + repaired.Capacity
                     + ", ToDescriptors capacity " + (int)descriptors[0].Capacity
                     + ", authored capacity 99 -> " + (int)descriptors[1].Capacity);
@@ -193,7 +217,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void H09b_ProfileProjection_TreatsZeroWeightAsUnset()
+        public void ProfileProjection_PreservesZeroWeight()
         {
             var profile = ScriptableObject.CreateInstance<AnimationLayerProfile>();
             try
@@ -205,12 +229,12 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 AnimationLayerDescriptor[] descriptors = profile.ToDescriptors();
 
                 NoteEvidence(
-                    "H09b",
+                    "profile-zero-weight",
                     "authored layer weight 0 -> projected descriptor weight " + descriptors[0].Weight);
 
                 Assert.AreEqual(0f, layers[0].Weight);
-                Assert.AreEqual(1f, descriptors[0].Weight,
-                    "0 means 'unset' for authoring; SetLayerWeight(0) is the explicit runtime mute");
+                Assert.AreEqual(0f, descriptors[0].Weight,
+                    "zero is a valid authored mute; there is no hidden unset sentinel");
             }
             finally
             {
@@ -218,10 +242,8 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H10
-
         [Test]
-        public void H10_AbsoluteClocks_SanitiseNonFiniteValues()
+        public void AbsoluteClocks_SanitiseNonFiniteValues()
         {
             var nanTick = new AnimationTick(double.NaN, double.PositiveInfinity, 0L, AnimationTimeSource.Update);
             Assert.AreEqual(0d, nanTick.ClipTime);
@@ -229,34 +251,35 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
             var suppressed = new AnimationTick(1d, 2d, 3L, AnimationTimeSource.Replay, false, true);
             Assert.IsTrue(suppressed.SuppressEvents);
-            NoteEvidence("H10", "absolute clocks clip=" + suppressed.ClipTime
+            NoteEvidence("absolute-clock-sanitization", "absolute clocks clip=" + suppressed.ClipTime
                 + " transition=" + suppressed.TransitionTime + " step=" + suppressed.StepIndex
                 + " suppressed=" + suppressed.SuppressEvents);
         }
 
-        // ---------------------------------------------------------------- H06, H08, H20 (static only)
-
         [Test]
-        public void H06_RigMismatchWarningLatch_ExcludesHumanoidRuntimeEvidence()
+        public void RigMismatchWarningLatch_IsScopedToPerGraphState()
         {
-            // A humanoid clip cannot be authored at runtime, so this remains source-level evidence. The latch
-            // is now cleared in BuildGraph, which means a rebind can report a new mismatch instead of staying
-            // silent for the rest of the process lifetime.
+            // Unity cannot construct a Humanoid clip at runtime, so this remains a structural contract check.
+            // BuildGraph clears the latch so a rebind can report a new mismatch.
             Assert.IsTrue(
                 FieldExists(typeof(AnimationRuntimeGraph), "_warnedRigMismatch"),
-                "the one-shot warning latch documented in the report is gone; revisit the finding");
-            NoteEvidence("H06", "static only: latch exists and is reset per graph build; Humanoid rig not constructible at runtime");
-            Assert.Pass("static evidence only; see report section on H06");
+                "the per-graph rig-mismatch latch must exist");
+            NoteEvidence(
+                "rig-mismatch-warning-latch",
+                "latch exists and is reset per graph build; Humanoid rig is not constructible at runtime");
+            Assert.Pass("structural contract verified");
         }
 
         [Test]
-        public void H20_GraphDeclaresNoFinalizer_SoAForgottenDisposeIsSilent()
+        public void Graph_DoesNotDeclareFinalizer()
         {
             MethodInfo declaredFinalizer = typeof(AnimationRuntimeGraph).GetMethod(
                 "Finalize",
                 BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
 
-            NoteEvidence("H20", "declared finalizer on AnimationRuntimeGraph: " + (declaredFinalizer != null));
+            NoteEvidence(
+                "graph-finalizer",
+                "declared finalizer on AnimationRuntimeGraph: " + (declaredFinalizer != null));
 
             Assert.IsNull(declaredFinalizer,
                 "the type holds a native PlayableGraph and implements IDisposable without a finalizer, so a "

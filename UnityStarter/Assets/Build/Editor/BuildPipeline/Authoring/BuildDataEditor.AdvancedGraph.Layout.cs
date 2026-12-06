@@ -93,8 +93,8 @@ namespace Build.Pipeline.Editor
             BuildStepDescriptor descriptor = FindStepDescriptor(currentTypeId);
             BuildIncrementality incrementalityValue =
                 (BuildIncrementality)incrementality.enumValueIndex;
-            int configurationInstanceId =
-                configuration.objectReferenceValue?.GetInstanceID() ?? 0;
+            ulong configurationObjectId =
+                UnityObjectId.Of(configuration.objectReferenceValue);
             BuildStepRowPresentation presentation =
                 GetStepRowPresentation(
                     index,
@@ -102,7 +102,7 @@ namespace Build.Pipeline.Editor
                     invocationId.stringValue,
                     incrementalityValue,
                     dependencies.arraySize,
-                    configurationInstanceId,
+                    configurationObjectId,
                     descriptor,
                     selectedIndex,
                     enabled.boolValue);
@@ -323,7 +323,7 @@ namespace Build.Pipeline.Editor
             string invocationId,
             BuildIncrementality incrementality,
             int dependencyCount,
-            int configurationInstanceId,
+            ulong configurationObjectId,
             BuildStepDescriptor descriptor,
             int selectedStepIndex,
             bool enabled)
@@ -341,7 +341,7 @@ namespace Build.Pipeline.Editor
                     invocationId,
                     incrementality,
                     dependencyCount,
-                    configurationInstanceId,
+                    configurationObjectId,
                     descriptor,
                     selectedStepIndex,
                     enabled))
@@ -354,7 +354,7 @@ namespace Build.Pipeline.Editor
                 invocationId,
                 incrementality,
                 dependencyCount,
-                configurationInstanceId,
+                configurationObjectId,
                 descriptor,
                 selectedStepIndex,
                 enabled,
@@ -390,7 +390,7 @@ namespace Build.Pipeline.Editor
                 string invocationId,
                 BuildIncrementality incrementality,
                 int dependencyCount,
-                int configurationInstanceId,
+                ulong configurationObjectId,
                 BuildStepDescriptor descriptor,
                 int selectedStepIndex,
                 bool enabled,
@@ -407,7 +407,7 @@ namespace Build.Pipeline.Editor
                 InvocationId = invocationId;
                 Incrementality = incrementality;
                 DependencyCount = dependencyCount;
-                ConfigurationInstanceId = configurationInstanceId;
+                ConfigurationObjectId = configurationObjectId;
                 Descriptor = descriptor;
                 SelectedStepIndex = selectedStepIndex;
                 Enabled = enabled;
@@ -425,7 +425,7 @@ namespace Build.Pipeline.Editor
             public string InvocationId { get; }
             public BuildIncrementality Incrementality { get; }
             public int DependencyCount { get; }
-            public int ConfigurationInstanceId { get; }
+            public ulong ConfigurationObjectId { get; }
             public BuildStepDescriptor Descriptor { get; }
             public int SelectedStepIndex { get; }
             public bool Enabled { get; }
@@ -439,14 +439,14 @@ namespace Build.Pipeline.Editor
             public BuildInspectorStatus Status { get; }
             public Type ConfigurationType => Descriptor?.ConfigurationType;
             public bool ConfigurationHasValue =>
-                ConfigurationInstanceId != 0;
+                ConfigurationObjectId != UnityObjectId.None;
 
             public bool Matches(
                 string stepTypeId,
                 string invocationId,
                 BuildIncrementality incrementality,
                 int dependencyCount,
-                int configurationInstanceId,
+                ulong configurationObjectId,
                 BuildStepDescriptor descriptor,
                 int selectedStepIndex,
                 bool enabled)
@@ -461,7 +461,7 @@ namespace Build.Pipeline.Editor
                         StringComparison.Ordinal)
                     && Incrementality == incrementality
                     && DependencyCount == dependencyCount
-                    && ConfigurationInstanceId == configurationInstanceId
+                    && ConfigurationObjectId == configurationObjectId
                     && ReferenceEquals(Descriptor, descriptor)
                     && SelectedStepIndex == selectedStepIndex
                     && Enabled == enabled;
@@ -486,7 +486,7 @@ namespace Build.Pipeline.Editor
                 string invocationId,
                 BuildIncrementality incrementality,
                 int dependencyCount,
-                int configurationInstanceId,
+                ulong configurationObjectId,
                 BuildStepDescriptor descriptor,
                 int selectedStepIndex,
                 bool enabled,
@@ -522,7 +522,7 @@ namespace Build.Pipeline.Editor
                     $"{displayName}  [{invocationId}]";
                 string configState = DescribeConfigurationState(
                     descriptor,
-                    configurationInstanceId != 0);
+                    configurationObjectId != UnityObjectId.None);
 
                 string detailedSummary =
                     $"{identitySummary}  ·  {incrementality}  ·  "
@@ -556,7 +556,7 @@ namespace Build.Pipeline.Editor
                             ? "Required. "
                             : "Optional. Leave empty when this step does not need optional configuration. ")
                         + purpose);
-                    if (configurationInstanceId == 0)
+                    if (configurationObjectId == UnityObjectId.None)
                     {
                         configurationActionContent = new GUIContent(
                             descriptor.ConfigurationRequired
@@ -570,7 +570,7 @@ namespace Build.Pipeline.Editor
 
                 bool missingConfiguration =
                     descriptor?.ConfigurationRequired == true
-                    && configurationInstanceId == 0;
+                    && configurationObjectId == UnityObjectId.None;
                 BuildInspectorStatus status = descriptor == null
                     ? new BuildInspectorStatus(
                         BuildInspectorTone.Error,
@@ -592,7 +592,7 @@ namespace Build.Pipeline.Editor
                     invocationId,
                     incrementality,
                     dependencyCount,
-                    configurationInstanceId,
+                    configurationObjectId,
                     descriptor,
                     selectedStepIndex,
                     enabled,

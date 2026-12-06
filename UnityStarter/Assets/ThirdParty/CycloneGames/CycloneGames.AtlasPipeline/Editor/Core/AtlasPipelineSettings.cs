@@ -166,18 +166,17 @@ namespace CycloneGames.AtlasPipeline
         }
 
         /// <summary>
-        /// True when the settings asset still carries legacy inline rules and no rule assets: the
-        /// state a project written before rule assets existed is in, and the migration source.
+        /// True when the settings asset carries inline rules and no rule assets. This is the
+        /// migration source for rule assets.
         /// </summary>
-        public bool HasLegacyInlineRules =>
+        public bool HasInlineRulesOnly =>
             (ruleAssets == null || ruleAssets.Count == 0)
             && importRules != null
             && importRules.Count > 0;
 
         /// <summary>
-        /// The active rules, resolved from rule assets. Falls back to the legacy inline list while
-        /// the migration has not produced assets, so a failed migration degrades to the previous
-        /// behaviour instead of losing rules.
+        /// The active rules, resolved from rule assets. Falls back to the inline rule list when
+        /// migration has not produced assets, so a failed migration does not lose rules.
         /// </summary>
         public IReadOnlyList<AtlasImportRule> ImportRules
         {
@@ -212,7 +211,7 @@ namespace CycloneGames.AtlasPipeline
         }
 
         /// <summary>
-        /// Replaces the rule list with rule assets and clears the legacy inline list. Called by the
+        /// Replaces the rule list with rule assets and clears the inline rule list. Called by the
         /// one-time migration, after every rule asset was written successfully.
         /// </summary>
         internal void AdoptRuleAssets(List<AtlasRuleAsset> assets)
@@ -266,8 +265,8 @@ namespace CycloneGames.AtlasPipeline
             // is not detectable while "this project uses YooAsset" is.
             settings.includeInBuild = true;
 
-            // New projects get collision-safe and lowercased keys: there is no legacy atlas file name
-            // to preserve, and both settings remove a class of cross-machine surprise.
+            // New projects get collision-safe and lowercased keys, which avoid cross-machine file
+            // name differences.
             settings.collisionSafeAtlasKeys = true;
             settings.atlasKeyCasing = AtlasKeyCasing.Lower;
             settings.autoPageOverflowingAtlases = true;

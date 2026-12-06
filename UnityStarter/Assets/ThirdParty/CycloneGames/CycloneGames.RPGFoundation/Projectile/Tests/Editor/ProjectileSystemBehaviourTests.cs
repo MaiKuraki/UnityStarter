@@ -7,9 +7,7 @@ using UnityEngine;
 namespace CycloneGames.RPGFoundation.Projectile.Tests.Editor
 {
     /// <summary>
-    /// The component carries two sub-step budgets that used to be one field: how many fixed steps
-    /// may run per frame to catch up, and how finely a single step is split. These tests pin the
-    /// separation so raising one cannot silently change the other.
+    /// Verifies that catch-up steps and per-step integration subdivisions remain independent.
     /// </summary>
     public sealed class ProjectileSystemBehaviourTests
     {

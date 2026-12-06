@@ -292,7 +292,7 @@ namespace CycloneGames.GameplayAbilities.Editor
                 values.Add((string)field.GetValue(null));
             }
 
-            // For this implementation, both display and value options are the same.
+            // This drawer displays the option text and stores the same string value.
             cachedData = new CachedConstantData(values.ToArray(), values.ToArray());
 
             s_constantsCache[constantsType] = cachedData;

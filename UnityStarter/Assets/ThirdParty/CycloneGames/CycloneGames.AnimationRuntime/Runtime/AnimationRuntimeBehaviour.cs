@@ -172,7 +172,15 @@ namespace CycloneGames.AnimationRuntime
             set => _pauseWhenInvisible = value;
         }
 
-        // ------------------------------------------------------------------ lifecycle
+        /// <summary>
+        /// When true, Awake initializes the graph. Composition roots such as Actor lifecycle adapters can disable
+        /// this and call <see cref="Initialize()"/> at their explicit start point.
+        /// </summary>
+        public bool InitializeOnAwake
+        {
+            get => _initializeOnAwake;
+            set => _initializeOnAwake = value;
+        }
 
         private void Awake()
         {
@@ -283,15 +291,28 @@ namespace CycloneGames.AnimationRuntime
 
         private void OnDestroy()
         {
-            if (_graph != null)
-            {
-                _graph.TransitionCompleted -= HandleGraphTransition;
-                _graph.Dispose();
-                _graph = null;
-            }
+            Shutdown();
         }
 
-        // ------------------------------------------------------------------ commit
+        /// <summary>
+        /// Stops playback, clears the native clip cache and destroys the owned graph. Safe to call more than once.
+        /// This is a cold lifecycle operation; initialization can rebuild the graph afterwards.
+        /// </summary>
+        public void Shutdown()
+        {
+            if (_graph == null)
+            {
+                return;
+            }
+
+            _graph.TransitionCompleted -= HandleGraphTransition;
+            _graph.StopAll();
+            _graph.ClearCachedPlayables();
+            _graph.Dispose();
+            _graph = null;
+            _stepIndex = -1;
+            _rootMotionActive = false;
+        }
 
         private void Update()
         {
@@ -392,23 +413,49 @@ namespace CycloneGames.AnimationRuntime
             _graph.Commit(tick);
         }
 
-        // ------------------------------------------------------------------ playback facade
-
-        public AnimationPlaybackHandle BeginPlayback(in AnimationClipRequest request)
+        public AnimationPlaybackResult BeginPlayback(in AnimationClipRequest request)
         {
-            return _graph != null && _graph.IsInitialized ? _graph.BeginPlayback(request) : AnimationPlaybackHandle.Invalid;
+            return _graph != null && _graph.IsInitialized
+                ? _graph.BeginPlayback(request)
+                : new AnimationPlaybackResult(AnimationOperationStatus.NotInitialized, AnimationPlaybackHandle.Invalid);
         }
 
         /// <summary>Starts or replaces a playback and ramps its weight to the fade target.</summary>
-        public AnimationPlaybackHandle BeginPlayback(in AnimationClipRequest request, in AnimationFade fade)
+        public AnimationPlaybackResult BeginPlayback(in AnimationClipRequest request, in AnimationFade fade)
         {
-            return _graph != null && _graph.IsInitialized ? _graph.BeginPlayback(request, fade) : AnimationPlaybackHandle.Invalid;
+            return _graph != null && _graph.IsInitialized
+                ? _graph.BeginPlayback(request, fade)
+                : new AnimationPlaybackResult(AnimationOperationStatus.NotInitialized, AnimationPlaybackHandle.Invalid);
+        }
+
+        /// <summary>Starts one playback from a reusable transition intent.</summary>
+        public AnimationPlaybackResult BeginPlayback(
+            int instanceId,
+            int playbackChannel,
+            int layer,
+            in AnimationClipTransition transition,
+            double localTime = 0d,
+            float weight = 1f,
+            int clipChannel = 0)
+        {
+            return _graph != null && _graph.IsInitialized
+                ? _graph.BeginPlayback(
+                    instanceId,
+                    playbackChannel,
+                    layer,
+                    transition,
+                    localTime,
+                    weight,
+                    clipChannel)
+                : new AnimationPlaybackResult(AnimationOperationStatus.NotInitialized, AnimationPlaybackHandle.Invalid);
         }
 
         /// <summary>Ramps a live playback from its current weight to the fade target.</summary>
-        public bool FadePlayback(in AnimationPlaybackKey key, in AnimationFade fade)
+        public AnimationOperationStatus FadePlayback(in AnimationPlaybackKey key, in AnimationFade fade)
         {
-            return _graph != null && _graph.IsInitialized && _graph.FadePlayback(key, fade);
+            return _graph != null && _graph.IsInitialized
+                ? _graph.FadePlayback(key, fade)
+                : AnimationOperationStatus.NotInitialized;
         }
 
         /// <summary>Arms a normalized exit point; the completion arrives through <see cref="TransitionCompleted"/>.</summary>
@@ -448,34 +495,33 @@ namespace CycloneGames.AnimationRuntime
             }
         }
 
-        public void UpdatePlayback(in AnimationClipRequest request)
+        public AnimationOperationStatus UpdatePlayback(in AnimationClipRequest request)
         {
-            if (_graph != null && _graph.IsInitialized)
-            {
-                _graph.UpdatePlayback(request);
-            }
+            return _graph != null && _graph.IsInitialized
+                ? _graph.UpdatePlayback(request)
+                : AnimationOperationStatus.NotInitialized;
         }
 
-        public bool SeekPlayback(in AnimationPlaybackKey key, double localTime)
+        public AnimationOperationStatus SeekPlayback(in AnimationPlaybackKey key, double localTime)
         {
-            return _graph != null && _graph.IsInitialized && _graph.SeekPlayback(key, localTime);
+            return _graph != null && _graph.IsInitialized
+                ? _graph.SeekPlayback(key, localTime)
+                : AnimationOperationStatus.NotInitialized;
         }
 
-        public void EndPlayback(in AnimationPlaybackKey key)
+        public AnimationOperationStatus EndPlayback(in AnimationPlaybackKey key)
         {
-            if (_graph != null && _graph.IsInitialized)
-            {
-                _graph.EndPlayback(key);
-            }
+            return _graph != null && _graph.IsInitialized
+                ? _graph.EndPlayback(key)
+                : AnimationOperationStatus.NotInitialized;
         }
 
         /// <summary>Fades a playback out and releases it when the ramp completes.</summary>
-        public void EndPlayback(in AnimationPlaybackKey key, in AnimationFade fade)
+        public AnimationOperationStatus EndPlayback(in AnimationPlaybackKey key, in AnimationFade fade)
         {
-            if (_graph != null && _graph.IsInitialized)
-            {
-                _graph.EndPlayback(key, fade);
-            }
+            return _graph != null && _graph.IsInitialized
+                ? _graph.EndPlayback(key, fade)
+                : AnimationOperationStatus.NotInitialized;
         }
 
         private void HandleGraphTransition(AnimationPlaybackHandle handle, AnimationTransitionReason reason)
@@ -527,12 +573,14 @@ namespace CycloneGames.AnimationRuntime
             }
         }
 
-        public void SetLayerSource(int layerIndex, UnityEngine.Playables.Playable source, float weight = 1f)
+        public AnimationOperationStatus SetLayerSource(
+            int layerIndex,
+            UnityEngine.Playables.Playable source,
+            float weight = 1f)
         {
-            if (_graph != null && _graph.IsInitialized)
-            {
-                _graph.SetLayerSource(layerIndex, source, weight);
-            }
+            return _graph != null && _graph.IsInitialized
+                ? _graph.SetLayerSource(layerIndex, source, weight)
+                : AnimationOperationStatus.NotInitialized;
         }
 
         public void ClearLayerSource(int layerIndex)
@@ -542,8 +590,6 @@ namespace CycloneGames.AnimationRuntime
                 _graph.ClearLayerSource(layerIndex);
             }
         }
-
-        // ------------------------------------------------------------------ root motion
 
         /// <summary>Rebuilds Backend root-motion ownership; requires the Animator on this GameObject.</summary>
         private void RebuildRootMotionState(Animator animator, bool report)
@@ -580,6 +626,31 @@ namespace CycloneGames.AnimationRuntime
             _ikPass?.OnAnimatorIK(layerIndex);
         }
 
+        /// <summary>Composes binding-level axis/scale with the merged per-playback policy.</summary>
+        internal static void ResolveRootMotion(
+            in AnimationRootMotionFilter runtimeFilter,
+            Vector3 sourcePosition,
+            Quaternion sourceRotation,
+            RootMotionAxis bindingAxes,
+            float bindingScale,
+            out Vector3 position,
+            out Quaternion rotation)
+        {
+            float scale = AnimationClockMath.IsFinite(bindingScale) && bindingScale >= 0f
+                ? bindingScale
+                : 0f;
+            position = sourcePosition * scale;
+            rotation = sourceRotation;
+
+            if ((bindingAxes & RootMotionAxis.X) == 0) position.x = 0f;
+            if ((bindingAxes & RootMotionAxis.Y) == 0) position.y = 0f;
+            if ((bindingAxes & RootMotionAxis.Z) == 0) position.z = 0f;
+            if ((bindingAxes & RootMotionAxis.Rotation) == 0) rotation = Quaternion.identity;
+
+            position = runtimeFilter.ApplyPosition(position);
+            rotation = runtimeFilter.ApplyRotation(rotation);
+        }
+
         private void OnAnimatorMove()
         {
             RecordPhase(AnimationRuntimePhase.AnimatorMove);
@@ -599,21 +670,17 @@ namespace CycloneGames.AnimationRuntime
             }
 #endif
 
-            float scale = _rootMotionScale;
-            if (!AnimationClockMath.IsFinite(scale) || scale < 0f)
-            {
-                scale = 0f;
-            }
+            AnimationRootMotionFilter runtimeFilter = _graph != null ? _graph.RootMotionFilter : default;
+            ResolveRootMotion(
+                in runtimeFilter,
+                _animator.deltaPosition,
+                _animator.deltaRotation,
+                _rootMotionAxis,
+                _rootMotionScale,
+                out Vector3 position,
+                out Quaternion rotation);
 
-            Vector3 delta = _animator.deltaPosition * scale;
-            Quaternion rotation = _animator.deltaRotation;
-
-            if ((_rootMotionAxis & RootMotionAxis.X) == 0) delta.x = 0f;
-            if ((_rootMotionAxis & RootMotionAxis.Y) == 0) delta.y = 0f;
-            if ((_rootMotionAxis & RootMotionAxis.Z) == 0) delta.z = 0f;
-            if ((_rootMotionAxis & RootMotionAxis.Rotation) == 0) rotation = Quaternion.identity;
-
-            RootMotionApplied?.Invoke(delta, rotation);
+            RootMotionApplied?.Invoke(position, rotation);
         }
 
 #if DEBUG
@@ -626,7 +693,7 @@ namespace CycloneGames.AnimationRuntime
             }
 
             bool physicsPhase = _commitPhase == AnimationCommitPhase.FixedUpdate;
-            bool physicsUpdate = AnimatorUpdateModeCompat.IsFixed(animator);
+            bool physicsUpdate = AnimatorUpdateModeAdapter.IsFixed(animator);
             bool modeMismatch = physicsPhase != physicsUpdate;
             bool lodMismatch = physicsPhase && (_updateRateHz > 0f || _pauseWhenInvisible);
             if (!modeMismatch && !lodMismatch)
@@ -645,8 +712,6 @@ namespace CycloneGames.AnimationRuntime
                 + "must produce exactly one commit.");
         }
 #endif
-
-        // ------------------------------------------------------------------ tooling
 
         [ContextMenu("Log Stats")]
         private void LogStats()
@@ -675,7 +740,7 @@ namespace CycloneGames.AnimationRuntime
     /// Unity 6 renamed <c>AnimatorUpdateMode.AnimatePhysics</c> to <c>Fixed</c>. The enum member is the
     /// authoritative signal; <c>Animator.animatePhysics</c> is a separate compatibility property.
     /// </summary>
-    internal static class AnimatorUpdateModeCompat
+    internal static class AnimatorUpdateModeAdapter
     {
         internal static AnimatorUpdateMode FixedMode
         {

@@ -1,6 +1,6 @@
 using System;
 using UnityEngine;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.AnimationRuntime
 {

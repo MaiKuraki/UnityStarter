@@ -2,11 +2,11 @@
 
 [English](./README.md) | 简体中文
 
-`CycloneGames.GameplayAbilities.Networking` 为 `CycloneGames.GameplayAbilities` 提供后端无关的网络边界。它连接权威 Ability 命令、本地预测、完整状态同步、Gameplay Cue、稳定内容身份和 transport-independent 消息分发，不依赖 Mirror、Mirage、Nakama 或特定 DI 容器。
+`CycloneGames.GameplayAbilities.Networking` 为 `CycloneGames.GameplayAbilities` 提供后端无关的网络边界。它处理权威 Ability 命令、本地预测、完整状态同步、Gameplay Cue、稳定内容身份和与传输无关的消息分发，不依赖 Mirror、Mirage、Nakama 或特定 DI 容器。
 
 包版本为 `1.0.0`。
 
-## 能力与边界
+## 功能与边界
 
 本包提供：
 
@@ -38,38 +38,38 @@
 
 Mirror、Mirage 和 Nakama 是可选的 `CycloneGames.Networking` adapter，不会进入本包的 public contract。
 
-## Assembly
+## 安装与程序集
 
 | Assembly | 主要职责 | Unity API | `autoReferenced` |
 | --- | --- | --- | --- |
 | `CycloneGames.GameplayAbilities.Networking.Core` | Protocol、codec、endpoint、state buffer、identity map、replay、catalog | 否 | `false` |
 | `CycloneGames.GameplayAbilities.Networking.Runtime` | ASC bridge、prediction controller、runtime content resolver、catalog asset | 是 | `false` |
 | `CycloneGames.GameplayAbilities.Networking.Editor` | Catalog Inspector 和 authoring validation | 仅 Editor | `false` |
-| `CycloneGames.GameplayAbilities.Networking.Tests.Editor` | 纯协议与 endpoint 测试 | 否 | `false` |
+| `CycloneGames.GameplayAbilities.Networking.Tests.Editor` | 协议、endpoint 与分配测试 | 仅 Unity Profiling | `false` |
 | `CycloneGames.GameplayAbilities.Networking.Tests.Runtime.Editor` | Runtime bridge、content resolver 和 Inspector 测试 | 仅 Editor | `false` |
 
-Assembly reference 方向如下：
+无引擎依赖的调用方引用 Core，Unity 组合根引用 Runtime。产品需要提供一个 `INetworkMessageEndpoint`、content catalog、GameplayTags manifest hash，以及实现 protocol manifest 所声明 channel 的 backend。
 
-```mermaid
-flowchart LR
-    GANR[GameplayAbilities.Networking.Runtime] --> GANC[GameplayAbilities.Networking.Core]
-    GANR --> GAR[GameplayAbilities.Runtime]
-    GANR --> GAC[GameplayAbilities.Core]
-    GANR --> GT[GameplayTags.Core]
-    GANC --> GAC
-    GANC --> GN[Networking.Core]
-    GANC --> GH[Hash.Core]
-    BA[Optional backend adapter] --> GN
-    CR[Product composition root] --> GANR
-    CR --> BA
+## 快速开始
 
-    classDef core fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef integration fill:#dcfce7,stroke:#16a34a,color:#052e16
-    classDef backend fill:#fef3c7,stroke:#d97706,color:#451a03
-    class GAR,GAC,GN,GH,GT core
-    class GANR,GANC,CR integration
-    class BA backend
-```
+1. 安装 `package.json` 中声明的四个 package dependency。
+2. 创建 `GASNetworkContentCatalogAsset`，加入全部网络可见 ability、effect、attribute、SetByCaller name 和 target surface。
+3. 底层 endpoint 就绪后创建 `GASNetworkEndpoint`。
+4. 交换 handshake，并等待双方提交兼容 fingerprint。
+5. 通过 endpoint 与 Runtime adapter 路由权威 command、state 和 cue。
+
+完整组合顺序见 [Endpoint 组合](#首个工作流endpoint-组合)。
+
+## 核心概念
+
+| 概念 | 契约 |
+| --- | --- |
+| Stream epoch | command、state、cue 和 identity sequence 需要重新开始时替换。 |
+| Content catalog | 定义 compatibility handshake 使用的稳定内容身份与 revision。 |
+| Authority command | 在产品 authorization 与 endpoint readiness 通过后只执行一次。 |
+| Prediction window | 将本地表现关联到一个 command sequence，失败时回滚。 |
+| State stream | 使用有界 snapshot/delta chunk、checksum、acknowledgement 与 resync request。 |
+| Cue stream | 使用 unreliable sequenced channel 与有界 prediction suppression。 |
 
 ## 消息语义
 
@@ -140,7 +140,7 @@ Target data 可以是有界 actor list 或单个 portable hit record。客户端
 
 `GameplayEventData.OptionalObject` 保持 process-local，本包不会序列化它。任意 object graph 无法提供有界、稳定、AOT-safe 且可信的 wire schema。需要联网的产品 event 必须转换为现有的已校验 command，或转换为产品持有的、显式契约化且有界的 DTO；禁止传输 runtime object identity。
 
-`GASNetworkAuthorityCommandProcessor` 解析精确的稳定 grant，对新命令只执行一次，并把终态结果缓存到有界 replay window。它不是 authorization boundary。意外执行异常仍会生成并缓存一次 `AuthorityUnavailable` result，其中携带异常后真实的 state version；随后设置 `RequiresStreamReset` 并拒绝继续执行。Owner 必须停止 intake，按需捕获并发布 canonical state，把共享 identity map 与 `GASNetworkStateVersion` 一起切换到新 epoch，再 reset processor，之后才能恢复命令接收。Target handler 应避免部分 mutation；该 fail-closed 路径用于防止异常后静默沿用旧 command stream。
+`GASNetworkAuthorityCommandProcessor` 解析精确的稳定 grant，对新命令只执行一次，并把终态结果缓存到有界 replay window。它不承担授权边界。意外执行异常仍会生成并缓存一次 `AuthorityUnavailable` result，其中携带异常后真实的 state version；随后设置 `RequiresStreamReset` 并拒绝继续执行。所有者线程必须停止接收输入，按需捕获并发布 canonical state，把共享 identity map 与 `GASNetworkStateVersion` 一起切换到新 epoch，再 reset processor，之后才能恢复命令接收。Target handler 应避免部分 mutation；该 fail-closed 路径用于防止异常后静默沿用旧 command stream。
 
 当 ability 的 `ExecutionPolicy` 为 `LocalPredicted` 时，`GASNetworkPredictionController` 会确认命令中的 grant 精确解析到提供的本地 spec，然后打开有界 ASC prediction window，并按 command sequence 关联。Accepted result 提交窗口；reject、send failure、timeout、dispose 和 epoch reset 会回滚窗口。
 
@@ -188,7 +188,7 @@ Gameplay tag 使用自身稳定的 `GameplayTag.StableId`，并通过独立的 G
 | Runtime state、identity、replay、prediction、Cue tracking 与 decode storage | Session/composition owner 持有的 managed memory | 有界 array、map 与 buffer；不提交 | Epoch 替换时 reset，shutdown 时 clear/dispose。丢失后从 authoritative state 重建。 |
 | 包拥有的 persistent cache 或 preference | 无 | 不写 file、`EditorPrefs`、`PlayerPrefs`、registry 或 plist | 不适用。 |
 
-## Endpoint 组合
+## 首个工作流：Endpoint 组合
 
 底层 `INetworkMessageEndpoint` 就绪后，为每个 network session 和 role 构造一个 `GASNetworkEndpoint`。Endpoint 会注册全部七个 GAS handler、持有对应 lease，并按 protocol manifest 绑定的 channel 发送每条 message。Backend adapter 必须让每个绑定 channel 在其文档化 payload ceiling 内可用。
 
@@ -243,7 +243,7 @@ sequenceDiagram
 - authority cue queue 具有固定容量，满载时进入 Fault 且不覆盖旧消息；
 - actor target、chunk 和 explicit loose-tag count 都有协议上限。
 
-State buffer 和 codec 可复用，并避免 reflection、runtime code generation、LINQ 和 per-record object graph。Warmed codec、validation、replay、identity、resolver 和部分 bridge path 具有 allocation test。首次构造、buffer growth、Unity authoring、backend SDK serialization、logging、encryption、queue 和 transport send 仍可能分配。设定 zero-GC 预算前必须测量完整 Player 路径。
+State buffer 和 codec 可复用，并避免 reflection、runtime code generation、LINQ 和逐条记录的对象图。预热后的 codec、validation、replay、identity、resolver 和部分 bridge 路径有 allocation test。首次构造、buffer 扩容、Unity authoring、backend SDK 序列化、logging、encryption、队列和 transport send 仍可能分配。设定 zero-GC 预算前必须测量完整 Player 路径。
 
 ASC 正在修改 active effect、迭代 effect state、分发 callback 或执行 dispose 时，不得调用 bridge。Disconnect 或 shutdown 时，应先停止 intake、使 epoch 失效、回滚 pending prediction、清理 receiver/replay/identity state、dispose GAS endpoint，最后停止 backend endpoint 和 transport。
 
@@ -294,7 +294,7 @@ dotnet run -c Release --project Tools/NetVerify -- all
 | 残留 effect | 0 | 0 | 0 |
 | 套件结果 | PASS | PASS | PASS |
 
-matrix 耗时在 330–340 ms 之间波动，校验和、分配计数与接受计数三次完全一致。
+matrix 耗时在 330 至 340 ms 之间波动，校验和、分配计数与接受计数三次完全一致。
 
 ### Unity 内套件
 

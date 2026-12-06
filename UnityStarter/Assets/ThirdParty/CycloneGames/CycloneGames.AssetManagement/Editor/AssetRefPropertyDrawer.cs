@@ -46,7 +46,7 @@ namespace CycloneGames.AssetManagement.Editor
                 return;
             }
 
-            // --- Determine target asset type from generic argument ---
+            // Arrays and List<AssetRef<T>> carry the AssetRef<T> generic argument in the field type.
             var assetType = typeof(UnityEngine.Object);
             if (fieldInfo != null)
             {
@@ -60,7 +60,6 @@ namespace CycloneGames.AssetManagement.Editor
                     assetType = ft.GetGenericArguments()[0];
             }
 
-            // --- Resolve current object from GUID ---
             string guid = guidProp.stringValue;
             UnityEngine.Object currentObj = null;
             bool isBroken = false;
@@ -80,7 +79,6 @@ namespace CycloneGames.AssetManagement.Editor
                 }
             }
 
-            // --- Draw ---
             EditorGUI.BeginProperty(position, label, property);
 
             float lineHeight = EditorGUIUtility.singleLineHeight;

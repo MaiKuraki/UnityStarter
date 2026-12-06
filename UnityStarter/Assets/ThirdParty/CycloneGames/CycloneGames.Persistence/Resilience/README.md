@@ -6,18 +6,18 @@
 
 ## Contents
 
-- [Overview](#overview)
-- [Assembly](#assembly)
+- [Features](#features)
+- [Installation and dependencies](#installation-and-dependencies)
 - [Getting started](#getting-started)
-- [Write and recovery flow](#write-and-recovery-flow)
+- [Core concepts and recovery workflow](#core-concepts-and-recovery-workflow)
 - [Public API](#public-api)
 - [Policy values](#policy-values)
 - [Platform and threading](#platform-and-threading)
 - [Diagnostics](#diagnostics)
-- [Testing](#testing)
+- [Validation](#validation)
 - [Troubleshooting](#troubleshooting)
 
-## Overview
+## Features
 
 | Concern | Component | Behavior |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
 | Interrupted writes | `PendingMarkerLog` + backups | A pending marker records target length and digest before the write. Recovery compares them and restores from a backup when needed. |
 | Long-running state | `InMemoryEventSink` | Fixed-capacity ring buffer. Event storage never grows. |
 
-## Assembly
+## Installation and dependencies
 
 | Assembly | References | `autoReferenced` | `noEngineReferences` |
 | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ if (report.RestoredCount > 0 || report.CorruptCount > 0)
 }
 ```
 
-## Write and recovery flow
+## Core concepts and recovery workflow
 
 ```mermaid
 flowchart TD
@@ -142,7 +142,7 @@ The gate is an instance. Storage adapters keep their own guards. Events are writ
 
 `GetDiagnostics()` reports backup count, pending marker count, gate waiting depth, gate rejection and acquisition counts, lease conflicts, and emitted event count. `InMemoryEventSink.CountByKind` reports how often each event kind occurred within the buffer window. Neither method inspects record content or paths.
 
-## Testing
+## Validation
 
 `ResilienceTests` covers gate capacity and timeout, lease ownership and stale reclaim, backup rotation, pending-marker parsing, recovery after a completed write, recovery after an incomplete write, recovery from a corrupt marker, and long-running event buffer behavior. Crash injection is part of the validation suite, not a runtime feature.
 

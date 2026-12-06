@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics;
 using CycloneGames.RPGFoundation.Trajectory.Core;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 using CycloneGames.Logging;
 using CycloneGames.RPGFoundation.Trajectory.Runtime;
 using UnityEditor;
@@ -223,8 +223,7 @@ namespace CycloneGames.RPGFoundation.Trajectory.Editor
         {
             EditorGUILayout.LabelField("Probes (" + _probes.Length + ")", EditorStyles.boldLabel);
 
-            // Fixed height left a large empty band when only one probe exists; size to content with
-            // a ceiling so a big scene still scrolls.
+            // Size to the probe count while keeping a bounded scroll area for large scenes.
             float listHeight = Mathf.Clamp(_probes.Length * 20f + 8f, 48f, 160f);
             _probeScroll = EditorGUILayout.BeginScrollView(_probeScroll, GUILayout.Height(listHeight));
             for (int i = 0; i < _probes.Length; i++)

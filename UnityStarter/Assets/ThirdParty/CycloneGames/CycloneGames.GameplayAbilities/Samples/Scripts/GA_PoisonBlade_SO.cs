@@ -34,16 +34,12 @@ namespace CycloneGames.GameplayAbilities.Sample
                 var targetASC = holder.AbilitySystemComponent;
                 Log.Info($"{caster.name} strikes {target.name} with Poison Blade.");
 
-                // --- Apply Effects in Sequence ---
-
-                // Apply the initial impact damage effect.
                 if (impactDamageEffect != null)
                 {
                     var impactSpec = GameplayEffectSpec.Create(impactDamageEffect, AbilitySystemComponent, spec.Level);
                     targetASC.ApplyGameplayEffectSpecToSelf(impactSpec);
                 }
 
-                // Apply the lingering poison DoT effect.
                 if (poisonEffect != null)
                 {
                     var poisonSpec = GameplayEffectSpec.Create(poisonEffect, AbilitySystemComponent, spec.Level);
@@ -58,13 +54,9 @@ namespace CycloneGames.GameplayAbilities.Sample
             EndAbility();
         }
 
-        // A placeholder for a real AI targeting system.
         private GameObject FindTarget(GameObject caster)
         {
-            // Sample-scene placeholder: the target is resolved by name for this demo only. A real game
-            // would use a more robust system (e.g., a threat table or proximity checks). CG0010
-            // (GameObject.Find in production code) is suppressed for exactly this statement;
-            // production abilities must inject a project targeting service.
+            // The sample scene resolves its player by name; production code injects a targeting service.
 #pragma warning disable CG0010
             return GameObject.Find("Player");
 #pragma warning restore CG0010
@@ -77,13 +69,7 @@ namespace CycloneGames.GameplayAbilities.Sample
     }
 
     /// <summary>
-    /// [BASIC] Melee hit that applies two effects: instant impact damage plus a periodic
-    /// poison debuff. Introduces HasDuration effects and periodic execution.
-    ///
-    /// Key Concepts:
-    /// - HasDuration effects with a Period (damage over time)
-    /// - Applying multiple effects from one activation
-    /// - CommitAbility with cost and cooldown
+    /// Melee sample ability that applies impact damage followed by a periodic poison effect.
     /// </summary>
     [CreateAssetMenu(fileName = "GA_PoisonBlade", menuName = "CycloneGames/GameplayAbilities/Samples/Ability/PoisonBlade")]
     public class GA_PoisonBlade_SO : GameplayAbilitySO

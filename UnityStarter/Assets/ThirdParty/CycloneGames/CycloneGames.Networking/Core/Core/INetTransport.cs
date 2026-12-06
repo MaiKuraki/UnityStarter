@@ -684,7 +684,6 @@ namespace CycloneGames.Networking
 
         NetworkTransportCapabilities Capabilities { get; }
 
-        // --- Channels ---
 
         /// <summary>
         /// Maps a standardized channel type to the underlying transport's integer channel ID.
@@ -696,14 +695,12 @@ namespace CycloneGames.Networking
         /// </summary>
         int GetMaxPacketSize(int channelId);
 
-        // --- Diagnostics ---
 
         /// <summary>
         /// Get current transport statistics for monitoring and debugging.
         /// </summary>
         NetworkStatistics GetStatistics();
 
-        // --- Lifecycle Events ---
 
         /// <summary>
         /// Invoked on Server when a client connects.
@@ -736,7 +733,6 @@ namespace CycloneGames.Networking
         /// </summary>
         event Action<INetConnection, ArraySegment<byte>, int> OnDataReceived;
 
-        // --- Control ---
 
         void StartServer();
         void StartClient(string address);
@@ -747,7 +743,6 @@ namespace CycloneGames.Networking
         /// </summary>
         void Disconnect(INetConnection connection);
 
-        // --- Raw I/O ---
 
         /// <summary>
         /// Send a raw payload to a connection using the given channel.

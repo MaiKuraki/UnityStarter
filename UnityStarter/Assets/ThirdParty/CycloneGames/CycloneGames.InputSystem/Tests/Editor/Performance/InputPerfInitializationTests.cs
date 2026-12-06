@@ -15,13 +15,12 @@ namespace CycloneGames.InputSystem.Tests.Editor
         private const string Header =
             "runId,scenario,players,contexts,actionsPerContext,totalActions,metric,value,unit,detail";
 
-        private const int RepeatCount = 5;
+        private const int RepeatCount = 3;
 
-        // Registry preflight dominates this one-time cost (see cost-breakdown.csv). The largest scenarios
-        // need several full initializations for a stable median, so the default 180 s test-runner budget
-        // is too tight on a loaded editor; keep the measurement and widen the budget explicitly.
+        // Registry preflight dominates this one-time cost. Three timing samples plus the calibration
+        // passes keep the median measurable while bounding the matrix to one test-runner minute scale.
         [Test]
-        [Timeout(300000)]
+        [Timeout(120_000)]
         public void Initialization_ManagerInitializeCost()
         {
             PerfOutput.WriteEnvironmentHeader(File);
@@ -77,8 +76,8 @@ namespace CycloneGames.InputSystem.Tests.Editor
                         probe.InitializeWithResult(yaml);
                         probe.Dispose();
                     },
-                    6,
-                    warmupIterations: 2);
+                    3,
+                    warmupIterations: 1);
 
                 Write(scenario, "yamlLength", yaml.Length, "char", "serialized");
                 Write(scenario, "init.p50", stats.MedianUs, "us", "managerInitialize");

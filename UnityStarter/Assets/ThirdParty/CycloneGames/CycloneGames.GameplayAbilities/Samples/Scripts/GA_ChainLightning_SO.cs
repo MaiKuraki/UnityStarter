@@ -30,9 +30,8 @@ namespace CycloneGames.GameplayAbilities.Sample
             
             var caster = actorInfo.AvatarGameObject;
 
-            // Use a HashSet to track who has been hit to prevent infinite chains.
             var hitTargets = new HashSet<GameObject>();
-            hitTargets.Add(caster); // Caster can't be hit.
+            hitTargets.Add(caster);
 
             GameObject currentTarget = FindInitialTarget(caster, hitTargets);
             if (currentTarget == null)
@@ -42,31 +41,27 @@ namespace CycloneGames.GameplayAbilities.Sample
                 return;
             }
 
-            // Chain loop
             for (int i = 0; i <= maxBounces; i++)
             {
                 if (currentTarget == null)
                 {
-                    break; // Chain is broken
+                    break;
                 }
 
                 hitTargets.Add(currentTarget);
 
                 if (!currentTarget.TryGetComponent<AbilitySystemComponentHolder>(out var holder))
                 {
-                    // Find next target even if current one has no ASC.
                     currentTarget = FindNextTarget(currentTarget, hitTargets);
                     continue;
                 }
 
                 var targetASC = holder.AbilitySystemComponent;
 
-                // Calculate damage for this bounce
                 float damageMultiplier = Mathf.Pow(1 - damageFalloffPerBounce, i);
                 Log.Info($"Chain Lightning hits {currentTarget.name} for {damageMultiplier:P0} damage.");
 
-                // A better system would allow GameplayEffectSpec modification (e.g., SetByCaller).
-                // For simplicity here, we create a temporary GE with the modified magnitude.
+                // The source asset uses a level-scaled magnitude, so the sample builds a transient effect per bounce.
                 var originalMod = lightningDamageEffect.Modifiers[0];
                 var tempMod = new ModifierInfo(
                     originalMod.AttributeName,
@@ -79,7 +74,6 @@ namespace CycloneGames.GameplayAbilities.Sample
 
                 targetASC.ApplyGameplayEffectSpecToSelf(tempSpec);
 
-                // Find the next target
                 currentTarget = FindNextTarget(currentTarget, hitTargets);
             }
 
@@ -88,7 +82,6 @@ namespace CycloneGames.GameplayAbilities.Sample
 
         private GameObject FindInitialTarget(GameObject caster, HashSet<GameObject> alreadyHit)
         {
-            // Simple forward raycast
             if (Physics.Raycast(caster.transform.position + Vector3.up, caster.transform.forward, out RaycastHit hit, 100f))
             {
                 if (!alreadyHit.Contains(hit.collider.gameObject) && hit.collider.CompareTag("Enemy"))
@@ -101,7 +94,7 @@ namespace CycloneGames.GameplayAbilities.Sample
 
         private GameObject FindNextTarget(GameObject fromTarget, HashSet<GameObject> alreadyHit)
         {
-            var colliders = Physics.OverlapSphere(fromTarget.transform.position, 15f); // 15m chain range
+            var colliders = Physics.OverlapSphere(fromTarget.transform.position, 15f);
             GameObject closest = null;
             float minSqrDist = float.MaxValue;
 
@@ -127,13 +120,7 @@ namespace CycloneGames.GameplayAbilities.Sample
 
 
     /// <summary>
-    /// [INTERMEDIATE] Lightning that bounces between enemies with per-bounce damage falloff.
-    /// Introduces iterative multi-target application and SetByCaller scaling per bounce.
-    ///
-    /// Key Concepts:
-    /// - Chained target resolution with bounce limits
-    /// - Per-target GameplayEffectSpec creation with different magnitudes
-    /// - Damage falloff via SetByCaller
+    /// Applies a damage effect to a bounded chain of enemies with a level-scaled falloff per bounce.
     /// </summary>
     [CreateAssetMenu(fileName = "GA_ChainLightning", menuName = "CycloneGames/GameplayAbilities/Samples/Ability/ChainLightning")]
     public class GA_ChainLightning_SO : GameplayAbilitySO

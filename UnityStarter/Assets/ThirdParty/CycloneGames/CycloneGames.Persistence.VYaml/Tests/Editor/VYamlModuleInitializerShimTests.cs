@@ -48,7 +48,7 @@ namespace CycloneGames.Persistence.Tests.VYaml
         }
 
         [Test]
-        public void UpstreamFix_AllowsShimRemoval()
+        public void UpstreamAssembly_DefinesModuleInitializerAttribute()
         {
             Type upstream = typeof(YamlSerializer).Assembly.GetType(AttributeMetadataName, throwOnError: false);
 

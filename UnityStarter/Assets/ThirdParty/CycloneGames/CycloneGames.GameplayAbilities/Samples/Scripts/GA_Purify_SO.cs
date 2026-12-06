@@ -28,7 +28,6 @@ namespace CycloneGames.GameplayAbilities.Sample
 
         public override void ActivateAbility(GameplayAbilityActorInfo actorInfo, GameplayAbilitySpec spec, GameplayAbilityActivationInfo activationInfo)
         {
-            // Create a targeting query using the tags defined in our SO.
             var query = new TargetingQuery
             {
                 OwningAbility = this,
@@ -124,13 +123,7 @@ namespace CycloneGames.GameplayAbilities.Sample
     }
 
     /// <summary>
-    /// [INTERMEDIATE] Area dispel: removes debuffs from allies in radius. Introduces
-    /// removal-by-tag effects and faction tag filtering.
-    ///
-    /// Key Concepts:
-    /// - GameplayEffect.RemoveGameplayEffectsWithTags (dispel mechanics)
-    /// - TargetRequiredTags / TargetBlockedTags style faction filtering
-    /// - Area-of-effect friendly targeting
+    /// Area dispel that removes poison effects from targets accepted by the authored faction tags.
     /// </summary>
     [CreateAssetMenu(fileName = "GA_Purify", menuName = "CycloneGames/GameplayAbilities/Samples/Ability/Purify")]
     public class GA_Purify_SO : GameplayAbilitySO

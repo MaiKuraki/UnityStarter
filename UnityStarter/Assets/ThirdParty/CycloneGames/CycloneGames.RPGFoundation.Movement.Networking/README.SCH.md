@@ -2,24 +2,32 @@
 
 [English](README.md) | 简体中文
 
-权威移动的 wire 契约层。定义 DTO、带指纹的消息清单、按 epoch 的输入准入、每实体历史、reconciliation 与权限桥接。传输、序列化、预测循环与表现平滑由项目自行实现。
+权威移动的 wire 契约层。它定义 DTO、带指纹的消息清单、按 epoch 的输入准入、每实体历史、reconciliation 与 authority 桥接。传输、序列化、预测循环与表现平滑由项目实现。
+
+## 功能与边界
+
+- 定义 9 条带指纹的移动消息及其载荷上限。
+- 校验 epoch 输入准入，并记录按实体划分的有界历史。
+- 对账权威修正，并把远端快照转换为表现层样本。
+- 为会话持有的可变状态提供 teardown target。
+- 传输、序列化、预测策略与表现平滑由项目负责。
 
 ## 目录
 
-1. [安装](#安装)
+1. [安装与依赖](#安装与依赖)
 2. [协议身份](#协议身份)
 3. [消息](#消息)
 4. [握手](#握手)
 5. [输入准入](#输入准入)
 6. [历史与 reconciliation](#历史与-reconciliation)
-7. [组合示例](#组合示例)
+7. [快速开始与首个工作流](#快速开始与首个工作流)
 8. [线布局规则](#线布局规则)
 9. [自定义校验器](#自定义校验器)
 10. [运行时约束](#运行时约束)
 11. [故障排查](#故障排查)
 12. [延伸阅读](#延伸阅读)
 
-## 安装
+## 安装与依赖
 
 UPM 标识：`com.cyclone-games.rpg-foundation-movement-networking`。
 
@@ -29,6 +37,16 @@ UPM 标识：`com.cyclone-games.rpg-foundation-movement-networking`。
 | `com.cyclone-games.networking` | `INetConnection`、协议清单、握手协商 |
 
 程序集为 `CycloneGames.RPGFoundation.Movement.Networking.Core`，设置 `noEngineReferences: true`。本包不使用 `com.unity.mathematics`。
+
+## 核心概念
+
+| 概念 | 契约 |
+| --- | --- |
+| Protocol fingerprint | 绑定消息身份、wire layout、codec policy 与 domain state。 |
+| Epoch | 标识一条已接受的权威时间线，并使旧输入失效。 |
+| Input history | 为 acknowledgement 与 reconciliation 保存按实体的有界命令历史。 |
+| Correction | 携带完整 `MovementFullState`，用于生成、迟到加入与重放。 |
+| Teardown target | 断开时清理会话持有的历史与时间膨胀状态。 |
 
 ## 协议身份
 
@@ -102,9 +120,7 @@ sequenceDiagram
 
 `GetTeardownSet()` 返回两个 `INetworkSessionTeardownTarget`。`TeardownSession()` 在断开时清空历史与审计窗口。
 
-## 组合示例
-
-按步骤递进。
+## 快速开始与首个工作流
 
 ### 第 1 步：创建协议
 
@@ -115,7 +131,7 @@ var protocol = new MovementNetworkProtocol(MovementWireCodecPolicy.Unspecified);
 MovementManifestHandshakeMessage handshake = protocol.CreateHandshake(0UL);
 ```
 
-### 第 2 步：构建权限对象
+### 第 2 步：构建 authority 对象
 
 ```csharp
 using CycloneGames.Networking.Simulation;
@@ -202,6 +218,18 @@ if (MovementRemoteSampleAdapter.TryConvert(in snapshot, out MovementRemoteSample
 | 预测历史持续增长 | 未应用 ack | 对每条 `MovementInputAckMessage` 调用 `ApplyAck` |
 | 迟到加入获得额外命令 | 时间膨胀窗口绑定到 tick 0 | 让 auditor 绑定首次出现的 tick |
 | 断开后状态未清空 | 没有调用 teardown | 调用 `GetTeardownSet().TeardownSession()` |
+
+## 验证
+
+运行以下 EditMode 程序集：
+
+```text
+CycloneGames.RPGFoundation.Movement.Networking.Tests.Editor
+CycloneGames.RPGFoundation.Movement.Tests.Editor
+CycloneGames.Networking.Tests.Editor
+```
+
+再用产品实际使用的 serializer 与 transport 执行握手、authority、correction 和 teardown 场景。
 
 ## 延伸阅读
 

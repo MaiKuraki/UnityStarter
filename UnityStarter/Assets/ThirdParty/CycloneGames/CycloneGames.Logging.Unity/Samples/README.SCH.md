@@ -6,6 +6,10 @@
 
 Sample timing、allocation、queue peak 与文件行为会受到 Editor/Player、backend、硬件、Console 状态、存储、active sink 与 settings 影响。它们只是本地诊断观察。Shipping target 与平台认证需要单独的验证。
 
+## 特性
+
+该示例 assembly 演示生产者用法、热路径延迟构造、有界负载生成、queue 与 pool 观察、显式比较 harness，以及自定义 sink 契约。
+
 ## 内容
 
 | 文件 | 演示内容 | 所有权或副作用 |
@@ -19,7 +23,7 @@ Sample timing、allocation、queue peak 与文件行为会受到 Editor/Player�
 
 Scene 中没有 `LoggingPoolMonitor`，需要该练习时将它添加到临时 GameObject。
 
-## 运行前准备
+## 安装与运行前准备
 
 1. 打开：
 
@@ -31,6 +35,10 @@ Scene 中没有 `LoggingPoolMonitor`，需要该练习时将它添加到临时 G
 5. 进入 Play Mode，观察选定输出与统计；退出后检查 shutdown 或 disposal diagnostics。
 
 默认 active 的 `Benchmark` 会强制执行 full garbage collection，并进行 file 与 Console I/O。采集其他应用性能数据前应禁用它。
+
+## 快速开始
+
+先运行 `LoggingSample`，确认 project-owned bootstrap 的生产者路径可用。基本路径通过后，再使用 benchmark 与 monitor 场景。
 
 ## 教程 1：最小生产者
 
@@ -175,7 +183,7 @@ public sealed class ExampleSink : ILogSink
 
 不要保留 `LogEvent`。UI、network、upload 或 platform-SDK handoff 需要自己的 copied payload、count 与 character/byte limit、overflow policy、drop statistics、thread affinity、flush behavior 与 shutdown owner。
 
-## 所有权检查清单
+## 核心概念与所有权检查清单
 
 - `LoggingBootstrap` 拥有它创建的 ambient Unity pipeline。
 - `LoggingSample` 只产生记录。

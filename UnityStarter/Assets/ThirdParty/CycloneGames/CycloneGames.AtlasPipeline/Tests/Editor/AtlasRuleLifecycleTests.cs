@@ -1,5 +1,5 @@
 #if UNITY_EDITOR
-// Unity EditMode integration tests for the rule lifecycle (必修 1 / 必修 2).
+// Unity EditMode integration tests for rule-asset creation, registration, and undo.
 //
 // These tests drive the REAL settings asset, the REAL asset database and the REAL undo stack, so
 // they only compile and run inside Unity's Test Runner. They are guarded out of every other
@@ -176,8 +176,6 @@ namespace CycloneGames.AtlasPipeline.Tests
             return folder;
         }
 
-        // ── 必修 1: creation is one undoable unit ──────────────────────────────
-
         [Test]
         public void Create_RegistersReferenceAndWritesAsset()
         {
@@ -223,8 +221,6 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.IsNull(AtlasPipeline.CreateAndRegisterRuleAsset(null));
             Assert.AreEqual(before, Settings.RuleAssets.Count, "no entry may be added");
         }
-
-        // ── 必修 1: unregister keeps the file, undo restores the same GUID ─────
 
         [Test]
         public void Unregister_KeepsAssetOnDisk_AndUndoRestoresSameGuid()
@@ -288,8 +284,6 @@ namespace CycloneGames.AtlasPipeline.Tests
                 AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(asset)),
                 "same GUID after undo");
         }
-
-        // ── 必修 2: external rule-asset changes invalidate and rebuild ─────────
 
         [Test]
         public void DeletingRegisteredRule_KeepsMissingReference_AndAuditBlocks()

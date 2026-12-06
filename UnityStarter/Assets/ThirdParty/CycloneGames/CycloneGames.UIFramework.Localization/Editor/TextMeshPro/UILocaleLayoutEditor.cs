@@ -443,7 +443,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization.Editor
             }
             else
             {
-                schemaLabel = "Legacy schema";
+                schemaLabel = "Schema 0";
                 schemaColor = InspectorUiUtility.WarningColor;
             }
 
@@ -798,7 +798,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization.Editor
 
             bool confirmed = EditorUtility.DisplayDialog(
                 "Migrate Locale Layout Snapshots",
-                "Every snapshot will be resized to the tracked-element count. Legacy snapshots will " +
+                "Every snapshot will be resized to the tracked-element count. Schema 0 snapshots will " +
                 "preserve their original fields and use the current hierarchy for newly supported anchor, " +
                 "pivot, scale, alignment, and RTL values. Review each locale after migration.",
                 "Migrate and Normalize",
@@ -832,7 +832,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization.Editor
                     {
                         if (oldSchema < LocaleSnapshot.CurrentSchemaVersion)
                         {
-                            CopyLegacyFields(ref value, oldValues[i]);
+                            CopySchema0Fields(ref value, oldValues[i]);
                         }
                         else
                         {
@@ -1368,7 +1368,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization.Editor
                 _snapshots.arraySize - 1);
             SerializedProperty localeSnapshot = _snapshots.GetArrayElementAtIndex(_selectedSnapshotIndex);
             SerializedProperty snapshotElements = localeSnapshot.FindPropertyRelative(nameof(LocaleSnapshot.Elements));
-            bool legacy = localeSnapshot
+            bool schema0 = localeSnapshot
                 .FindPropertyRelative(nameof(LocaleSnapshot.SchemaVersion))
                 .intValue < LocaleSnapshot.CurrentSchemaVersion;
 
@@ -1382,7 +1382,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization.Editor
 
                 ElementSnapshot saved = ReadSnapshot(snapshotElements.GetArrayElementAtIndex(i));
                 ElementSnapshot current = ElementSnapshot.Capture(ReadTrackedElement(i));
-                if (!saved.ApproximatelyEquals(current, legacy))
+                if (!saved.ApproximatelyEquals(current, schema0))
                 {
                     _dirtyElementCount++;
                 }
@@ -1566,7 +1566,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization.Editor
                 }
                 else if (schemaVersion < LocaleSnapshot.CurrentSchemaVersion)
                 {
-                    AddIssue(false, $"Locale '{localeCode}' uses legacy schema {schemaVersion}; migrate and review it.");
+                    AddIssue(false, $"Locale '{localeCode}' uses schema {schemaVersion}; migrate and review it.");
                 }
 
                 if (snapshotElements.arraySize != _elements.arraySize)
@@ -1842,7 +1842,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization.Editor
             element.FindPropertyRelative(nameof(TrackedElement.LayoutGroup)).objectReferenceValue = null;
         }
 
-        private static void CopyLegacyFields(ref ElementSnapshot destination, in ElementSnapshot source)
+        private static void CopySchema0Fields(ref ElementSnapshot destination, in ElementSnapshot source)
         {
             destination.FontSize = source.FontSize;
             destination.LineSpacing = source.LineSpacing;
@@ -2013,18 +2013,18 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization.Editor
         private static bool IsFinite(
             in ElementSnapshot snapshot,
             in TrackedElement tracked,
-            bool legacyOnly)
+            bool schema0Only)
         {
-            bool legacyFinite =
+            bool schema0Finite =
                 (tracked.Target == null ||
                  (IsFinite(snapshot.AnchoredPosition) && IsFinite(snapshot.SizeDelta))) &&
                 (tracked.Text == null ||
                  (IsFinite(snapshot.FontSize) &&
                   IsFinite(snapshot.LineSpacing) &&
                   IsFinite(snapshot.CharacterSpacing)));
-            if (!legacyFinite || legacyOnly)
+            if (!schema0Finite || schema0Only)
             {
-                return legacyFinite;
+                return schema0Finite;
             }
 
             return tracked.Target == null ||

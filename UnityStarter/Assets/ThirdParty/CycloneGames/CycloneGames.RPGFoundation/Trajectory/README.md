@@ -6,7 +6,8 @@
 
 ## Table of Contents
 
-- [Overview](#overview)
+- [Features and boundaries](#features-and-boundaries)
+- [Installation and assemblies](#installation-and-assemblies)
 - [Architecture](#architecture)
 - [Quick Start](#quick-start)
 - [Core Concepts](#core-concepts)
@@ -16,7 +17,7 @@
 - [Performance and Memory](#performance-and-memory)
 - [Troubleshooting](#troubleshooting)
 
-## Overview
+## Features and boundaries
 
 `TrajectorySolver.Trace` takes a `TrajectoryQuery`, queries an `ITrajectoryCollisionWorld`, and writes segment and hit records into a caller-owned `TrajectoryTraceBuffer`. The solver always uses swept segment casts rather than endpoint-only checks. Core has no Unity dependency; Unity Physics adapters convert the sweep requests to `RaycastNonAlloc`, `SphereCastNonAlloc`, `CapsuleCastNonAlloc` and `BoxCastNonAlloc` in 3D, and to `Physics2D.Raycast`, `CircleCast`, `CapsuleCast` and `BoxCast` in 2D.
 
@@ -55,15 +56,19 @@ Cases that belong elsewhere:
 - **Editor presets** — `TrajectoryQueryPresetAsset` with Hitscan, Ricochet Beam, Piercing Beam, Capsule and Box presets
 - **Debug probe and workbench** — Scene view preview with segments, hit points, normals and the swept volume wireframe; a scene-wide workbench lists every probe, shows segment and hit tables, times a full re-trace and applies presets
 
-## Architecture
+## Installation and assemblies
 
-```mermaid
-flowchart LR
-    Core["Trajectory Core<br/>pure C#"] --> Runtime["Unity Runtime adapters<br/>Physics / Physics2D"]
-    Core --> Deterministic["DeterministicMath integration<br/>FPVector3 / FPInt64"]
-    Ability["GameplayAbilities"] --> Core
-    Projectile["Projectile"] -. may consume query output .-> Core
-```
+| Assembly | Contents | Unity dependency |
+| --- | --- | --- |
+| `CycloneGames.RPGFoundation.Trajectory.Core` | Queries, hits, segments, buffers, solver, and collision contracts | No |
+| `CycloneGames.RPGFoundation.Trajectory.Curves` | Bezier, sine, damped-sine, and parabolic sampling | No |
+| `CycloneGames.RPGFoundation.Trajectory.Runtime` | 2D and 3D Unity physics adapters | Yes |
+| `CycloneGames.RPGFoundation.Trajectory.Editor` | Inspector, Scene View, presets, and workbench | Editor only |
+| `CycloneGames.RPGFoundation.Trajectory.Integrations.DeterministicMath` | Fixed-point query and solver integration | No |
+
+The package has no transport dependency. Consumers reference the Core assembly directly; Unity projects add the Runtime assembly when using the shipped physics adapters.
+
+## Architecture
 
 ### Module Layout
 

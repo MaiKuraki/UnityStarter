@@ -239,7 +239,7 @@ namespace CycloneGames.Choreography
             return true;
         }
 
-        /// <summary>Forces a rebuild of the cached runtime model. Call after editing the asset at runtime (rare).</summary>
+        /// <summary>Forces a rebuild of the cached runtime model from the current authoring data.</summary>
         public void RebuildRuntimeModel()
         {
             _built = false;

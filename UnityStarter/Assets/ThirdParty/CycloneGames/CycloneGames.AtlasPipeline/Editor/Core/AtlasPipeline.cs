@@ -116,15 +116,8 @@ namespace CycloneGames.AtlasPipeline
         /// generation records them here and everything that reasons about pages — manifest writing,
         /// the existence check, the orphan sweep — reads them back.
         /// </summary>
-        /// <remarks>
-        /// This used to be a per-pass dictionary that was cleared on every batch, which silently
-        /// corrupted the manifest: an incremental pass regenerates only the atlases that changed, so
-        /// every paged atlas it did not touch fell back to one page in the manifest — pointing at a
-        /// base file that does not exist. Time slicing made it worse, because a later batch cleared
-        /// the counts an earlier batch had just recorded. The map is now persistent for the session
-        /// and seeded from the committed manifest, so an atlas nobody touched keeps its true page
-        /// count.
-        /// </remarks>
+        /// The map persists for the session and is seeded from the committed manifest, so atlases
+        /// outside an incremental pass keep their page count.
         private static readonly Dictionary<string, int> KnownPageCounts =
             new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
@@ -348,7 +341,7 @@ namespace CycloneGames.AtlasPipeline
                 // Migration writes assets; never run it in batch mode.
                 if (!BatchModeProvider())
                 {
-                    MigrateLegacyInlineRules();
+                    MigrateInlineRulesToAssets();
                 }
 
                 RefreshRuleOrder();
@@ -741,11 +734,8 @@ namespace CycloneGames.AtlasPipeline
             EditorApplication.update -= OnEditorUpdate;
             EditorApplication.update += OnEditorUpdate;
 
-            // Domain level, not window level. This used to be subscribed by the pipeline window,
-            // which meant every external change — a git pull adding art, a rule edited in another
-            // editor — went unnoticed while the window was closed: no rescan, no dirty marking, no
-            // generation, and a manifest that silently described the previous project. The window
-            // still subscribes for its own UI caches, which is all it ever needed to own.
+            // Subscribe at domain level so external changes are indexed while the pipeline window
+            // is closed. The window only refreshes its own UI caches.
             EditorApplication.projectChanged -= HandleProjectChanged;
             EditorApplication.projectChanged += HandleProjectChanged;
         }
@@ -932,7 +922,7 @@ namespace CycloneGames.AtlasPipeline
             _settingsPathResolved = true;
             _resolvedSettingsAssetPath = targetSettingsPath;
             _settingsLookupError = null;
-            MigrateLegacyInlineRules();
+            MigrateInlineRulesToAssets();
             RefreshRuleOrder();
             settings.BindResolvedPathGuids();
             AssetDatabase.SaveAssets();
@@ -971,13 +961,9 @@ namespace CycloneGames.AtlasPipeline
         }
 
         /// <summary>
-        /// Entry point called after the user edits settings.
-        /// Dirtying every atlas on any settings edit was the previous behaviour, and on a large
-        /// project it turned a single format change into a full regeneration of every atlas in the
-        /// project. The rules are now diffed against the configuration the atlases on disk were
-        /// generated with, so only atlases owned by a changed rule are queued. Global settings
-        /// (padding, rotation, tight packing, output folder, include-in-build) still dirty
-        /// everything, because they feed every atlas.
+        /// Entry point called after the user edits settings. Rule fingerprints limit regeneration to
+        /// atlases owned by changed rules. Global settings that affect every atlas still invalidate
+        /// the full set.
         /// </summary>
         public static void HandleSettingsChanged()
         {
@@ -1694,11 +1680,8 @@ namespace CycloneGames.AtlasPipeline
                             continue;
                         }
 
-                        // Apply and Save on the same instance. The old code mutated an in-memory
-                        // instance without ever saving, then fetched a fresh instance and called
-                        // SaveAndReimport — so settings only took effect indirectly through
-                        // OnPreprocessTexture, which is gated behind settings.AutoImport. With
-                        // AutoImport off this ran a full reimport while applying nothing.
+                        // Apply and save on the same importer instance so settings take effect even
+                        // when AutoImport is disabled.
                         ApplyImportSettings(importer, path);
                         importer.SaveAndReimport();
 
@@ -2081,10 +2064,8 @@ namespace CycloneGames.AtlasPipeline
                 }
             }
 
-            // Rule asset lifecycle. A missing reference is the dangerous one: the rule's folder
-            // silently stops being managed — no atlases, no import settings — and the atlases it
-            // used to own become orphans the sweep deletes. Blocking the build turns a silent
-            // config problem into a loud one before it can eat art.
+            // A missing rule reference disables its source folder and leaves its prior atlases
+            // orphaned, so this is a blocking build error.
             IReadOnlyList<AtlasRuleAuditEntry> ruleAudit = AuditRules();
             for (int i = 0; i < ruleAudit.Count; i++)
             {
@@ -2100,10 +2081,8 @@ namespace CycloneGames.AtlasPipeline
                 }
             }
 
-            // Case-variant source paths. On Windows and on default macOS volumes these are one file,
-            // so such a project cannot be checked out correctly there: one developer sees one asset,
-            // a Linux CI agent sees two, and the atlases do not match. This is invisible until
-            // something renders wrong on only some machines, so block it.
+            // Case-variant paths resolve to one file on Windows and default macOS volumes but to
+            // separate files on Linux, which changes generated atlas content across machines.
             if (Index.CaseVariantCount > 0)
             {
                 errors.Add(
@@ -2421,9 +2400,7 @@ namespace CycloneGames.AtlasPipeline
                     + "written in the source .meta files.");
             }
 
-            // The old InvalidateCache + EnsureInitialized + RebuildIndex ran two full scans
-            // (EnsureInitialized already calls BuildIndexFromAssetDatabase). RebuildIndex clears the
-            // index itself, so call it directly.
+            // RebuildIndex clears and scans the index in one pass.
             RebuildIndex(markDirty: true);
 
             var failures = new List<string>();
@@ -2464,10 +2441,7 @@ namespace CycloneGames.AtlasPipeline
                 WriteManifest();
             }
 
-            // One greppable line for the CI log. The skipped count is the observable proof that the
-            // incremental pass worked: on a build agent whose manifest is up to date it should read
-            // "everything skipped, nothing regenerated" — any regeneration there means the manifest
-            // was behind, and zero skips with a fresh manifest would point at the fingerprints.
+            // A single structured line makes incremental build behavior visible in CI logs.
             AtlasPipelineLog.Channel.Info(
                 "[CycloneGames Atlas Pipeline] Build summary: "
                 + $"{RegeneratedThisPass.Count} regenerated, "
@@ -3611,7 +3585,7 @@ namespace CycloneGames.AtlasPipeline
 
                 if (!collisionSafe)
                 {
-                    // Historical behaviour: the stem alone. Two "btn.png" under different folders
+                    // The stem alone. Two "btn.png" under different folders
                     // collapse into one atlas and one set of sprites silently never ships. Detected
                     // during indexing and reported by ValidateForBuild.
                     return ApplyKeyCasing(
@@ -3982,11 +3956,8 @@ namespace CycloneGames.AtlasPipeline
                 settings.NormalizedOutputAtlasFolder,
                 atlasKey);
 
-            // Cheapest check first: ordered membership plus owning-rule configuration plus the
-            // import state of every source asset. When nothing that feeds packing changed, the file
-            // on disk is already correct and we return without loading a single sprite. This is what
-            // keeps a settings-driven regeneration pass cheap on a project with tens of thousands of
-            // images, where loading every sprite just to compare packables dominated the pass.
+            // Check membership, rule configuration, and import state before loading sprites. An
+            // unchanged fingerprint skips sprite loading for the whole atlas.
             // A paged atlas has no base file, so the first page's existence stands in for it; the
             // page count is derived from the same inputs the fingerprint covers, so a count change
             // always comes with a fingerprint change.
@@ -3997,15 +3968,8 @@ namespace CycloneGames.AtlasPipeline
             bool outputExists = File.Exists(ToAbsolutePath(outputPath))
                                 || File.Exists(ToAbsolutePath(firstPagePath));
 
-            // The fingerprint covers DATA — members, rule fields, global settings, source bytes. It
-            // cannot see changes to what the pipeline DOES with that data, so an atlas written by
-            // older code carries an importer configuration this version would never produce while
-            // every fingerprint still matches. Both skips below therefore verify the on-disk
-            // importer configuration against the current rule: a mismatch (filter mode, packing,
-            // platform settings, include-in-build) falls through to a full regeneration, which
-            // rewrites the pages and reconfigures the importer. One importer read per skipped atlas
-            // is cheap next to the sprite loading the fingerprint exists to avoid, and it makes
-            // code-level behaviour fixes self-healing instead of version-bump-driven.
+            // The data fingerprint cannot detect output-format changes. Verify the importer
+            // configuration before skipping so an atlas always matches current packing rules.
             int knownPageCount = GetKnownPageCount(atlasKey);
             string configurationCheckPath = knownPageCount <= 1
                 ? outputPath
@@ -4023,15 +3987,8 @@ namespace CycloneGames.AtlasPipeline
                 return;
             }
 
-            // Cold start: the session table is empty, which is every CI build and every freshly
-            // opened editor. Without this branch the pass falls through and decodes every sprite in
-            // the project purely to discover that nothing changed — the single most expensive thing
-            // this pipeline does at scale.
-            // The manifest is the fallback authority. Its fingerprints are portable, so comparing
-            // against it is as valid on a build agent as on the machine that wrote it. This costs
-            // reading the source bytes, which is roughly two orders of magnitude cheaper than
-            // importing them as textures, and it is the only check that can tell a repainted source
-            // from an untouched one without decoding it.
+            // A new editor or CI process has an empty session table. The manifest provides portable
+            // source fingerprints without importing every texture.
             if (!force
                 && outputExists
                 && configurationCurrent
@@ -4049,8 +4006,7 @@ namespace CycloneGames.AtlasPipeline
                 }
             }
 
-            // The ordered member list is cached on the bucket and only rebuilt when membership
-            // changes, so the common incremental pass no longer pays for a copy plus a sort here.
+            // The bucket rebuilds this ordered list only when membership changes.
             IReadOnlyList<string> orderedAssetPaths = bucket.GetOrdered();
             SpriteBuffer.Clear();
             long requiredArea = 0L;
@@ -4331,9 +4287,8 @@ namespace CycloneGames.AtlasPipeline
             }
             else if (masterAtlas == null)
             {
-                // Corrupt asset: the .spriteatlasv2 file exists but no SpriteAtlas can be loaded.
-                // The old object has no usable Remove entry point and further Adds would accumulate
-                // duplicate packables, so delete and recreate.
+                // Corrupt asset: the file exists but no SpriteAtlas can be loaded. Recreate it so
+                // stale packables cannot accumulate.
                 AssetDatabase.DeleteAsset(outputPath);
                 v2Asset = new SpriteAtlasAsset();
                 createdNew = true;
@@ -4662,13 +4617,9 @@ namespace CycloneGames.AtlasPipeline
         }
 
         /// <summary>
-        /// Gives back the memory a generation pass borrowed. Loading a sprite to read its rect leaves
-        /// its texture resident, and nothing in this pipeline ever released them, so one pass over a
-        /// large project held every source texture until the domain reloaded — gigabytes at ten
-        /// thousand sprites, and on a build agent it is memory the player build needs for itself.
-        /// Deliberately not called from the editor's time-sliced pass: that runs several times a
-        /// second, and a synchronous unload that often would cost far more than it saves. Full,
-        /// unbounded passes only.
+        /// Releases source textures loaded to inspect sprite rectangles. Run only after a full,
+        /// unbounded generation pass; a synchronous unload in the time-sliced editor path is too
+        /// expensive.
         /// </summary>
         private static void ReleaseGenerationMemory()
         {
@@ -4879,11 +4830,9 @@ namespace CycloneGames.AtlasPipeline
         /// Compares the atlas's current packables against the sprite slice
         /// <paramref name="spriteStart"/>..<paramref name="spriteStart"/>+<paramref name="spriteCount"/>
         /// of <see cref="SpriteBuffer"/>.
-        /// Both sides are reduced to <see cref="AtlasSpriteIdentity"/> — source asset path plus sprite
-        /// name — and compared as sorted lists.
-        /// Identifying a packable by path plus name rather than by name alone is what keeps two
-        /// identically named sub-sprites from different sheets ("idle_0" in two character sheets)
-        /// from being mistaken for each other, which used to leave the atlas silently stale.
+        /// Both sides are reduced to <see cref="AtlasSpriteIdentity"/> and compared as sorted lists.
+        /// Source path plus sprite name keeps identically named sub-sprites from different sheets
+        /// distinct.
         /// The identity struct carries its own hashes and falls back to exact string comparison, so
         /// after the buffers warm up the whole comparison allocates nothing.
         /// </summary>
@@ -5355,28 +5304,26 @@ namespace CycloneGames.AtlasPipeline
         }
 
         /// <summary>
-        /// One-time migration from the legacy inline rule array to individual rule assets.
+        /// One-time migration from the inline rule array to individual rule assets.
         /// Runs only when the settings asset carries inline rules and references no rule assets.
-        /// Every failure path — exception, a rule that will not save — leaves the inline list
-        /// untouched, and the pipeline keeps reading it, so the worst outcome is "still on the old
-        /// format", never "rules lost".
+        /// Every failure path leaves the inline list active, so migration cannot lose rules.
         /// </summary>
-        private static void MigrateLegacyInlineRules()
+        private static void MigrateInlineRulesToAssets()
         {
             AtlasPipelineSettings settings = _settingsCache;
-            if (settings == null || !settings.HasLegacyInlineRules)
+            if (settings == null || !settings.HasInlineRulesOnly)
             {
                 return;
             }
 
-            IReadOnlyList<AtlasImportRule> legacyRules = settings.ImportRules;
+            IReadOnlyList<AtlasImportRule> inlineRules = settings.ImportRules;
             try
             {
                 EnsureAssetFolderExists(DefaultRuleFolder);
-                var assets = new List<AtlasRuleAsset>(legacyRules.Count);
-                for (int i = 0; i < legacyRules.Count; i++)
+                var assets = new List<AtlasRuleAsset>(inlineRules.Count);
+                for (int i = 0; i < inlineRules.Count; i++)
                 {
-                    AtlasImportRule rule = legacyRules[i];
+                    AtlasImportRule rule = inlineRules[i];
                     if (rule == null)
                     {
                         continue;
@@ -5460,7 +5407,7 @@ namespace CycloneGames.AtlasPipeline
                 // new path.
                 rule.RefreshResolvedFolder();
 
-                // One-time migration: backfill the GUID for legacy rules that only have a path.
+                // One-time migration: backfill the GUID for path-only rules that only have a path.
                 if (rule.HealSourceFolderGuid())
                 {
                     healedAnyReference = true;

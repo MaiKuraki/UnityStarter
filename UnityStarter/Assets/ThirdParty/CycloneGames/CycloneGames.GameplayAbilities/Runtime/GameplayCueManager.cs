@@ -852,7 +852,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
             catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
             {
-                // Shutdown destroys all active pool leases.
             }
         }
 

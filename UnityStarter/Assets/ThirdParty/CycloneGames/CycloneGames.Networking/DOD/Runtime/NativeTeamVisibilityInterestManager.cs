@@ -30,7 +30,6 @@ namespace CycloneGames.Networking.DOD
         private readonly float _defaultDetectionRange;
         private readonly float _defaultDetectionRangeSqr;
 
-        // --- Configuration (managed, written infrequently) ---
         private readonly Dictionary<int, int> _connectionTeams = new Dictionary<int, int>(16);
         private readonly Dictionary<uint, int> _entityTeams = new Dictionary<uint, int>(256);
         private readonly Dictionary<uint, float> _entityDetectionRanges = new Dictionary<uint, float>(64);
@@ -40,7 +39,6 @@ namespace CycloneGames.Networking.DOD
         private readonly List<RevealZoneManaged> _revealZonesManaged = new List<RevealZoneManaged>(16);
         private readonly List<RevealZoneManaged> _deepRevealZonesManaged = new List<RevealZoneManaged>(8);
 
-        // --- Native data rebuilt each PreUpdate and reused where capacity permits. ---
         private NativeList<EntityVisData> _entityData;
 
         // Flat detection sources: all teams' sources packed contiguously
@@ -82,7 +80,6 @@ namespace CycloneGames.Networking.DOD
             _teamIndices = new NativeHashMap<int, int>(8, Allocator.Persistent);
         }
 
-        // --- Configuration API (same as OOP implementation) ---
 
         public void SetConnectionTeam(int connectionId, int teamId)
             => _connectionTeams[connectionId] = teamId;
@@ -141,7 +138,6 @@ namespace CycloneGames.Networking.DOD
                 if (_deepRevealZonesManaged[i].Id == zoneId) { _deepRevealZonesManaged.RemoveAt(i); return; }
         }
 
-        // --- IInterestManager ---
 
         public void PreUpdate(IReadOnlyList<INetworkEntity> allEntities)
         {
@@ -348,7 +344,6 @@ namespace CycloneGames.Networking.DOD
             return IsInRevealZone(ex, ez, myTeamId);
         }
 
-        // --- Internal hot-path methods ---
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private bool IsInAllyDetection(float entityX, float entityZ, int sourceStart, int sourceCount)
@@ -393,7 +388,6 @@ namespace CycloneGames.Networking.DOD
             return false;
         }
 
-        // --- Helpers ---
 
         private static void MarshalRevealZones(List<RevealZoneManaged> managed, ref NativeList<RevealZoneNative> native)
         {
@@ -443,7 +437,6 @@ namespace CycloneGames.Networking.DOD
             }
         }
 
-        // --- IDisposable ---
 
         public void Dispose()
         {
@@ -461,7 +454,6 @@ namespace CycloneGames.Networking.DOD
             if (_teamIndices.IsCreated) _teamIndices.Dispose();
         }
 
-        // --- Data Structures ---
 
         internal struct EntityVisData
         {

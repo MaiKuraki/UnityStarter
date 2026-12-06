@@ -1,0 +1,24 @@
+{
+  "name": "com.cyclone-games.animation-runtime-timeline",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.AnimationRuntime.Timeline",
+  "description": "Optional Unity Timeline adapter for CycloneGames.AnimationRuntime. Timeline owns the director graph and one AnimationPlayableOutput while the track drives a fixed caller-owned AnimationRuntime subtree.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.animation-runtime": "1.0.0",
+    "com.unity.timeline": "1.7.7"
+  },
+  "keywords": [
+    "CycloneGames",
+    "AnimationRuntime",
+    "Timeline",
+    "Playables"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  },
+  "samples": []
+}

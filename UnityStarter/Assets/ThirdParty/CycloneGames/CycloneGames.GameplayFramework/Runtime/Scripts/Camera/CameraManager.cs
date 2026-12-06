@@ -264,15 +264,15 @@ namespace CycloneGames.GameplayFramework.Runtime
             return IsOutputAlive(output) && TryBindOutput(output);
         }
 
-        public virtual void SetFOV(float NewFOV)
+        public virtual void SetFOV(float fov)
         {
             AssertActorOwnerThread();
-            if (float.IsNaN(NewFOV) || float.IsInfinity(NewFOV) || NewFOV <= 0f || NewFOV >= 180f)
+            if (float.IsNaN(fov) || float.IsInfinity(fov) || fov <= 0f || fov >= 180f)
             {
-                throw new System.ArgumentOutOfRangeException(nameof(NewFOV));
+                throw new System.ArgumentOutOfRangeException(nameof(fov));
             }
 
-            lockedFOV = NewFOV;
+            lockedFOV = fov;
             hasExplicitFovOverride = true;
             NotifyCameraStateChanged();
         }
@@ -335,10 +335,10 @@ namespace CycloneGames.GameplayFramework.Runtime
             hasPendingBlendDurationOverride = true;
         }
 
-        public virtual void SetViewTarget(Transform NewTargetTF)
+        public virtual void SetViewTarget(Transform target)
         {
             AssertActorOwnerThread();
-            PendingViewTargetTF = NewTargetTF;
+            PendingViewTargetTF = target;
             NotifyCameraStateChanged();
         }
 

@@ -88,9 +88,7 @@ namespace CycloneGames.Factory.Tests.Performance
         [Test]
         public void PeakIdleSecondPeak_CreatedCounters_AreDeterministic()
         {
-            // Deterministic create accounting for the shared workload. This is the baseline number to
-            // diff after the trim change: with a fixed destroyed count the workload should not create
-            // fewer/more items regardless of MRU vs LRU; ordering changes, the total does not.
+            // A fixed destroyed count must produce the same creation total regardless of trim order.
             TrimWorkloadResult result = PoolWorkload.ExecuteTrimWorkload();
 
             Assert.That(result.PeakInactive, Is.EqualTo(PoolWorkload.PeakActive));

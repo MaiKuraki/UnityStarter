@@ -33,7 +33,7 @@ namespace CycloneGames.Factory.Tests.Performance
         {
             TrimWorkloadResult result = PoolWorkload.ExecuteTrimWorkload();
 
-            // Deterministic counters (machine independent): safe to diff before/after the trim change.
+            // These counters are deterministic and machine independent.
             Measure.Custom("TrimWorkload.TotalCreatedAfterWorkload", result.TotalCreatedAfterWorkload);
             Measure.Custom("TrimWorkload.TotalCreatedDelta", result.TotalCreatedDelta);
             Measure.Custom("TrimWorkload.PeakInactive", result.PeakInactive);

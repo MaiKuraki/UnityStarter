@@ -306,7 +306,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 Assert.AreEqual(1, sink.Get("M0"));
                 Assert.AreEqual(1, sink.Get("M1"));
 
-                Assert.IsTrue(graph.SeekPlayback(key, 0.5d));
+                Assert.IsTrue(graph.SeekPlayback(key, 0.5d).Succeeded());
                 graph.Commit(At(1d, 2L));
                 graph.Commit(At(1.2d, 3L));
 

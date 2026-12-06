@@ -133,18 +133,24 @@ namespace CycloneGames.Utility.Tests.Performance
                 LookupRegistryTail();
             }
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < Iterations; i++)
+            bool measurable = AllocationCounterProbe.TryMeasure(() =>
             {
-                FormatNumber();
-                SwapRemoveAndRestore();
-                ClampVector();
-                LookupRegistryTail();
+                for (int i = 0; i < Iterations; i++)
+                {
+                    FormatNumber();
+                    SwapRemoveAndRestore();
+                    ClampVector();
+                    LookupRegistryTail();
+                }
+            }, out long allocationCount);
+
+            if (!measurable)
+            {
+                Assert.Ignore("Unity GC.Alloc did not observe a known allocation on this host.");
             }
 
-            long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert.That(
-                allocatedBytes,
+                allocationCount,
                 Is.Zero,
                 "The measured destination-format, preallocated swap-remove, finite vector, and prebuilt registry lookup paths allocated managed memory.");
         }

@@ -1,28 +1,16 @@
 # CycloneGames.DeterministicMath
 
-[English | 简体中文](README.SCH.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 CycloneGames.DeterministicMath is a pure C# deterministic math foundation for simulations that must reproduce the same raw numeric state from the same ordered inputs. It provides signed Q32.32 fixed-point arithmetic, vectors, trigonometry, rotations, matrices, 2D and 3D geometry queries, and a caller-owned deterministic random stream.
 
-## Table of Contents
-
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Quick Start](#quick-start)
-- [Core Concepts](#core-concepts)
-- [Usage Guide](#usage-guide)
-- [Advanced Topics](#advanced-topics)
-- [Common Scenarios](#common-scenarios)
-- [Performance and Memory](#performance-and-memory)
-- [Troubleshooting](#troubleshooting)
-
-## Overview
+## Features
 
 Floating-point arithmetic is appropriate for rendering, authoring, and many local effects. A synchronized simulation has a different requirement: every participant must agree on the exact state after every ordered tick. Small numeric differences can otherwise accumulate into different positions, decisions, collision results, or random call paths. DeterministicMath provides the numeric layer for that problem: `FPInt64` stores signed Q32.32 values in one `long`; `FPVector2` and `FPVector3` provide fixed-point vector operations; `FPMath` provides deterministic trigonometric and angle functions; `FPQuaternion` and `EulerOrder` provide 3D rotations; `FPMatrix4x4` provides affine and projective transforms with explicit point and direction methods; `FPGeometry2D` and `FPGeometry3D` provide validated shapes and value-based queries; `DeterministicRandom` provides an explicit xoshiro256** stream with saveable state.
 
 The Core assembly has no Unity engine references and no external package dependencies. It can be used by Unity gameplay code, server processes, command-line tools, replay validators, and test runners through the same value contracts. Networking, physics, scheduling, persistence, encryption, rendering, and cryptographic random generation live in their own modules. DeterministicMath gives them a precise numeric foundation.
 
-### Key Features
+### Included types
 
 - **Q32.32 fixed-point** arithmetic in one signed `long` with explicit factories and wrapping operators.
 - **Vectors** with scaled-intermediate magnitude and three normalization policies (`Normalized`, `NormalizedOrZero`, `TryNormalize`).
@@ -33,24 +21,11 @@ The Core assembly has no Unity engine references and no external package depende
 - **xoshiro256** random stream with state save/restore and rejection-sampled bounded ranges.
 - **Pure C# Core** with `noEngineReferences: true`, no unsafe code, no assembly references, no global state.
 
-## Architecture
+## Installation
 
-```mermaid
-flowchart TD
-    C["CycloneGames.DeterministicMath.Core<br/>pure C#, no assembly references"]:::core
-    S["Game simulation assembly"]:::consumer --> C
-    U["Unity adapter assembly"]:::adapter --> C
-    N["Networking/save adapter"]:::adapter --> C
-    E["Editor correctness tests"]:::test --> C
-    P["Performance tests"]:::test --> C
-    P --> PT["Unity Performance Testing"]:::external
-
-    classDef core fill:#1f6f5f,color:#ffffff,stroke:#10463c
-    classDef consumer fill:#315a8a,color:#ffffff,stroke:#1d3654
-    classDef adapter fill:#7b5aa6,color:#ffffff,stroke:#4c3768
-    classDef test fill:#9a6a24,color:#ffffff,stroke:#624316
-    classDef external fill:#555555,color:#ffffff,stroke:#333333
-```
+Add `com.cyclone-games.deterministic-math` to the consuming package, then
+reference `CycloneGames.DeterministicMath.Core` from assemblies that use the
+numeric types.
 
 | Assembly | Purpose |
 | --- | --- |
@@ -75,9 +50,9 @@ flowchart TD
 
 Most public data types are immutable value types. `DeterministicRandom` is deliberately mutable because generating a value advances its four-word stream state.
 
-## Quick Start
+## Quick start
 
-Reference `CycloneGames.DeterministicMath.Core` from the consuming asmdef, then import the namespace:
+Import the namespace in Runtime, Editor, test, or pure C# code:
 
 ```csharp
 using CycloneGames.DeterministicMath;
@@ -138,7 +113,7 @@ The tick duration, input, speed, position, and velocity remain fixed-point throu
 
 Another process produces the same raw position when all of the following are the same: the Core implementation and numeric contracts; the initial raw state; the tick count and tick order; every input value and the tick where it is applied; branch and collection iteration order; the order and number of random calls; any external query result injected into the simulation. Fixed-point arithmetic cannot correct a nondeterministic update order, an unordered input source, a race between jobs, or a floating-point value generated independently on each peer. Determinism is a whole-simulation property built on explicit raw contracts.
 
-## Core Concepts
+## Core concepts
 
 ### Q32.32 fundamentals
 
@@ -149,7 +124,7 @@ numericValue = RawValue / 4294967296
 RawValue     = numericValue * 4294967296
 ```
 
-The resolution is exactly `2^-32`, approximately `2.3283064365386963e-10`. The range is `[-2147483648, 2147483647.99999999976716935634613037109375]`. The `FPInt64` constructor is private — use a factory that states whether the source is an integer, decimal text, floating-point boundary value, or raw protocol value.
+The resolution is exactly `2^-32`, approximately `2.3283064365386963e-10`. The range is `[-2147483648, 2147483647.99999999976716935634613037109375]`. The `FPInt64` constructor is private: use a factory that states whether the source is an integer, decimal text, floating-point boundary value, or raw protocol value.
 
 | Constant | Type | Meaning |
 | --- | --- | --- |
@@ -201,7 +176,7 @@ public static bool TryCalculateScaledDamage(
 }
 ```
 
-Available checked scalar methods include `TryAdd`, `TrySubtract`, `TryNegate`, `TryMultiply`, `TryDivide`, `TryMultiplyDivide`, `TryAbs`, `TryCeil`, `TryRound`, and `TrySqrt`. `TryMultiplyDivide(a, b, divisor)` evaluates `(a * b) / divisor` with a full-width intermediate — useful when a representable final result would be lost by first performing a wrapping multiplication.
+Available checked scalar methods include `TryAdd`, `TrySubtract`, `TryNegate`, `TryMultiply`, `TryDivide`, `TryMultiplyDivide`, `TryAbs`, `TryCeil`, `TryRound`, and `TrySqrt`. `TryMultiplyDivide(a, b, divisor)` evaluates `(a * b) / divisor` with a full-width intermediate: useful when a representable final result would be lost by first performing a wrapping multiplication.
 
 ### Failure strategy
 
@@ -227,7 +202,7 @@ The API distinguishes three intentions: wrapping operators for ranges already pr
 
 For a `Try*` call, consume the output only when the returned Boolean is `true`.
 
-## Usage Guide
+## Workflow: fixed-point simulation
 
 ### Vectors
 
@@ -291,7 +266,7 @@ FPInt64 radians = degrees * FPInt64.Deg2Rad;
 FPMath.SinCos(radians, out FPInt64 sin, out FPInt64 cos);
 ```
 
-The output order is `sin`, then `cos`. Use `SinCos` when both results are needed so the CORDIC pass is shared. `Atan2` takes `(y, x)` and returns a value in `[-Pi, Pi]`; the origin `Atan2(0, 0)` is defined as zero. `Tan` fails fast at an exact asymptote or when the quotient is outside Q32.32 — `TryTan` is the expected-failure form. `Asin` and `Acos` require input in `[-1, 1]`.
+The output order is `sin`, then `cos`. Use `SinCos` when both results are needed so the CORDIC pass is shared. `Atan2` takes `(y, x)` and returns a value in `[-Pi, Pi]`; the origin `Atan2(0, 0)` is defined as zero. `Tan` fails fast at an exact asymptote or when the quotient is outside Q32.32: `TryTan` is the expected-failure form. `Asin` and `Acos` require input in `[-1, 1]`.
 
 `NormalizeAngle` returns `[-Pi, Pi]`. `NormalizeAnglePositive` returns `[0, TwoPi)`.
 
@@ -323,9 +298,9 @@ FPQuaternion rotation = FPQuaternion.Euler(
 FPVector3 extracted = rotation.ToEuler(EulerOrder.ZXY);
 ```
 
-The three parameters always represent X, Y, and Z angles. `EulerOrder` controls intrinsic composition order; it does not reorder the parameter meanings. Available orders are `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY`, and `ZYX`. The overload without an order uses `ZXY`. Euler triples are not unique — near gimbal lock, compare the resulting rotation or rotated basis vectors instead of comparing extracted angle components.
+The three parameters always represent X, Y, and Z angles. `EulerOrder` controls intrinsic composition order; it does not reorder the parameter meanings. Available orders are `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY`, and `ZYX`. The overload without an order uses `ZXY`. Euler triples are not unique: near gimbal lock, compare the resulting rotation or rotated basis vectors instead of comparing extracted angle components.
 
-Direction constructors (`TryFromToRotation`, `TryLookRotation`) reject zero directions and use a deterministic orthogonal reference when the supplied up vector is zero or collinear with forward. `Normalized`, `Inverse`/`TryInverse`, `Slerp`, `Nlerp`, and their `Unclamped` variants follow the same naming conventions as vectors. Quaternion equality compares raw components — a quaternion and its negation describe the same spatial rotation but are different raw values.
+Direction constructors (`TryFromToRotation`, `TryLookRotation`) reject zero directions and use a deterministic orthogonal reference when the supplied up vector is zero or collinear with forward. `Normalized`, `Inverse`/`TryInverse`, `Slerp`, `Nlerp`, and their `Unclamped` variants follow the same naming conventions as vectors. Quaternion equality compares raw components: a quaternion and its negation describe the same spatial rotation but are different raw values.
 
 ### Matrices
 
@@ -367,11 +342,11 @@ FPOBB3D orientedBox = new FPOBB3D(
 - A default `FPOBB3D` is invalid because its orientation is zero.
 - Boundary contact counts as overlap and containment.
 
-Overlap, containment, closest-point, and ray queries are exposed as static methods on `FPGeometry2D` and `FPGeometry3D`. OBB overlap uses the complete 15-axis separating-axis test. All ray methods are `TryRay*` — failure leaves the output at default. Circle distance decisions use full-width integer intermediates; they do not rely on a saturated public squared-magnitude display value.
+Overlap, containment, closest-point, and ray queries are exposed as static methods on `FPGeometry2D` and `FPGeometry3D`. OBB overlap uses the complete 15-axis separating-axis test. All ray methods are `TryRay*`: failure leaves the output at default. Circle distance decisions use full-width integer intermediates; they do not rely on a saturated public squared-magnitude display value.
 
 ### Ray parameter semantics
 
-Every ray result satisfies `point(t) = Origin + Direction * t`. The returned `t` is a world-space distance only when `Direction` has unit magnitude — doubling the direction halves the parameter for the same point. Ray queries accept forward intersections where `t >= 0`. When the origin is inside a closed shape, the result is the first forward exit parameter rather than zero.
+Every ray result satisfies `point(t) = Origin + Direction * t`. The returned `t` is a world-space distance only when `Direction` has unit magnitude: doubling the direction halves the parameter for the same point. Ray queries accept forward intersections where `t >= 0`. When the origin is inside a closed shape, the result is the first forward exit parameter rather than zero.
 
 ### Deterministic random streams
 
@@ -387,7 +362,7 @@ FPInt64 unit = random.NextFP();        // [0, 1)
 FPInt64 spread = random.NextFP(-1, 1); // [-1, 1)
 ```
 
-All range maximums are exclusive. Integer bounded sampling uses rejection sampling so the mapping is unbiased. The generator is a mutable struct — the simulation owner must retain the instance that it advances. When a helper must advance the caller's stream, pass it by `ref`. Assigning the struct copies all four state words and creates an intentional identical branch. Do not concurrently mutate one logical stream.
+All range maximums are exclusive. Integer bounded sampling uses rejection sampling so the mapping is unbiased. The generator is a mutable struct: the simulation owner must retain the instance that it advances. When a helper must advance the caller's stream, pass it by `ref`. Assigning the struct copies all four state words and creates an intentional identical branch. Do not concurrently mutate one logical stream.
 
 ```csharp
 DeterministicRandomState checkpoint = random.SaveState();
@@ -400,7 +375,7 @@ bool exactReplay = first == repeated;
 
 The all-zero four-word state is invalid. `TryRestoreState` reports failure without replacing the current state. Persist `ALGORITHM_ID`, `ALGORITHM_VERSION`, `S0`, `S1`, `S2`, and `S3` together; replay also depends on making the same sampling calls in the same order. A bounded call may consume more than one raw output because rejection sampling retries rejected values.
 
-## Advanced Topics
+## Advanced workflows
 
 ### Rollback and resimulation
 
@@ -506,9 +481,9 @@ flowchart LR
     G --> H["Transform, animation, VFX, UI"]
 ```
 
-Convert authoring data once, before it enters authoritative state. Convert simulation results to Unity values for display. Rendering interpolation can remain floating-point if it never feeds back into the simulation. Use an explicit integer tick scheduler for synchronized simulation — Unity frame rate and `FixedUpdate` scheduling are presentation or orchestration concerns unless the product formally defines them as the authoritative tick source.
+Convert authoring data once, before it enters authoritative state. Convert simulation results to Unity values for display. Rendering interpolation can remain floating-point if it never feeds back into the simulation. Use an explicit integer tick scheduler for synchronized simulation: Unity frame rate and `FixedUpdate` scheduling are presentation or orchestration concerns unless the product formally defines them as the authoritative tick source.
 
-## Common Scenarios
+## Progressive tutorials
 
 ### Lockstep unit movement
 
@@ -534,7 +509,7 @@ public void ApplyMoveCommand(int unitId, FPVector2 destination, int tick)
 }
 ```
 
-Both peers compute identical positions because every operation uses Q32.32 fixed-point. `Normalized` is used here because a zero delta means the unit is already at the destination — the caller handles that case before calling.
+Both peers compute identical positions because every operation uses Q32.32 fixed-point. `Normalized` is used here because a zero delta means the unit is already at the destination: the caller handles that case before calling.
 
 ### Deterministic loot rolls
 
@@ -604,9 +579,9 @@ foreach (Entity entity in _entities)
 }
 ```
 
-Convert `16 / 9` as `FPInt64.FromInt(16) / 9`, not as an integer expression — the integer result is `1`. The projection uses a right-handed view space with depth range `[0, 1]`.
+Convert `16 / 9` as `FPInt64.FromInt(16) / 9`, not as an integer expression: the integer result is `1`. The projection uses a right-handed view space with depth range `[0, 1]`.
 
-## Performance and Memory
+## Performance and allocation
 
 ### Cost model
 
@@ -632,7 +607,7 @@ Convert `16 / 9` as `FPInt64.FromInt(16) / 9`, not as an integer expression — 
 9. Avoid accidental copies of large matrices and mutable random streams.
 10. Measure the real Player/backend with representative game data.
 
-Formatting, exception creation, boxing, caller collections, delegates, and Unity adapters can allocate even when the selected arithmetic batch does not. The performance suite uses deterministic arrays of 10,240 varying operands with five warmups and twenty measurements per benchmark. The included benchmark workloads are not release performance baselines — measure the selected Player backend, target architecture, compiler settings, and representative workload before setting release budgets.
+Formatting, exception creation, boxing, caller collections, delegates, and Unity adapters can allocate even when the selected arithmetic batch does not. The performance suite uses deterministic arrays of 10,240 varying operands with five warmups and twenty measurements per benchmark. The included benchmark workloads are not release performance baselines: measure the selected Player backend, target architecture, compiler settings, and representative workload before setting release budgets.
 
 ### Ownership, lifetime, and threading
 
@@ -651,7 +626,7 @@ Independent immutable values and independently owned random streams can be proce
 
 The module does not use `PlayerPrefs`, `EditorPrefs`, `SessionState`, registry keys, environment variables, scenes, Prefabs, or ScriptableObject settings. There is nothing module-owned to clean from disk. Fixed-point snapshots expose raw values only; random checkpoints expose four state words; the owning layer handles persistence.
 
-## Troubleshooting
+## Diagnostics and limitations
 
 | Symptom | Likely cause | Resolution |
 | --- | --- | --- |
@@ -712,7 +687,7 @@ Before using the module as an authoritative cross-process contract:
 
 The release claim should name the exact platforms, runtimes, test corpus, raw contracts, and performance budgets that were verified.
 
-## Table Memory Ownership
+## Ownership and lifecycle
 
 The current checkout retains one fixed process-global 32-element `long[]` CORDIC atan table. `FPMath.GetMemorySnapshot()` reports the exact element count and a derived element-payload byte count (`Length * sizeof(long)`) without exposing or copying table data. Payload bytes exclude the managed array header, length field, alignment, runtime bookkeeping, and allocator overhead.
 

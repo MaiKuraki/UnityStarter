@@ -21,15 +21,7 @@ namespace CycloneGames.GameplayAbilities.Editor
     }
 
     /// <summary>
-    /// Enhanced runtime debugger window for inspecting AbilitySystemComponent state.
-    /// Shows active effects, attributes, abilities, tags, and pool statistics in real-time.
-    /// Features:
-    /// - Multi-target monitoring (compare multiple ASCs side-by-side)
-    /// - Effect dependency visualization
-    /// - Attribute change history tracking
-    /// - Search and filtering capabilities
-    /// - Advanced performance and GC monitoring
-    /// - Selection-driven ASC discovery
+    /// Selection-driven editor window for inspecting one or more AbilitySystemComponent instances.
     /// </summary>
     public class AbilitySystemDebuggerWindow : EditorWindow
     {
@@ -37,7 +29,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
         #region Constants & Theme
 
-        // Unified color theme - easily customizable
         private static class ColorTheme
         {
             public static readonly Color EffectActive = new Color(0.25f, 0.65f, 0.35f, 1f);
@@ -72,9 +63,7 @@ namespace CycloneGames.GameplayAbilities.Editor
 
         #region Data Structures
 
-        /// <summary>
-        /// Tracks historical changes to an attribute for analysis
-        /// </summary>
+        /// <summary>Bounded attribute history used by the debugger.</summary>
         private struct AttributeHistory
         {
             public float Value;
@@ -82,9 +71,7 @@ namespace CycloneGames.GameplayAbilities.Editor
             public double Timestamp;
         }
 
-        /// <summary>
-        /// Multi-target comparison data
-        /// </summary>
+        /// <summary>Per-target state retained for comparison mode.</summary>
         private struct ComparisonTarget
         {
             public AbilitySystemComponent ASC;
@@ -97,15 +84,12 @@ namespace CycloneGames.GameplayAbilities.Editor
 
         #region State
 
-        // Single target (primary)
         private GameObject selectedGameObject;
         private AbilitySystemComponent selectedASC;
         private Vector2 scrollPosition;
 
-        // Multi-target support (comparison mode)
         private List<ComparisonTarget> comparisonTargets = new List<ComparisonTarget>();
 
-        // Section foldout states - persistent
         private bool showEffects = true;
         private bool showAttributes = true;
         private bool showAbilities = true;
@@ -117,20 +101,16 @@ namespace CycloneGames.GameplayAbilities.Editor
         private bool showEffectRelations = false;
         private bool showPerformanceStats = false;
 
-        // Per-effect detail foldouts
         private readonly HashSet<int> expandedEffects = new HashSet<int>();
 
-        // Toolbar state
         private float refreshInterval = 0.1f;
         private double lastRefreshTime;
         private bool isPaused;
 
-        // Search and filtering
         private string searchQuery = "";
         private bool showInhibitedOnly = false;
         private bool showExpiredOnly = false;
 
-        // Event log and history tracking
         private readonly Dictionary<string, List<AttributeHistory>> attributeHistories =
             new Dictionary<string, List<AttributeHistory>>(32);
         private readonly List<string> eventLog = new List<string>(128);
@@ -139,26 +119,22 @@ namespace CycloneGames.GameplayAbilities.Editor
         private bool subscribedToEvents;
         private AbilitySystemComponent subscribedASC;
 
-        // Performance monitoring
         private double lastGCCollectionTime;
         private long lastTotalMemory;
         private int frameCountSinceLastUpdate;
         private float avgFrameTime;
 
-        // Caching system to reduce allocations
         private readonly StringBuilder sb = new StringBuilder(512);
         private readonly Dictionary<int, string> effectNameCache = new Dictionary<int, string>(64);
         private readonly Dictionary<string, float> attributeRowWidthCache = new Dictionary<string, float>(32);
         private double lastCacheUpdateTime;
 
-        // ASC picker
         private readonly List<AbilitySystemComponent> sceneASCs = new List<AbilitySystemComponent>();
         private readonly List<GameObject> sceneASCOwners = new List<GameObject>();
         private readonly List<string> sceneASCNames = new List<string>();
         private string[] sceneASCNameOptions = System.Array.Empty<string>();
         private int selectedASCIndex = -1;
 
-        // UI state
         private int viewMode = 0; // 0: Single, 1: Comparison, 2: Network
         private Vector2 networkViewScroll;
 
@@ -388,7 +364,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 return;
             }
 
-            // View mode selector
             DrawViewModeTabs();
 
             switch (viewMode)
@@ -412,17 +387,14 @@ namespace CycloneGames.GameplayAbilities.Editor
                 DrawASCHeader();
                 EditorGUILayout.Space(2);
                 
-                // Quick search bar
                 DrawSearchBar();
                 
-                // Main sections
                 DrawActiveEffectsSection();
                 DrawAttributesSection();
                 DrawAbilitiesSection();
                 DrawTagsSection();
                 DrawImmunityTagsSection();
 
-                // Optional panels
                 if (showAttributeHistory) DrawAttributeHistoryPanel();
                 if (showEffectRelations) DrawEffectRelationsPanel();
                 if (showLeaseStats) DrawLeaseStatistics();
@@ -439,7 +411,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.LabelField("Multi-Target Comparison (Beta)", s_SectionHeader);
             
-            // Add targets
             EditorGUILayout.BeginHorizontal();
             if (GUILayout.Button("+ Add Target", EditorStyles.miniButton, GUILayout.Width(100)))
             {
@@ -507,14 +478,12 @@ namespace CycloneGames.GameplayAbilities.Editor
         {
             EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
 
-            // Refresh button
             if (GUILayout.Button("Refresh", EditorStyles.toolbarButton, GUILayout.Width(55)))
             {
                 RefreshSelectedASC();
                 ClearCaches();
             }
 
-            // Pause/Resume
             string pauseLabel = isPaused ? "▶" : "⏸";
             if (GUILayout.Button(pauseLabel, EditorStyles.toolbarButton, GUILayout.Width(30)))
             {
@@ -523,13 +492,11 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             GUILayout.Space(5);
 
-            // Refresh rate
             EditorGUILayout.LabelField("Rate", GUILayout.Width(35));
             refreshInterval = EditorGUILayout.Slider(refreshInterval, MinRepaintInterval, 1f, GUILayout.Width(80));
 
             GUILayout.FlexibleSpace();
 
-            // Section toggles
             DrawToolbarDivider();
             showAttributeHistory = GUILayout.Toggle(showAttributeHistory, "Hist", EditorStyles.toolbarButton, GUILayout.Width(40));
             showEffectRelations = GUILayout.Toggle(showEffectRelations, "Rel", EditorStyles.toolbarButton, GUILayout.Width(35));
@@ -549,7 +516,6 @@ namespace CycloneGames.GameplayAbilities.Editor
             searchQuery = EditorGUILayout.TextField(searchQuery, s_SearchBoxStyle);
             if (EditorGUI.EndChangeCheck())
             {
-                // Trigger filter refresh
             }
 
             if (GUILayout.Button("✕", EditorStyles.miniButton, GUILayout.Width(20)))
@@ -559,7 +525,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.EndHorizontal();
 
-            // Filter options
             EditorGUILayout.BeginHorizontal();
             showInhibitedOnly = EditorGUILayout.ToggleLeft("Inhibited Only", showInhibitedOnly, GUILayout.Width(100));
             showExpiredOnly = EditorGUILayout.ToggleLeft("Expired Only", showExpiredOnly, GUILayout.Width(100));
@@ -583,7 +548,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(4);
 
-            // Manual object field
             EditorGUI.BeginChangeCheck();
             selectedGameObject = EditorGUILayout.ObjectField("Target GameObject", selectedGameObject, typeof(GameObject), true) as GameObject;
             if (EditorGUI.EndChangeCheck())
@@ -871,7 +835,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.EndHorizontal();
 
-            // Summary line
             int effectCount = selectedASC.ActiveEffects?.Count ?? 0;
             int attrSetCount = selectedASC.AttributeSets?.Count ?? 0;
             int abilityCount = selectedASC.GetActivatableAbilities()?.Count ?? 0;
@@ -918,12 +881,10 @@ namespace CycloneGames.GameplayAbilities.Editor
         {
             if (effect?.Spec?.Def == null) return;
 
-            // Apply filters
             if (!MatchesSearchFilter(effect.Spec.Def.Name)) return;
             if (showInhibitedOnly && !effect.IsInhibited) return;
             if (showExpiredOnly && !effect.IsExpired) return;
 
-            // Pick background color based on state
             var originalBg = GUI.backgroundColor;
             if (effect.IsExpired)
                 GUI.backgroundColor = ColorTheme.EffectExpired;
@@ -935,23 +896,18 @@ namespace CycloneGames.GameplayAbilities.Editor
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
             GUI.backgroundColor = originalBg;
 
-            // --- Header row: Name + badges ---
             EditorGUILayout.BeginHorizontal();
 
             EditorGUILayout.LabelField(effect.Spec.Def.Name, EditorStyles.boldLabel);
 
-            // Duration policy badge
             DrawBadge(GetDurationLabel(effect.Spec.Def.DurationPolicy), GetDurationColor(effect.Spec.Def.DurationPolicy));
 
-            // Inhibited badge
             if (effect.IsInhibited)
                 DrawBadge("INHIBITED", ColorTheme.EffectInhibited);
 
-            // Stack badge
             if (effect.StackCount > 1)
                 DrawBadge($"x{effect.StackCount}", new Color(0.5f, 0.4f, 0.7f));
 
-            // Source indicator
             if (effect.Spec.Source != null && effect.Spec.Source != selectedASC)
             {
                 DrawBadge("FROM", ColorTheme.Tag);
@@ -959,7 +915,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.EndHorizontal();
 
-            // --- Duration bar (for HasDuration) ---
             if (effect.Spec.Def.DurationPolicy == EDurationPolicy.HasDuration)
             {
                 float progress = effect.Spec.Duration > 0 ? effect.TimeRemaining / effect.Spec.Duration : 0f;
@@ -972,7 +927,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 EditorGUILayout.LabelField("\u221E Infinite Duration", EditorStyles.miniLabel);
             }
 
-            // --- Stacking info ---
             if (effect.Spec.Def.Stacking.Type != EGameplayEffectStackingType.None)
             {
                 sb.Clear();
@@ -981,7 +935,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 EditorGUILayout.LabelField(sb.ToString(), EditorStyles.miniLabel);
             }
 
-            // --- Expandable detail ---
             bool isExpanded = expandedEffects.Contains(index);
             bool newExpanded = EditorGUILayout.Foldout(isExpanded, "Details", true);
             if (newExpanded != isExpanded)
@@ -1004,7 +957,6 @@ namespace CycloneGames.GameplayAbilities.Editor
         {
             var def = effect.Spec.Def;
 
-            // Modifiers
             if (def.Modifiers != null && def.Modifiers.Count > 0)
             {
                 EditorGUILayout.LabelField("Modifiers:", EditorStyles.miniLabel);
@@ -1016,7 +968,7 @@ namespace CycloneGames.GameplayAbilities.Editor
                     sb.Append(mod.AttributeName).Append("  ");
                     sb.Append(GetOperatorSymbol(mod.Operation));
 
-                    // Show pre-calculated magnitude from spec if available
+            // Periodic and instant effects may carry a magnitude already resolved by the spec.
                     if (effect.Spec.ModifierMagnitudes != null && i < effect.Spec.ModifierMagnitudes.Length)
                     {
                         sb.Append(' ').Append(effect.Spec.ModifierMagnitudes[i].ToString("F2"));
@@ -1034,31 +986,26 @@ namespace CycloneGames.GameplayAbilities.Editor
                 EditorGUI.indentLevel--;
             }
 
-            // Source
             if (effect.Spec.Source != null)
             {
                 string sourceName = effect.Spec.Source.OwnerActor?.ToString() ?? "(unknown)";
                 EditorGUILayout.LabelField($"Source: {sourceName}", EditorStyles.miniLabel);
             }
 
-            // Period
             if (def.Period > 0)
             {
                 EditorGUILayout.LabelField($"Period: {def.Period:F2}s  (Executions: {(int)(effect.TimeRemaining / def.Period)})", EditorStyles.miniLabel);
             }
 
-            // Level
             if (effect.Spec.Level > 1)
             {
                 EditorGUILayout.LabelField($"Level: {effect.Spec.Level}", EditorStyles.miniLabel);
             }
 
-            // Remaining time info
             sb.Clear();
             sb.Append("Time Remaining: ").Append(effect.TimeRemaining.ToString("F1")).Append("s");
             EditorGUILayout.LabelField(sb.ToString(), EditorStyles.miniLabel);
 
-            // Granted Tags
             if (def.GrantedTags != null && !def.GrantedTags.IsEmpty)
             {
                 sb.Clear();
@@ -1071,7 +1018,7 @@ namespace CycloneGames.GameplayAbilities.Editor
                 EditorGUILayout.LabelField(sb.ToString(), EditorStyles.miniLabel);
             }
 
-            // Debug remove button (uses tag-based removal when possible)
+            // Prefer tag-based removal when the effect exposes a stable granted tag.
             var grantedTags = def.GrantedTags;
             if (grantedTags != null && !grantedTags.IsEmpty)
             {
@@ -1126,7 +1073,6 @@ namespace CycloneGames.GameplayAbilities.Editor
         {
             EditorGUILayout.BeginHorizontal();
 
-            // Values text (right-aligned, fixed width)
             sb.Clear();
             sb.Append(attr.CurrentValue.ToString("F1"));
             if (System.Math.Abs(attr.BaseValue - attr.CurrentValue) > 0.001f)
@@ -1135,7 +1081,7 @@ namespace CycloneGames.GameplayAbilities.Editor
             }
             string valueText = sb.ToString();
 
-            // Name — use remaining width after bar and value
+            // The name consumes the width remaining after the value and weight bar.
             float valueWidth = 90;
             float barFraction = 0.4f;
             float totalWidth = EditorGUIUtility.currentViewWidth - 40;
@@ -1149,7 +1095,6 @@ namespace CycloneGames.GameplayAbilities.Editor
             EditorGUILayout.LabelField(attr.Name, s_MonoLabel, GUILayout.Width(nameWidth));
             GUI.contentColor = origColor;
 
-            // Value bar
             float displayMax = Mathf.Max(attr.BaseValue, attr.CurrentValue, 1f);
             float fill = displayMax > 0 ? attr.CurrentValue / displayMax : 0f;
             Color barColor = attr.CurrentValue >= attr.BaseValue ? ColorTheme.BarHealth : ColorTheme.EffectExpired;
@@ -1157,7 +1102,6 @@ namespace CycloneGames.GameplayAbilities.Editor
             Rect barRect = EditorGUILayout.GetControlRect(false, 14, GUILayout.Width(barWidth));
             DrawMiniBar(barRect, fill, barColor);
 
-            // Value label
             EditorGUILayout.LabelField(valueText, EditorStyles.miniLabel, GUILayout.Width(valueWidth));
 
             EditorGUILayout.EndHorizontal();
@@ -1206,20 +1150,17 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.BeginHorizontal();
 
-            // Name (use Ability.Name if available, fallback to type name)
             string displayName = !string.IsNullOrEmpty(spec.Ability.Name)
                 ? spec.Ability.Name
                 : spec.Ability.GetType().Name;
 
             EditorGUILayout.LabelField(displayName, EditorStyles.miniLabel);
 
-            // Level badge
             if (spec.Level > 0)
             {
                 DrawBadge($"Lv.{spec.Level}", ColorTheme.Ready);
             }
 
-            // Status badge
             if (spec.IsActive)
             {
                 DrawBadge("ACTIVE", ColorTheme.EffectActive);
@@ -1234,12 +1175,10 @@ namespace CycloneGames.GameplayAbilities.Editor
                 DrawBadge("READY", ColorTheme.Ready);
             }
 
-            // Instancing policy
             DrawBadge(GetInstancingLabel(spec.Ability.InstancingPolicy), new Color(0.4f, 0.4f, 0.5f));
 
             EditorGUILayout.EndHorizontal();
 
-            // Cooldown bar
             if (selectedASC.GetCooldownInfo(spec.Ability, out float timeRemaining, out float totalDuration) && totalDuration > 0)
             {
                 float cdProgress = timeRemaining / totalDuration;
@@ -1504,7 +1443,6 @@ namespace CycloneGames.GameplayAbilities.Editor
             else
             {
                 eventLogScroll = EditorGUILayout.BeginScrollView(eventLogScroll, GUILayout.MaxHeight(150));
-                // Draw newest first
                 for (int i = eventLog.Count - 1; i >= 0; i--)
                 {
                     string entry = eventLog[i];
@@ -1551,7 +1489,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
                     EditorGUILayout.LabelField(attrName, EditorStyles.boldLabel);
                     
-                    // Show recent changes
                     int startIdx = Mathf.Max(0, history.Count - 5);
                     for (int i = startIdx; i < history.Count; i++)
                     {
@@ -1584,7 +1521,6 @@ namespace CycloneGames.GameplayAbilities.Editor
             }
             else
             {
-                // Group effects by source
                 var effectsBySource = new Dictionary<AbilitySystemComponent, List<ActiveGameplayEffect>>();
                 foreach (var effect in selectedASC.ActiveEffects)
                 {
@@ -1623,12 +1559,10 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
 
-            // Frame time
             sb.Clear();
             sb.Append("Avg Frame Time: ").Append(avgFrameTime.ToString("F2")).Append("ms");
             EditorGUILayout.LabelField(sb.ToString(), EditorStyles.miniLabel);
 
-            // Memory stats
             long currentMemory = System.GC.GetTotalMemory(false);
             long memoryDelta = currentMemory - lastTotalMemory;
             sb.Clear();
@@ -1637,7 +1571,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 sb.Append(" (Δ").Append((memoryDelta / 1024f).ToString("F1")).Append("KB)");
             EditorGUILayout.LabelField(sb.ToString(), EditorStyles.miniLabel);
 
-            // GC info
             sb.Clear();
             sb.Append("GC Count: ");
             for (int i = 0; i < 3; i++)
@@ -1647,7 +1580,6 @@ namespace CycloneGames.GameplayAbilities.Editor
             }
             EditorGUILayout.LabelField(sb.ToString(), EditorStyles.miniLabel);
 
-            // Cache info
             sb.Clear();
             sb.Append("String Cache: ").Append(effectNameCache.Count)
               .Append(" | Width Cache: ").Append(attributeRowWidthCache.Count)
@@ -1695,7 +1627,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 return;
             }
 
-            // Count effects by type
             int instant = 0, duration = 0, infinite = 0;
             int sourceCount = new HashSet<AbilitySystemComponent>(
                 selectedASC.ActiveEffects.Select(e => e.Spec.Source).Where(s => s != null)
@@ -1711,7 +1642,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 }
             }
 
-            // Network stats
             EditorGUILayout.LabelField("Network Statistics:", EditorStyles.boldLabel);
             sb.Clear();
             sb.Append("Total Effects: ").Append(selectedASC.ActiveEffects.Count)
@@ -1757,7 +1687,6 @@ namespace CycloneGames.GameplayAbilities.Editor
             Rect fillRect = new Rect(rect.x, rect.y, rect.width * Mathf.Clamp01(progress), rect.height);
             EditorGUI.DrawRect(fillRect, fillColor);
 
-            // Text on bar
             var origColor = GUI.contentColor;
             GUI.contentColor = Color.white;
             GUI.Label(rect, label, s_BadgeStyle);

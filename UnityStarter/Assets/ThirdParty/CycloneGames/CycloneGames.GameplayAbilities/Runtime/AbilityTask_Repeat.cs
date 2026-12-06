@@ -39,7 +39,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// <param name="totalRepetitions">Total number of times to repeat. Use -1 for infinite.</param>
         public static AbilityTask_Repeat Repeat(GameplayAbility ability, float interval, int totalRepetitions)
         {
-            var task = ability.NewAbilityTask<AbilityTask_Repeat>();
+            var task = ability.CreateAbilityTask<AbilityTask_Repeat>();
             task.interval = System.Math.Max(0.001d, interval);
             task.totalRepetitions = totalRepetitions;
             task.currentRepetition = 0;

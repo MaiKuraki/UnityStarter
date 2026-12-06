@@ -88,7 +88,6 @@ namespace CycloneGames.EventBus.Tests
                 message + $" (was {actual}, maximum {maximum})");
         }
 
-        // ---------------------------------------------------------------- 1. wide viewport
 
         [Test]
         public void WideViewport_FillsExactly_AndLeavesUserColumnsUntouched()
@@ -119,7 +118,6 @@ namespace CycloneGames.EventBus.Tests
             }
         }
 
-        // ---------------------------------------------------------------- 2. typical viewport
 
         [Test]
         public void TypicalViewport_NoOverflow_AndNoColumnBelowItsMinimum()
@@ -147,7 +145,6 @@ namespace CycloneGames.EventBus.Tests
             }
         }
 
-        // ---------------------------------------------------------------- 3. narrow viewport
 
         [Test]
         public void NarrowViewport_SqueezesTowardTheViewport()
@@ -189,7 +186,6 @@ namespace CycloneGames.EventBus.Tests
             }
         }
 
-        // ---------------------------------------------------------------- 4. extreme viewport
 
         [Test]
         public void ExtremeNarrowViewport_PinsEveryColumnAtItsMinimum()
@@ -215,7 +211,6 @@ namespace CycloneGames.EventBus.Tests
             }
         }
 
-        // ---------------------------------------------------------------- 5. flex invariant
 
         [Test]
         public void FlexibleColumn_NeverBelowItsMinimum_AcrossViewports()
@@ -235,7 +230,6 @@ namespace CycloneGames.EventBus.Tests
             }
         }
 
-        // ---------------------------------------------------------------- 6. no write-back
 
         [Test]
         public void SourceUserWidths_AreNeverModified()
@@ -258,7 +252,6 @@ namespace CycloneGames.EventBus.Tests
             }
         }
 
-        // ---------------------------------------------------------------- 7. structural invariant
 
         [Test]
         public void FlexColumn_IsTheLastColumn()

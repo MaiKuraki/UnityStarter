@@ -24,7 +24,6 @@ namespace CycloneGames.GameplayAbilities.Sample
                 return;
             }
 
-            // Use the task to spawn the ground selector prefab.
             var targetTask = AbilityTask_WaitTargetData_SpawnedActor.WaitTargetData(this, groundSelectorPrefab);
 
             targetTask.OnValidData += (data) =>
@@ -34,7 +33,6 @@ namespace CycloneGames.GameplayAbilities.Sample
                 {
                     Vector3 impactPoint = hitData.HitResult.point;
                     Log.Info($"Meteor impacting at: {impactPoint}");
-                    // Here you would spawn the meteor VFX and apply damage in an area around impactPoint...
                 }
                 EndAbility();
             };
@@ -55,14 +53,7 @@ namespace CycloneGames.GameplayAbilities.Sample
     }
 
     /// <summary>
-    /// [ADVANCED] Ground-targeted meteor: the player picks a location with a spawned targeting
-    /// actor, then the strike resolves after confirmation. The most involved activation flow
-    /// in the sample set.
-    ///
-    /// Key Concepts:
-    /// - AbilityTask_WaitTargetData with a spawned target actor
-    /// - Confirm/cancel input flow during activation
-    /// - Delayed area effect resolution at a chosen location
+    /// Ground-targeting sample ability that resolves a hit point after target confirmation.
     /// </summary>
     [CreateAssetMenu(fileName = "GA_Meteor", menuName = "CycloneGames/GameplayAbilities/Samples/Ability/Meteor")]
     public class GA_Meteor_SO : GameplayAbilitySO

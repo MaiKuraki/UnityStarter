@@ -8,7 +8,7 @@ namespace CycloneGames.Networking.Serialization
     /// <remarks>
     /// Implementations can validate that the formatter consumed the complete payload without
     /// copying it. This is stricter than <see cref="INetSerializer.Deserialize{T}(ReadOnlySpan{byte})"/>,
-    /// which remains the span-based compatibility surface for existing adapters.
+    /// which is the span-based contract used by existing adapters.
     /// Implementations must consume the memory synchronously and must not retain it.
     /// </remarks>
     public interface INetFrameSerializer

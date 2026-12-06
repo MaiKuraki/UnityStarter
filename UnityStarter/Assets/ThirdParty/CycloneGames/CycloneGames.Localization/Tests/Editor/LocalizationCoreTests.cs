@@ -535,7 +535,12 @@ namespace CycloneGames.Localization.Tests.Editor
                 null,
                 null,
                 default,
-                new LocalizationResidentLimits(maxOwners: 2, maxTables: 8, maxEntries: 32, maxRetainedCharacters: 1024)));
+                new LocalizationResidentLimits(
+                    maxOwners: 2,
+                    maxTables: 8,
+                    maxEntries: 32,
+                    maxRetainedCharacters: 1024,
+                    maxCandidateNodes: LocalizationResidentLimits.DefaultMaxCandidateNodes)));
 
             StringTable manualString = CreateStringTable("ui", "en", Entry("title", "Start"));
             LocalizationCatalog catalog = CreateCatalog(
@@ -575,7 +580,12 @@ namespace CycloneGames.Localization.Tests.Editor
                 null,
                 null,
                 default,
-                new LocalizationResidentLimits(maxOwners: 8, maxTables: 8, maxEntries: 2, maxRetainedCharacters: 1024)));
+                new LocalizationResidentLimits(
+                    maxOwners: 8,
+                    maxTables: 8,
+                    maxEntries: 2,
+                    maxRetainedCharacters: 1024,
+                    maxCandidateNodes: LocalizationResidentLimits.DefaultMaxCandidateNodes)));
 
             Assert.That(entryLimited.RegisterStringTable(CreateStringTable("a", "en", Entry("k", "v"))), Is.True);
             Assert.That(entryLimited.TryRegisterCatalog(
@@ -604,7 +614,12 @@ namespace CycloneGames.Localization.Tests.Editor
                 null,
                 null,
                 default,
-                new LocalizationResidentLimits(maxOwners: 8, maxTables: 8, maxEntries: 8, maxRetainedCharacters: 10)));
+                new LocalizationResidentLimits(
+                    maxOwners: 8,
+                    maxTables: 8,
+                    maxEntries: 8,
+                    maxRetainedCharacters: 10,
+                    maxCandidateNodes: LocalizationResidentLimits.DefaultMaxCandidateNodes)));
             Assert.That(characterLimited.RegisterStringTable(
                 CreateStringTable("a", "en", Entry("k", "v"))), Is.True);
             Assert.That(characterLimited.TryRegisterCatalog(
@@ -637,7 +652,12 @@ namespace CycloneGames.Localization.Tests.Editor
                 null,
                 null,
                 default,
-                new LocalizationResidentLimits(maxOwners: 8, maxTables: 2, maxEntries: 32, maxRetainedCharacters: 1024)));
+                new LocalizationResidentLimits(
+                    maxOwners: 8,
+                    maxTables: 2,
+                    maxEntries: 32,
+                    maxRetainedCharacters: 1024,
+                    maxCandidateNodes: LocalizationResidentLimits.DefaultMaxCandidateNodes)));
             Assert.That(service.RegisterStringTable(CreateStringTable("manual", "en", Entry("k", "v"))), Is.True);
 
             LocalizationCatalog twoTableCatalog = CreateCatalog(
@@ -823,7 +843,7 @@ namespace CycloneGames.Localization.Tests.Editor
         }
 
         [Test]
-        public void ResidentLimitsClampAndLegacyConstructorsRemainDiscoverable()
+        public void ResidentLimitsClampAndExposeOnlyTheCurrentConstructor()
         {
             var clamped = new LocalizationResidentLimits(
                 int.MaxValue,
@@ -844,7 +864,7 @@ namespace CycloneGames.Localization.Tests.Editor
             Assert.That(typeof(LocalizationResidentLimits).GetConstructor(new[]
             {
                 typeof(int), typeof(int), typeof(long), typeof(long),
-            }), Is.Not.Null);
+            }), Is.Null);
             Assert.That(typeof(LocalizationResidentLimits).GetConstructor(new[]
             {
                 typeof(int), typeof(int), typeof(long), typeof(long), typeof(long),

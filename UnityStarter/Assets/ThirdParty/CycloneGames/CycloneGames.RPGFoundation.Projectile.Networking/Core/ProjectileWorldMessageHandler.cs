@@ -86,8 +86,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking
 
         public ProjectileWorld World => _world;
 
-        // ---------------------------------------------------------------- spawn counters
-
         /// <summary>Spawn messages that created a projectile.</summary>
         public long SpawnAcceptedCount => _spawnAcceptedCount;
 
@@ -103,8 +101,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking
         /// <summary>Spawn messages rejected because the world was full.</summary>
         public long SpawnRejectedCapacityCount => _spawnRejectedCapacityCount;
 
-        // ---------------------------------------------------------------- despawn counters
-
         /// <summary>Despawn messages that removed a live projectile.</summary>
         public long DespawnAcceptedCount => _despawnAcceptedCount;
 
@@ -113,8 +109,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking
 
         /// <summary>Despawn messages rejected as malformed.</summary>
         public long DespawnRejectedInvalidCount => _despawnRejectedInvalidCount;
-
-        // ---------------------------------------------------------------- correction counters
 
         /// <summary>Corrections applied in place (no flag in the hard-reset set).</summary>
         public long CorrectionAppliedCount => _correctionAppliedCount;
@@ -137,8 +131,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking
         /// <summary>Reset corrections rejected because the world was full.</summary>
         public long CorrectionCapacityRejectedCount => _correctionCapacityRejectedCount;
 
-        // ---------------------------------------------------------------- hit counters
-
         /// <summary>Hit messages delivered to the presentation receiver.</summary>
         public long HitForwardedCount => _hitForwardedCount;
 
@@ -147,8 +139,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking
 
         /// <summary>Hit messages dropped because no receiver was injected.</summary>
         public long HitDroppedNoReceiverCount => _hitDroppedNoReceiverCount;
-
-        // ---------------------------------------------------------------- spawn
 
         /// <summary>
         /// Creates the projectile described by an authoritative spawn message.
@@ -211,8 +201,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking
             return true;
         }
 
-        // ---------------------------------------------------------------- despawn
-
         /// <summary>
         /// Removes the projectile named by a despawn message. A despawn for an id that is already
         /// gone is counted as <see cref="DespawnAlreadyGoneCount"/> and returns false: that is the
@@ -235,8 +223,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking
             _despawnAcceptedCount++;
             return true;
         }
-
-        // ---------------------------------------------------------------- correction
 
         /// <summary>
         /// Applies an authoritative correction. The flag decides the mechanism:
@@ -314,8 +300,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking
                     return false;
             }
         }
-
-        // ---------------------------------------------------------------- hit
 
         /// <summary>
         /// Forwards a replicated hit to the presentation receiver. Does not read or write

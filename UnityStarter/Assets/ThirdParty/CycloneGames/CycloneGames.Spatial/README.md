@@ -1,36 +1,11 @@
 # CycloneGames.Spatial
 
-[English | 简体中文](README.SCH.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 Uniform spatial hash grid for Unity and plain C# hosts. A radius query visits only the cells the radius touches, so the
 cost follows the number of nearby elements instead of the total count.
 
-## Contents
-
-- [What this is](#what-this-is)
-- [Quick start](#quick-start)
-- [Cells, handles, layers](#cells-handles-layers)
-- [Queries](#queries)
-- [Tutorial](#tutorial)
-  - [1. Track entities and query around a point](#1-track-entities-and-query-around-a-point)
-  - [2. Find the nearest enemy](#2-find-the-nearest-enemy)
-  - [3. Move entities](#3-move-entities)
-  - [4. Rebuild once, query many times](#4-rebuild-once-query-many-times)
-  - [5. Pick a cell size](#5-pick-a-cell-size)
-  - [6. Large worlds](#6-large-worlds)
-- [Reference](#reference)
-  - [API](#api)
-  - [Capacity](#capacity)
-  - [Memory](#memory)
-  - [Complexity](#complexity)
-  - [Threading](#threading)
-  - [Allocation](#allocation)
-  - [Diagnostics](#diagnostics)
-  - [Limits](#limits)
-  - [Interfaces](#interfaces)
-- [Common mistakes](#common-mistakes)
-
-## What this is
+## Features
 
 The world is divided into uniform cells, and each cell keeps a chain of the elements in it. A radius query walks the
 cells the radius covers and tests the elements it finds there.
@@ -41,6 +16,12 @@ data rather than physics bodies, and when the same code has to run in a headless
 Do not use it for collision resolution, ray casts, or swept tests. Those belong to a narrow phase, yours or
 `CycloneGames.DeterministicMath`. It is also a poor fit below a few hundred elements, where a linear scan is faster and
 much easier to read.
+
+## Installation
+
+Add `"com.cyclone-games.spatial": "1.0.0"` to the consuming package and
+reference `CycloneGames.Spatial.Core` from the caller's asmdef. The Core
+assembly has no engine reference and no package dependency.
 
 ## Quick start
 
@@ -65,17 +46,17 @@ grid.Dispose();
 
 The query writes into a buffer you own. Removal takes the handle that insert returned.
 
-## Cells, handles, layers
+## Core concepts
 
-**Cells.** `GridSettings` holds the cell size and the world origin. A position maps to a cell with
+`GridSettings` holds the cell size and the world origin. A position maps to a cell with
 `floor((position - origin) / cellSize)`. Floor, not truncation, so -0.5 belongs to cell -1.
 
-**Handles.** `SpatialHandle` is a 16-byte value returned by `TryInsert` and used by `TryUpdate`, `TryRemove` and
+`SpatialHandle` is returned by `TryInsert` and used by `TryUpdate`, `TryRemove` and
 `TryGetPosition`. It stops working when the element is removed, and it does not start working again when the slot is
 reused, because each reuse advances a 64-bit generation. A stale handle returns `false`. Keep the handle next to
 whatever owns the entity.
 
-**Layers.** Each element carries 32 layer bits. Queries match them with a bitwise AND.
+Each element carries 32 layer bits. Queries match them with a bitwise AND.
 
 ```csharp
 const uint Enemies = 1u << 0;
@@ -104,7 +85,7 @@ allocate.
 `QueryNearest` fills a second buffer with squared distances. Squared distance avoids a square root and sorts the same
 way as distance.
 
-## Tutorial
+## Progressive tutorials
 
 ### 1. Track entities and query around a point
 
@@ -230,7 +211,7 @@ sector with a local origin.
 `SpatialSnapshot` has a fixed span of ±1 048 576 cells per axis, about ±2 097 km at a 2 m cell. `Build` throws past it
 rather than mis-indexing. The mutable grid uses 32-bit cell indices and does not reach a limit in practice.
 
-## Reference
+## API reference
 
 ### API
 
@@ -273,23 +254,10 @@ it cannot shrink below the highest slot ever used. Call `Clear` first if you nee
 
 ### Memory
 
-One flat array per per-element field, indexed by slot:
-
-| Array | Bytes per slot |
-| --- | --- |
-| payload | `sizeof(TItem)` (8 for a reference type) |
-| chain links and cell key | 20 |
-| position (xyz) | 12 |
-| generation, layer, state, free stack | 17 |
-| total | 49 + `sizeof(TItem)` |
-
-```
-slotBytes   = Capacity * (49 + sizeof(TItem))
-bucketBytes = BucketCapacity * 17
-```
-
-Capacities round up to powers of two, so budget for up to twice the slot count and about three and a half times the
-bucket count relative to the element count. 100 000 reference-typed elements in distinct cells land near 11.9 MB.
+The grid stores one flat array per element field and one bucket table. Memory is
+proportional to `Capacity`, `BucketCapacity`, and the size of `TItem`. Capacities
+round to powers of two. Measure the actual process in the target Unity Player;
+the source element count alone does not predict retained memory.
 
 `SpatialSnapshot` holds the same per-element arrays plus two more for the sorted key order. Its cell lookup is an
 open-addressed table of `int` sized to the next power of two at or above twice the occupied cell count, so it costs
@@ -351,7 +319,18 @@ clear. The grid implements both; the snapshot implements the read-only one.
 
 Where a method takes the interface, the call costs one dispatch. Where throughput matters, take the concrete type.
 
-## Common mistakes
+## Validation
+
+Run the package EditMode assembly in Unity `2022.3.62f3`:
+
+```text
+<UnityEditor> -batchmode -nographics -projectPath <repo-root>/UnityStarter -runTests -testPlatform EditMode -assemblyNames CycloneGames.Spatial.Tests.Editor -testResults <result-path>
+```
+
+The suite covers insertion, capacity, queries, snapshots, diagnostics, thread
+assertions, and allocation evidence.
+
+## Diagnostics and limitations
 
 | Symptom | Cause |
 | --- | --- |

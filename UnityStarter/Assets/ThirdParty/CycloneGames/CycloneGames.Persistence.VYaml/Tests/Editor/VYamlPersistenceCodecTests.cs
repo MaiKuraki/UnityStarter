@@ -13,7 +13,7 @@ namespace CycloneGames.Persistence.Tests.VYaml
     public sealed class VYamlPersistenceCodecTests
     {
         [Test]
-        public void Codec_UsesStableVersionedIdentifier()
+        public void Codec_UsesStableFormatIdentifier()
         {
             var codec = new VYamlPersistenceCodec<YamlClassContract>(
                 GeneratedResolver.Instance);

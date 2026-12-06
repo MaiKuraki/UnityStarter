@@ -1,6 +1,6 @@
 using System;
 using System.Diagnostics;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 using NUnit.Framework;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -19,7 +19,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
    /// <para>
    /// The heap-trend check proves there is no <b>net</b> managed heap growth across the measured loop;
    /// it is not an exact allocation counter. Editor Mono returns 0 from
-   /// <c>GC.GetAllocatedBytesForCurrentThread()</c>, so that API cannot be used as allocation evidence.
+    /// <c>GC.GetAllocatedBytesForCurrentThread()</c>, so that API cannot provide an allocation measurement.
    /// </para>
    /// </remarks>
    public sealed class UnityObjectIdContractTests

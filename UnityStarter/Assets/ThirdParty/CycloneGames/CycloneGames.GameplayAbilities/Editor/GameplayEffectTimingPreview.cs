@@ -5,9 +5,8 @@ using UnityEngine;
 namespace CycloneGames.GameplayAbilities.Editor
 {
     /// <summary>
-    /// Renders the periodic execution schedule of a GameplayEffect definition in the Inspector.
-    /// The numbers come from Runtime.GameplayEffectPeriodSchedule, so the preview cannot drift away
-    /// from ActiveGameplayEffect.Tick.
+    /// Renders the periodic execution schedule using the same Runtime.GameplayEffectPeriodSchedule
+    /// calculation consumed by ActiveGameplayEffect.Tick.
     /// </summary>
     internal static class GameplayEffectTimingPreview
     {
@@ -96,8 +95,8 @@ namespace CycloneGames.GameplayAbilities.Editor
         }
 
         /// <summary>
-        /// The schedule describes a single uninterrupted application. Ongoing requirements and stacking
-        /// change the runtime outcome, so say so instead of letting the preview read as a guarantee.
+        /// The preview describes one uninterrupted application; ongoing requirements and stacking can
+        /// change the runtime outcome.
         /// </summary>
         private static string BuildCaveat(bool hasOngoingRequirements, bool hasStacking)
         {

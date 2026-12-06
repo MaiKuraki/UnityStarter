@@ -300,7 +300,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             {
                 graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
                 graph.Commit(At(0d, 0L));
-                Assert.IsTrue(graph.SeekPlayback(key, time));
+                Assert.IsTrue(graph.SeekPlayback(key, time).Succeeded());
                 graph.Commit(At(1d, 1L));
 
                 Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, buffer));

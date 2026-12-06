@@ -1,35 +1,13 @@
 # CycloneGames.DeviceFeedback
 
-[English | 简体中文](README.SCH.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 Device feedback controls hardware output: vibration on a phone, rumble motors on
 a gamepad, and RGB light on a controller or keyboard. This package provides one
 set of contracts for those outputs, platform implementations for mobile haptics,
 and injectable backends for controller hardware.
 
-## Table of contents
-
-- [Overview](#overview)
-- [Getting started](#getting-started)
-- [Core concepts](#core-concepts)
-- [Architecture](#architecture)
-- [Service contracts](#service-contracts)
-- [Playing feedback](#playing-feedback)
-- [Dependency injection](#dependency-injection)
-- [Low-latency playback](#low-latency-playback)
-- [Cross-thread submission](#cross-thread-submission)
-- [Capability and lifecycle](#capability-and-lifecycle)
-- [Admission, limits and diagnostics](#admission-limits-and-diagnostics)
-- [Performance and memory](#performance-and-memory)
-- [Threading](#threading)
-- [Platform and AOT](#platform-and-aot)
-- [Authoring](#authoring)
-- [Error handling](#error-handling)
-- [Validation](#validation)
-- [Extending](#extending)
-- [References](#references)
-
-## Overview
+## Features
 
 Three services cover the three output families:
 
@@ -57,7 +35,7 @@ Mobile routes are selected at runtime:
 | WebGL | `navigator.vibrate` |
 | Editor and desktop | No hardware route; calls are refused by admission |
 
-## Getting started
+## Installation
 
 ### Requirements
 
@@ -65,6 +43,8 @@ Unity 2022.3 or newer. Read the exact editor version from
 `UnityStarter/ProjectSettings/ProjectVersion.txt` in this repository. The runtime
 assembly is `CycloneGames.DeviceFeedback.Runtime`; add it to your asmdef
 references.
+
+## Quick start
 
 ### First haptic
 
@@ -100,7 +80,7 @@ if (result.IsRejected)
 
 `FeedbackStatus` covers accepted, degraded, invalid input, capacity, inactive,
 unavailable, disposed, unsupported, native failure and thread affinity. See
-[Admission, limits and diagnostics](#admission-limits-and-diagnostics).
+[Diagnostics and limits](#diagnostics-and-limits).
 
 ## Core concepts
 
@@ -141,7 +121,7 @@ instances.
 `SupportsCoreHaptics`, `SupportsPattern`, `SupportsContinuousModulation` and
 `PlatformApiLevel`.
 
-## Architecture
+## Module layout and data flow
 
 ### Directory layout
 
@@ -262,7 +242,7 @@ output.
 The `ownsBackend` constructor flag controls whether the service disposes the
 backend. Set it to `false` when a composition root owns the backend.
 
-## Playing feedback
+## Progressive workflows
 
 ### Direct playback
 
@@ -488,7 +468,7 @@ that slot to the next drain. `FeedbackCommandKind` covers `Play`, `PlayPreset`,
 `FeedbackCommand` holds value fields and an optional `HapticClipSnapshot`. It
 contains no closures, delegates or Unity objects.
 
-## Capability and lifecycle
+## Lifecycle and capability
 
 ```csharp
 DeviceCapability capability = service.Capability;
@@ -511,7 +491,7 @@ service.RefreshCapabilities();
 `HasVibrator` reports `SupportsHaptics`. On iOS, capability detection checks
 Core Haptics first and falls back to the device class.
 
-## Admission, limits and diagnostics
+## Diagnostics and limits
 
 ### Limits
 
@@ -553,7 +533,7 @@ instance.
 hold a service instance. It is disabled by default. Set
 `GlobalAggregationEnabled = true` to enable it; call `Reset()` to clear it.
 
-## Performance and memory
+## Capacity and resource ownership
 
 | Property | Design |
 | --- | --- |
@@ -566,15 +546,14 @@ hold a service instance. It is disabled by default. Set
 | Presets | Static readonly payload table |
 | Diagnostics | Plain fields per instance; atomic operations only in the optional global aggregate |
 
-Steady-state playback allocates no managed buffers. Android JNI calls still
-create `AndroidJavaObject` wrappers per native dispatch; that cost belongs to the
-Unity platform boundary. iOS and WebGL steady-state paths allocate no managed
-memory after initialization.
+The service reuses its scratch buffers and exact-length array cache. Android JNI
+calls still create `AndroidJavaObject` wrappers per native dispatch; that cost
+belongs to the Unity platform boundary.
 
 The one-time bake of a clip allocates its snapshot arrays. This is a fixed cost
 per baked clip, independent of how often the clip plays.
 
-## Threading
+## Threading and ownership
 
 Each service is owner-thread confined. The first call records the owner thread;
 later calls from that thread proceed with one volatile read. Synchronous calls
@@ -632,7 +611,7 @@ becomes a zero-amplitude waveform segment on Android.
 warns when the event count exceeds the default admission limit. It edits through
 `SerializedObject`, so Undo, multi-object editing and Prefab overrides work.
 
-## Error handling
+## Errors and recovery
 
 | Status | Cause | Action |
 | --- | --- | --- |

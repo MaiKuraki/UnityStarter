@@ -23,10 +23,6 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
     {
         private const float DeltaTime = 1f / 60f;
 
-        // ---------------------------------------------------------------------
-        // 1. Aggregation formula oracle sweep
-        // ---------------------------------------------------------------------
-
         [Test]
         public void AggregationFormula_OracleSweep_OperationChannelStackBase()
         {
@@ -176,10 +172,6 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             }
         }
 
-        // ---------------------------------------------------------------------
-        // 2. Cross-feature: inhibition gates aggregation
-        // ---------------------------------------------------------------------
-
         [Test]
         public void Inhibition_TagRequirementTransitions_GateAggregatedValue()
         {
@@ -231,10 +223,6 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                 asc.Dispose();
             }
         }
-
-        // ---------------------------------------------------------------------
-        // 3. Boundary / hostile inputs
-        // ---------------------------------------------------------------------
 
         [Test]
         public void Boundary_InvalidDeltaTime_Rejected()
@@ -302,10 +290,6 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             }
         }
 
-        // ---------------------------------------------------------------------
-        // 4. Reentrancy: apply from inside an observer callback
-        // ---------------------------------------------------------------------
-
         [Test]
         public void Reentrancy_ApplyInsideObserverCallback_RemainsControlled()
         {
@@ -360,10 +344,6 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             }
         }
 
-        // ---------------------------------------------------------------------
-        // 5. Performance sweep: effect count x dirty attribute count
-        // ---------------------------------------------------------------------
-
         [Test]
         public void PerformanceSweep_EffectCountByDirtyCount_LinearAndZeroAlloc()
         {
@@ -386,24 +366,30 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                         }
 
                         GASAggregationProbe.Reset();
-                        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
                         long totalTicks = 0;
-                        for (int t = 0; t < ticks; t++)
-                        {
-                            long start = Stopwatch.GetTimestamp();
-                            for (int e = 0; e < entitiesList.Count; e++) entitiesList[e].Asc.Tick(DeltaTime, isServer: true);
-                            totalTicks += Stopwatch.GetTimestamp() - start;
-                        }
-                        long allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+                        GASAllocationProbe.AssertNoAllocation(
+                            () =>
+                            {
+                                for (int t = 0; t < ticks; t++)
+                                {
+                                    long start = Stopwatch.GetTimestamp();
+                                    for (int e = 0; e < entitiesList.Count; e++)
+                                    {
+                                        entitiesList[e].Asc.Tick(DeltaTime, isServer: true);
+                                    }
+
+                                    totalTicks += Stopwatch.GetTimestamp() - start;
+                                }
+                            },
+                            $"Steady-state sweep must not allocate (effects={effectCount} dirty={dirtyCount}).");
                         double perTickMs = totalTicks * 1000.0 / Stopwatch.Frequency / ticks;
 
                         long expectedHits = (long)entities * dirtyCount * (effectCount / 16) * ticks;
                         report.AppendLine(
-                            $"  effects={effectCount,3} dirty={dirtyCount,3} perTick={perTickMs:F3}ms hits={GASAggregationProbe.ModifierHits} (expected {expectedHits}) alloc={allocated}");
+                            $"  effects={effectCount,3} dirty={dirtyCount,3} perTick={perTickMs:F3}ms hits={GASAggregationProbe.ModifierHits} (expected {expectedHits})");
 
                         Assert.That(GASAggregationProbe.ModifierHits, Is.EqualTo(expectedHits),
                             $"Hit accounting mismatch at effects={effectCount} dirty={dirtyCount}.");
-                        GASAllocationProbe.AssertNoMeasuredAllocation(allocated, $"Steady-state sweep must not allocate (effects={effectCount} dirty={dirtyCount}).");
                     }
                     finally
                     {
@@ -414,10 +400,6 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
 
             UnityEngine.Debug.Log($"[Permutation][Sweep] effectCount x dirtyCount grid (entities={entities}, ticks={ticks}):\n{report}");
         }
-
-        // ---------------------------------------------------------------------
-        // Harness
-        // ---------------------------------------------------------------------
 
         private static GameplayEffect BuildStackingEffect(string name, ModifierInfo modifier, int stackLimit)
         {

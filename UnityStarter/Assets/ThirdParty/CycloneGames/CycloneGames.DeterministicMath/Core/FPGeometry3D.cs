@@ -8,7 +8,6 @@ namespace CycloneGames.DeterministicMath
     /// </summary>
     public static class FPGeometry3D
     {
-        // ---- Sphere ----
 
         /// <summary>Sphere vs point containment.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -63,7 +62,6 @@ namespace CycloneGames.DeterministicMath
             return FPGeometryUtility.TrySolveRayQuadratic(directionSqr, halfB, c, out t);
         }
 
-        // ---- AABB ----
 
         /// <summary>AABB vs point containment.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -130,7 +128,6 @@ namespace CycloneGames.DeterministicMath
             return true;
         }
 
-        // ---- OBB (Separating Axis Theorem) ----
 
         /// <summary>
         /// Tries to intersect a ray with an OBB using checked coordinate translation. A hit parameter satisfies
@@ -529,7 +526,6 @@ namespace CycloneGames.DeterministicMath
                    (middle >> FPInt64.FractionalBits);
         }
 
-        // ---- Closest Point ----
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static FPVector3 ClosestPointOnAABB(FPAABB3D b, FPVector3 p) =>

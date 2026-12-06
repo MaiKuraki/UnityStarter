@@ -7,9 +7,9 @@ namespace CycloneGames.Factory.Tests.Performance
     /// <summary>
     /// Deterministic invariant guard for pool ownership tracking.
     /// <para>
-    /// The ownership set introduced to make duplicate detection O(1) adds exactly one new failure mode:
-    /// drift between the set and the pool's own accounting, which would silently retain references and leak
-    /// memory. The set has a single insertion point (<c>CreateNewItem</c>) and a single removal point
+    /// The ownership set makes duplicate detection O(1). Its failure mode is drift between the set and
+    /// the pool's own accounting, which could silently retain references and leak memory. The set has one
+    /// insertion point (<c>CreateNewItem</c>) and one removal point
     /// (<c>TryDestroyOwnedItem</c>, which every teardown path funnels through), so the drift risk is
     /// bounded - and this suite checks that it stays bounded after every single operation.
     /// </para>

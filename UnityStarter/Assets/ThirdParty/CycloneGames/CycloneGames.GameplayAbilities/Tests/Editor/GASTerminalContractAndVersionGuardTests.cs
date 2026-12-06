@@ -531,7 +531,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             task.OnCancel = () =>
             {
                 callbackCount++;
-                Assert.Throws<InvalidOperationException>(() => ability.NewAbilityTask<LifecycleTickTask>());
+                Assert.Throws<InvalidOperationException>(() => ability.CreateAbilityTask<LifecycleTickTask>());
             };
             task.Activate();
 
@@ -671,12 +671,12 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             var asc = new AbilitySystemComponent(null, GASAbilitySystemRuntimeOptions.RuntimeOnly);
             GameplayAbilitySpec spec = asc.GrantAbility(new TargetingTestAbility());
             GameplayAbility ability = spec.GetPrimaryInstance();
-            ReentrantActivateTask task = ability.NewAbilityTask<ReentrantActivateTask>();
+            ReentrantActivateTask task = ability.CreateAbilityTask<ReentrantActivateTask>();
             ReentrantActivateTask replacement = null;
             task.Callback = () =>
             {
                 task.EndTask();
-                replacement = ability.NewAbilityTask<ReentrantActivateTask>();
+                replacement = ability.CreateAbilityTask<ReentrantActivateTask>();
                 replacement.Activate();
                 throw new InvalidOperationException("Expected activation callback failure.");
             };
@@ -768,7 +768,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
         {
             var asc = new AbilitySystemComponent(null, GASAbilitySystemRuntimeOptions.RuntimeOnly);
             GameplayAbilitySpec spec = asc.GrantAbility(new TargetingTestAbility());
-            ReentrantDestroyTask task = spec.GetPrimaryInstance().NewAbilityTask<ReentrantDestroyTask>();
+            ReentrantDestroyTask task = spec.GetPrimaryInstance().CreateAbilityTask<ReentrantDestroyTask>();
             task.Activate();
 
             Assert.DoesNotThrow(task.EndTask);
@@ -781,7 +781,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
         }
 
         [Test]
-        public void NewAbilityTask_ReentrantInitializationKeepsReplacementIdentityIsolated()
+        public void CreateAbilityTask_ReentrantInitializationKeepsReplacementIdentityIsolated()
         {
             var asc = new AbilitySystemComponent(null, GASAbilitySystemRuntimeOptions.RuntimeOnly);
             GameplayAbilitySpec spec = asc.GrantAbility(new TargetingTestAbility());
@@ -790,7 +790,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             ReentrantInitTask.ReenterOnNextInitialization = true;
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
-                () => ability.NewAbilityTask<ReentrantInitTask>());
+                () => ability.CreateAbilityTask<ReentrantInitTask>());
 
             ReentrantInitTask replacement = ReentrantInitTask.Replacement;
             Assert.That(replacement, Is.Not.SameAs(ReentrantInitTask.OriginalLease));
@@ -967,6 +967,31 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             Assert.That(builder.AttributeStructureDirty, Is.False);
         }
 
+        [Test]
+        public void AbilityTaskFactory_UsesCreationVerb()
+        {
+            System.Reflection.BindingFlags publicInstance =
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+
+            Assert.That(typeof(GameplayAbility).GetMethod("CreateAbilityTask", publicInstance), Is.Not.Null);
+            Assert.That(typeof(GameplayAbility).GetMethod("New" + "AbilityTask", publicInstance), Is.Null);
+        }
+
+        [Test]
+        public void PredictedAttributeChange_NamesPreChangeValue()
+        {
+            Type changeType = typeof(GASAbilitySystemState).Assembly.GetType(
+                "CycloneGames.GameplayAbilities.Core.GASPredictedAttributeChange");
+            Assert.That(changeType, Is.Not.Null);
+
+            System.Reflection.BindingFlags publicInstance =
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+            Assert.That(changeType.GetField("PreviousBaseValueRaw", publicInstance), Is.Not.Null);
+            Assert.That(changeType.GetProperty("PreviousBaseValue", publicInstance), Is.Not.Null);
+            Assert.That(changeType.GetField("Old" + "BaseValueRaw", publicInstance), Is.Null);
+            Assert.That(changeType.GetProperty("Old" + "BaseValue", publicInstance), Is.Null);
+        }
+
         private static void InvokeAllowingExpectedTerminalFailure(Action action)
         {
             try
@@ -1028,7 +1053,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
 
         private static LifecycleTickTask CreateTickTask(GameplayAbility ability)
         {
-            LifecycleTickTask task = ability.NewAbilityTask<LifecycleTickTask>();
+            LifecycleTickTask task = ability.CreateAbilityTask<LifecycleTickTask>();
             task.Activate();
             return task;
         }
@@ -1113,7 +1138,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                 ReenterOnNextInitialization = false;
                 OriginalLease = this;
                 EndTask();
-                Replacement = ability.NewAbilityTask<ReentrantInitTask>();
+                Replacement = ability.CreateAbilityTask<ReentrantInitTask>();
             }
 
             protected override void OnActivate()

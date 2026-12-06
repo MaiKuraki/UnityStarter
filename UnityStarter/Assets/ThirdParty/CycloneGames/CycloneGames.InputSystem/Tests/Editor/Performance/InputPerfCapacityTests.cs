@@ -39,10 +39,12 @@ namespace CycloneGames.InputSystem.Tests.Editor
 
                     var manager = new InputManager(PerfScenarioBuilder.BuildLimits());
                     string outcome;
+                    bool reachedValidationLimit = false;
                     try
                     {
                         InputManagerInitializationResult result = manager.InitializeWithResult(yaml);
                         outcome = result.IsSuccess ? "accepted" : "rejected:" + result.Status;
+                        reachedValidationLimit = !result.IsSuccess;
                         if (result.IsSuccess) largestAccepted = actionsPerContext;
                     }
                     catch (Exception exception)
@@ -69,6 +71,10 @@ namespace CycloneGames.InputSystem.Tests.Editor
                             outcome,
                             "absoluteActionLimit=" + InputConfigurationLimits.AbsoluteMaxTotalActionsPerPlayer
                         });
+
+                    // Validation limits are monotonic in actionsPerContext: once this player count is
+                    // rejected, larger YAML documents for the same count cannot become accepted.
+                    if (reachedValidationLimit) break;
                 }
 
                 PerfOutput.Log(

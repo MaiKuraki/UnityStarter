@@ -2,7 +2,7 @@
 
 [Simplified Chinese](README.SCH.md)
 
-## Overview
+## Features
 
 This package connects GameplayFramework Actors to CycloneGames GameplayAbilities without adding a GameplayAbilities dependency to the GameplayFramework Runtime assembly. It defines a provider contract and focused composition helpers for resolving an `AbilitySystemComponent` and initializing its owner/avatar information.
 
@@ -17,6 +17,10 @@ The package does not create, tick, reset, or dispose an ability system. Those re
 
 The package declares direct UPM dependencies on GameplayFramework and GameplayAbilities. The Runtime assembly is `autoReferenced: false`; a project assembly that calls the bridge must reference it explicitly.
 
+## Core Concepts
+
+`IAbilitySystemProvider` exposes an existing `AbilitySystemComponent`. The Actor and provider do not take ownership of that component. This bridge resolves the provider and initializes ability actor information; the application composition root keeps ownership of component creation, Tick, reset, and disposal.
+
 ## Installation
 
 ### UPM
@@ -27,11 +31,11 @@ Install `com.cyclone-games.gameplay-framework-gameplay-abilities`. Package Manag
 
 Place this package, `CycloneGames.GameplayFramework`, and `CycloneGames.GameplayAbilities` under the project's Assets tree. Direct asmdef references activate the integration when those package roots are present. No PlayerSettings symbol or generated capability file is used.
 
-## Providing an Ability System
+## Quick Start
 
 Implement `IAbilitySystemProvider` on an Actor subclass or on a component attached to the same GameObject:
 
-~~~csharp
+```csharp
 public sealed class AbilitySystemProvider : MonoBehaviour, IAbilitySystemProvider
 {
     public AbilitySystemComponent AbilitySystem { get; private set; }
@@ -41,16 +45,16 @@ public sealed class AbilitySystemProvider : MonoBehaviour, IAbilitySystemProvide
         AbilitySystem = abilitySystem;
     }
 }
-~~~
+```
 
 Resolve and initialize the relationship during composition or Actor startup:
 
-~~~csharp
+```csharp
 if (!actor.InitializeAbilityActorInfo())
 {
     // The Actor has no initialized IAbilitySystemProvider.
 }
-~~~
+```
 
 Without overrides, the helper uses `Actor.GetOwner()` when available, falls back to the Actor as owner, and uses the Actor as avatar. The overload accepting owner and avatar Actors allows an application to model persistent owner and replaceable avatar objects explicitly.
 

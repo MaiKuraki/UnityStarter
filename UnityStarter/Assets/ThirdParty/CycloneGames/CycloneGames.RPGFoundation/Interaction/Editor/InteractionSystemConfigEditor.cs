@@ -3,7 +3,7 @@ using UnityEngine;
 using CycloneGames.Logging;
 using CycloneGames.RPGFoundation.Interaction.Runtime;
 using CycloneGames.RPGFoundation.Interaction.Core;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.RPGFoundation.Interaction.Editor
 {

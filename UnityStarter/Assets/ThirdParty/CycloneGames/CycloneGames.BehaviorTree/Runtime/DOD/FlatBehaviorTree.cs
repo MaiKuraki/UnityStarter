@@ -5,7 +5,7 @@ namespace CycloneGames.BehaviorTree.Runtime.DOD
 {
     /// <summary>
     /// Node type enum for Burst-compatible dispatch.
-    /// Each type maps to a fixed execution pattern — no virtual calls.
+    /// Each type maps to a fixed execution pattern with no virtual calls.
     /// </summary>
     public enum FlatNodeType : byte
     {

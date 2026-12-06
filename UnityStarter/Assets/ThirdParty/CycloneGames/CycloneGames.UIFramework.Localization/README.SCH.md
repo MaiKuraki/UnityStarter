@@ -11,12 +11,14 @@ CycloneGames.UIFramework.Localization 是可选的 companion 模块，负责把 
 - [CycloneGames.UIFramework.Localization](#cyclonegamesuiframeworklocalization)
   - [目录](#目录)
   - [概述](#概述)
-  - [核心类型](#核心类型)
-  - [快速上手](#快速上手)
-  - [本地化后端](#本地化后端)
+  - [安装与依赖](#安装与依赖)
+  - [核心概念](#核心概念)
+  - [快速开始](#快速开始)
+  - [工作流：本地化后端](#工作流本地化后端)
   - [文本后端](#文本后端)
   - [TextMeshPro 分层](#textmeshpro-分层)
   - [线程与生命周期](#线程与生命周期)
+  - [验证](#验证)
   - [移除](#移除)
   - [故障排查](#故障排查)
 
@@ -24,7 +26,7 @@ CycloneGames.UIFramework.Localization 是可选的 companion 模块，负责把 
 
 `LocalizationWindowBinder` 是一个 `IUIWindowBinder`。它对已实例化的窗口层级只扫描一次，按层级顺序绑定所有 `ILocalizationBindingTarget`，任一绑定失败时按逆序回滚，窗口关闭时同样按逆序解绑。绑定完成后语言切换不会重新扫描层级，已绑定的目标自行响应语言变更。
 
-`UILocaleLayout` 是一个 `ILocalizationBindingTarget`，它把按语言区分的几何与排版快照存放在预制体旁，并在提交的语言变更时应用。因为 `TrackedElement.Text` 是 `TMP_Text`，它依赖 TextMeshPro。详见[本地化界面布局](Documents~/LocalizedLayouts.SCH.md)。
+`UILocaleLayout` 是一个 `ILocalizationBindingTarget`，它把按语言区分的几何与排版快照存放在预制体旁，并在提交的语言变更时应用。因为 `TrackedElement.Text` 是 `TMP_Text`，它依赖 TextMeshPro。详见[本地化界面布局](Documentation~/LocalizedLayouts.SCH.md)。
 
 ```mermaid
 flowchart LR
@@ -36,7 +38,15 @@ flowchart LR
     Targets --> Layout["UILocaleLayout（仅 TextMeshPro）"]
 ```
 
-## 核心类型
+## 安装与依赖
+
+包 ID 为 `com.cyclone-games.ui-framework-localization`，目标 Unity 版本为 `2022.3`。依赖
+`com.cysharp.unitask` `2.5.11`、`com.cyclone-games.localization` `1.0.0`、
+`com.cyclone-games.logging` `1.0.0`、`com.cyclone-games.ui-framework` `1.0.0` 与
+`com.unity.ugui` `1.0.0`。本仓库中的包位于
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.UIFramework.Localization/`。
+
+## 核心概念
 
 | 类型 | 程序集 | 职责 |
 | --- | --- | --- |
@@ -48,7 +58,7 @@ flowchart LR
 | `UIFrameworkLocalizationLog` | Runtime | 绑定诊断使用的内部日志门面 |
 | `UIFrameworkLocalizationEditorLog` | Editor | 本地化编辑工具使用的内部日志门面 |
 
-## 快速上手
+## 快速开始
 
 在 Unity 主线程上创建 binder，并把它传给 `UIService`。本地化服务不必已经初始化，详见[线程与生命周期](#线程与生命周期)。
 
@@ -84,7 +94,7 @@ public sealed class GameUiBootstrap : MonoBehaviour
 
 不由 `UIService` 管理的独立 Canvas 可以改由产品层组合根直接绑定 `UILocaleLayout`，这条路径不需要窗口 binder。
 
-## 本地化后端
+## 工作流：本地化后端
 
 本模块消费 `CycloneGames.Localization.Core` 中的窄契约 `ILocalizationProvider`，从不引用
 `CycloneGames.Localization.Runtime`。因此替换本地化后端的项目不会把 CycloneGames 的实现拖进自己的程序集图。
@@ -103,7 +113,7 @@ public sealed class GameUiBootstrap : MonoBehaviour
 
 ## 文本后端
 
-一个项目完全可能同时存在多种文本组件技术。Unity 2023.2 与 Unity 6 上，TextMeshPro 被内置进 `com.unity.ugui`，无法移除；因此引入 UniText 这类第三方文本方案并不是替换 TextMeshPro，而是与之共存。
+一个项目可以同时使用多种文本组件技术。Unity 2023.2 与 Unity 6 上，TextMeshPro 被内置进 `com.unity.ugui`，无法移除；UniText 这类第三方文本方案会与 TextMeshPro 共存。
 
 本模块包含三个切片：
 
@@ -135,6 +145,12 @@ public sealed class GameUiBootstrap : MonoBehaviour
 binder 不要求本地化服务已经初始化。服务尚未初始化时，窗口照常打开，绑定会订阅 `ILocalizationService.Changed`，并在服务上报 `LocalizationChangeReason.Initialized` 时立即完成绑定。若窗口在初始化完成之前就关闭，它永远不会绑定，也不会泄漏订阅。请在主线程上初始化服务，否则绑定会保持挂起并记录一条错误，而不是从非属主线程去改组件。
 
 binder 参与 `UIService` 的开启事务。任一目标绑定失败时，已创建的绑定按逆序释放，开启操作整体中止。窗口关闭同样按逆序释放。
+
+## 验证
+
+在 Unity Test Runner 中运行
+`CycloneGames.UIFramework.Tests.Editor.Integrations.Localization`。测试覆盖 binder 回滚、
+Locale 变更、布局快照、Schema 0 迁移，以及 TextMeshPro capability 程序集可用时的布局行为。
 
 ## 移除
 

@@ -1,22 +1,10 @@
 # CycloneGames.Settings
 
-[English](README.md) | 简体中文
+[English](README.md) | [简体中文](README.SCH.md)
 
 `CycloneGames.Settings` 持有一个经过校验的内存设置值。每次修改都在隔离的 clone 上进行，提交前校验，提交后把隔离快照发布给观察者。Assembly 是纯 C#，不引用 `UnityEngine`。
 
-## 目录
-
-- [概述](#概述)
-- [Assembly](#assembly)
-- [快速上手](#快速上手)
-- [核心概念](#核心概念)
-- [公共 API](#公共-api)
-- [失败策略](#失败策略)
-- [内存与线程](#内存与线程)
-- [测试](#测试)
-- [问题排查](#问题排查)
-
-## 概述
+## 特性（Features）
 
 | 关注点 | 所有者 |
 | --- | --- |
@@ -27,7 +15,10 @@
 
 设置模型由 `ISettingsSchema<T>` 定义。`SettingsState<T>` 持有该类型的一个值，并且只通过 clone 暴露。
 
-## Assembly
+## 安装（Installation）
+
+在消费包的 `package.json` 中加入 `"com.cyclone-games.settings": "1.0.0"`，
+并在持有设置的 assembly 中引用 `CycloneGames.Settings.Core`。
 
 | Assembly | Package | 引用 | `autoReferenced` | `noEngineReferences` |
 | --- | --- | --- | --- | --- |
@@ -36,7 +27,7 @@
 
 在 consumer asmdef 中添加 `CycloneGames.Settings.Core`。测试 assembly 由 `UNITY_INCLUDE_TESTS` 门控。
 
-## 快速上手
+## 快速开始（Quick start）
 
 ### 第 1 步：定义模型与 schema
 
@@ -132,7 +123,7 @@ flowchart LR
 
 通知在完成操作的线程上同步执行。模块不向 Unity 主线程 marshal。可恢复的 observer 异常不会回滚提交、不会阻断后续 observer，并通过 `ObserverFailureCount` 与 `FirstObserverException` 报告。Observer 不得在同一个 state 上重入调用 `Snapshot`、`Update`、`ResetToDefaults` 或增删 `Changed` 订阅，这些会抛 `InvalidOperationException`；重入的 `TryApplyLoaded` 返回 `RevisionConflict`。
 
-## 公共 API
+## 工作流：更新、加载与重置（Workflow）
 
 ### `ISettingsSchema<T>`
 
@@ -166,7 +157,7 @@ flowchart LR
 
 默认构造的结果 struct 是 `Uninitialized`。Schema 或 callback 返回 `default` 会被当作契约违规拒绝。
 
-## 失败策略
+## 生命周期与失败策略
 
 | 情况 | 行为 |
 | --- | --- |
@@ -180,17 +171,23 @@ flowchart LR
 
 致命异常包括 `OutOfMemoryException`、`StackOverflowException`、`AccessViolationException`、`AppDomainUnloadedException`、`CannotUnloadAppDomainException`、`ThreadAbortException`、`BadImageFormatException`、`InvalidProgramException`。State 用一个原子 guard 拒绝重叠；它不是并发容器，也不排队。Composition owner 负责串行化操作。
 
-## 内存与线程
+## 线程与分配
 
 `Snapshot`、update 候选值、已提交的 class 值以及 observer 快照的分配量取决于 schema 的 clone 实现。不含引用对象的 struct 可以按值 clone 而不产生托管分配。订阅与取消订阅会分配替换用 handler array；通知遍历稳定的数组。通知复杂度与 observer 数量线性相关，并为每个 observer clone 一次。
 
 模块不使用 reflection、运行时代码生成、LINQ、service location、worker thread 或 Unity object 查找。需要内存上限的产品通过 schema 在提交候选值之前执行模型相关的约束。
 
-## 测试
+## 验证（Validation）
 
 `CycloneGames.Settings.Tests.Core` 覆盖默认值非法、class 与 struct 的 clone 隔离、callback 与校验回滚、提交后的 observer warning、reset、带 revision 检查的加载提交、过期候选值拒绝、重入拒绝以及 revision 推进。
 
-## 问题排查
+从 Unity Test Runner 运行该测试 assembly：
+
+```text
+<UnityEditor> -batchmode -nographics -projectPath <repo-root>/UnityStarter -runTests -testPlatform EditMode -assemblyNames CycloneGames.Settings.Tests.Core -testResults <result-path>
+```
+
+## 诊断与限制
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |

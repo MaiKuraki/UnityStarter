@@ -338,16 +338,22 @@ namespace CycloneGames.Utility.Tests.Editor
                 registry.TryGetLocalTransform("Key.63", out _);
             }
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 4_096; i++)
+            bool measurable = AllocationCounterProbe.TryMeasure(() =>
             {
-                registry.TryGetTransform("Key.0", out Transform _);
-                registry.TryGetTransform(hash, out Transform _);
-                registry.TryGetLocalTransform("Key.32", out Transform _);
+                for (int i = 0; i < 4_096; i++)
+                {
+                    registry.TryGetTransform("Key.0", out Transform _);
+                    registry.TryGetTransform(hash, out Transform _);
+                    registry.TryGetLocalTransform("Key.32", out Transform _);
+                }
+            }, out long allocationCount);
+
+            if (!measurable)
+            {
+                Assert.Ignore("Unity GC.Alloc did not observe a known allocation on this host.");
             }
 
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.That(allocated, Is.Zero, "Built-index lookups must not allocate managed memory.");
+            Assert.That(allocationCount, Is.Zero, "Built-index lookups must not allocate managed memory.");
         }
 
         [Test]
@@ -553,7 +559,7 @@ namespace CycloneGames.Utility.Tests.Editor
         {
             // A single flat registry, no nested registries: two differently-named children ("LeftArm", "RightArm")
             // each owning a node called "Hand". The short key collides, so the qualified alias is the only form that
-            // can keep the second grandchild addressable -- it must not be discarded along with the duplicate primary.
+            // can keep the second grandchild addressable: it must not be discarded along with the duplicate primary.
             GameObject root = CreateRoot("RigRegistry");
             TransformKeyRegistry registry = root.AddComponent<TransformKeyRegistry>();
             SetKeyPathMode(registry, RegistryKeyPathMode.LeafThenPath);
@@ -582,7 +588,7 @@ namespace CycloneGames.Utility.Tests.Editor
             Assert.That(registry.TryGetTransform("LeftArm/Hand", out Transform leftResolved), Is.True);
             Assert.That(leftResolved, Is.SameAs(leftHand));
 
-            // The regression: the right grandchild shares the bare name, so only its path can address it.
+            // The right grandchild shares the bare name, so only its path can address it.
             Assert.That(registry.TryGetTransform("RightArm/Hand", out Transform rightResolved), Is.True);
             Assert.That(rightResolved, Is.SameAs(rightHand));
 
@@ -872,18 +878,24 @@ namespace CycloneGames.Utility.Tests.Editor
                 rootRegistry.TryGetTransform("NestedRegistry/Node0", out _);
             }
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 4_096; i++)
+            bool measurable = AllocationCounterProbe.TryMeasure(() =>
             {
-                // The leaf probe, the chain-qualified hit, and a miss that walks every descendant must all stay
-                // allocation-free; the strip helper must not allocate a trimmed string on the miss path.
-                rootRegistry.TryGetTransform("Node0", out Transform _);
-                rootRegistry.TryGetTransform("NestedRegistry/Node15", out Transform _);
-                rootRegistry.TryGetTransform("Absent", out Transform _);
+                for (int i = 0; i < 4_096; i++)
+                {
+                    // The leaf probe, the chain-qualified hit, and a miss that walks every descendant must all stay
+                    // allocation-free; the strip helper must not allocate a trimmed string on the miss path.
+                    rootRegistry.TryGetTransform("Node0", out Transform _);
+                    rootRegistry.TryGetTransform("NestedRegistry/Node15", out Transform _);
+                    rootRegistry.TryGetTransform("Absent", out Transform _);
+                }
+            }, out long allocationCount);
+
+            if (!measurable)
+            {
+                Assert.Ignore("Unity GC.Alloc did not observe a known allocation on this host.");
             }
 
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.That(allocated, Is.Zero, "Path-mode lookups must not allocate managed memory after a build.");
+            Assert.That(allocationCount, Is.Zero, "Path-mode lookups must not allocate managed memory after a build.");
         }
 
         [Test]
@@ -947,15 +959,14 @@ namespace CycloneGames.Utility.Tests.Editor
         [Test]
         public void PathMode_DeepChainBuildStaysLinearInEntryCount()
         {
-            // Regression: composing the prefix walked the ancestor chain once per entry, which made a deep chain
-            // quadratic (512 levels cost ~125 ms). The memo must keep the growth near linear, so doubling the
-            // depth must not quadruple the build.
+            // Prefix composition must not walk the ancestor chain once per entry. The memo keeps
+            // build growth near linear, so doubling depth must not quadruple the build.
             const int shallowDepth = 128;
             const int deepDepth = 256;
             double shallowMs = MeasurePathModeChainBuild(shallowDepth);
             double deepMs = MeasurePathModeChainBuild(deepDepth);
 
-            // Linear would be ~2x; the old quadratic behaviour produced ~4x. Allow generous headroom for a noisy
+            // Linear growth is about 2x when depth doubles. Allow headroom for a noisy
             // shared CI machine while still failing loudly if the memo is removed.
             double growth = deepMs / Math.Max(shallowMs, 0.0001);
             Assert.That(
@@ -1055,10 +1066,18 @@ namespace CycloneGames.Utility.Tests.Editor
                 registry.BuildIndex();
                 registry.Invalidate();
 
-                var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-                registry.BuildIndex();
-                stopwatch.Stop();
-                return stopwatch.Elapsed.TotalMilliseconds;
+                const int measuredBuilds = 5;
+                double bestMilliseconds = double.MaxValue;
+                for (int sample = 0; sample < measuredBuilds; sample++)
+                {
+                    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+                    registry.BuildIndex();
+                    stopwatch.Stop();
+                    bestMilliseconds = Math.Min(bestMilliseconds, stopwatch.Elapsed.TotalMilliseconds);
+                    registry.Invalidate();
+                }
+
+                return bestMilliseconds;
             }
             finally
             {

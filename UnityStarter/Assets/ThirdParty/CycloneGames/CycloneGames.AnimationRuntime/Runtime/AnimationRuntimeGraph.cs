@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using CycloneGames.AnimationRuntime.Core;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Animations;
@@ -21,12 +24,22 @@ namespace CycloneGames.AnimationRuntime
         private const byte PlaybackConnected = 1 << 1;
         private const byte PlaybackPendingRelease = 1 << 2;
         private const byte PlaybackReleaseAfterFade = 1 << 3;
-        private const byte PlaybackTransitionActive = 1 << 4;
+        private const byte PlaybackFadeInProgress = 1 << 4;
+        private const byte PlaybackFadeRewindable = 1 << 5;
+        private const byte PlaybackTimeDirty = 1 << 6;
+        private const byte PlaybackFadeMask = PlaybackFadeInProgress | PlaybackFadeRewindable;
+        private const byte FadeInProgressBit = 1 << 0;
+        private const byte FadeRewindableBit = 1 << 1;
+        private const byte FadeStateMask = FadeInProgressBit | FadeRewindableBit;
         private const byte ExitArmed = 1 << 0;
         private const byte ExitFired = 1 << 1;
         private const byte ExitEveryCrossing = 1 << 2;
         private const byte TransitionFadeBit = 1 << 0;
         private const byte TransitionExitBit = 1 << 1;
+        private const byte ClockLoopMask = 0b11;
+        private const byte ClockTickDrivenBit = 1 << 2;
+        private const byte NoRootMotionPolicy = byte.MaxValue;
+        private const byte NoRange = byte.MaxValue;
 
         private static readonly ProfilerMarker CommitMarker = new ProfilerMarker("AnimationRuntime.Commit");
 
@@ -54,7 +67,15 @@ namespace CycloneGames.AnimationRuntime
             public double StartTick;
 
             public float Speed;
+
+            /// <summary>Bits 0-1 hold <see cref="AnimationLoopMode"/>; bit 2 holds TickDriven mode.</summary>
             public byte Loop;
+
+            /// <summary>Index into the optional contiguous policy table; <see cref="NoRootMotionPolicy"/> is External.</summary>
+            public byte RootMotionPolicySlot;
+
+            /// <summary>Index into the optional contiguous range table; <see cref="NoRange"/> is full clip.</summary>
+            public byte RangeSlot;
         }
 
         /// <summary>Cold per-slot ramp state, kept out of <see cref="Playback"/> so the pose struct stays 64 B.</summary>
@@ -74,12 +95,20 @@ namespace CycloneGames.AnimationRuntime
 
             public float ExitNormalized;
             public float ExitLastNormalized;
-            public double LastClipTime;
+            public double AppliedTime;
 
             /// <summary>Unfolded clock at the previous commit; stays zero under the external policy.</summary>
             public double LastUnwrapped;
 
             public AnimationClipEvent[] ClipEvents;
+        }
+
+        /// <summary>Cold range and event-slice state allocated only after a non-full range is used.</summary>
+        private struct PlaybackRangeState
+        {
+            public AnimationClipRange Range;
+            public int EventStart;
+            public int EventCount;
         }
 
         /// <summary>The unfolded clock readings of two consecutive commits.</summary>
@@ -94,6 +123,62 @@ namespace CycloneGames.AnimationRuntime
                 ClockDriven = clockDriven;
                 From = from;
                 To = to;
+            }
+        }
+
+        private struct RootMotionAccumulator
+        {
+            private RootMotionAxis _provideAxes;
+            private RootMotionAxis _suppressAxes;
+            private float _positionWeightedScale;
+            private float _positionWeight;
+            private float _rotationWeightedScale;
+            private float _rotationWeight;
+            private bool _hasPolicy;
+
+            public void Add(in AnimationRootMotionPolicy policy, float weight)
+            {
+                if (policy.IsExternal || weight <= AnimationRuntimeLimits.WeightEpsilon || policy.Axes == RootMotionAxis.None)
+                {
+                    return;
+                }
+
+                _hasPolicy = true;
+                if (policy.Mode == AnimationRootMotionMode.Suppress)
+                {
+                    _suppressAxes |= policy.Axes;
+                    return;
+                }
+
+                _provideAxes |= policy.Axes;
+                if ((policy.Axes & (RootMotionAxis.X | RootMotionAxis.Y | RootMotionAxis.Z)) != 0)
+                {
+                    _positionWeightedScale += policy.PositionScale * weight;
+                    _positionWeight += weight;
+                }
+
+                if ((policy.Axes & RootMotionAxis.Rotation) != 0)
+                {
+                    _rotationWeightedScale += policy.RotationScale * weight;
+                    _rotationWeight += weight;
+                }
+            }
+
+            public AnimationRootMotionFilter Build()
+            {
+                if (!_hasPolicy)
+                {
+                    return default;
+                }
+
+                RootMotionAxis axes = _provideAxes & ~_suppressAxes;
+                float positionScale = _positionWeight > 0f
+                    ? _positionWeightedScale / _positionWeight
+                    : 0f;
+                float rotationScale = _rotationWeight > 0f
+                    ? _rotationWeightedScale / _rotationWeight
+                    : 0f;
+                return new AnimationRootMotionFilter(true, axes, positionScale, rotationScale);
             }
         }
 
@@ -121,11 +206,109 @@ namespace CycloneGames.AnimationRuntime
             public byte Reasons;
         }
 
+        /// <summary>
+        /// One cache-local exact-mask record. UnityEngine math values are intentional: each record performs
+        /// scalar stream-handle I/O, so cross-bone SIMD is not available from changing the math type.
+        /// </summary>
+        private struct SoftMaskBinding
+        {
+            public TransformStreamHandle Bone;
+            public float Weight;
+            public Vector3 BasePosition;
+            public Quaternion BaseRotation;
+        }
+
+#if UNITY_EDITOR
+        [BurstCompile(OptimizeFor = OptimizeFor.FastCompilation, FloatMode = FloatMode.Strict)]
+#else
+        [BurstCompile(OptimizeFor = OptimizeFor.Performance, FloatMode = FloatMode.Strict)]
+#endif
+        private struct SoftMaskCaptureJob : IAnimationJob
+        {
+            [NativeDisableParallelForRestriction] public NativeArray<SoftMaskBinding> Bindings;
+
+            public void ProcessRootMotion(AnimationStream stream)
+            {
+            }
+
+            public void ProcessAnimation(AnimationStream stream)
+            {
+                AnimationStream input = stream.GetInputStream(0);
+                if (!input.isValid || !Bindings.IsCreated)
+                {
+                    return;
+                }
+
+                int count = Bindings.Length;
+                for (int i = 0; i < count; i++)
+                {
+                    SoftMaskBinding binding = Bindings[i];
+                    TransformStreamHandle bone = binding.Bone;
+                    if (!bone.IsValid(input))
+                    {
+                        continue;
+                    }
+
+                    binding.BasePosition = bone.GetLocalPosition(input);
+                    binding.BaseRotation = bone.GetLocalRotation(input);
+                    Bindings[i] = binding;
+                }
+            }
+        }
+
+#if UNITY_EDITOR
+        [BurstCompile(OptimizeFor = OptimizeFor.FastCompilation, FloatMode = FloatMode.Strict)]
+#else
+        [BurstCompile(OptimizeFor = OptimizeFor.Performance, FloatMode = FloatMode.Strict)]
+#endif
+        private struct SoftMaskApplyJob : IAnimationJob
+        {
+            [ReadOnly] public NativeArray<SoftMaskBinding> Bindings;
+
+            public void ProcessRootMotion(AnimationStream stream)
+            {
+            }
+
+            public void ProcessAnimation(AnimationStream stream)
+            {
+                AnimationStream input = stream.GetInputStream(0);
+                if (!input.isValid || !Bindings.IsCreated)
+                {
+                    return;
+                }
+
+                int count = Bindings.Length;
+                for (int i = 0; i < count; i++)
+                {
+                    SoftMaskBinding binding = Bindings[i];
+                    TransformStreamHandle bone = binding.Bone;
+                    if (!bone.IsValid(stream) || !bone.IsValid(input))
+                    {
+                        continue;
+                    }
+
+                    float weight = binding.Weight;
+                    if (weight <= AnimationRuntimeLimits.WeightEpsilon)
+                    {
+                        bone.SetLocalPosition(stream, binding.BasePosition);
+                        bone.SetLocalRotation(stream, binding.BaseRotation);
+                        continue;
+                    }
+
+                    Vector3 position = bone.GetLocalPosition(input);
+                    Quaternion rotation = bone.GetLocalRotation(input);
+                    bone.SetLocalPosition(stream, Vector3.Lerp(binding.BasePosition, position, weight));
+                    bone.SetLocalRotation(stream, Quaternion.Slerp(binding.BaseRotation, rotation, weight));
+                }
+            }
+        }
+
         private struct Layer
         {
             public AnimationMixerPlayable Mixer;
             public Playable ExternalSource;
             public AvatarMask Mask;
+            public AvatarMask OwnedMask;
             public Playback[] Playbacks;
             public PlaybackClock[] Clocks;
             public PlaybackTransition[] Transitions;
@@ -140,7 +323,7 @@ namespace CycloneGames.AnimationRuntime
             public float LayerFadeTarget;
             public float LayerFadeDuration;
             public double LayerFadeStart;
-            public bool LayerFadeActive;
+            public byte LayerFadeFlags;
             public byte LayerFadeEasing;
             public byte Capacity;
             public byte ActivePlaybacks;
@@ -150,15 +333,25 @@ namespace CycloneGames.AnimationRuntime
             public bool Additive;
             public bool ApplyFootIK;
             public bool ApplyPlayableIK;
+            public AnimationRootMotionPolicy RootMotionPolicy;
             public bool HasExternalSource;
             public bool ExternalConnected;
+            public AnimationLayerMixerPlayable PortMixer;
+            public AnimationScriptPlayable SoftMaskCapture;
+            public AnimationScriptPlayable SoftMaskApply;
+            public NativeArray<SoftMaskBinding> SoftMaskBindings;
+            public int OmittedFullWeightBoneCount;
+            public bool HasExactSoftMask;
         }
 
         private Animator _animator;
+        private readonly bool _ownsGraph;
+        private readonly PlayableGraph _providedGraph;
         private readonly IAnimationDiagnostics _diagnostics;
         private readonly AnimationTimePolicy _timePolicy;
-        private readonly Layer[] _layers;
+        private Layer[] _layers;
         private readonly int _layerCount;
+        private readonly int _slotCapacity;
         private readonly AnimationLayerDescriptor[] _descriptors;
 
         private PlayableGraph _graph;
@@ -178,9 +371,9 @@ namespace CycloneGames.AnimationRuntime
         private long _evaluations;
         private long _nativeWrites;
         private int _activePlaybacks;
+        private int _clockDrivenPlaybackCount;
         private int _peakPlaybacks;
         private bool _warnedRigMismatch;
-        private bool _warnedLayerClamp;
         private bool _warnedClipMismatch;
         private bool _warnedWeightConflict;
         private bool _warnedClipEventOverflow;
@@ -190,12 +383,17 @@ namespace CycloneGames.AnimationRuntime
         private readonly ConditionalWeakTable<AnimationClip, AnimationClipEvent[]> _clipEventCache =
             new ConditionalWeakTable<AnimationClip, AnimationClipEvent[]>();
 
-        /// <summary>Marker dispatch queue; allocated on first use and shrunk after a drain.</summary>
+        /// <summary>Marker dispatch queue; retained after growth until explicitly trimmed.</summary>
         private ClipEventDispatch[] _pendingClipEvents = Array.Empty<ClipEventDispatch>();
         private int _pendingClipEventCount;
+        private int _clipEventQueueHighWater;
+        private long _clipEventBufferTrimCount;
         private bool _dispatchingEvents;
         private bool _warnedEventSinkError;
         private bool _warnedReentrantCommit;
+        private AnimationRootMotionFilter _rootMotionFilter;
+        private AnimationRootMotionPolicy[] _rootMotionPolicies;
+        private PlaybackRangeState[] _rangeStates;
 
         /// <summary>Indexed by layer * MaxLayerCapacity + slot; never overflows, never allocates on the hot path.</summary>
         private readonly TransitionEvent[] _pendingTransitions;
@@ -213,13 +411,43 @@ namespace CycloneGames.AnimationRuntime
             IAnimationDiagnostics diagnostics = null,
             AnimationTimePolicy timePolicy = AnimationTimePolicy.External,
             bool dispatchClipEvents = true)
+            : this(animator, default, true, layers, diagnostics, timePolicy, dispatchClipEvents)
         {
-            if (animator == null)
+        }
+
+        internal AnimationRuntimeGraph(
+            PlayableGraph graph,
+            Animator animator,
+            IReadOnlyList<AnimationLayerDescriptor> layers,
+            IAnimationDiagnostics diagnostics = null,
+            AnimationTimePolicy timePolicy = AnimationTimePolicy.External,
+            bool dispatchClipEvents = true)
+            : this(animator, graph, false, layers, diagnostics, timePolicy, dispatchClipEvents)
+        {
+        }
+
+        private AnimationRuntimeGraph(
+            Animator animator,
+            PlayableGraph providedGraph,
+            bool ownsGraph,
+            IReadOnlyList<AnimationLayerDescriptor> layers,
+            IAnimationDiagnostics diagnostics,
+            AnimationTimePolicy timePolicy,
+            bool dispatchClipEvents)
+        {
+            if (ownsGraph && animator == null)
             {
                 throw new ArgumentNullException(nameof(animator));
             }
 
+            if (!ownsGraph && !providedGraph.IsValid())
+            {
+                throw new ArgumentException("A valid caller-owned PlayableGraph is required.", nameof(providedGraph));
+            }
+
             _animator = animator;
+            _ownsGraph = ownsGraph;
+            _providedGraph = providedGraph;
             _diagnostics = diagnostics ?? NullAnimationDiagnostics.Instance;
             _timePolicy = timePolicy == AnimationTimePolicy.TickDriven
                 ? AnimationTimePolicy.TickDriven
@@ -246,11 +474,32 @@ namespace CycloneGames.AnimationRuntime
             }
 
             _layerCount = _descriptors.Length;
-            _layers = new Layer[_layerCount];
+            int policyCapacity = 0;
+            bool hasLayerPolicy = false;
+            for (int i = 0; i < _layerCount; i++)
+            {
+                policyCapacity += _descriptors[i].Capacity;
+                hasLayerPolicy |= !_descriptors[i].RootMotionPolicy.IsExternal;
+            }
+
+            _slotCapacity = policyCapacity;
+            if (hasLayerPolicy)
+            {
+                EnsureRootMotionPolicyStorage();
+            }
+
+            _layers = Array.Empty<Layer>();
             _droppedClipEventsByLayer = new long[_layerCount];
             _pendingTransitions = new TransitionEvent[
                 AnimationRuntimeLimits.MaxLayers * AnimationRuntimeLimits.MaxLayerCapacity];
-            Initialize();
+            if (ownsGraph)
+            {
+                InitializeOwned();
+            }
+            else
+            {
+                InitializeBorrowed();
+            }
         }
 
         /// <summary>False before <see cref="Initialize"/> or after <see cref="Dispose"/>.</summary>
@@ -258,8 +507,10 @@ namespace CycloneGames.AnimationRuntime
 
         public int LayerCount => _layerCount;
 
-        /// <summary>How this graph maps ticks onto clip time. Fixed at construction.</summary>
+        /// <summary>Default clock for <see cref="AnimationPlaybackTimeMode.Inherit"/> playbacks. Fixed at construction.</summary>
         public AnimationTimePolicy TimePolicy => _timePolicy;
+        /// <summary>Merged root-motion contribution from the latest applied commit.</summary>
+        public AnimationRootMotionFilter RootMotionFilter => _rootMotionFilter;
 
         /// <summary>The Animator this graph writes to. Changes only through <see cref="TryRebind"/>.</summary>
         public Animator TargetAnimator => _animator;
@@ -275,18 +526,58 @@ namespace CycloneGames.AnimationRuntime
         public long DroppedClipEvents => _droppedClipEvents;
 
         /// <summary>
+        /// Reserves clip-event queue capacity for a known scene/profile peak. This cold-path operation never shrinks
+        /// the buffer and clamps the request to <see cref="AnimationRuntimeLimits.MaxPendingClipEventsPerCommit"/>.
+        /// </summary>
+        public void EnsureClipEventCapacity(int capacity)
+        {
+            if (!_initialized || capacity <= 0)
+            {
+                return;
+            }
+
+            int bounded = capacity > AnimationRuntimeLimits.MaxPendingClipEventsPerCommit
+                ? AnimationRuntimeLimits.MaxPendingClipEventsPerCommit
+                : capacity;
+            if (bounded > _pendingClipEvents.Length)
+            {
+                Array.Resize(ref _pendingClipEvents, bounded);
+            }
+        }
+
+        /// <summary>
+        /// Releases retained clip-event capacity down to the initial steady allocation. Pending or dispatching
+        /// markers make this a no-op. Returns whether capacity changed.
+        /// </summary>
+        public bool TrimEventBuffers()
+        {
+            if (!_initialized
+                || _dispatchingEvents
+                || _pendingClipEventCount != 0
+                || _pendingClipEvents.Length <= AnimationRuntimeLimits.InitialClipEventQueueCapacity)
+            {
+                return false;
+            }
+
+            _pendingClipEvents = new ClipEventDispatch[AnimationRuntimeLimits.InitialClipEventQueueCapacity];
+            _clipEventBufferTrimCount++;
+            return true;
+        }
+
+        /// <summary>
         /// The underlying graph. Exposed so a host can create an auxiliary node (a locomotion blend) and hand it
         /// to <see cref="SetLayerSource"/>, which requires both nodes to live in the same graph. Treat it as
         /// read-only: connecting or destroying nodes outside this API breaks the fixed-topology contract.
         /// </summary>
         public PlayableGraph PlayableGraph => _graph;
 
+        /// <summary>The runtime-owned layer mixer that can be connected into a caller-owned graph.</summary>
+        public AnimationLayerMixerPlayable RootPlayable => _topMixer;
+
         /// <summary>Size of the internal playback struct. Guarded by a test so layout regressions fail CI.</summary>
         internal static int PlaybackStructSize => Unsafe.SizeOf<Playback>();
 
-        // ------------------------------------------------------------------ lifecycle
-
-        private void Initialize()
+        private void InitializeOwned()
         {
             if (!AnimationRuntimeRegistry.TryClaimAnimator(_animator, this))
             {
@@ -298,7 +589,8 @@ namespace CycloneGames.AnimationRuntime
 
             try
             {
-                BuildGraph();
+                GraphBuildResult build = CreateOwnedGraph(_animator);
+                AdoptGraph(build, true);
             }
             catch
             {
@@ -308,16 +600,23 @@ namespace CycloneGames.AnimationRuntime
             }
         }
 
-        private void BuildGraph()
+        private void InitializeBorrowed()
         {
-            if (_dispatchClipEvents && _animator.fireEvents)
+            ValidateDescriptors();
+            GraphBuildResult build = BuildTopology(_providedGraph, _animator, false);
+            AdoptGraph(build, false);
+        }
+
+        private GraphBuildResult CreateOwnedGraph(Animator animator)
+        {
+            if (_dispatchClipEvents && animator.fireEvents)
             {
                 Warn("Animator.fireEvents is enabled and clip-event dispatch is on: every AnimationClip event will "
                     + "fire twice (native Animator + AnimationRuntime). Disable Animator.fireEvents or turn off "
                     + "DispatchClipEvents.");
             }
 
-            if (_animator.runtimeAnimatorController != null)
+            if (animator.runtimeAnimatorController != null)
             {
                 Warn("The Animator already has a RuntimeAnimatorController. A Playable output bypasses it, so that "
                     + "controller will not be evaluated. Move it into a layer or clear the field.");
@@ -325,60 +624,519 @@ namespace CycloneGames.AnimationRuntime
 
             ValidateDescriptors();
 
-            _graph = UnityEngine.Playables.PlayableGraph.Create("CycloneGames.AnimationRuntime");
-            _graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-            _topMixer = AnimationLayerMixerPlayable.Create(_graph, _layerCount);
-
-            for (int i = 0; i < _layerCount; i++)
+            PlayableGraph graph = default;
+            try
             {
-                AnimationLayerDescriptor descriptor = _descriptors[i];
-                int capacity = descriptor.Capacity;
-                var layer = new Layer
+                graph = UnityEngine.Playables.PlayableGraph.Create("CycloneGames.AnimationRuntime");
+                graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                return BuildTopology(graph, animator, true);
+            }
+            catch
+            {
+                if (graph.IsValid())
                 {
-                    Capacity = descriptor.Capacity,
-                    Playbacks = new Playback[capacity],
-                    Clocks = new PlaybackClock[capacity],
-                    Transitions = new PlaybackTransition[capacity],
-                    Generations = new uint[capacity],
-                    CachedPlayables = new Playable[capacity],
-                    CachedClips = new AnimationClip[capacity],
-                    Mixer = AnimationMixerPlayable.Create(_graph, capacity + 1),
-                    Mask = descriptor.Mask,
-                    Weight = descriptor.Weight,
-                    AppliedWeight = -1f,
-                    ExternalWeight = 1f,
-                    AppliedExternalWeight = -1f,
-                    Additive = descriptor.Additive,
-                    ApplyFootIK = descriptor.ApplyFootIK,
-                    ApplyPlayableIK = descriptor.ApplyPlayableIK
-                };
-
-                if (descriptor.Mask != null)
-                {
-                    _topMixer.SetLayerMaskFromAvatarMask((uint)i, descriptor.Mask);
+                    graph.Destroy();
                 }
 
-                _topMixer.SetLayerAdditive((uint)i, descriptor.Additive);
-                _topMixer.ConnectInput(i, layer.Mixer, 0);
-                _topMixer.SetInputWeight(i, 0f);
-                _layers[i] = layer;
+                throw;
+            }
+        }
+
+        private GraphBuildResult BuildTopology(PlayableGraph graph, Animator animator, bool playGraph)
+        {
+            AnimationLayerMixerPlayable topMixer = default;
+            Layer[] layers = null;
+            try
+            {
+                layers = new Layer[_layerCount];
+                bool hasExactSoftMask = HasExactSoftMaskPath(animator);
+                if (!hasExactSoftMask)
+                {
+                    topMixer = AnimationLayerMixerPlayable.Create(graph, _layerCount);
+                }
+
+                for (int i = 0; i < _layerCount; i++)
+                {
+                    AnimationLayerDescriptor descriptor = _descriptors[i];
+                    int capacity = descriptor.Capacity;
+                    bool exactLayer = ShouldUseExactSoftMask(animator, descriptor);
+                    AvatarMask ownedMask = null;
+                    bool suppressSoftMask = false;
+                    AvatarMask nativeMask = exactLayer
+                        ? descriptor.Mask
+                        : ResolveNativeMask(animator, descriptor, i, out ownedMask, out suppressSoftMask);
+                    var layer = new Layer
+                    {
+                        Capacity = descriptor.Capacity,
+                        Playbacks = new Playback[capacity],
+                        Clocks = new PlaybackClock[capacity],
+                        Transitions = new PlaybackTransition[capacity],
+                        Generations = new uint[capacity],
+                        CachedPlayables = new Playable[capacity],
+                        CachedClips = new AnimationClip[capacity],
+                        Mixer = AnimationMixerPlayable.Create(graph, capacity + 1),
+                        Mask = nativeMask,
+                        OwnedMask = ownedMask,
+                        Weight = suppressSoftMask || (i == 0 && descriptor.SoftMask != null) ? 0f : descriptor.Weight,
+                        AppliedWeight = -1f,
+                        ExternalWeight = 1f,
+                        AppliedExternalWeight = -1f,
+                        Additive = descriptor.Additive,
+                        ApplyFootIK = descriptor.ApplyFootIK,
+                        ApplyPlayableIK = descriptor.ApplyPlayableIK,
+                        RootMotionPolicy = descriptor.RootMotionPolicy,
+                        OmittedFullWeightBoneCount = descriptor.SoftMask != null
+                            ? descriptor.SoftMask.OmittedFullWeightCount
+                            : 0
+                    };
+
+                    if (i == 0 && descriptor.SoftMask != null)
+                    {
+                        layer.OmittedFullWeightBoneCount = 0;
+                        Warn("Layer 0 cannot use a per-bone soft mask because it has no lower-stack pose. "
+                            + "The layer is muted; use a native AvatarMask on the base layer instead.");
+                    }
+
+                    if (!hasExactSoftMask)
+                    {
+                        if (nativeMask != null)
+                        {
+                            topMixer.SetLayerMaskFromAvatarMask((uint)i, nativeMask);
+                        }
+
+                        topMixer.SetLayerAdditive((uint)i, descriptor.Additive);
+                        topMixer.ConnectInput(i, layer.Mixer, 0);
+                        topMixer.SetInputWeight(i, 0f);
+                    }
+
+                    layers[i] = layer;
+                }
+
+                if (hasExactSoftMask)
+                {
+                    if (animator == null)
+                    {
+                        Warn("Exact per-bone masks require an Animator binding. Soft mask layers are muted.");
+                        for (int i = 0; i < layers.Length; i++)
+                        {
+                            if (_descriptors[i].SoftMask != null)
+                            {
+                                layers[i].Weight = 0f;
+                            }
+                        }
+                    }
+
+                    Playable lowerStack = default;
+                    for (int i = 0; i < _layerCount; i++)
+                    {
+                        ref Layer layer = ref layers[i];
+                        AnimationLayerDescriptor descriptor = _descriptors[i];
+                        layer.PortMixer = i == 0
+                            ? AnimationLayerMixerPlayable.Create(graph, 1, false)
+                            : AnimationLayerMixerPlayable.Create(graph, 2, false);
+
+                        if (i == 0)
+                        {
+                            graph.Connect(layer.Mixer, 0, layer.PortMixer, 0);
+                            layer.PortMixer.SetInputWeight(0, layer.Weight);
+                            lowerStack = layer.PortMixer;
+                            continue;
+                        }
+
+                        bool exact = ShouldUseExactSoftMask(animator, descriptor)
+                            && TryBuildSoftMaskBinding(
+                                graph,
+                                animator,
+                                i,
+                                lowerStack,
+                                ref layer);
+                        Playable lowerInput = exact ? layer.SoftMaskCapture : lowerStack;
+                        graph.Connect(lowerInput, 0, layer.PortMixer, 0);
+                        layer.PortMixer.SetInputWeight(0, 1f);
+
+                        AvatarMask portMask = exact ? null : layer.Mask;
+                        if (portMask != null)
+                        {
+                            layer.PortMixer.SetLayerMaskFromAvatarMask(1, portMask);
+                        }
+
+                        layer.PortMixer.SetLayerAdditive(1, descriptor.Additive);
+                        graph.Connect(layer.Mixer, 0, layer.PortMixer, 1);
+                        layer.PortMixer.SetInputWeight(1, layer.Weight);
+
+                        if (exact)
+                        {
+                            AnimationScriptPlayable apply = layer.SoftMaskApply;
+                            graph.Connect(layer.PortMixer, 0, apply, 0);
+                            apply.SetInputWeight(0, 1f);
+                            lowerStack = apply;
+                        }
+                        else
+                        {
+                            lowerStack = layer.PortMixer;
+                        }
+                    }
+
+                    topMixer = AnimationLayerMixerPlayable.Create(graph, 1, false);
+                    graph.Connect(lowerStack, 0, topMixer, 0);
+                    topMixer.SetInputWeight(0, 1f);
+                }
+
+                if (playGraph && animator != null)
+                {
+                    AnimationPlayableOutput output =
+                        AnimationPlayableOutput.Create(graph, "AnimationRuntime", animator);
+                    output.SetSourcePlayable(topMixer);
+                }
+
+                if (playGraph)
+                {
+                    graph.Play();
+                }
+
+                return new GraphBuildResult(graph, topMixer, layers);
+            }
+            catch
+            {
+                if (graph.IsValid())
+                {
+                    DestroyTopologyPlayables(graph, layers, topMixer);
+                }
+
+                DisposeSoftMaskBuffers(layers);
+                throw;
+            }
+        }
+
+        private bool HasExactSoftMaskPath(Animator animator)
+        {
+            for (int i = 1; i < _layerCount; i++)
+            {
+                if (ShouldUseExactSoftMask(animator, _descriptors[i]))
+                {
+                    return true;
+                }
             }
 
-            AnimationPlayableOutput output = AnimationPlayableOutput.Create(_graph, "AnimationRuntime", _animator);
-            output.SetSourcePlayable(_topMixer);
-            _graph.Play();
+            return false;
+        }
+
+        private static bool ShouldUseExactSoftMask(
+            Animator animator,
+            in AnimationLayerDescriptor descriptor)
+        {
+            WeightedBoneMask mask = descriptor.SoftMask;
+            if (mask == null || !mask.HasExactBindings)
+            {
+                return false;
+            }
+
+            if (mask.IsBinary && mask.OmittedFullWeightCount == 0)
+            {
+                return false;
+            }
+
+            if (descriptor.SoftMaskQuality == AnimationSoftMaskQuality.Coarse
+                && mask.CoarseMask != null)
+            {
+                return false;
+            }
+
+            return !mask.IsBinary
+                || (mask.CoarseMask == null && (animator == null || animator.isHuman));
+        }
+
+        private AvatarMask ResolveNativeMask(
+            Animator animator,
+            in AnimationLayerDescriptor descriptor,
+            int layerIndex,
+            out AvatarMask ownedMask,
+            out bool suppressSoftMask)
+        {
+            ownedMask = null;
+            suppressSoftMask = false;
+            WeightedBoneMask softMask = descriptor.SoftMask;
+            if (layerIndex == 0 || softMask == null)
+            {
+                return descriptor.Mask;
+            }
+
+            if (softMask.IsBinary && softMask.OmittedFullWeightCount == 0)
+            {
+                suppressSoftMask = true;
+                return null;
+            }
+
+            if (descriptor.SoftMaskQuality == AnimationSoftMaskQuality.Coarse
+                && softMask.CoarseMask != null)
+            {
+                return softMask.CoarseMask;
+            }
+
+            if (!softMask.IsBinary)
+            {
+                return descriptor.Mask;
+            }
+
+            if (softMask.CoarseMask != null)
+            {
+                return softMask.CoarseMask;
+            }
+
+            if (animator == null || animator.isHuman)
+            {
+                return descriptor.Mask;
+            }
+
+            if (softMask.ExactBindingCount == 0)
+            {
+                return null;
+            }
+
+            int count = softMask.WeightCount;
+            for (int i = 0; i < count; i++)
+            {
+                WeightedBoneMask.BoneWeight entry = softMask.GetWeight(i);
+                if (entry.Weight >= 1f - AnimationRuntimeLimits.WeightEpsilon
+                    && ResolveTransform(animator, entry.TransformPath) == null)
+                {
+                    suppressSoftMask = true;
+                    Warn("A generated native soft mask on layer " + layerIndex
+                        + " references a missing transform; the layer is muted.");
+                    return null;
+                }
+            }
+
+            var generated = new AvatarMask
+            {
+                name = "AnimationRuntimeSoftMask" + layerIndex,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            for (int i = 0; i < count; i++)
+            {
+                WeightedBoneMask.BoneWeight entry = softMask.GetWeight(i);
+                if (entry.Weight >= 1f - AnimationRuntimeLimits.WeightEpsilon)
+                {
+                    generated.AddTransformPath(ResolveTransform(animator, entry.TransformPath), false);
+                }
+            }
+
+            ownedMask = generated;
+            return generated;
+        }
+
+        private bool TryBuildSoftMaskBinding(
+            PlayableGraph graph,
+            Animator animator,
+            int layerIndex,
+            Playable lowerStack,
+            ref Layer layer)
+        {
+            WeightedBoneMask mask = _descriptors[layerIndex].SoftMask;
+            if (animator == null || mask == null || mask.WeightCount == 0 || !lowerStack.IsValid())
+            {
+                layer.Weight = 0f;
+                Warn("An exact per-bone mask could not bind its Animator or weight list; layer " + layerIndex
+                    + " is muted.");
+                return false;
+            }
+
+            int count = mask.ExactBindingCount;
+            if (count <= 0)
+            {
+                return false;
+            }
+
+            layer.OmittedFullWeightBoneCount = mask.OmittedFullWeightCount;
+            layer.SoftMaskBindings = new NativeArray<SoftMaskBinding>(
+                count,
+                Allocator.Persistent,
+                NativeArrayOptions.UninitializedMemory);
+
+            bool missingTransform = false;
+            int destination = 0;
+            int sourceCount = mask.WeightCount;
+            for (int i = 0; i < sourceCount; i++)
+            {
+                WeightedBoneMask.BoneWeight entry = mask.GetWeight(i);
+                if (entry.Weight >= 1f - AnimationRuntimeLimits.WeightEpsilon)
+                {
+                    continue;
+                }
+
+                Transform transform = ResolveTransform(animator, entry.TransformPath);
+                if (transform == null)
+                {
+                    missingTransform = true;
+                    layer.SoftMaskBindings[destination] = default;
+                }
+                else
+                {
+                    layer.SoftMaskBindings[destination] = new SoftMaskBinding
+                    {
+                        Bone = animator.BindStreamTransform(transform),
+                        Weight = entry.Weight
+                    };
+                }
+
+                destination++;
+            }
+
+            if (missingTransform)
+            {
+                DisposeSoftMaskBuffers(ref layer);
+                layer.Weight = 0f;
+                Warn("An exact per-bone mask references a missing transform on layer " + layerIndex
+                    + "; the layer is muted.");
+                return false;
+            }
+
+            var captureJob = new SoftMaskCaptureJob
+            {
+                Bindings = layer.SoftMaskBindings
+            };
+            var applyJob = new SoftMaskApplyJob
+            {
+                Bindings = layer.SoftMaskBindings
+            };
+
+            layer.SoftMaskCapture = AnimationScriptPlayable.Create(graph, captureJob, 1);
+            layer.SoftMaskApply = AnimationScriptPlayable.Create(graph, applyJob, 1);
+            graph.Connect(lowerStack, 0, layer.SoftMaskCapture, 0);
+            layer.SoftMaskCapture.SetInputWeight(0, 1f);
+            layer.SoftMaskCapture.Play();
+            layer.SoftMaskApply.Play();
+            layer.HasExactSoftMask = true;
+            return true;
+        }
+
+        private static Transform ResolveTransform(Animator animator, string path)
+        {
+            if (animator == null)
+            {
+                return null;
+            }
+
+            return string.IsNullOrEmpty(path) ? animator.transform : animator.transform.Find(path);
+        }
+
+        private static void DestroyTopologyPlayables(
+            PlayableGraph graph,
+            Layer[] layers,
+            AnimationLayerMixerPlayable topMixer)
+        {
+            if (layers != null)
+            {
+                for (int i = layers.Length - 1; i >= 0; i--)
+                {
+                    ref Layer layer = ref layers[i];
+                    if (layer.SoftMaskCapture.IsValid())
+                    {
+                        graph.DestroyPlayable(layer.SoftMaskCapture);
+                    }
+
+                    if (layer.SoftMaskApply.IsValid())
+                    {
+                        graph.DestroyPlayable(layer.SoftMaskApply);
+                    }
+
+                    if (layer.PortMixer.IsValid())
+                    {
+                        graph.DestroyPlayable(layer.PortMixer);
+                    }
+
+                    if (layer.Mixer.IsValid())
+                    {
+                        graph.DestroyPlayable(layer.Mixer);
+                    }
+                }
+            }
+
+            if (topMixer.IsValid())
+            {
+                graph.DestroyPlayable(topMixer);
+            }
+
+            DestroyOwnedMasks(layers);
+        }
+
+        private static void DestroyOwnedMasks(Layer[] layers)
+        {
+            if (layers == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < layers.Length; i++)
+            {
+                AvatarMask mask = layers[i].OwnedMask;
+                if (mask == null)
+                {
+                    continue;
+                }
+
+                if (Application.isPlaying)
+                {
+                    UnityEngine.Object.Destroy(mask);
+                }
+                else
+                {
+                    UnityEngine.Object.DestroyImmediate(mask);
+                }
+
+                layers[i].OwnedMask = null;
+            }
+        }
+
+        private static void DisposeSoftMaskBuffers(Layer[] layers)
+        {
+            if (layers == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < layers.Length; i++)
+            {
+                DisposeSoftMaskBuffers(ref layers[i]);
+            }
+        }
+
+        private static void DisposeSoftMaskBuffers(ref Layer layer)
+        {
+            if (layer.SoftMaskBindings.IsCreated)
+            {
+                layer.SoftMaskBindings.Dispose();
+            }
+
+            layer.SoftMaskBindings = default;
+            layer.OmittedFullWeightBoneCount = 0;
+            layer.HasExactSoftMask = false;
+        }
+
+        private void AdoptGraph(GraphBuildResult build, bool countAsNewLiveGraph)
+        {
+            _graph = build.Graph;
+            _topMixer = build.TopMixer;
+            _layers = build.Layers;
 
             BumpGraphId();
 
             _lastStepIndex = long.MinValue;
             _lastTickTime = 0d;
             _lastTransitionTime = double.NaN;
+            _clockDrivenPlaybackCount = 0;
             _dirty = true;
             _warnedRigMismatch = false;
-            _warnedLayerClamp = false;
             _warnedClipMismatch = false;
+            _warnedWeightConflict = false;
+            _warnedClipEventOverflow = false;
+            _warnedEventSinkError = false;
+            _warnedReentrantCommit = false;
             _initialized = true;
-            AnimationRuntimeRegistry.OnGraphCreated();
+            if (countAsNewLiveGraph)
+            {
+                AnimationRuntimeRegistry.OnGraphCreated();
+            }
         }
 
         /// <summary>Ends every playback, disconnects external sources and destroys the graph.</summary>
@@ -390,8 +1148,11 @@ namespace CycloneGames.AnimationRuntime
             }
 
             TearDownGraph();
-            AnimationRuntimeRegistry.ReleaseAnimator(_animator, this);
-            AnimationRuntimeRegistry.OnGraphDisposed();
+            if (_ownsGraph)
+            {
+                AnimationRuntimeRegistry.ReleaseAnimator(_animator, this);
+                AnimationRuntimeRegistry.OnGraphDisposed();
+            }
         }
 
         /// <summary>
@@ -401,6 +1162,11 @@ namespace CycloneGames.AnimationRuntime
         /// </summary>
         public bool TryRebind(Animator animator)
         {
+            if (!_ownsGraph)
+            {
+                return false;
+            }
+
             if (animator == null)
             {
                 throw new ArgumentNullException(nameof(animator));
@@ -409,7 +1175,7 @@ namespace CycloneGames.AnimationRuntime
             if (!_initialized)
             {
                 _animator = animator;
-                Initialize();
+                InitializeOwned();
                 return _initialized;
             }
 
@@ -418,53 +1184,116 @@ namespace CycloneGames.AnimationRuntime
                 return true;
             }
 
-            // Claim before tearing anything down: a rejected rebind must leave the live graph untouched.
             if (!AnimationRuntimeRegistry.TryClaimAnimator(animator, this))
             {
                 return false;
             }
 
-            Animator previous = _animator;
-            TearDownGraph();
-            AnimationRuntimeRegistry.ReleaseAnimator(previous, this);
-
-            _animator = animator;
+            GraphBuildResult replacement;
             try
             {
-                BuildGraph();
-                return true;
+                replacement = CreateOwnedGraph(animator);
             }
             catch
             {
                 AnimationRuntimeRegistry.ReleaseAnimator(animator, this);
                 throw;
             }
+
+            Animator previousAnimator = _animator;
+            PlayableGraph previousGraph = _graph;
+            Layer[] previousLayers = _layers;
+            int previousActivePlaybacks = _activePlaybacks;
+
+            ClearPendingEventsForGraphSwitch();
+            _activePlaybacks = 0;
+            _clockDrivenPlaybackCount = 0;
+            _rootMotionFilter = default;
+            _hasPendingRelease = false;
+            AnimationRuntimeRegistry.OnPlaybackCountChanged(-previousActivePlaybacks);
+
+            _animator = animator;
+            AdoptGraph(replacement, false);
+
+            AnimationRuntimeRegistry.ReleaseAnimator(previousAnimator, this);
+            if (previousGraph.IsValid())
+            {
+                previousGraph.Destroy();
+            }
+
+            DisposeSoftMaskBuffers(previousLayers);
+            DestroyOwnedMasks(previousLayers);
+
+            return true;
+        }
+
+        private void ClearPendingEventsForGraphSwitch()
+        {
+            _pendingClipEventCount = 0;
+            _hasPendingTransitions = false;
+            Array.Clear(_pendingTransitions, 0, _pendingTransitions.Length);
         }
 
         private void TearDownGraph()
         {
             StopAllInternal(true);
 
-            // A rebuild must not deliver events queued against the previous graph id.
-            _pendingClipEventCount = 0;
-            _hasPendingTransitions = false;
-            Array.Clear(_pendingTransitions, 0, _pendingTransitions.Length);
-            if (_pendingClipEvents.Length > AnimationRuntimeLimits.SteadyClipEventQueueCapacity)
-            {
-                _pendingClipEvents = Array.Empty<ClipEventDispatch>();
-            }
+            ClearPendingEventsForGraphSwitch();
 
-            if (_graph.IsValid())
+            if (_ownsGraph)
             {
-                _graph.Destroy();
+                DisposeSoftMaskBuffers(_layers);
+                DestroyOwnedMasks(_layers);
+                if (_graph.IsValid())
+                {
+                    _graph.Destroy();
+                }
+            }
+            else
+            {
+                DestroyRuntimeTopology();
             }
 
             _graph = default;
             _topMixer = default;
             _initialized = false;
             _activePlaybacks = 0;
+            _clockDrivenPlaybackCount = 0;
             _dirty = true;
+            _pendingClipEvents = Array.Empty<ClipEventDispatch>();
+            _rangeStates = null;
+            _rootMotionPolicies = null;
             BumpGraphId();
+        }
+
+        private void DestroyRuntimeTopology()
+        {
+            if (!_graph.IsValid())
+            {
+                DisposeSoftMaskBuffers(_layers);
+                DestroyOwnedMasks(_layers);
+                return;
+            }
+
+            DestroyTopologyPlayables(_graph, _layers, _topMixer);
+            DisposeSoftMaskBuffers(_layers);
+        }
+
+        private readonly struct GraphBuildResult
+        {
+            public readonly PlayableGraph Graph;
+            public readonly AnimationLayerMixerPlayable TopMixer;
+            public readonly Layer[] Layers;
+
+            public GraphBuildResult(
+                PlayableGraph graph,
+                AnimationLayerMixerPlayable topMixer,
+                Layer[] layers)
+            {
+                Graph = graph;
+                TopMixer = topMixer;
+                Layers = layers;
+            }
         }
 
         private void BumpGraphId()
@@ -476,10 +1305,8 @@ namespace CycloneGames.AnimationRuntime
             }
         }
 
-        // ------------------------------------------------------------------ playback API
-
         /// <summary>Starts or replaces a playback. Native work happens at <see cref="Commit"/>.</summary>
-        public AnimationPlaybackHandle BeginPlayback(in AnimationClipRequest request)
+        public AnimationPlaybackResult BeginPlayback(in AnimationClipRequest request)
         {
             return BeginPlaybackCore(request, default, false);
         }
@@ -488,22 +1315,49 @@ namespace CycloneGames.AnimationRuntime
         /// Starts or replaces a playback and ramps its weight from the current value to
         /// <see cref="AnimationFade.TargetWeight"/>. When a fade is supplied, the request's weight is ignored.
         /// </summary>
-        public AnimationPlaybackHandle BeginPlayback(in AnimationClipRequest request, in AnimationFade fade)
+        public AnimationPlaybackResult BeginPlayback(in AnimationClipRequest request, in AnimationFade fade)
         {
             return BeginPlaybackCore(request, fade, true);
         }
 
-        private AnimationPlaybackHandle BeginPlaybackCore(in AnimationClipRequest request, in AnimationFade fade, bool hasFade)
+        /// <summary>Starts one playback from a reusable transition intent.</summary>
+        public AnimationPlaybackResult BeginPlayback(
+            int instanceId,
+            int playbackChannel,
+            int layer,
+            in AnimationClipTransition transition,
+            double localTime = 0d,
+            float weight = 1f,
+            int clipChannel = 0)
+        {
+            AnimationClipRequest request = transition.CreateRequest(
+                instanceId,
+                playbackChannel,
+                layer,
+                localTime,
+                weight,
+                clipChannel);
+            return BeginPlaybackCore(request, transition.Fade, transition.HasFade);
+        }
+
+        private AnimationPlaybackResult BeginPlaybackCore(
+            in AnimationClipRequest request,
+            in AnimationFade fade,
+            bool hasFade)
         {
             if (!_initialized)
             {
-                return AnimationPlaybackHandle.Invalid;
+                return new AnimationPlaybackResult(
+                    AnimationOperationStatus.NotInitialized,
+                    AnimationPlaybackHandle.Invalid);
             }
 
             if (request.Clip == null)
             {
                 Warn("BeginPlayback rejected: clip is null.");
-                return AnimationPlaybackHandle.Invalid;
+                return new AnimationPlaybackResult(
+                    AnimationOperationStatus.InvalidClip,
+                    AnimationPlaybackHandle.Invalid);
             }
 
 #if DEBUG
@@ -511,12 +1365,21 @@ namespace CycloneGames.AnimationRuntime
 #endif
 
             int layerIndex = ResolveLayer(request.Layer);
+            if (layerIndex < 0)
+            {
+                return new AnimationPlaybackResult(
+                    AnimationOperationStatus.LayerOutOfRange,
+                    AnimationPlaybackHandle.Invalid);
+            }
+
             ref Layer layer = ref _layers[layerIndex];
 
             if (layer.HasExternalSource)
             {
                 Warn("BeginPlayback rejected: layer is owned by an external source.");
-                return AnimationPlaybackHandle.Invalid;
+                return new AnimationPlaybackResult(
+                    AnimationOperationStatus.ExternallySourced,
+                    AnimationPlaybackHandle.Invalid);
             }
 
             int slot = FindPlayback(ref layer, request.InstanceId, request.PlaybackChannel, request.ClipChannel);
@@ -530,7 +1393,9 @@ namespace CycloneGames.AnimationRuntime
             {
                 _droppedPlaybacks++;
                 Warn("BeginPlayback dropped: layer playback capacity exhausted.");
-                return AnimationPlaybackHandle.Invalid;
+                return new AnimationPlaybackResult(
+                    AnimationOperationStatus.CapacityExceeded,
+                    AnimationPlaybackHandle.Invalid);
             }
 
             ref Playback playback = ref layer.Playbacks[slot];
@@ -563,17 +1428,29 @@ namespace CycloneGames.AnimationRuntime
             playback.PlaybackChannel = request.PlaybackChannel;
             playback.ClipChannel = (byte)request.ClipChannel;
             playback.Clip = request.Clip;
-            playback.Length = request.Clip.length;
+            double clipLength = request.Clip.length;
+            double logicalLength = request.Range.GetLogicalLength(clipLength);
+            playback.Length = logicalLength > float.MaxValue ? float.MaxValue : (float)logicalLength;
             playback.Time = ClampTime(request.LocalTime, playback.Length);
             playback.Weight = hasFade ? (isNew ? 0f : playback.Weight) : request.Weight;
+            playback.Flags |= PlaybackTimeDirty;
             playback.Flags &= unchecked((byte)~PlaybackPendingRelease);
 
             ref PlaybackClock clock = ref layer.Clocks[slot];
             clock.StartLocalTime = playback.Time;
             clock.StartTick = double.NaN;
             clock.Speed = request.Speed;
-            clock.Loop = (byte)request.Loop;
-            layer.Transitions[slot].LastClipTime = -1f;
+            clock.Loop = (byte)((byte)request.Loop & ClockLoopMask);
+            SetRange(ref clock, layerIndex, slot, request.Range);
+            SetClockTimeMode(ref clock, ResolveTimeMode(request.TimeMode));
+            SetRootMotionPolicy(
+                layerIndex,
+                slot,
+                ref clock,
+                request.RootMotionPolicy.IsExternal
+                ? layer.RootMotionPolicy
+                : request.RootMotionPolicy);
+            layer.Transitions[slot].AppliedTime = -1d;
             layer.Transitions[slot].ExitLastNormalized = 0f;
 
             if (request.HoldLastFrame && playback.Length > AnimationRuntimeLimits.MinClipLength)
@@ -590,7 +1467,9 @@ namespace CycloneGames.AnimationRuntime
             }
 
             _dirty = true;
-            return new AnimationPlaybackHandle(_graphId, layerIndex, slot, generation);
+            return new AnimationPlaybackResult(
+                AnimationOperationStatus.Success,
+                new AnimationPlaybackHandle(_graphId, layerIndex, slot, generation));
         }
 
         /// <summary>
@@ -598,67 +1477,108 @@ namespace CycloneGames.AnimationRuntime
         /// absolute time; in <see cref="AnimationTimePolicy.TickDriven"/> time comes from ticks and this method
         /// only applies weight/speed/loop. <c>Clip</c> is never changed here; use <see cref="BeginPlayback"/>.
         /// </summary>
-        public void UpdatePlayback(in AnimationClipRequest request)
+        public AnimationOperationStatus UpdatePlayback(in AnimationClipRequest request)
         {
             if (!_initialized)
             {
-                return;
+                return AnimationOperationStatus.NotInitialized;
             }
 
             int layerIndex = ResolveLayer(request.Layer);
+            if (layerIndex < 0)
+            {
+                return AnimationOperationStatus.LayerOutOfRange;
+            }
+
             ref Layer layer = ref _layers[layerIndex];
             int slot = FindPlayback(ref layer, request.InstanceId, request.PlaybackChannel, request.ClipChannel);
             if (slot < 0)
             {
-                return;
+                return AnimationOperationStatus.StaleHandle;
             }
 
             ref Playback playback = ref layer.Playbacks[slot];
             if ((playback.Flags & PlaybackInUse) == 0)
             {
-                return;
+                return AnimationOperationStatus.StaleHandle;
             }
 
-#if DEBUG
-            if (request.Clip != null && !ReferenceEquals(request.Clip, playback.Clip) && !_warnedClipMismatch)
+            if (request.Clip != null && !ReferenceEquals(request.Clip, playback.Clip))
             {
-                _warnedClipMismatch = true;
-                Warn("UpdatePlayback cannot change the clip of a live playback; the request's Clip was ignored. "
-                    + "Call BeginPlayback for the same key to replace the clip.");
+                if (!_warnedClipMismatch
+                    && _diagnostics.IsEnabled(AnimationDiagnosticLevel.Warning))
+                {
+                    _warnedClipMismatch = true;
+                    Warn("UpdatePlayback cannot change the clip of a live playback; use BeginPlayback for the same "
+                        + "key to replace the clip.");
+                }
+
+                return AnimationOperationStatus.InvalidClip;
             }
-#endif
 
             ref PlaybackClock clock = ref layer.Clocks[slot];
+            if (request.Range.PackedValue != GetRange(in clock).PackedValue)
+            {
+                return AnimationOperationStatus.RangeMismatch;
+            }
+
             bool changed = false;
 
-            if (_timePolicy == AnimationTimePolicy.External)
+            AnimationPlaybackTimeMode previousMode = IsTickDriven(clock.Loop)
+                ? AnimationPlaybackTimeMode.TickDriven
+                : AnimationPlaybackTimeMode.External;
+            AnimationPlaybackTimeMode effectiveMode = ResolveTimeMode(request.TimeMode);
+            bool modeChanged = previousMode != effectiveMode;
+            if (modeChanged)
+            {
+                SetClockTimeMode(ref clock, effectiveMode);
+
+                // A TickDriven slot anchors its pose on the first commit after the switch. An External slot
+                // immediately adopts the request's explicit local time.
+                clock.StartLocalTime = playback.Time;
+                clock.StartTick = double.NaN;
+                layer.Transitions[slot].Seeked = 1;
+                changed = true;
+            }
+
+            AnimationRootMotionPolicy effectiveRootMotionPolicy = request.RootMotionPolicy.IsExternal
+                ? layer.RootMotionPolicy
+                : request.RootMotionPolicy;
+            AnimationRootMotionPolicy currentRootMotionPolicy = GetRootMotionPolicy(in clock);
+            if (!RootMotionPolicyEquals(in currentRootMotionPolicy, in effectiveRootMotionPolicy))
+            {
+                SetRootMotionPolicy(layerIndex, slot, ref clock, effectiveRootMotionPolicy);
+                changed = true;
+            }
+
+            if (effectiveMode == AnimationPlaybackTimeMode.External)
             {
                 double time = ClampTime(request.LocalTime, playback.Length);
                 if (playback.Time != time)
                 {
                     playback.Time = time;
+                    playback.Flags |= PlaybackTimeDirty;
                     layer.Transitions[slot].Seeked = 1;
                     changed = true;
                 }
             }
-            else
-            {
-                if (clock.Speed != request.Speed)
-                {
-                    clock.Speed = request.Speed;
-                    changed = true;
-                }
 
-                if (clock.Loop != (byte)request.Loop)
-                {
-                    clock.Loop = (byte)request.Loop;
-                    changed = true;
-                }
+            if (clock.Speed != request.Speed)
+            {
+                clock.Speed = request.Speed;
+                changed |= effectiveMode == AnimationPlaybackTimeMode.TickDriven;
+            }
+
+            byte loop = (byte)((byte)request.Loop & ClockLoopMask);
+            if ((clock.Loop & ClockLoopMask) != loop)
+            {
+                clock.Loop = (byte)((clock.Loop & ~ClockLoopMask) | loop);
+                changed = true;
             }
 
             if (playback.Weight != request.Weight)
             {
-                if ((playback.Flags & PlaybackTransitionActive) != 0)
+                if ((playback.Flags & PlaybackFadeInProgress) != 0)
                 {
                     if (!_warnedWeightConflict)
                     {
@@ -670,6 +1590,12 @@ namespace CycloneGames.AnimationRuntime
                 else
                 {
                     playback.Weight = request.Weight;
+                    if ((playback.Flags & PlaybackFadeRewindable) != 0)
+                    {
+                        playback.Flags &= unchecked((byte)~PlaybackFadeRewindable);
+                        ClearFadeRamp(ref layer.Transitions[slot]);
+                    }
+
                     changed = true;
                 }
             }
@@ -678,57 +1604,71 @@ namespace CycloneGames.AnimationRuntime
             {
                 _dirty = true;
             }
+
+            return AnimationOperationStatus.Success;
         }
 
         /// <summary>Moves a live playback to an explicit local time.</summary>
-        public bool SeekPlayback(in AnimationPlaybackKey key, double localTime)
+        public AnimationOperationStatus SeekPlayback(in AnimationPlaybackKey key, double localTime)
         {
             if (!_initialized)
             {
-                return false;
+                return AnimationOperationStatus.NotInitialized;
             }
 
             int layerIndex = ResolveLayer(key.Layer);
+            if (layerIndex < 0)
+            {
+                return AnimationOperationStatus.LayerOutOfRange;
+            }
+
             ref Layer layer = ref _layers[layerIndex];
             int slot = FindPlayback(ref layer, key.InstanceId, key.PlaybackChannel, key.ClipChannel);
             if (slot < 0 || (layer.Playbacks[slot].Flags & PlaybackInUse) == 0)
             {
-                return false;
+                return AnimationOperationStatus.StaleHandle;
             }
 
             ref Playback playback = ref layer.Playbacks[slot];
             ref PlaybackClock clock = ref layer.Clocks[slot];
             playback.Time = ClampTime(localTime, playback.Length);
+            playback.Flags |= PlaybackTimeDirty;
             layer.Transitions[slot].Seeked = 1;
             clock.StartLocalTime = playback.Time;
             clock.StartTick = double.NaN;
             _dirty = true;
-            return true;
+            return AnimationOperationStatus.Success;
         }
 
         /// <summary>
         /// Ramps a live playback from its current weight to <see cref="AnimationFade.TargetWeight"/>. While the ramp
-        /// is active, <see cref="UpdatePlayback"/> cannot change the weight.
+        /// is in progress, <see cref="UpdatePlayback"/> cannot change the weight. After completion the ramp can be
+        /// rewound until a direct weight update supersedes it.
         /// </summary>
-        public bool FadePlayback(in AnimationPlaybackKey key, in AnimationFade fade)
+        public AnimationOperationStatus FadePlayback(in AnimationPlaybackKey key, in AnimationFade fade)
         {
             if (!_initialized)
             {
-                return false;
+                return AnimationOperationStatus.NotInitialized;
             }
 
             int layerIndex = ResolveLayer(key.Layer);
+            if (layerIndex < 0)
+            {
+                return AnimationOperationStatus.LayerOutOfRange;
+            }
+
             ref Layer layer = ref _layers[layerIndex];
             int slot = FindPlayback(ref layer, key.InstanceId, key.PlaybackChannel, key.ClipChannel);
             if (slot < 0 || (layer.Playbacks[slot].Flags & PlaybackInUse) == 0)
             {
-                return false;
+                return AnimationOperationStatus.StaleHandle;
             }
 
             ref Playback playback = ref layer.Playbacks[slot];
             StartTransition(ref layer, ref playback, layerIndex, slot, fade, false);
             _dirty = true;
-            return true;
+            return AnimationOperationStatus.Success;
         }
 
         /// <summary>
@@ -747,6 +1687,142 @@ namespace CycloneGames.AnimationRuntime
             _clipEventSink = sink;
         }
 
+        /// <summary>
+        /// Converts and stably sorts a clip's markers before playback. The caller owns the clip lifetime while this
+        /// graph retains the cached event data.
+        /// </summary>
+        public bool PrewarmClipEvents(AnimationClip clip)
+        {
+            if (!_initialized || clip == null)
+            {
+                return false;
+            }
+
+            GetClipEvents(clip);
+            return true;
+        }
+
+        /// <summary>
+        /// Creates native clip playables in inactive slot caches of one layer. This is a cold lifecycle operation:
+        /// it does not connect nodes, alter pose state or load assets. The caller must keep the clip alive for as
+        /// long as the cache can retain it. Returns the number of inactive cache slots prepared.
+        /// </summary>
+        public int PrewarmPlayables(AnimationClip clip, int layerIndex, int count = 1)
+        {
+            if (!_initialized || clip == null || layerIndex < 0 || layerIndex >= _layerCount || count <= 0)
+            {
+                return 0;
+            }
+
+            ref Layer layer = ref _layers[layerIndex];
+            if (layer.HasExternalSource)
+            {
+                return 0;
+            }
+
+            int wanted = count < layer.Capacity ? count : layer.Capacity;
+            int prepared = 0;
+            for (int slot = 0; slot < layer.Capacity && prepared < wanted; slot++)
+            {
+                if ((layer.Playbacks[slot].Flags & PlaybackInUse) != 0)
+                {
+                    continue;
+                }
+
+                if (ReferenceEquals(layer.CachedClips[slot], clip) && layer.CachedPlayables[slot].IsValid())
+                {
+                    prepared++;
+                    continue;
+                }
+
+                if (layer.CachedPlayables[slot].IsValid())
+                {
+                    _graph.DestroyPlayable(layer.CachedPlayables[slot]);
+                }
+
+                AnimationClipPlayable clipPlayable = AnimationClipPlayable.Create(_graph, clip);
+                clipPlayable.SetSpeed(0d);
+                clipPlayable.SetApplyFootIK(layer.ApplyFootIK);
+                clipPlayable.SetApplyPlayableIK(layer.ApplyPlayableIK);
+                layer.CachedPlayables[slot] = clipPlayable;
+                layer.CachedClips[slot] = clip;
+                _recreatedPlayables++;
+                prepared++;
+            }
+
+            return prepared;
+        }
+
+        /// <summary>
+        /// Destroys native Playables retained by inactive slot caches, including dormant nodes left by
+        /// <see cref="StopAll"/>. Active playback nodes and their state are preserved.
+        /// </summary>
+        /// <remarks>
+        /// Call this after playback has stopped and before releasing AssetManagement leases that back the cached
+        /// clips. Work is bounded by the fixed layer and slot topology. Returns the number of native Playables
+        /// destroyed.
+        /// </remarks>
+        public int ClearCachedPlayables()
+        {
+            if (!_initialized)
+            {
+                return 0;
+            }
+
+            int destroyed = 0;
+            bool graphValid = _graph.IsValid();
+            for (int layerIndex = 0; layerIndex < _layerCount; layerIndex++)
+            {
+                ref Layer layer = ref _layers[layerIndex];
+                for (int slot = 0; slot < layer.Capacity; slot++)
+                {
+                    ref Playback playback = ref layer.Playbacks[slot];
+                    if ((playback.Flags & PlaybackInUse) == 0)
+                    {
+                        if ((playback.Flags & PlaybackConnected) != 0)
+                        {
+                            if (layer.Mixer.IsValid())
+                            {
+                                layer.Mixer.SetInputWeight(slot, 0f);
+                                layer.Mixer.DisconnectInput(slot);
+                                _nativeWrites += 2;
+                            }
+
+                            playback.Flags &= unchecked((byte)~PlaybackConnected);
+                        }
+
+                        if (playback.Playable.IsValid())
+                        {
+                            if (graphValid)
+                            {
+                                _graph.DestroyPlayable(playback.Playable);
+                                destroyed++;
+                            }
+
+                            playback.Playable = default;
+                        }
+
+                        playback.BoundClip = null;
+                    }
+
+                    if (layer.CachedPlayables[slot].IsValid())
+                    {
+                        if (graphValid)
+                        {
+                            _graph.DestroyPlayable(layer.CachedPlayables[slot]);
+                            destroyed++;
+                        }
+
+                        layer.CachedPlayables[slot] = default;
+                    }
+
+                    layer.CachedClips[slot] = null;
+                }
+            }
+
+            return destroyed;
+        }
+
         /// <summary>Arms a normalized exit point for a live playback. Fires once at the next crossing.</summary>
         public bool SetExitTime(in AnimationPlaybackKey key, in AnimationExitTime exit)
         {
@@ -756,6 +1832,11 @@ namespace CycloneGames.AnimationRuntime
             }
 
             int layerIndex = ResolveLayer(key.Layer);
+            if (layerIndex < 0)
+            {
+                return false;
+            }
+
             ref Layer layer = ref _layers[layerIndex];
             int slot = FindPlayback(ref layer, key.InstanceId, key.PlaybackChannel, key.ClipChannel);
             if (slot < 0 || (layer.Playbacks[slot].Flags & PlaybackInUse) == 0)
@@ -773,7 +1854,7 @@ namespace CycloneGames.AnimationRuntime
             return true;
         }
 
-        /// <summary>Disarms a previously configured exit point.</summary>
+        /// <summary>Removes the exit point currently assigned to the playback.</summary>
         public void ClearExitTime(in AnimationPlaybackKey key)
         {
             if (!_initialized)
@@ -782,6 +1863,11 @@ namespace CycloneGames.AnimationRuntime
             }
 
             int layerIndex = ResolveLayer(key.Layer);
+            if (layerIndex < 0)
+            {
+                return;
+            }
+
             ref Layer layer = ref _layers[layerIndex];
             int slot = FindPlayback(ref layer, key.InstanceId, key.PlaybackChannel, key.ClipChannel);
             if (slot >= 0)
@@ -792,25 +1878,30 @@ namespace CycloneGames.AnimationRuntime
         }
 
         /// <summary>Requests a playback to stop. The slot is released at the next commit.</summary>
-        public void EndPlayback(in AnimationPlaybackKey key)
+        public AnimationOperationStatus EndPlayback(in AnimationPlaybackKey key)
         {
             if (!_initialized)
             {
-                return;
+                return AnimationOperationStatus.NotInitialized;
             }
 
             int layerIndex = ResolveLayer(key.Layer);
+            if (layerIndex < 0)
+            {
+                return AnimationOperationStatus.LayerOutOfRange;
+            }
+
             ref Layer layer = ref _layers[layerIndex];
             int slot = FindPlayback(ref layer, key.InstanceId, key.PlaybackChannel, key.ClipChannel);
             if (slot < 0)
             {
-                return;
+                return AnimationOperationStatus.StaleHandle;
             }
 
             ref Playback playback = ref layer.Playbacks[slot];
             if ((playback.Flags & PlaybackInUse) == 0)
             {
-                return;
+                return AnimationOperationStatus.StaleHandle;
             }
 
             CancelTransition(ref layer, ref playback, slot);
@@ -818,41 +1909,47 @@ namespace CycloneGames.AnimationRuntime
             playback.Weight = 0f;
             _hasPendingRelease = true;
             _dirty = true;
+            return AnimationOperationStatus.Success;
         }
 
         /// <summary>
         /// Fades a playback out and releases its slot after the ramp completes. A zero duration behaves like
         /// <see cref="EndPlayback(in AnimationPlaybackKey)"/>.
         /// </summary>
-        public void EndPlayback(in AnimationPlaybackKey key, in AnimationFade fade)
+        public AnimationOperationStatus EndPlayback(in AnimationPlaybackKey key, in AnimationFade fade)
         {
             if (!_initialized)
             {
-                return;
+                return AnimationOperationStatus.NotInitialized;
             }
 
             if (fade.Duration <= 0f)
             {
-                EndPlayback(key);
-                return;
+                return EndPlayback(key);
             }
 
             int layerIndex = ResolveLayer(key.Layer);
+            if (layerIndex < 0)
+            {
+                return AnimationOperationStatus.LayerOutOfRange;
+            }
+
             ref Layer layer = ref _layers[layerIndex];
             int slot = FindPlayback(ref layer, key.InstanceId, key.PlaybackChannel, key.ClipChannel);
             if (slot < 0)
             {
-                return;
+                return AnimationOperationStatus.StaleHandle;
             }
 
             ref Playback playback = ref layer.Playbacks[slot];
             if ((playback.Flags & PlaybackInUse) == 0 || (playback.Flags & PlaybackPendingRelease) != 0)
             {
-                return;
+                return AnimationOperationStatus.StaleHandle;
             }
 
             StartTransition(ref layer, ref playback, layerIndex, slot, fade, true);
             _dirty = true;
+            return AnimationOperationStatus.Success;
         }
 
         /// <summary>Releases every playback and external source. The graph stays alive and reusable.</summary>
@@ -898,14 +1995,22 @@ namespace CycloneGames.AnimationRuntime
             }
 
             _activePlaybacks = 0;
+            _clockDrivenPlaybackCount = 0;
             _hasPendingRelease = false;
         }
 
-        // ------------------------------------------------------------------ commit
-
-        /// <summary>Applies pending changes and evaluates the graph when dirty.</summary>
-        /// <remarks>Idempotent per <see cref="AnimationTick.StepIndex"/>. External-source layers always evaluate.</remarks>
+        /// <summary>Applies pending changes and evaluates an owned graph when dirty.</summary>
+        /// <remarks>
+        /// A successfully committed <see cref="AnimationTick.StepIndex"/> is idempotent. If an exception escapes,
+        /// the step remains retryable. External-source layers always evaluate.
+        /// </remarks>
         public void Commit(in AnimationTick tick)
+        {
+            Commit(in tick, _ownsGraph);
+        }
+
+        /// <summary>Applies changes and optionally evaluates the graph; borrowed trees leave evaluation to the host.</summary>
+        internal void Commit(in AnimationTick tick, bool evaluateGraph)
         {
             if (!_initialized)
             {
@@ -928,15 +2033,11 @@ namespace CycloneGames.AnimationRuntime
                 return;
             }
 
-            if (tick.IsValid)
-            {
-                _lastStepIndex = tick.StepIndex;
-                _lastTickTime = tick.ClipTime;
-            }
-
             _commits++;
             double transitionTime = tick.TransitionTime;
             bool transitionClockMoved = transitionTime != _lastTransitionTime;
+            bool transitionClockRewound =
+                !double.IsNaN(_lastTransitionTime) && transitionTime < _lastTransitionTime;
 
 #if DEBUG
             if ((_commits % LivenessCheckInterval) == 0)
@@ -945,24 +2046,44 @@ namespace CycloneGames.AnimationRuntime
             }
 #endif
 
-            if (!_dirty && !HasExternalSource() && !ClockDrivenPlaybacksPending()
-                && (!transitionClockMoved || !HasActiveFades()) && !_hasPendingRelease)
+            bool fadeClockRequiresEvaluation = false;
+            if (transitionClockMoved)
             {
+                byte fadeState = GetFadeState();
+                fadeClockRequiresEvaluation =
+                    (fadeState & FadeInProgressBit) != 0
+                    || (transitionClockRewound && (fadeState & FadeRewindableBit) != 0);
+            }
+
+            if (!_dirty && !HasExternalSource() && !ClockDrivenPlaybacksPending()
+                && !fadeClockRequiresEvaluation && !_hasPendingRelease)
+            {
+                MarkStepCommitted(in tick);
                 return;
             }
 
             CommitMarker.Begin();
             try
             {
+                var rootMotionAccumulator = default(RootMotionAccumulator);
                 for (int i = 0; i < _layerCount; i++)
                 {
-                    ApplyLayer(i, tick.ClipTime, tick.IsBackward, tick.TransitionTime);
+                    ApplyLayer(
+                        i,
+                        tick.ClipTime,
+                        tick.IsBackward,
+                        tick.TransitionTime,
+                        ref rootMotionAccumulator);
                 }
+                _rootMotionFilter = rootMotionAccumulator.Build();
 
-                _graph.Evaluate(0f);
                 _dirty = false;
                 _lastTransitionTime = transitionTime;
-                _evaluations++;
+                if (evaluateGraph)
+                {
+                    _graph.Evaluate(0f);
+                    _evaluations++;
+                }
                 if (_hasPendingRelease)
                 {
                     _hasPendingRelease = HasPendingRelease();
@@ -990,6 +2111,19 @@ namespace CycloneGames.AnimationRuntime
             {
                 _dispatchingEvents = false;
             }
+
+            MarkStepCommitted(in tick);
+        }
+
+        private void MarkStepCommitted(in AnimationTick tick)
+        {
+            if (!tick.IsValid)
+            {
+                return;
+            }
+
+            _lastStepIndex = tick.StepIndex;
+            _lastTickTime = tick.ClipTime;
         }
 
         /// <summary>Drops queued events without invoking any sink.</summary>
@@ -998,10 +2132,6 @@ namespace CycloneGames.AnimationRuntime
             _pendingClipEventCount = 0;
             _hasPendingTransitions = false;
             Array.Clear(_pendingTransitions, 0, _pendingTransitions.Length);
-            if (_pendingClipEvents.Length > AnimationRuntimeLimits.SteadyClipEventQueueCapacity)
-            {
-                Array.Resize(ref _pendingClipEvents, AnimationRuntimeLimits.SteadyClipEventQueueCapacity);
-            }
         }
 
         private bool HasExternalSource()
@@ -1017,30 +2147,39 @@ namespace CycloneGames.AnimationRuntime
             return false;
         }
 
-        /// <summary>True when a playback or layer ramp can still change at a different transition time.</summary>
-        private bool HasActiveFades()
+        /// <summary>Returns which fade roles are live without allocating or rescanning slots.</summary>
+        private byte GetFadeState()
         {
+            byte state = 0;
             for (int i = 0; i < _layerCount; i++)
             {
                 ref Layer layer = ref _layers[i];
-                if (layer.LayerFadeActive)
-                {
-                    return true;
-                }
+                state |= layer.LayerFadeFlags;
 
                 byte remaining = layer.ActiveMask;
                 while (remaining != 0)
                 {
                     int slot = LowestSetBit(remaining);
                     remaining &= (byte)(remaining - 1);
-                    if ((layer.Playbacks[slot].Flags & PlaybackTransitionActive) != 0)
+                    byte flags = layer.Playbacks[slot].Flags;
+                    if ((flags & PlaybackFadeInProgress) != 0)
                     {
-                        return true;
+                        state |= FadeInProgressBit;
                     }
+
+                    if ((flags & PlaybackFadeRewindable) != 0)
+                    {
+                        state |= FadeRewindableBit;
+                    }
+                }
+
+                if (state == FadeStateMask)
+                {
+                    break;
                 }
             }
 
-            return false;
+            return state;
         }
 
         private bool HasPendingRelease()
@@ -1069,23 +2208,138 @@ namespace CycloneGames.AnimationRuntime
         /// </summary>
         private bool ClockDrivenPlaybacksPending()
         {
-            if (_timePolicy != AnimationTimePolicy.TickDriven)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < _layerCount; i++)
-            {
-                if (_layers[i].ActivePlaybacks > 0)
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return _clockDrivenPlaybackCount > 0;
         }
 
-        private void ApplyLayer(int layerIndex, double tickTime, bool backward, double transitionTime)
+        private AnimationPlaybackTimeMode ResolveTimeMode(AnimationPlaybackTimeMode requested)
+        {
+            if (requested == AnimationPlaybackTimeMode.External
+                || requested == AnimationPlaybackTimeMode.TickDriven)
+            {
+                return requested;
+            }
+
+            return _timePolicy == AnimationTimePolicy.TickDriven
+                ? AnimationPlaybackTimeMode.TickDriven
+                : AnimationPlaybackTimeMode.External;
+        }
+
+        private void SetClockTimeMode(ref PlaybackClock clock, AnimationPlaybackTimeMode mode)
+        {
+            bool wasTickDriven = IsTickDriven(clock.Loop);
+            bool isTickDriven = mode == AnimationPlaybackTimeMode.TickDriven;
+            clock.Loop = (byte)((clock.Loop & ~ClockTickDrivenBit)
+                | (isTickDriven ? ClockTickDrivenBit : 0));
+
+            if (wasTickDriven != isTickDriven)
+            {
+                _clockDrivenPlaybackCount += isTickDriven ? 1 : -1;
+            }
+        }
+
+        private static bool IsTickDriven(byte clockFlags)
+        {
+            return (clockFlags & ClockTickDrivenBit) != 0;
+        }
+
+        private void EnsureRootMotionPolicyStorage()
+        {
+            if (_rootMotionPolicies == null && _slotCapacity > 0)
+            {
+                _rootMotionPolicies = new AnimationRootMotionPolicy[_slotCapacity];
+            }
+        }
+
+        private void EnsureRangeStorage()
+        {
+            if (_rangeStates == null && _slotCapacity > 0)
+            {
+                _rangeStates = new PlaybackRangeState[_slotCapacity];
+            }
+        }
+
+        private void SetRootMotionPolicy(
+            int layerIndex,
+            int slot,
+            ref PlaybackClock clock,
+            in AnimationRootMotionPolicy policy)
+        {
+            if (policy.IsExternal)
+            {
+                clock.RootMotionPolicySlot = NoRootMotionPolicy;
+                return;
+            }
+
+            EnsureRootMotionPolicyStorage();
+            int policySlot = SlotBase(layerIndex) + slot;
+            _rootMotionPolicies[policySlot] = policy;
+            clock.RootMotionPolicySlot = (byte)policySlot;
+        }
+
+        private AnimationRootMotionPolicy GetRootMotionPolicy(in PlaybackClock clock)
+        {
+            byte policySlot = clock.RootMotionPolicySlot;
+            return _rootMotionPolicies != null && policySlot != NoRootMotionPolicy
+                ? _rootMotionPolicies[policySlot]
+                : default;
+        }
+
+        private int SlotBase(int layerIndex)
+        {
+            int slotIndex = 0;
+            for (int i = 0; i < layerIndex; i++)
+            {
+                slotIndex += _layers[i].Capacity;
+            }
+
+            return slotIndex;
+        }
+
+        private void SetRange(ref PlaybackClock clock, int layerIndex, int slot, in AnimationClipRange range)
+        {
+            if (range.IsFull)
+            {
+                clock.RangeSlot = NoRange;
+                return;
+            }
+
+            EnsureRangeStorage();
+            int rangeSlot = SlotBase(layerIndex) + slot;
+            _rangeStates[rangeSlot] = new PlaybackRangeState
+            {
+                Range = range,
+                EventStart = -1,
+                EventCount = 0
+            };
+            clock.RangeSlot = (byte)rangeSlot;
+        }
+
+        private AnimationClipRange GetRange(in PlaybackClock clock)
+        {
+            byte rangeSlot = clock.RangeSlot;
+            return _rangeStates != null && rangeSlot != NoRange
+                ? _rangeStates[rangeSlot].Range
+                : default;
+        }
+
+        private static bool RootMotionPolicyEquals(
+            in AnimationRootMotionPolicy left,
+            in AnimationRootMotionPolicy right)
+        {
+            return left.Mode == right.Mode
+                && left.Axes == right.Axes
+                && left.PositionScale == right.PositionScale
+                && left.RotationScale == right.RotationScale
+                && left.StartNormalized == right.StartNormalized
+                && left.EndNormalized == right.EndNormalized;
+        }
+
+        private void ApplyLayer(
+            int layerIndex,
+            double tickTime,
+            bool backward,
+            double transitionTime,
+            ref RootMotionAccumulator rootMotionAccumulator)
         {
             ref Layer layer = ref _layers[layerIndex];
 
@@ -1109,6 +2363,7 @@ namespace CycloneGames.AnimationRuntime
                     continue;
                 }
 
+                bool wasConnected = (playback.Flags & PlaybackConnected) != 0;
                 EnsurePlayable(ref layer, ref playback, slot);
 
                 if ((playback.Flags & PlaybackConnected) == 0)
@@ -1116,13 +2371,17 @@ namespace CycloneGames.AnimationRuntime
                     continue;
                 }
 
+                if (!wasConnected)
+                {
+                    playback.Flags |= PlaybackTimeDirty;
+                }
+
                 double unwrapped = 0d;
-                bool clockDriven = _timePolicy == AnimationTimePolicy.TickDriven;
+                ref PlaybackClock clock = ref layer.Clocks[slot];
+                bool clockDriven = IsTickDriven(clock.Loop);
 
                 if (clockDriven)
                 {
-                    ref PlaybackClock clock = ref layer.Clocks[slot];
-
                     // Anchor on the first commit that sees this playback, and re-anchor on a host
                     // rewind so the pose stays where it is. Both make (tickTime - StartTick) zero.
                     if (double.IsNaN(clock.StartTick) || backward)
@@ -1134,7 +2393,12 @@ namespace CycloneGames.AnimationRuntime
                         }
                     }
 
+                    double previousTime = playback.Time;
                     playback.Time = EvaluateClock(ref clock, playback.Length, tickTime, out unwrapped);
+                    if (playback.Time != previousTime)
+                    {
+                        playback.Flags |= PlaybackTimeDirty;
+                    }
                 }
 
                 // Consumed once per commit by both event channels below.
@@ -1149,16 +2413,22 @@ namespace CycloneGames.AnimationRuntime
 
                 transition.LastUnwrapped = unwrapped;
 
-                if ((playback.Flags & PlaybackTransitionActive) != 0)
+                if ((playback.Flags & PlaybackFadeMask) != 0)
                 {
                     AdvanceTransition(ref layer, ref playback, layerIndex, slot, transitionTime);
                 }
 
-                // Playback has no applied-time field, so its 64-byte layout stays intact.
-                playback.Playable.SetTime(playback.Time);
-                _nativeWrites++;
+                if ((playback.Flags & PlaybackTimeDirty) != 0 || transition.AppliedTime != playback.Time)
+                {
+                    playback.Playable.SetTime(GetRange(in clock).ResolveSourceTime(
+                        playback.Time,
+                        playback.Clip.length,
+                        (AnimationLoopMode)(clock.Loop & ClockLoopMask)));
+                    playback.Flags &= unchecked((byte)~PlaybackTimeDirty);
+                    _nativeWrites++;
+                }
 
-                layer.Transitions[slot].LastClipTime = playback.Time;
+                transition.AppliedTime = playback.Time;
 
                 if (Math.Abs(playback.Weight - playback.AppliedWeight) > AnimationRuntimeLimits.WeightEpsilon)
                 {
@@ -1166,9 +2436,16 @@ namespace CycloneGames.AnimationRuntime
                     playback.AppliedWeight = playback.Weight;
                     _nativeWrites++;
                 }
+
+                AnimationRootMotionPolicy rootMotionPolicy = GetRootMotionPolicy(in clock);
+                if (!rootMotionPolicy.IsExternal
+                    && rootMotionPolicy.ContainsNormalized(NormalizeTime(playback.Time, playback.Length)))
+                {
+                    rootMotionAccumulator.Add(in rootMotionPolicy, playback.Weight * layer.Weight);
+                }
             }
 
-            if (layer.LayerFadeActive)
+            if ((layer.LayerFadeFlags & FadeStateMask) != 0)
             {
                 AdvanceLayerFade(ref layer, transitionTime);
             }
@@ -1197,7 +2474,15 @@ namespace CycloneGames.AnimationRuntime
 
             if (Math.Abs(layer.Weight - layer.AppliedWeight) > AnimationRuntimeLimits.WeightEpsilon)
             {
-                _topMixer.SetInputWeight(layerIndex, layer.Weight);
+                if (layer.PortMixer.IsValid())
+                {
+                    layer.PortMixer.SetInputWeight(layerIndex == 0 ? 0 : 1, layer.Weight);
+                }
+                else
+                {
+                    _topMixer.SetInputWeight(layerIndex, layer.Weight);
+                }
+
                 layer.AppliedWeight = layer.Weight;
                 _nativeWrites++;
             }
@@ -1222,7 +2507,7 @@ namespace CycloneGames.AnimationRuntime
             }
 
             unwrapped = computed;
-            return FoldTime(computed, length, clock.Loop);
+            return FoldTime(computed, length, (byte)(clock.Loop & ClockLoopMask));
         }
 
         /// <summary>Builds the sweep window from the unfolded clock and the previous commit's reading.</summary>
@@ -1230,7 +2515,7 @@ namespace CycloneGames.AnimationRuntime
             bool clockDriven, ref PlaybackTransition transition, double unwrapped, float length, bool seeked,
             bool rewind)
         {
-            if (!clockDriven || seeked || rewind || transition.LastClipTime < 0d
+            if (!clockDriven || seeked || rewind || transition.AppliedTime < 0d
                 || length <= AnimationRuntimeLimits.MinClipLength
                 || !AnimationClockMath.IsFinite(unwrapped)
                 || !AnimationClockMath.IsFinite(transition.LastUnwrapped))
@@ -1354,7 +2639,8 @@ namespace CycloneGames.AnimationRuntime
             }
 
             bool wasInUse = (playback.Flags & PlaybackInUse) != 0;
-            playback.Flags &= unchecked((byte)~(PlaybackInUse | PlaybackPendingRelease | PlaybackTransitionActive | PlaybackReleaseAfterFade));
+            playback.Flags &= unchecked((byte)~(
+                PlaybackInUse | PlaybackPendingRelease | PlaybackFadeMask | PlaybackReleaseAfterFade | PlaybackTimeDirty));
             layer.Transitions[slot] = default;
             playback.InstanceId = 0;
             playback.PlaybackChannel = 0;
@@ -1363,12 +2649,19 @@ namespace CycloneGames.AnimationRuntime
             playback.Weight = 0f;
             playback.AppliedWeight = 0f;
             playback.Time = 0d;
+            bool wasClockDriven = IsTickDriven(layer.Clocks[slot].Loop);
+            layer.Clocks[slot] = default;
 
             // Keep the bit mask authoritative even when this slot was already free.
             layer.ActiveMask &= unchecked((byte)~(1 << slot));
 
             if (wasInUse)
             {
+                if (wasClockDriven && _clockDrivenPlaybackCount > 0)
+                {
+                    _clockDrivenPlaybackCount--;
+                }
+
                 if (layer.ActivePlaybacks > 0)
                 {
                     layer.ActivePlaybacks--;
@@ -1383,8 +2676,6 @@ namespace CycloneGames.AnimationRuntime
             }
         }
 
-        // ------------------------------------------------------------------ transitions
-
         private void StartTransition(
             ref Layer layer,
             ref Playback playback,
@@ -1393,14 +2684,12 @@ namespace CycloneGames.AnimationRuntime
             in AnimationFade fade,
             bool releaseAfterFade)
         {
-            bool wasActive = (playback.Flags & PlaybackTransitionActive) != 0;
-
             if (fade.IsInstant)
             {
-                playback.Flags &= unchecked((byte)~(PlaybackTransitionActive | PlaybackReleaseAfterFade));
+                playback.Flags &= unchecked((byte)~(PlaybackFadeMask | PlaybackReleaseAfterFade));
                 playback.Weight = fade.TargetWeight;
 
-                // Reset the ramp only; LastClipTime, the exit point and ClipEvents are preserved.
+                // Reset the ramp only; applied time, the exit point and ClipEvents are preserved.
                 ref PlaybackTransition instant = ref layer.Transitions[slot];
                 instant.FromWeight = 0f;
                 instant.TargetWeight = 0f;
@@ -1427,7 +2716,8 @@ namespace CycloneGames.AnimationRuntime
             transition.FadeFired = 0;
             transition.Easing = (byte)fade.Easing;
 
-            playback.Flags |= PlaybackTransitionActive;
+            playback.Flags &= unchecked((byte)~PlaybackFadeMask);
+            playback.Flags |= PlaybackFadeInProgress;
             if (releaseAfterFade)
             {
                 playback.Flags |= PlaybackReleaseAfterFade;
@@ -1459,12 +2749,19 @@ namespace CycloneGames.AnimationRuntime
 
             if (progress < 1f)
             {
+                playback.Flags &= unchecked((byte)~PlaybackFadeRewindable);
+                playback.Flags |= PlaybackFadeInProgress;
                 transition.FadeFired = 0;
                 return;
             }
 
             playback.Weight = transition.TargetWeight;
-            if (transition.FadeFired == 0)
+            bool firstCompletion =
+                (playback.Flags & PlaybackFadeInProgress) != 0 && transition.FadeFired == 0;
+            playback.Flags &= unchecked((byte)~PlaybackFadeInProgress);
+            playback.Flags |= PlaybackFadeRewindable;
+
+            if (firstCompletion)
             {
                 transition.FadeFired = 1;
                 QueueTransitionEvent(layerIndex, slot, AnimationTransitionReason.FadeCompleted);
@@ -1478,14 +2775,23 @@ namespace CycloneGames.AnimationRuntime
                 }
             }
 
-            // Keep PlaybackTransitionActive so a rewound clock recomputes the weight;
-            // FadeFired guards only the completion event and release.
         }
 
         private void CancelTransition(ref Layer layer, ref Playback playback, int slot)
         {
-            playback.Flags &= unchecked((byte)~(PlaybackTransitionActive | PlaybackReleaseAfterFade));
+            playback.Flags &= unchecked((byte)~(PlaybackFadeMask | PlaybackReleaseAfterFade));
             layer.Transitions[slot] = default;
+        }
+
+        private static void ClearFadeRamp(ref PlaybackTransition transition)
+        {
+            transition.FromWeight = 0f;
+            transition.TargetWeight = 0f;
+            transition.Duration = 0f;
+            transition.StartTransitionTime = 0d;
+            transition.FadeAbsoluteStart = 0d;
+            transition.FadeFired = 0;
+            transition.Easing = 0;
         }
 
         private void QueueTransitionEvent(int layerIndex, int slot, AnimationTransitionReason reason)
@@ -1573,8 +2879,6 @@ namespace CycloneGames.AnimationRuntime
                 + exception);
         }
 
-        // ------------------------------------------------------------------ clip events / exit time
-
         private static float NormalizeTime(double time, float length)
         {
             if (length <= AnimationRuntimeLimits.MinClipLength)
@@ -1621,22 +2925,68 @@ namespace CycloneGames.AnimationRuntime
                     sourceEvent.floatParameter);
             }
 
-            // Clips are usually authored in time order, but the cache must not depend on that.
-            for (int i = 1; i < result.Length; i++)
-            {
-                AnimationClipEvent key = result[i];
-                int j = i - 1;
-                while (j >= 0 && result[j].NormalizedTime > key.NormalizedTime)
-                {
-                    result[j + 1] = result[j];
-                    j--;
-                }
-
-                result[j + 1] = key;
-            }
+            StableSortClipEvents(result);
 
             _clipEventCache.Add(clip, result);
             return result;
+        }
+
+        /// <summary>Stable bottom-up merge sort: O(n log n), contiguous storage, cold path only.</summary>
+        private static void StableSortClipEvents(AnimationClipEvent[] events)
+        {
+            int length = events.Length;
+            if (length < 2)
+            {
+                return;
+            }
+
+            var buffer = new AnimationClipEvent[length];
+            AnimationClipEvent[] source = events;
+            AnimationClipEvent[] target = buffer;
+
+            for (int width = 1; width < length; width *= 2)
+            {
+                for (int left = 0; left < length; left += width * 2)
+                {
+                    int middle = left + width < length ? left + width : length;
+                    int right = left + (width * 2) < length ? left + (width * 2) : length;
+                    int first = left;
+                    int second = middle;
+                    int write = left;
+
+                    while (first < middle && second < right)
+                    {
+                        // Keep left-side entries first for equal normalized times.
+                        if (source[first].NormalizedTime <= source[second].NormalizedTime)
+                        {
+                            target[write++] = source[first++];
+                        }
+                        else
+                        {
+                            target[write++] = source[second++];
+                        }
+                    }
+
+                    while (first < middle)
+                    {
+                        target[write++] = source[first++];
+                    }
+
+                    while (second < right)
+                    {
+                        target[write++] = source[second++];
+                    }
+                }
+
+                AnimationClipEvent[] swap = source;
+                source = target;
+                target = swap;
+            }
+
+            if (!ReferenceEquals(source, events))
+            {
+                Array.Copy(source, events, length);
+            }
         }
 
         private static int HashEventName(string name)
@@ -1679,7 +3029,7 @@ namespace CycloneGames.AnimationRuntime
             }
 
             // A silent playback reports nothing: a fade-out or a zero-weight request owns no audible pose.
-            float target = (playback.Flags & PlaybackTransitionActive) != 0
+            float target = (playback.Flags & PlaybackFadeMask) != 0
                 ? transition.TargetWeight
                 : playback.Weight;
             if (target <= 0f && playback.Weight <= 0f)
@@ -1694,23 +3044,53 @@ namespace CycloneGames.AnimationRuntime
                 transition.ClipEvents = events;
             }
 
-            if (events.Length == 0)
+            ref PlaybackClock clock = ref layer.Clocks[slot];
+            AnimationClipRange range = GetRange(in clock);
+            int eventStart = 0;
+            int eventCount = events.Length;
+            if (clock.RangeSlot != NoRange)
+            {
+                ref PlaybackRangeState rangeState = ref _rangeStates[clock.RangeSlot];
+                if (rangeState.EventStart < 0)
+                {
+                    FindRangeEventSlice(
+                        events,
+                        range,
+                        out rangeState.EventStart,
+                        out rangeState.EventCount);
+                }
+
+                eventStart = rangeState.EventStart;
+                eventCount = rangeState.EventCount;
+            }
+
+            if (eventCount == 0)
             {
                 return;
             }
 
-            double previousTime = transition.LastClipTime;
+            double previousTime = transition.AppliedTime;
             double currentTime = playback.Time;
             bool firstCommit = previousTime < 0d;
             bool backward = !firstCommit && currentTime < previousTime;
 
-            byte loop = layer.Clocks[slot].Loop;
+            byte loop = (byte)(clock.Loop & ClockLoopMask);
             bool loopMode = loop == (byte)AnimationLoopMode.Loop;
             bool pingPong = loop == (byte)AnimationLoopMode.PingPong;
 
             if (window.ClockDriven)
             {
-                QueueClockSpan(layerIndex, slot, events, playback.Length, window.From, window.To, loop);
+                QueueClockSpan(
+                    layerIndex,
+                    slot,
+                    events,
+                    eventStart,
+                    eventCount,
+                    range,
+                    playback.Length,
+                    window.From,
+                    window.To,
+                    loop);
                 return;
             }
 
@@ -1728,9 +3108,9 @@ namespace CycloneGames.AnimationRuntime
             if (reverse)
             {
                 // Ping-pong walks from previous down to current, so markers are reported high to low.
-                for (int i = events.Length - 1; i >= 0; i--)
+                for (int i = eventStart + eventCount - 1; i >= eventStart; i--)
                 {
-                    float at = events[i].NormalizedTime;
+                    float at = NormalizeEventTime(events[i].NormalizedTime, range);
                     if (at < previous && at >= current)
                     {
                         QueueClipEvent(layerIndex, slot, events[i]);
@@ -1743,17 +3123,17 @@ namespace CycloneGames.AnimationRuntime
             if (looped)
             {
                 // A loop wrap walks the tail first, then the head.
-                for (int i = 0; i < events.Length; i++)
+                for (int i = eventStart; i < eventStart + eventCount; i++)
                 {
-                    if (events[i].NormalizedTime > previous)
+                    if (NormalizeEventTime(events[i].NormalizedTime, range) > previous)
                     {
                         QueueClipEvent(layerIndex, slot, events[i]);
                     }
                 }
 
-                for (int i = 0; i < events.Length; i++)
+                for (int i = eventStart; i < eventStart + eventCount; i++)
                 {
-                    if (events[i].NormalizedTime <= current)
+                    if (NormalizeEventTime(events[i].NormalizedTime, range) <= current)
                     {
                         QueueClipEvent(layerIndex, slot, events[i]);
                     }
@@ -1765,12 +3145,13 @@ namespace CycloneGames.AnimationRuntime
             if (firstCommit)
             {
                 // A reverse playback has no history to pre-roll, and the clip end folds to zero on a loop.
-                bool fromEnd = _timePolicy == AnimationTimePolicy.TickDriven && layer.Clocks[slot].Speed < 0f;
+                bool fromEnd = IsTickDriven(layer.Clocks[slot].Loop)
+                    && layer.Clocks[slot].Speed < 0f;
                 if (!fromEnd)
                 {
-                    for (int i = 0; i < events.Length; i++)
+                    for (int i = eventStart; i < eventStart + eventCount; i++)
                     {
-                        if (events[i].NormalizedTime <= current)
+                        if (NormalizeEventTime(events[i].NormalizedTime, range) <= current)
                         {
                             QueueClipEvent(layerIndex, slot, events[i]);
                         }
@@ -1780,9 +3161,9 @@ namespace CycloneGames.AnimationRuntime
                 return;
             }
 
-            for (int i = 0; i < events.Length; i++)
+            for (int i = eventStart; i < eventStart + eventCount; i++)
             {
-                float at = events[i].NormalizedTime;
+                float at = NormalizeEventTime(events[i].NormalizedTime, range);
                 if (at > previous && at <= current)
                 {
                     QueueClipEvent(layerIndex, slot, events[i]);
@@ -1795,7 +3176,16 @@ namespace CycloneGames.AnimationRuntime
         /// covers a whole cycle on a looping mode reports each marker once.
         /// </summary>
         private void QueueClockSpan(
-            int layerIndex, int slot, AnimationClipEvent[] events, float length, double from, double to, byte loop)
+            int layerIndex,
+            int slot,
+            AnimationClipEvent[] events,
+            int eventStart,
+            int eventCount,
+            AnimationClipRange range,
+            float length,
+            double from,
+            double to,
+            byte loop)
         {
             double delta = to - from;
             if (delta == 0d || !AnimationClockMath.IsFinite(delta))
@@ -1808,7 +3198,7 @@ namespace CycloneGames.AnimationRuntime
                 double period = loop == (byte)AnimationLoopMode.Loop ? length : length * 2d;
                 if (Math.Abs(delta) >= period)
                 {
-                    for (int i = 0; i < events.Length; i++)
+                    for (int i = eventStart; i < eventStart + eventCount; i++)
                     {
                         QueueClipEvent(layerIndex, slot, events[i]);
                     }
@@ -1852,9 +3242,9 @@ namespace CycloneGames.AnimationRuntime
                 {
                     if (finish > start)
                     {
-                        for (int i = 0; i < events.Length; i++)
+                        for (int i = eventStart; i < eventStart + eventCount; i++)
                         {
-                            float at = events[i].NormalizedTime;
+                            float at = NormalizeEventTime(events[i].NormalizedTime, range);
                             if (at > start && at <= finish)
                             {
                                 QueueClipEvent(layerIndex, slot, events[i]);
@@ -1863,9 +3253,9 @@ namespace CycloneGames.AnimationRuntime
                     }
                     else
                     {
-                        for (int i = events.Length - 1; i >= 0; i--)
+                        for (int i = eventStart + eventCount - 1; i >= eventStart; i--)
                         {
-                            float at = events[i].NormalizedTime;
+                            float at = NormalizeEventTime(events[i].NormalizedTime, range);
                             if (at < start && at >= finish)
                             {
                                 QueueClipEvent(layerIndex, slot, events[i]);
@@ -1887,6 +3277,70 @@ namespace CycloneGames.AnimationRuntime
 
                 cursor = end;
             }
+        }
+
+        private static void FindRangeEventSlice(
+            AnimationClipEvent[] events,
+            AnimationClipRange range,
+            out int start,
+            out int count)
+        {
+            if (events.Length == 0)
+            {
+                start = 0;
+                count = 0;
+                return;
+            }
+
+            const float endpointTolerance = 1f / 65535f;
+            float lower = range.StartNormalized - endpointTolerance;
+            float upper = range.EndNormalized + endpointTolerance;
+            lower = lower < 0f ? 0f : lower;
+            upper = upper > 1f ? 1f : upper;
+
+            int low = 0;
+            int high = events.Length;
+            while (low < high)
+            {
+                int middle = low + ((high - low) >> 1);
+                if (events[middle].NormalizedTime < lower)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            start = low;
+            high = events.Length;
+            while (low < high)
+            {
+                int middle = low + ((high - low) >> 1);
+                if (events[middle].NormalizedTime <= upper)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            count = low - start;
+        }
+
+        private static float NormalizeEventTime(float sourceNormalized, AnimationClipRange range)
+        {
+            float span = range.EndNormalized - range.StartNormalized;
+            if (span <= 0f)
+            {
+                return 0f;
+            }
+
+            float normalized = (sourceNormalized - range.StartNormalized) / span;
+            return normalized <= 0f ? 0f : (normalized >= 1f ? 1f : normalized);
         }
 
         /// <summary>The same walk as <see cref="QueueClockSpan"/>, answering whether one position was crossed.</summary>
@@ -2036,7 +3490,7 @@ namespace CycloneGames.AnimationRuntime
                 return;
             }
 
-            float target = (playback.Flags & PlaybackTransitionActive) != 0
+            float target = (playback.Flags & PlaybackFadeMask) != 0
                 ? transition.TargetWeight
                 : playback.Weight;
             if (target <= 0f && playback.Weight <= 0f)
@@ -2054,7 +3508,7 @@ namespace CycloneGames.AnimationRuntime
             float previous = transition.ExitLastNormalized;
             transition.ExitLastNormalized = current;
 
-            byte loop = layer.Clocks[slot].Loop;
+            byte loop = (byte)(layer.Clocks[slot].Loop & ClockLoopMask);
             bool backward = current < previous;
             bool looped = !seeked && backward && loop == (byte)AnimationLoopMode.Loop;
             bool reverse = !seeked && backward && loop == (byte)AnimationLoopMode.PingPong;
@@ -2139,6 +3593,10 @@ namespace CycloneGames.AnimationRuntime
             _pendingClipEvents[_pendingClipEventCount++] = new ClipEventDispatch(
                 new AnimationPlaybackHandle(_graphId, layerIndex, slot, _layers[layerIndex].Generations[slot]),
                 clipEvent);
+            if (_pendingClipEventCount > _clipEventQueueHighWater)
+            {
+                _clipEventQueueHighWater = _pendingClipEventCount;
+            }
         }
 
         private void DrainClipEvents()
@@ -2167,14 +3625,7 @@ namespace CycloneGames.AnimationRuntime
                 }
             }
 
-            // Shrink the queue after a drain.
-            if (_pendingClipEvents.Length > AnimationRuntimeLimits.SteadyClipEventQueueCapacity)
-            {
-                Array.Resize(ref _pendingClipEvents, AnimationRuntimeLimits.SteadyClipEventQueueCapacity);
-            }
         }
-
-        // ------------------------------------------------------------------ layer API
 
         public void SetLayerWeight(int layerIndex, float weight)
         {
@@ -2183,9 +3634,9 @@ namespace CycloneGames.AnimationRuntime
                 return;
             }
 
-            float clamped = weight <= 0f ? 0f : (weight >= 1f ? 1f : weight);
+            float clamped = AnimationWeightMath.SanitizeWeight01(weight);
             ref Layer layer = ref _layers[layerIndex];
-            layer.LayerFadeActive = false;
+            layer.LayerFadeFlags = 0;
             if (layer.Weight != clamped)
             {
                 layer.Weight = clamped;
@@ -2201,11 +3652,11 @@ namespace CycloneGames.AnimationRuntime
                 return;
             }
 
-            float clamped = weight <= 0f ? 0f : (weight >= 1f ? 1f : weight);
+            float clamped = AnimationWeightMath.SanitizeWeight01(weight);
             ref Layer layer = ref _layers[layerIndex];
             if (fade.IsInstant)
             {
-                layer.LayerFadeActive = false;
+                layer.LayerFadeFlags = 0;
                 layer.Weight = clamped;
                 _dirty = true;
                 return;
@@ -2216,7 +3667,7 @@ namespace CycloneGames.AnimationRuntime
             layer.LayerFadeDuration = fade.Duration;
             layer.LayerFadeEasing = (byte)fade.Easing;
             layer.LayerFadeStart = fade.AbsoluteStartTime;
-            layer.LayerFadeActive = true;
+            layer.LayerFadeFlags = FadeInProgressBit;
             _dirty = true;
         }
 
@@ -2238,7 +3689,11 @@ namespace CycloneGames.AnimationRuntime
             layer.Weight = layer.LayerFadeFrom + ((layer.LayerFadeTarget - layer.LayerFadeFrom) * eased);
             if (progress >= 1f)
             {
-                layer.LayerFadeActive = false;
+                layer.LayerFadeFlags = FadeRewindableBit;
+            }
+            else
+            {
+                layer.LayerFadeFlags = FadeInProgressBit;
             }
         }
 
@@ -2256,7 +3711,7 @@ namespace CycloneGames.AnimationRuntime
                 return false;
             }
 
-            float clamped = weight <= 0f ? 0f : (weight >= 1f ? 1f : weight);
+            float clamped = AnimationWeightMath.SanitizeWeight01(weight);
             if (layer.ExternalWeight != clamped)
             {
                 layer.ExternalWeight = clamped;
@@ -2295,9 +3750,11 @@ namespace CycloneGames.AnimationRuntime
                     ref PlaybackTransition transition = ref layer.Transitions[slot];
                     ref PlaybackClock clock = ref layer.Clocks[slot];
                     clock.StartLocalTime = layer.Playbacks[slot].Time;
-                    clock.StartTick = tick.ClipTime;
-                    transition.LastClipTime = -1d;
-                    transition.LastUnwrapped = tick.ClipTime;
+                    bool clockDriven = IsTickDriven(clock.Loop);
+                    clock.StartTick = clockDriven ? tick.ClipTime : double.NaN;
+                    transition.AppliedTime = -1d;
+                    layer.Playbacks[slot].Flags |= PlaybackTimeDirty;
+                    transition.LastUnwrapped = clockDriven ? tick.ClipTime : 0d;
                     transition.Seeked = 0;
                     transition.StartTransitionTime = transition.FadeAbsoluteStart;
                     transition.FadeFired = 0;
@@ -2306,7 +3763,7 @@ namespace CycloneGames.AnimationRuntime
                         layer.Playbacks[slot].Time, layer.Playbacks[slot].Length);
                 }
 
-                layer.LayerFadeActive = false;
+                layer.LayerFadeFlags = 0;
             }
 
             DiscardPendingEvents();
@@ -2366,22 +3823,27 @@ namespace CycloneGames.AnimationRuntime
         /// Connects an external Playable (a locomotion blend node) as the layer's only source. Releases the
         /// layer's playbacks. This is a topology change: call it on a mode switch, never per frame.
         /// </summary>
-        public bool SetLayerSource(int layerIndex, Playable source, float weight = 1f)
+        public AnimationOperationStatus SetLayerSource(int layerIndex, Playable source, float weight = 1f)
         {
-            if (!_initialized || layerIndex < 0 || layerIndex >= _layerCount)
+            if (!_initialized)
             {
-                return false;
+                return AnimationOperationStatus.NotInitialized;
+            }
+
+            if (layerIndex < 0 || layerIndex >= _layerCount)
+            {
+                return AnimationOperationStatus.LayerOutOfRange;
             }
 
             if (!source.IsValid())
             {
-                return false;
+                return AnimationOperationStatus.InvalidPlayable;
             }
 
             if (!source.GetGraph().Equals(_graph))
             {
                 Error("SetLayerSource rejected: the source belongs to a different PlayableGraph.");
-                return false;
+                return AnimationOperationStatus.GraphMismatch;
             }
 
             ref Layer layer = ref _layers[layerIndex];
@@ -2400,13 +3862,13 @@ namespace CycloneGames.AnimationRuntime
 
             layer.ExternalSource = source;
             layer.HasExternalSource = true;
-            layer.ExternalWeight = weight <= 0f ? 0f : (weight >= 1f ? 1f : weight);
+            layer.ExternalWeight = AnimationWeightMath.SanitizeWeight01(weight);
             layer.AppliedExternalWeight = -1f;
             layer.Mixer.ConnectInput(layer.Capacity, source, 0, 0f);
             layer.ExternalConnected = true;
             _nativeWrites++;
             _dirty = true;
-            return true;
+            return AnimationOperationStatus.Success;
         }
 
         /// <summary>Detaches the external source and returns the layer to the playback pool.</summary>
@@ -2432,10 +3894,32 @@ namespace CycloneGames.AnimationRuntime
             _dirty = true;
         }
 
-        // ------------------------------------------------------------------ inspection
-
         public AnimationRuntimeStats GetStats()
         {
+            int softMaskLayers = 0;
+            int softMaskJobs = 0;
+            int softMaskActiveBones = 0;
+            int softMaskOmittedBones = 0;
+            long softMaskBytes = 0L;
+            for (int i = 0; i < _layerCount; i++)
+            {
+                ref Layer layer = ref _layers[i];
+                softMaskOmittedBones += layer.OmittedFullWeightBoneCount;
+                if (!layer.HasExactSoftMask)
+                {
+                    continue;
+                }
+
+                softMaskLayers++;
+                softMaskJobs += 2;
+                if (layer.SoftMaskBindings.IsCreated)
+                {
+                    softMaskActiveBones += layer.SoftMaskBindings.Length;
+                }
+
+                softMaskBytes += SoftMaskBufferBytes(in layer);
+            }
+
             return new AnimationRuntimeStats(
                 _activePlaybacks,
                 _peakPlaybacks,
@@ -2447,7 +3931,26 @@ namespace CycloneGames.AnimationRuntime
                 _commits,
                 _evaluations,
                 _nativeWrites,
-                _timePolicy);
+                _pendingClipEvents.Length,
+                _clipEventQueueHighWater,
+                _clipEventBufferTrimCount,
+                _timePolicy,
+                softMaskLayers,
+                softMaskJobs,
+                softMaskActiveBones,
+                softMaskOmittedBones,
+                softMaskBytes);
+        }
+
+        private static long SoftMaskBufferBytes(in Layer layer)
+        {
+            long bytes = 0L;
+            if (layer.SoftMaskBindings.IsCreated)
+            {
+                bytes += (long)layer.SoftMaskBindings.Length * UnsafeUtility.SizeOf<SoftMaskBinding>();
+            }
+
+            return bytes;
         }
 
         /// <summary>Zero-allocation snapshot copy for the inspector.</summary>
@@ -2528,8 +4031,6 @@ namespace CycloneGames.AnimationRuntime
         {
             return layerIndex >= 0 && layerIndex < _layerCount && _layers[layerIndex].HasExternalSource;
         }
-
-        // ------------------------------------------------------------------ helpers
 
         /// <summary>Authoring mistakes that would otherwise show up as "the layer does nothing".</summary>
         private void ValidateDescriptors()
@@ -2642,22 +4143,7 @@ namespace CycloneGames.AnimationRuntime
 
         private int ResolveLayer(int requested)
         {
-            if (requested >= 0 && requested < _layerCount)
-            {
-                return requested;
-            }
-
-#if DEBUG
-            if (!_warnedLayerClamp && _diagnostics.IsEnabled(AnimationDiagnosticLevel.Warning))
-            {
-                _warnedLayerClamp = true;
-                int clamped = requested < 0 ? 0 : _layerCount - 1;
-                Warn("Layer index " + requested + " is outside [0," + (_layerCount - 1)
-                    + "]; clamped to " + clamped + ". This warning is reported once per graph.");
-            }
-#endif
-
-            return requested < 0 ? 0 : _layerCount - 1;
+            return requested >= 0 && requested < _layerCount ? requested : -1;
         }
 
         private static int FindPlayback(ref Layer layer, int instanceId, int playbackChannel, int clipChannel)
@@ -2708,7 +4194,7 @@ namespace CycloneGames.AnimationRuntime
         /// <summary>Index of the lowest set bit in a non-zero byte.</summary>
         private static int LowestSetBit(byte mask)
         {
-            // Widen once to int so the three probe steps contain no repeated byte casts.
+            // Widen once to int so the mask checks contain no repeated byte casts.
             int bits = mask;
             int index = 0;
             if ((bits & 0x0F) == 0)

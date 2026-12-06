@@ -30,7 +30,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             GameplayTagManager.ResetForTests();
         }
 
-        // ---------------------------------------------------------------- fixtures
 
         private sealed class SweepSource : IGameplayTagSource
         {
@@ -157,7 +156,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             return string.Join(",", ordered);
         }
 
-        // ------------------------------------------------- self-referencing set operations
 
         [Test]
         public void SelfReferencing_SetOperations_MatchModelOrRefuseCleanly()
@@ -229,7 +227,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             static HashSet<int> ClearTarget(HashSet<int> target, HashSet<int> donor) => new();
         }
 
-        // --------------------------------------------- epoch guard must not over-reject
 
         [Test]
         public void PreservingReload_ExistingSource_IsStillAccepted()
@@ -282,7 +279,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
                 "the recovered source must still name the same tag");
         }
 
-        // -------------------------------------------------- pre-initialization registration
 
         [Test]
         public void DynamicRegistration_BeforeFirstSnapshot_EnforcesBudgetWithoutPublishing()
@@ -312,7 +308,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             TestContext.WriteLine($"pre-init: published {snapshot.TagCount} tags with cap {MaxTags}");
         }
 
-        // -------------------------------------------------------- engine limits and depth
 
         private static GameplayTagQueryExpression Chain(GameplayTagQueryExpression innermost, int depth)
         {
@@ -395,7 +390,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
                 $"{GameplayTagQuery.MaxExpressionNodes + 1} nodes must be rejected");
         }
 
-        // --------------------------------------------------------- persistence round trip
 
         [Test]
         public void Persistence_RandomContainers_RoundTripThroughNames([Values(1, 9, 77, 4242)] int seed)
@@ -435,7 +429,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             TestContext.WriteLine($"seed {seed}: {roundTrips} container round trips through persisted names");
         }
 
-        // ------------------------------------------------------------ source implementation matrix
 
         [Test]
         public void SourceKindMatrix_EveryBuiltInContainerIsEpochChecked()
@@ -546,7 +539,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
                 "persisting the copied set must not write the None sentinel as a name");
         }
 
-        // ------------------------------------------------------ hierarchy queries vs model
 
         [Test]
         public void HierarchyQueries_RandomContainers_MatchModel([Values(5, 31, 808)] int seed)
@@ -626,7 +618,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             return expanded;
         }
 
-        // -------------------------------------------------------------- concurrency
 
         [Test]
         public void Concurrent_IndependentContainers_MatchSingleThreadedReference()
@@ -733,7 +724,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
                 $"{ReaderCount} readers x {ReadsPerWorker} reads survived 40 preserving reloads");
         }
 
-        // ------------------------------------------------------------ determinism golden vectors
 
         /// <summary>
         /// Pins the manifest hash and index assignment to values from an independent implementation
@@ -809,7 +799,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             }
         }
 
-        // ------------------------------------------- freezing a stale source into a read-only view
 
         /// <summary>
         /// A read-only view copies indices, so a source from the previous epoch must not be accepted:
@@ -1094,7 +1083,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             Assert.That(registry.GetName(recovered.GetExplicitTag(0)), Is.EqualTo("Swp.R1.C1.G1"));
         }
 
-        // --------------------------------------------- mutation with a source that fails mid-operation
 
         [Test]
         public void Container_MutationWithThrowingSource_LeavesNoPartialState()
@@ -1200,7 +1188,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             }
         }
 
-        // ------------------------------------------------------------ bitset storage
 
         /// <summary>
         /// The bitset keeps its capacity when the highest held index drops. Words above the new maximum
@@ -1392,7 +1379,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
                 "a self-referencing union must still work after Clear released the scratch");
         }
 
-        // ------------------------------------------------------------------ seed sweep
 
         [Test]
         public void Container_SetOperations_SeedSweep()

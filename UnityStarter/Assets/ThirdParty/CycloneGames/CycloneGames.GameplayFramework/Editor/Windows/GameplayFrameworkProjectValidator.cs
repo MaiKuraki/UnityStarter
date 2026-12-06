@@ -4,7 +4,7 @@ using CycloneGames.GameplayFramework.Runtime;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.GameplayFramework.Runtime.Editor
 {

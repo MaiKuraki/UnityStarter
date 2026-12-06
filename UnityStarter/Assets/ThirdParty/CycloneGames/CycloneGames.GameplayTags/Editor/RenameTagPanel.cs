@@ -8,8 +8,8 @@ using CycloneGames.GameplayTags.Core;
 namespace CycloneGames.GameplayTags.Unity.Editor
 {
    /// <summary>
-   /// Renames a tag in the file that declares it, optionally leaving a redirect so existing serialized
-   /// data and gameplay code that still uses the old name keep resolving.
+   /// Renames a tag in the file that declares it. An optional redirect keeps serialized names and
+   /// existing lookups resolvable.
    /// </summary>
    /// <remarks>
    /// The rename is add-then-remove inside one source file, so a failure between the two steps leaves the

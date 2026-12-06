@@ -113,11 +113,11 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             var asc = new AbilitySystemComponent(null, GASAbilitySystemRuntimeOptions.RuntimeOnly);
             GameplayAbilitySpec spec = asc.GrantAbility(new LifetimeAbility("TaskOwner"));
             GameplayAbility ability = spec.GetPrimaryInstance();
-            LifetimeTask released = ability.NewAbilityTask<LifetimeTask>();
+            LifetimeTask released = ability.CreateAbilityTask<LifetimeTask>();
             released.Activate();
 
             released.EndTask();
-            LifetimeTask replacement = ability.NewAbilityTask<LifetimeTask>();
+            LifetimeTask replacement = ability.CreateAbilityTask<LifetimeTask>();
             replacement.Activate();
 
             Assert.That(replacement, Is.Not.SameAs(released));

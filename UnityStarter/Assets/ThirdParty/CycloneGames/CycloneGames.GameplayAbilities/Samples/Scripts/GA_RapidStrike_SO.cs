@@ -5,14 +5,7 @@ using UnityEngine;
 namespace CycloneGames.GameplayAbilities.Samples
 {
     /// <summary>
-    /// [INTERMEDIATE] Demonstrates per-spec duration override: the cooldown of this ability is
-    /// computed per activation from an attack-speed multiplier instead of the static duration
-    /// authored on the cooldown effect asset.
-    ///
-    /// Key Concepts:
-    /// - Overriding CreateCooldownEffectSpec and calling GameplayEffectSpec.SetDuration
-    /// - The shared cooldown effect asset is never mutated; each activation gets its own duration
-    /// - GetCooldownInfo reports the computed per-spec duration for UI display
+    /// Computes each cooldown spec's duration from the configured base cooldown and attack-speed multiplier.
     /// </summary>
     [CreateAssetMenu(menuName = "CycloneGames/GameplayAbilities/Samples/Ability/Rapid Strike")]
     public class GA_RapidStrike_SO : GameplayAbilitySO

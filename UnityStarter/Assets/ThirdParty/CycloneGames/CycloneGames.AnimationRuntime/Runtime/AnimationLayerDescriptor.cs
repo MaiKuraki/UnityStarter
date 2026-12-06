@@ -3,6 +3,12 @@ using UnityEngine;
 
 namespace CycloneGames.AnimationRuntime
 {
+    public enum AnimationSoftMaskQuality : byte
+    {
+        Exact = 0,
+        Coarse = 1
+    }
+
     /// <summary>Root-motion axes the runtime is allowed to forward. <see cref="None"/> means "do not contribute".</summary>
     [Flags]
     public enum RootMotionAxis : byte
@@ -31,17 +37,29 @@ namespace CycloneGames.AnimationRuntime
         public readonly bool ApplyFootIK;
         public readonly bool ApplyPlayableIK;
 
+        /// <summary>Default root-motion contribution inherited by playbacks on this layer.</summary>
+        public readonly AnimationRootMotionPolicy RootMotionPolicy;
+
+        /// <summary>Optional exact per-bone mask. Null keeps the native <see cref="Mask"/> path unchanged.</summary>
+        public readonly WeightedBoneMask SoftMask;
+
+        /// <summary>Selects the exact job path or the authored coarse AvatarMask fallback.</summary>
+        public readonly AnimationSoftMaskQuality SoftMaskQuality;
+
         public AnimationLayerDescriptor(
             AvatarMask mask,
             bool additive,
             float weight,
             int capacity,
             bool applyFootIK = false,
-            bool applyPlayableIK = false)
+            bool applyPlayableIK = false,
+            AnimationRootMotionPolicy rootMotionPolicy = default,
+            WeightedBoneMask softMask = null,
+            AnimationSoftMaskQuality softMaskQuality = AnimationSoftMaskQuality.Exact)
         {
             Mask = mask;
             Additive = additive;
-            Weight = weight < 0f ? 0f : (weight > 1f ? 1f : weight);
+            Weight = Core.AnimationWeightMath.SanitizeWeight01(weight);
             Capacity = capacity < Core.AnimationRuntimeLimits.MinLayerCapacity
                 ? (byte)Core.AnimationRuntimeLimits.MinLayerCapacity
                 : (capacity > Core.AnimationRuntimeLimits.MaxLayerCapacity
@@ -49,6 +67,11 @@ namespace CycloneGames.AnimationRuntime
                     : (byte)capacity);
             ApplyFootIK = applyFootIK;
             ApplyPlayableIK = applyPlayableIK;
+            RootMotionPolicy = rootMotionPolicy;
+            SoftMask = softMask;
+            SoftMaskQuality = softMaskQuality == AnimationSoftMaskQuality.Coarse
+                ? AnimationSoftMaskQuality.Coarse
+                : AnimationSoftMaskQuality.Exact;
         }
 
         /// <summary>Single full-body layer with four playback slots. Used when no profile is assigned.</summary>
@@ -62,7 +85,10 @@ namespace CycloneGames.AnimationRuntime
                     1f,
                     Core.AnimationRuntimeLimits.DefaultLayerCapacity,
                     false,
-                    false);
+                    false,
+                    default,
+                    null,
+                    AnimationSoftMaskQuality.Exact);
             }
         }
     }

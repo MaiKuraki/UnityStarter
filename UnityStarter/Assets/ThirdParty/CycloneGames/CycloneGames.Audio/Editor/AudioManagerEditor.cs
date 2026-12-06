@@ -786,7 +786,7 @@ namespace CycloneGames.Audio.Editor
                 EditorGUILayout.EndScrollView();
             }
 
-            EditorGUILayout.HelpBox("Shows shared external clip cache entries used by AudioClipReference and legacy file-path loading.", MessageType.None);
+            EditorGUILayout.HelpBox("Shows shared external clip cache entries used by AudioClipReference and file-path loading.", MessageType.None);
 
             EditorGUILayout.EndVertical();
         }

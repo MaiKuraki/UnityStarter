@@ -1,34 +1,35 @@
 using System;
 using NUnit.Framework;
+using Unity.Profiling;
 
-namespace CycloneGames.Factory.Tests.Editor
+namespace CycloneGames.Factory.Tests
 {
-    /// <summary>
-    /// Measures managed allocation on the calling thread, with a self-check: some hosts report a constant
-    /// 0 from <c>GC.GetAllocatedBytesForCurrentThread()</c> (Unity 2022.3 Editor on Mono does), and
-    /// without the self-check a "zero allocation" assertion would pass vacuously. A host that cannot
-    /// measure is reported as skipped instead of passing.
-    /// <para>
-    /// This assembly does not reference the performance test assembly, so the probe is duplicated on
-    /// purpose: sharing it would require a new test-utility assembly boundary.
-    /// </para>
-    /// </summary>
     internal static class AllocProbe
     {
         private const string HostUnusable =
-            "GC.GetAllocatedBytesForCurrentThread is not measurable in this host (the probe reports a "
-            + "constant 0). Skipping the byte-level zero-allocation assertion for ";
+            "The Unity GC.Alloc profiler counter did not observe a known allocation. "
+            + "Skipping the zero-allocation assertion for ";
 
-        private static int _usable = -1; // -1 unknown, 0 no, 1 yes
+        private static readonly Lazy<bool> Measurable = new Lazy<bool>(Probe);
+        private static readonly Lazy<long> MeasurementOverhead = new Lazy<long>(ProbeOverhead);
 
-        internal static bool IsMeasurable()
+        internal static bool TryMeasure(Action body, out long allocationCount)
         {
-            if (_usable < 0)
+            allocationCount = 0;
+            if (!Measurable.Value)
             {
-                _usable = Probe() ? 1 : 0;
+                body();
+                return false;
             }
 
-            return _usable == 1;
+            body();
+            using ProfilerRecorder recorder = CreateRecorder();
+            recorder.Start();
+            body();
+            recorder.Stop();
+            long rawCount = recorder.Count > 0 ? recorder.GetSample(0).Count : 0;
+            allocationCount = Math.Max(0, rawCount - MeasurementOverhead.Value);
+            return true;
         }
 
         internal static void SkipUnmeasurable(string path)
@@ -39,24 +40,50 @@ namespace CycloneGames.Factory.Tests.Editor
         internal static void NoteUnmeasurable(string path)
         {
             TestContext.WriteLine(
-                "[Factory Alloc] " + path + ": byte counter unusable in this host; "
+                "[Factory Alloc] " + path + ": profiler allocation counter unavailable; "
                 + "the TrackingCapacity assertion below is the GC-independent judgement.");
         }
 
         private static bool Probe()
         {
-            try
-            {
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                byte[] payload = new byte[64 * 1024];
-                payload[0] = 1;
-                GC.KeepAlive(payload);
-                return GC.GetAllocatedBytesForCurrentThread() - before > 0;
-            }
-            catch (Exception)
+            using ProfilerRecorder recorder = CreateRecorder();
+            if (!recorder.Valid)
             {
                 return false;
             }
+
+            recorder.Start();
+            byte[] payload = new byte[64 * 1024];
+            payload[0] = 1;
+            GC.KeepAlive(payload);
+            recorder.Stop();
+            return recorder.Count > 0 && recorder.GetSample(0).Count > 0;
+        }
+
+        private static long ProbeOverhead()
+        {
+            long best = long.MaxValue;
+            for (int sample = 0; sample < 3; sample++)
+            {
+                using ProfilerRecorder recorder = CreateRecorder();
+                recorder.Start();
+                recorder.Stop();
+                long count = recorder.Count > 0 ? recorder.GetSample(0).Count : 0;
+                best = Math.Min(best, count);
+            }
+
+            return best;
+        }
+
+        private static ProfilerRecorder CreateRecorder()
+        {
+            return new ProfilerRecorder(
+                ProfilerCategory.Memory,
+                "GC.Alloc",
+                1,
+                ProfilerRecorderOptions.WrapAroundWhenCapacityReached |
+                ProfilerRecorderOptions.SumAllSamplesInFrame |
+                ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
         }
     }
 }

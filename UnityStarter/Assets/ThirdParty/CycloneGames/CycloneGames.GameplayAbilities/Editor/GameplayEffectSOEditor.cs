@@ -17,7 +17,6 @@ namespace CycloneGames.GameplayAbilities.Editor
         private static readonly HashSet<string> s_BasePropertyNames = new HashSet<string>();
         private static bool s_BasePropertiesInitialized;
 
-        // Core
         private SerializedProperty effectNameProp;
         private SerializedProperty durationPolicyProp;
         private SerializedProperty durationProp;
@@ -29,7 +28,6 @@ namespace CycloneGames.GameplayAbilities.Editor
         private SerializedProperty grantedAbilitiesProp;
         private SerializedProperty grantedAbilityRemovalPoliciesProp;
 
-        // Tags
         private SerializedProperty assetTagsProp;
         private SerializedProperty grantedTagsProp;
         private SerializedProperty blockedAbilityTagsProp;
@@ -37,18 +35,15 @@ namespace CycloneGames.GameplayAbilities.Editor
         private SerializedProperty ongoingTagReqProp;
         private SerializedProperty removeTagsProp;
 
-        // Cosmetics
         private SerializedProperty cuesProp;
         private SerializedProperty suppressCuesProp;
 
-        // Advanced
         private SerializedProperty removeAfterAbilityEndsProp;
         private SerializedProperty executePeriodicOnAppProp;
         private SerializedProperty periodicInhibitionPolicyProp;
         private SerializedProperty overflowEffectsProp;
         private SerializedProperty denyOverflowProp;
 
-        // Foldout states
         private bool showModifiers = true;
         private bool showTags = true;
         private bool showCosmetics = false;
@@ -56,7 +51,6 @@ namespace CycloneGames.GameplayAbilities.Editor
         private bool showDerivedFields = true;
         private bool showSummary = true;
 
-        // Styles
         private static GUIStyle s_SummaryStyle;
         private static GUIStyle s_SectionHeader;
         private static readonly Color s_WarningBg = new Color(1f, 0.9f, 0.5f, 0.15f);
@@ -219,9 +213,6 @@ namespace CycloneGames.GameplayAbilities.Editor
             bool mixedDurationPolicy = durationPolicyProp.hasMultipleDifferentValues;
             var policy = (Runtime.EDurationPolicy)durationPolicyProp.enumValueIndex;
 
-            // ═══════════════════════════════════════════
-            // Summary Box
-            // ═══════════════════════════════════════════
             showSummary = EditorGUILayout.Foldout(showSummary, "Effect Summary", true);
             if (showSummary)
             {
@@ -230,21 +221,14 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(4);
 
-            // ═══════════════════════════════════════════
-            // Validation Warnings
-            // ═══════════════════════════════════════════
             DrawValidationWarnings(policy);
 
-            // ═══════════════════════════════════════════
-            // Effect Definition
-            // ═══════════════════════════════════════════
             DrawSectionLine();
             EditorGUILayout.LabelField("Effect Definition", s_SectionHeader);
 
             EditorGUILayout.PropertyField(effectNameProp, s_NameContent);
             EditorGUILayout.PropertyField(durationPolicyProp, s_DurationPolicyContent);
 
-            // Duration & Timing — only for non-Instant
             if (mixedDurationPolicy || policy != Runtime.EDurationPolicy.Instant)
             {
                 EditorGUILayout.Space(4);
@@ -282,9 +266,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(8);
 
-            // ═══════════════════════════════════════════
-            // Modifiers & Execution
-            // ═══════════════════════════════════════════
             DrawSectionLine();
             int modCount = modifiersProp?.arraySize ?? 0;
             int abilityCount = grantedAbilitiesProp?.arraySize ?? 0;
@@ -307,9 +288,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(4);
 
-            // ═══════════════════════════════════════════
-            // Tag Configuration
-            // ═══════════════════════════════════════════
             DrawSectionLine();
             showTags = EditorGUILayout.Foldout(showTags, "Tag Configuration", true);
 
@@ -329,9 +307,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(4);
 
-            // ═══════════════════════════════════════════
-            // Cosmetics
-            // ═══════════════════════════════════════════
             DrawSectionLine();
             showCosmetics = EditorGUILayout.Foldout(showCosmetics, "Cosmetics (Cues)", true);
 
@@ -345,9 +320,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(4);
 
-            // ═══════════════════════════════════════════
-            // Advanced
-            // ═══════════════════════════════════════════
             DrawSectionLine();
             showAdvanced = EditorGUILayout.Foldout(showAdvanced, "Advanced", true);
 
@@ -394,9 +366,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 EditorGUI.indentLevel--;
             }
 
-            // ═══════════════════════════════════════════
-            // Derived Class Fields
-            // ═══════════════════════════════════════════
             DrawDerivedClassFields();
 
             serializedObject.ApplyModifiedProperties();
@@ -531,7 +500,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             sb.Append("<b>").Append(effectName).Append("</b>");
 
-            // Type
             switch (policy)
             {
                 case Runtime.EDurationPolicy.Instant:
@@ -553,17 +521,14 @@ namespace CycloneGames.GameplayAbilities.Editor
                     break;
             }
 
-            // Period
             if (periodProp.floatValue > 0 && policy != Runtime.EDurationPolicy.Instant)
             {
                 sb.Append("  \u2022  Period: ").Append(periodProp.floatValue.ToString("F2")).Append('s');
             }
 
-            // Modifiers count
             int modCount = modifiersProp?.arraySize ?? 0;
             if (modCount > 0) sb.Append("\n").Append(modCount).Append(" modifier(s)");
 
-            // Stacking
             if (stackingTypeProp != null && stackingTypeProp.enumValueIndex != 0)
             {
                 string stackingLabel = ((Runtime.EGameplayEffectStackingType)stackingTypeProp.enumValueIndex) switch
@@ -608,14 +573,12 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             bool hasWarnings = false;
 
-            // Name warning
             if (string.IsNullOrEmpty(effectNameProp.stringValue))
             {
                 DrawWarningBox("Effect Name is empty. This makes debugging difficult.");
                 hasWarnings = true;
             }
 
-            // HasDuration with zero or negative duration and no data-driven source
             if (policy == Runtime.EDurationPolicy.HasDuration && durationProp.floatValue <= 0f && !IsDurationMagnitudeEnabled())
             {
                 DrawWarningBox("Duration Policy is 'HasDuration' but Duration is \u2264 0 and no Duration Magnitude is enabled. The effect will expire immediately.");
@@ -628,7 +591,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 hasWarnings = true;
             }
 
-            // Duration Magnitude SetByCaller without any key
             if (IsDurationMagnitudeEnabled())
             {
                 var calculationTypeProp = durationMagnitudeProp.FindPropertyRelative("CalculationType");
@@ -645,7 +607,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 }
             }
 
-            // ExtendDuration stacking requires ClearEntireStack expiration
             if (stackingTypeProp != null && stackingTypeProp.enumValueIndex != 0)
             {
                 var stackingDurationPolicyProp = stackingProp.FindPropertyRelative("DurationPolicy");
@@ -659,21 +620,18 @@ namespace CycloneGames.GameplayAbilities.Editor
                 }
             }
 
-            // Period on Instant (meaningless)
             if (policy == Runtime.EDurationPolicy.Instant && periodProp.floatValue > 0f)
             {
                 DrawWarningBox("Period is set but Duration Policy is 'Instant'. Period has no effect on Instant effects.");
                 hasWarnings = true;
             }
 
-            // Stacking on Instant (meaningless)
             if (policy == Runtime.EDurationPolicy.Instant && stackingTypeProp != null && stackingTypeProp.enumValueIndex != 0)
             {
                 DrawWarningBox("Stacking is configured but Duration Policy is 'Instant'. Instant effects cannot stack.");
                 hasWarnings = true;
             }
 
-            // Stacking limit validation
             if (stackingTypeProp != null && stackingTypeProp.enumValueIndex != 0)
             {
                 bool unlimited = limitModeProp != null &&
@@ -721,7 +679,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 }
             }
 
-            // Overflow effects configured but no stacking
             if (overflowEffectsProp != null && overflowEffectsProp.arraySize > 0
                 && (stackingTypeProp == null || stackingTypeProp.enumValueIndex == 0))
             {
@@ -779,7 +736,6 @@ namespace CycloneGames.GameplayAbilities.Editor
             return names != null ? names.arraySize : 0;
         }
 
-        /// <summary>
         /// <summary>
         /// Detects whether exponential stacking leaves the Q32.32 range before reaching the stack
         /// limit, and reports the highest limit that still fits. AttributeBased, SetByCaller and

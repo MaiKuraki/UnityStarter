@@ -1,22 +1,10 @@
 # CycloneGames.IO
 
-[English | 简体中文](README.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 CycloneGames.IO 为 Unity 项目与纯 C# 服务提供有上限的整文件读取、流式传输、严格原子提交、精确比较、文件哈希、可移植路径沙箱、确定性文本解码与显式重试。三个能力契约：`IFileStore`、`IAtomicFileStore`、`IStreamFileStore` 定义存储面；`SystemFileStore` 实现了全部三个契约。
 
-## 目录
-
-- [概述](#概述)
-- [架构](#架构)
-- [快速上手](#快速上手)
-- [核心概念](#核心概念)
-- [使用指南](#使用指南)
-- [进阶主题](#进阶主题)
-- [常见场景](#常见场景)
-- [性能与内存](#性能与内存)
-- [故障排查](#故障排查)
-
-## 概述
+## 特性（Features）
 
 每次整文件读取都必须显式提供分配上限。每次原子提交都先写入同目录临时文件，再调用 `File.Move` 或 `File.Replace`。绝不先删除再移动。比较会精确校验长度和每个字节；hash 不作为相等证明。参数与契约错误抛出 `ArgumentException`、`ArgumentOutOfRangeException` 或 `ArgumentNullException`。文件系统和平台错误保持对应异常。取消抛出 `OperationCanceledException`。
 
@@ -32,26 +20,15 @@ CycloneGames.IO 为 Unity 项目与纯 C# 服务提供有上限的整文件读�
 - **重试**：通过 `FileRetry` 与 `FileRetryPolicy` 面向已理解瞬态分类的幂等操作。
 - **Unity 文件 URI**：通过 `UnityFileUri` 为 `UnityWebRequest` 跨越 `StreamingAssets`、`PersistentData` 和绝对路径构造 URI。
 
-## 架构
+## 安装（Installation）
 
-```mermaid
-flowchart LR
-    Core["CycloneGames.IO.Core<br/>契约、路径沙箱、文本、重试"]
-    SystemIO["CycloneGames.IO.SystemIO<br/>System.IO 存储、原子提交、哈希、比较"]
-    Unity["CycloneGames.IO.Unity<br/>Application 路径与 UnityWebRequest URI"]
-    Hash["CycloneGames.Hash.Core"]
+在消费包的 `package.json` 中加入 `"com.cyclone-games.io": "1.0.0"`，并按调用方
+引用对应 assembly：
 
-    SystemIO --> Core
-    SystemIO --> Hash
-    Unity --> Core
-
-    classDef core fill:#dceeff,stroke:#2563eb,color:#111827
-    classDef adapter fill:#dcfce7,stroke:#16a34a,color:#111827
-    classDef dependency fill:#f3f4f6,stroke:#6b7280,color:#111827
-    class Core core
-    class SystemIO,Unity adapter
-    class Hash dependency
-```
+- `CycloneGames.IO.Core`：契约与纯 C# 辅助方法。
+- `CycloneGames.IO.SystemIO`：`SystemFileStore`、原子存储、比较和哈希。
+- `CycloneGames.IO.Unity`：Unity 路径与 `UnityWebRequest` URI。
+- `CycloneGames.IO.Editor`：Editor benchmark 窗口。
 
 | 程序集 | 路径 | 用途 |
 | --- | --- | --- |
@@ -78,7 +55,7 @@ flowchart LR
 
 Core 与 SystemIO 的公共 API 使用 `CycloneGames.IO` namespace；Unity 专属 API 使用 `CycloneGames.IO.Unity`。
 
-## 快速上手
+## 快速开始（Quick start）
 
 在 asmdef 中添加对 `CycloneGames.IO.SystemIO` 的引用（Unity 路径支持另加 `CycloneGames.IO.Unity`）：
 
@@ -131,7 +108,7 @@ string filePath = sandbox.Resolve(manifestEntry.Location);
 
 `FilePathSandbox` 拒绝 rooted input、dot segment、空 segment、控制字符、不可移植文件名字符、结尾的点/空格和 Windows device name。
 
-## 核心概念
+## 核心概念（Core concepts）
 
 ### 能力契约
 
@@ -201,7 +178,7 @@ if (!TextCodec.TryDecode(bytes, out string optionalText))
 }
 ```
 
-## 使用指南
+## 工作流：有上限的文件操作（Workflow）
 
 ### 从大型 source 原子流式写入
 
@@ -293,7 +270,7 @@ await FileRetry.ExecuteAsync(
 
 默认 classifier 只重试 Windows sharing violation 和 lock violation。
 
-## 进阶主题
+## 进阶工作流
 
 ### 同目标 commit 协调
 
@@ -319,7 +296,7 @@ Progress callback 在异步 continuation context 执行。访问 Unity object �
 
 通过 `Window > CycloneGames > IO Benchmark` 在当前机器上做探索性测量。
 
-## 常见场景
+## 渐进教程
 
 ### 带崩溃恢复的存档持久化
 
@@ -401,7 +378,7 @@ foreach (ModManifestEntry entry in manifest.Assets)
 }
 ```
 
-## 性能与内存
+## 性能与分配
 
 - 默认传输 buffer：64 KiB，可配置 4 KiB 到 1 MiB。
 - 流式传输、哈希、比较和原子 stream copy 从 `ArrayPool<byte>.Shared` 租用 buffer。
@@ -434,7 +411,7 @@ Runtime 包在未被调用时不会创建文件。
 
 本包不使用 `PlayerPrefs`、`EditorPrefs`、`SessionState`、registry、plist 或隐藏配置文件。
 
-## 故障排查
+## 诊断与限制
 
 | 现象 | 可能原因 | 解决方法 |
 | --- | --- | --- |
@@ -447,7 +424,7 @@ Runtime 包在未被调用时不会创建文件。
 | `FileComparer.AreEqualAsync` 对相同内容返回 `false` | 文件长度或字节不同 | 先比较长度，再比较字节 |
 | 取消未能中止原子 commit | Commit 阶段已经开始 | 符合预期；commit 会执行到底 |
 
-## 验证
+## 验证（Validation）
 
 运行 EditMode 测试：
 
@@ -463,4 +440,4 @@ Runtime 包在未被调用时不会创建文件。
 4. 在 Android/WebGL Player build 中验证 StreamingAssets URI。
 5. 在每个发布平台上验证 atomic replace、quota 行为与进程突然终止后的恢复。
 
-## 内存所有权
+## 所有权与生命周期

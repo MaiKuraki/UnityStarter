@@ -2,13 +2,14 @@
 
 [English](./README.md) | 简体中文
 
-CycloneGames.GameplayTags.DataTable 将 DataTable row 桥接到 GameplayTags 注册管线。定义 row 提供权威标签目录，引用 row 声明技能、效果、物品等在用的标签名。纯 C#——文件 I/O、workbook 生成和字节解码归产品 composition root 管。
+CycloneGames.GameplayTags.DataTable 将 DataTable row 桥接到 GameplayTags 注册管线。定义 row 提供权威标签目录，引用 row 声明技能、效果、物品等在用的标签名。集成层是纯 C#；文件 I/O、workbook 生成和字节解码由产品 composition root 管理。
 
 ## 目录
 
 - [概述](#概述)
 - [架构](#架构)
-- [快速上手](#快速上手)
+- [安装](#安装)
+- [快速开始](#快速开始)
 - [核心概念](#核心概念)
 - [使用指南](#使用指南)
 - [进阶主题](#进阶主题)
@@ -23,11 +24,11 @@ CycloneGames.GameplayTags.DataTable 将 DataTable row 桥接到 GameplayTags 注
 
 ### 主要特性
 
-- **定义 source** 将表格行映射为权威标签注册，包含名称、描述、flags 和启用状态。
-- **引用 source** 从玩法行中的一个或多个字段枚举标签名称。
-- **Luban/Excel 集成**，支持生成行类型的显式 key selector。
-- **DataTableCatalog** 组合与实例级 `DataTableStore` generation 发布。
-- **协调重载**，失败时支持回滚。
+- 定义 source 将表格行映射为权威标签注册，包含名称、描述、flags 和启用状态。
+- 引用 source 从玩法行中的一个或多个字段枚举标签名称。
+- Luban/Excel 集成支持生成行类型的显式 key selector。
+- DataTableCatalog 组合与实例级 `DataTableStore` generation 发布。
+- 协调重载在失败时支持回滚。
 
 ## 架构
 
@@ -56,7 +57,19 @@ using CycloneGames.GameplayTags.Core;
 using CycloneGames.GameplayTags.Integrations.DataTable;
 ```
 
-## 快速上手
+## 安装
+
+使用 Unity Package Manager 安装 `com.cyclone-games.gameplay-tags.data-table`。本包支持 Unity `2022.3`，会解析以下依赖：
+
+| Package | Version |
+| --- | --- |
+| `com.cyclone-games.gameplay-tags` | `1.0.0` |
+| `com.cyclone-games.data-table` | `1.0.0` |
+| `com.cyclone-games.logging` | `1.0.0` |
+
+Runtime assembly 使用 `autoReferenced: false` 和 `noEngineReferences: true`。Consumer asmdef 必须显式引用 `CycloneGames.GameplayTags.DataTable`。
+
+## 快速开始
 
 ### 注册权威标签表
 

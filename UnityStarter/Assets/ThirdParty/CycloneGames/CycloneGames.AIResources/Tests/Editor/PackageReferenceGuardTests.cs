@@ -9,8 +9,8 @@ namespace CycloneGames.AIResources.Tests.Editor
 {
     /// <summary>
     /// Guards the packaging rule for the whole CycloneGames tree: an assembly may reference another
-    /// package only when either its package declares that dependency, or the assembly is gated by a
-    /// capability symbol. Everything else breaks a partial UPM install.
+    /// package only when the target is in the owner package's dependency closure, or the assembly is
+    /// gated by a capability symbol. Everything else breaks a partial UPM install.
     /// </summary>
     /// <remarks>
     /// This lives in one package's test assembly but scans the repository, because the invariant is
@@ -33,6 +33,7 @@ namespace CycloneGames.AIResources.Tests.Editor
             Assert.IsTrue(Directory.Exists(root), "CycloneGames tree was not found at " + root);
 
             var packageIdOfDirectory = new Dictionary<string, string>(StringComparer.Ordinal);
+            var directoryOfPackageId = new Dictionary<string, string>(StringComparer.Ordinal);
             var dependenciesOfPackage = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             var directoryOfAssembly = new Dictionary<string, string>(StringComparer.Ordinal);
             var modelOfAssembly = new Dictionary<string, AsmdefModel>(StringComparer.Ordinal);
@@ -54,6 +55,7 @@ namespace CycloneGames.AIResources.Tests.Editor
                 }
 
                 packageIdOfDirectory[directoryName] = id.Groups[1].Value;
+                directoryOfPackageId[id.Groups[1].Value] = directoryName;
 
                 var dependencies = new HashSet<string>(StringComparer.Ordinal);
                 foreach (Match match in DependencyKeyPattern.Matches(text))
@@ -99,18 +101,58 @@ namespace CycloneGames.AIResources.Tests.Editor
                     }
 
                     string targetPackageId = packageIdOfDirectory[targetDirectory];
-                    if (dependenciesOfPackage[ownerDirectory].Contains(targetPackageId))
+                    if (IsInDependencyClosure(
+                            ownerDirectory,
+                            targetPackageId,
+                            dependenciesOfPackage,
+                            directoryOfPackageId))
                     {
                         continue;
                     }
 
                     violations.Add(
                         $"{assembly} references {reference} from {targetDirectory}, but " +
-                        $"{ownerDirectory}/package.json does not declare {targetPackageId} and the assembly has no capability gate.");
+                        $"{ownerDirectory}/package.json dependency closure does not include {targetPackageId} and the assembly has no capability gate.");
                 }
             }
 
             Assert.IsEmpty(violations, string.Join("\n", violations));
+        }
+
+        private static bool IsInDependencyClosure(
+            string ownerDirectory,
+            string targetPackageId,
+            Dictionary<string, HashSet<string>> dependenciesOfPackage,
+            Dictionary<string, string> directoryOfPackageId)
+        {
+            var visitedDirectories = new HashSet<string>(StringComparer.Ordinal) { ownerDirectory };
+            var pendingDirectories = new Queue<string>();
+            pendingDirectories.Enqueue(ownerDirectory);
+
+            while (pendingDirectories.Count > 0)
+            {
+                string currentDirectory = pendingDirectories.Dequeue();
+                if (!dependenciesOfPackage.TryGetValue(currentDirectory, out HashSet<string> dependencies))
+                {
+                    continue;
+                }
+
+                foreach (string dependencyPackageId in dependencies)
+                {
+                    if (string.Equals(dependencyPackageId, targetPackageId, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+
+                    if (directoryOfPackageId.TryGetValue(dependencyPackageId, out string dependencyDirectory) &&
+                        visitedDirectories.Add(dependencyDirectory))
+                    {
+                        pendingDirectories.Enqueue(dependencyDirectory);
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static bool IsGated(AsmdefModel model)

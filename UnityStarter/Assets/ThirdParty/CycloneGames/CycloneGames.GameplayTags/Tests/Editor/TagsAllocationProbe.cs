@@ -1,55 +1,100 @@
 using System;
 using NUnit.Framework;
+using Unity.Profiling;
 
 namespace CycloneGames.GameplayTags.Tests
 {
-    /// <summary>
-    /// Guards zero-allocation assertions against hosts where the per-thread allocation counter is not
-    /// populated. The probe allocates a known block once and checks that the counter observes it;
-    /// when it does not, the caller is skipped instead of passing vacuously.
-    /// </summary>
     internal static class TagsAllocationProbe
     {
-        private const int ProbeSizeBytes = 64 * 1024;
-        private static bool? counterIsReliable;
+        private static readonly Lazy<bool> Measurable = new(Probe);
+        private static readonly Lazy<long> MeasurementOverhead = new(ProbeOverhead);
 
-        internal static bool CounterIsReliable
+        internal static void AssertNoAllocations(Action operation, string message)
         {
-            get
+            if (!TryMeasure(operation, out long allocationCount))
             {
-                if (counterIsReliable.HasValue)
-                {
-                    return counterIsReliable.Value;
-                }
-
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                var probe = new byte[ProbeSizeBytes];
-                GC.KeepAlive(probe);
-                counterIsReliable = GC.GetAllocatedBytesForCurrentThread() - before >= ProbeSizeBytes;
-                return counterIsReliable.Value;
+                Assert.Ignore("ProfilerRecorder GC.Alloc is unavailable on this host; allocation behavior was not measured.");
             }
+
+            Assert.That(allocationCount, Is.Zero, message);
         }
 
-        internal static void AssertNoMeasuredAllocation(long measuredBytes, string message)
+        private static bool TryMeasure(Action operation, out long allocationCount)
         {
-            if (!CounterIsReliable)
+            if (!Measurable.Value)
             {
-                Assert.Ignore(
-                    "GC.GetAllocatedBytesForCurrentThread does not observe allocations in this host; " +
-                    "the zero-allocation claim is unverified here.");
+                operation();
+                allocationCount = 0;
+                return false;
             }
 
-            Assert.That(measuredBytes, Is.Zero, message);
+            operation();
+            long minimum = long.MaxValue;
+            for (int sample = 0; sample < 3; sample++)
+            {
+                using ProfilerRecorder recorder = CreateRecorder();
+                recorder.Start();
+                operation();
+                recorder.Stop();
+                long measured = Math.Max(0, SumSamples(recorder) - MeasurementOverhead.Value);
+                minimum = Math.Min(minimum, measured);
+            }
+
+            allocationCount = minimum;
+            return true;
         }
 
-        internal static void SkipIfCounterIsUnreliable()
+        private static bool Probe()
         {
-            if (!CounterIsReliable)
+            using ProfilerRecorder recorder = CreateRecorder();
+            if (!recorder.Valid)
             {
-                Assert.Ignore(
-                    "GC.GetAllocatedBytesForCurrentThread does not observe allocations in this host; " +
-                    "the zero-allocation claim is unverified here.");
+                return false;
             }
+
+            recorder.Start();
+            byte[] payload = new byte[64 * 1024];
+            payload[0] = 1;
+            GC.KeepAlive(payload);
+            recorder.Stop();
+            return SumSamples(recorder) > 0;
+        }
+
+        private static long ProbeOverhead()
+        {
+            long minimum = long.MaxValue;
+            for (int sample = 0; sample < 3; sample++)
+            {
+                using ProfilerRecorder recorder = CreateRecorder();
+                recorder.Start();
+                recorder.Stop();
+                long count = SumSamples(recorder);
+                minimum = Math.Min(minimum, count);
+            }
+
+            return minimum;
+        }
+
+        private static ProfilerRecorder CreateRecorder()
+        {
+            return new ProfilerRecorder(
+                ProfilerCategory.Memory,
+                "GC.Alloc",
+                1024,
+                ProfilerRecorderOptions.WrapAroundWhenCapacityReached |
+                ProfilerRecorderOptions.SumAllSamplesInFrame |
+                ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
+        }
+
+        private static long SumSamples(ProfilerRecorder recorder)
+        {
+            long total = 0;
+            for (int i = 0; i < recorder.Count; i++)
+            {
+                total += recorder.GetSample(i).Count;
+            }
+
+            return total;
         }
     }
 }

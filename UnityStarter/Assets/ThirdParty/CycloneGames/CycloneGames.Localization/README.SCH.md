@@ -7,8 +7,9 @@ CycloneGames.Localization 管理版本化文本与本地化资产内容，面向
 ## 目录
 
 - [概述](#概述)
+- [安装与依赖](#安装与依赖)
 - [架构](#架构)
-- [快速上手](#快速上手)
+- [快速开始](#快速开始)
 - [核心概念](#核心概念)
 - [使用指南](#使用指南)
 - [进阶主题](#进阶主题)
@@ -35,6 +36,17 @@ CycloneGames.Localization 管理版本化文本与本地化资产内容，面向
 - **Pseudo-localization**：保护 placeholder 与 tag 的文本变换，用于布局和内容 QA。
 - **Editor workspace**：多语言 table workspace、增量 CSV 交换（RFC 4180）、validation 窗口、分区 catalog build。
 - **纯 C# 核心**：`CycloneGames.Localization.Core` 设 `noEngineReferences: true`；Runtime 与 Components 只依赖 `UniTask` 与包内自有的 `ILocalizedAssetProvider` 契约；`CycloneGames.AssetManagement` 是可选 UPM 门控集成，产生诊断的 assembly 引用 `CycloneGames.Logging.Core`，并使用 `CycloneGames.Logging` API namespace。
+
+## 安装与依赖
+
+包 ID 为 `com.cyclone-games.localization`，目标 Unity 版本为 `2022.3`。依赖
+`com.cysharp.unitask` `2.5.11`、`com.cyclone-games.logging` `1.0.0` 与
+`com.unity.ugui` `1.0.0`。本仓库中的包位于
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Localization/`。
+
+`CycloneGames.Localization.Core` 不引用引擎。Runtime 与 Components 程序集使用 Unity、
+UniTask 和包内 asset provider 契约。TextMeshPro、AssetManagement 与 YarnSpinner 集成仅在其
+程序集约束满足时参与编译。
 
 ## 架构
 
@@ -97,7 +109,7 @@ flowchart LR
 
 运行时内容按 table 与 locale 分区。项目可以安装基础 catalog 和独立可下载语言包，无需让所有语言常驻同一个资产。只有在候选内容完整通过 schema、hash、duplicate 和 size validation 后，catalog owner 才会被替换。
 
-## 快速上手
+## 快速开始
 
 在 asmdef 中添加对 `CycloneGames.Localization.Runtime`（以及表现层用到的 `CycloneGames.Localization.Components`，使用 `LocalizeTMPText` 时再加 `CycloneGames.Localization.Components.TextMeshPro`）的引用，然后导入命名空间：
 
@@ -156,7 +168,7 @@ if (service.TryGetString("inventory", "item.potion.name", out string potionName)
 string countText = service.GetPluralString("inventory", "item_count", count);
 ```
 
-### 格式化消息
+### 应用消息格式化
 
 ```csharp
 string message = service.GetFormattedString("combat", "damage.received", actorName, damage);
@@ -200,9 +212,9 @@ Locale equality 对规范 code 使用 ordinal 比较。`Language` 会被缓存�
 
 三个 locale 角色相互独立：
 
-- **Default locale** —— 请求语言不可用时的最终运行时 fallback。
-- **Authoring locale** —— 开发者创建和修改 source text 的语言；未单独指定时使用 default locale。
-- **Current locale** —— 运行时 query 使用的已提交语言。
+- **Default locale**：请求语言不可用时的最终运行时 fallback。
+- **Authoring locale**：开发者创建和修改 source text 的语言；未单独指定时使用 default locale。
+- **Current locale**：运行时 query 使用的已提交语言。
 
 这种分离允许团队使用工作语言创作内容，同时发布另一种默认语言；Editor 也能在处理其他语言时让 source column 始终可见。
 
@@ -362,7 +374,7 @@ if (!service.TryRegisterCatalog("season-12", downloadedCatalog))
 service.RemoveCatalog("season-12"); // 只移除该 ID 拥有的内容
 ```
 
-替换 owner 时会在发布前校验完整 candidate。Schema、hash、limit、locale、duplicate table、duplicate key 或 location validation 失败都会保持之前 snapshot 不变。`RemoveCatalog(ownerId)` 只移除该 ID 拥有的内容，并重新发布剩余 immutable snapshot。Catalog 加载顺序不是 override priority：两个 owner 若包含相同 `(table type, table ID, locale)` 会发生冲突，后加载的 candidate 会被拒绝。使用同一 owner ID 重新安装是 atomic replacement —— 正常 patch 路径。
+替换 owner 时会在发布前校验完整 candidate。Schema、hash、limit、locale、duplicate table、duplicate key 或 location validation 失败都会保持之前 snapshot 不变。`RemoveCatalog(ownerId)` 只移除该 ID 拥有的内容，并重新发布剩余 immutable snapshot。Catalog 加载顺序不是 override priority：两个 owner 若包含相同 `(table type, table ID, locale)` 会发生冲突，后加载的 candidate 会被拒绝。使用同一 owner ID 重新安装是正常 patch 路径，并以 atomic replacement 提交。
 
 建议 ownership：
 
@@ -502,7 +514,7 @@ CSV import/export 面向分批交付：
 
 ### 不使用 DI 的 bootstrap
 
-小型游戏在 `Awake` 中直接从 `LocalizationSettings` 资产初始化 service，并注册 bootstrap `StringTable` 资产（见 [快速上手](#快速上手)）。`MonoBehaviour` 拥有 service lifetime，并在 `OnDestroy` 中 dispose。
+小型游戏在 `Awake` 中直接从 `LocalizationSettings` 资产初始化 service，并注册 bootstrap `StringTable` 资产（见 [快速开始](#快速开始)）。`MonoBehaviour` 拥有 service lifetime，并在 `OnDestroy` 中 dispose。
 
 ### 热更新 owner
 
@@ -541,7 +553,7 @@ Runtime lookup 是 event-driven，不包含 per-frame module loop。
 | Pseudo-localization | O(text) | 创建 transformed output；用于 QA |
 | TMP/image refresh | Event-driven | Image loading 遵循 provider allocation behavior |
 
-`LocalizationLimits` 为 locale count、fallback depth、单个 catalog 的 table/entry count、key/value length、owner ID、diagnostic 和 reentrant mutation 提供保守默认值。`LocalizationResidentLimits` 提供 service 全局 owner、table、retained entry、retained UTF-16 character 与单个 candidate raw-node work ceiling；构造参数会 clamp 到文档化的 absolute maximum。旧四参数 resident-limits 构造函数保留原默认行为；新增五参数 overload 可配置更低的 `MaxCandidateNodes`。应根据实测 content profile 设置更低的产品值。默认数量面向分区式大型项目，但不构成设备内存承诺。
+`LocalizationLimits` 为 locale count、fallback depth、单个 catalog 的 table/entry count、key/value length、owner ID、diagnostic 和 reentrant mutation 提供保守默认值。`LocalizationResidentLimits` 提供 service 全局 owner、table、retained entry、retained UTF-16 character 与单个 candidate raw-node work ceiling；构造参数会 clamp 到文档化的 absolute maximum。应根据实测 content profile 设置更低的 `MaxCandidateNodes`。默认数量面向分区式大型项目，但不构成设备内存承诺。
 
 ### 线程
 
@@ -597,7 +609,7 @@ Localization configuration 或 production preference 不写入 `EditorPrefs`、`
 <UnityEditor> -batchmode -nographics -projectPath <repo-root>/UnityStarter -runTests -testPlatform EditMode -assemblyNames CycloneGames.Localization.Tests.Editor -testResults <result-path> -quit
 ```
 
-模块变更的最低验证：编译 Core、Runtime、Components、Editor、active UI integration 和 tests；运行 editor test assembly；校验 locale/table/catalog fixture（含 malformed 与 oversized input）；验证 CSV multiline Unicode round-trip、BOM/no-BOM byte output、transaction rollback 和 lock behavior；测试 component enable/disable、bind/unbind、image cancellation/fault/stale completion 和 service shutdown；profile 代表性 table size 与 locale switch；在产品 CI 环境执行所需 Player/AOT/platform matrix。Editor test 不能证明 IL2CPP、目标主机、设备内存、browser frame 或长期稳定性 —— 应分别记录。
+模块变更的最低验证：编译 Core、Runtime、Components、Editor、active UI integration 和 tests；运行 editor test assembly；校验 locale/table/catalog fixture（含 malformed 与 oversized input）；验证 CSV multiline Unicode round-trip、BOM/no-BOM byte output、transaction rollback 和 lock behavior；测试 component enable/disable、bind/unbind、image cancellation/fault/stale completion 和 service shutdown；profile 代表性 table size 与 locale switch；在产品 CI 环境执行所需 Player/AOT/platform matrix。Editor test 不能证明 IL2CPP、目标主机、设备内存、browser frame 或长期稳定性，这些范围应分别记录。
 
 ## API 参考
 
@@ -625,9 +637,9 @@ Localization configuration 或 production preference 不写入 `EditorPrefs`、`
 
 ## 参考
 
-- [Unicode CLDR language plural rules](https://www.unicode.org/cldr/charts/48/supplemental/language_plural_rules.html) —— `PluralRules.RuleSetVersion` subset 来源
-- [BCP 47](https://www.rfc-editor.org/rfc/rfc5646) —— `LocaleId` 参考的 language tag 结构
-- [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) —— import/export 使用的 CSV 格式
+- [Unicode CLDR language plural rules](https://www.unicode.org/cldr/charts/48/supplemental/language_plural_rules.html)：`PluralRules.RuleSetVersion` subset 来源
+- [BCP 47](https://www.rfc-editor.org/rfc/rfc5646)：`LocaleId` 使用的 language tag 结构
+- [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180)：import/export 使用的 CSV 格式
 
 ## 有界诊断维护
 

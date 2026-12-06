@@ -8,7 +8,7 @@ using NUnit.Framework;
 namespace CycloneGames.GameplayAbilities.Tests.Editor
 {
     /// <summary>
-    /// Contract suite for overflow-chain hardening:
+    /// Contract suite for bounded overflow-chain behavior:
     /// 1. Duplicate overflow entries are rejected at definition construction (each duplicate
     ///    multiplied the fan-out, producing 2^N applications for N duplicated chain levels).
     /// 2. Single-entry chains stay linear and complete.

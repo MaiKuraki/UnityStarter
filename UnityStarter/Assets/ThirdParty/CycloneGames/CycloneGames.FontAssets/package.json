@@ -2,7 +2,7 @@
   "name": "com.cyclone-games.fontassets",
   "version": "1.0.0",
   "displayName": "CycloneGames.FontAssets",
-  "description": "Common Chinese, Japanese, and Korean fonts and Latins, Symbols, and Numbers with pixel OTF font files.",
+  "description": "Character collection text assets for creating bounded TextMeshPro font atlases.",
   "unity": "2022.3",
   "unityRelease": "0f1",
   "keywords": [

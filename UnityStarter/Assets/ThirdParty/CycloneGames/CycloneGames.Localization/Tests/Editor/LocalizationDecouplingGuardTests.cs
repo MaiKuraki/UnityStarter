@@ -227,7 +227,7 @@ namespace CycloneGames.Localization.Tests.Editor
         }
 
         [Test]
-        public void AssetKey_SerializedFieldNamesAreBackwardCompatible()
+        public void AssetKey_KeepsSerializedFieldNames()
         {
             foreach (Type type in new[]
             {
@@ -253,7 +253,7 @@ namespace CycloneGames.Localization.Tests.Editor
         }
 
         [Test]
-        public void LegacyAssetTableFixture_KeepsLocationAndGuid()
+        public void AssetTableFixture_KeepsLocationAndGuid()
         {
             AssetTable table = ScriptableObject.CreateInstance<AssetTable>();
             try

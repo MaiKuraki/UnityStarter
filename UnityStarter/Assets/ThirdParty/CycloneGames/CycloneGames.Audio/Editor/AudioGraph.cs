@@ -321,7 +321,7 @@ namespace CycloneGames.Audio.Editor
                         endPos = ConvertToLocalPosition(this.selectedInput.Center);
                     }
 
-                    // We draw in window coordinates.
+                    // Drawing uses window coordinates.
                     Handles.BeginGUI();
                     Vector3 startPosition = new Vector3(startPos.x, startPos.y);
                     Vector3 endPosition = new Vector3(endPos.x, endPos.y);
@@ -330,7 +330,7 @@ namespace CycloneGames.Audio.Editor
 
                     // Use a visible color for the preview line and restore it afterward.
                     Color originalColor = Handles.color;
-                    Handles.color = new Color(0f, 1f, 0f, 1f); // Bright green
+                    Handles.color = new Color(0f, 1f, 0f, 1f);
                     Handles.DrawBezier(startPosition, endPosition, startTangent, endTangent, Handles.color, null, 6);
                     Handles.color = originalColor;
                     Handles.EndGUI();
@@ -612,7 +612,7 @@ namespace CycloneGames.Audio.Editor
                     EditorGUILayout.BeginHorizontal();
                 }
 
-                // Draw parameter in a fixed-width box
+                // Reserve a fixed-width parameter box.
                 EditorGUILayout.BeginVertical(EditorStyles.helpBox, GUILayout.Width(columnWidth));
                 if (tempParameter.DrawParameterEditor())
                 {
@@ -759,7 +759,7 @@ namespace CycloneGames.Audio.Editor
                     EditorGUILayout.BeginHorizontal();
                 }
 
-                // Draw switch in a fixed-width box
+                // Reserve a fixed-width switch box.
                 EditorGUILayout.BeginVertical(EditorStyles.helpBox, GUILayout.Width(columnWidth));
                 if (tempSwitch.DrawSwitchEditor())
                 {
@@ -1580,7 +1580,7 @@ namespace CycloneGames.Audio.Editor
 
             Event e = Event.current;
 
-            // We need to handle mouse movement for panning and connection drawing even outside the rect
+            // Track mouse movement outside the graph rect for panning and connection drawing.
             if (e.type == EventType.MouseDrag || e.type == EventType.MouseMove || e.type == EventType.MouseUp)
             {
                 HandleMouseMovement(e, graphRect);

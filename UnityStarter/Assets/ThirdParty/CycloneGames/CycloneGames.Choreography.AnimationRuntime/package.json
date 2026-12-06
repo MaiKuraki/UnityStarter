@@ -1,0 +1,24 @@
+{
+  "name": "com.cyclone-games.choreography.animation-runtime",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.Choreography.AnimationRuntime",
+  "description": "Optional bridge between CycloneGames.Choreography and CycloneGames.AnimationRuntime. Resolved Choreography samples commit once per scheduler tick into one fixed-topology AnimationRuntime graph while Choreography keeps resource and event ownership.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.choreography": "1.0.0",
+    "com.cyclone-games.animation-runtime": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "Choreography",
+    "AnimationRuntime",
+    "Integration"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  },
+  "samples": []
+}
