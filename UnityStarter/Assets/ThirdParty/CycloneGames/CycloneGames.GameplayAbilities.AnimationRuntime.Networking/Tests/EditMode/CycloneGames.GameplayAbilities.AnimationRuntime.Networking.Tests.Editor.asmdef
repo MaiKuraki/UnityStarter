@@ -1,0 +1,27 @@
+{
+    "name": "CycloneGames.GameplayAbilities.AnimationRuntime.Networking.Tests.Editor",
+    "rootNamespace": "CycloneGames.GameplayAbilities.AnimationRuntime.Networking.Tests",
+    "references": [
+        "CycloneGames.AnimationRuntime.Core",
+        "CycloneGames.AnimationRuntime.Networking.Core",
+        "CycloneGames.AnimationRuntime.Networking.Runtime",
+        "CycloneGames.GameplayAbilities.AnimationRuntime.Networking",
+        "CycloneGames.GameplayAbilities.Networking.Core",
+        "CycloneGames.GameplayAbilities.Networking.Runtime",
+        "CycloneGames.Networking.Core"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

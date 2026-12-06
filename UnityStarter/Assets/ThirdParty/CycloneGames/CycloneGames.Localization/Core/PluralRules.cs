@@ -14,8 +14,8 @@ namespace CycloneGames.Localization.Core
     public static class PluralRules
     {
         /// <summary>
-        /// Auditable data baseline. This implementation is an integer-cardinal subset and does not
-        /// provide decimal operands, ordinal rules, or the complete CLDR locale inventory.
+        /// Integer-cardinal rule subset. Decimal operands, ordinal rules, and the complete CLDR
+        /// locale inventory are outside this implementation.
         /// </summary>
         public const string RuleSetVersion = "CLDR-48-integer-cardinal-subset";
 
@@ -50,7 +50,7 @@ namespace CycloneGames.Localization.Core
                 "zh" or "ja" or "ko" or "vi" or "th" or "id" or "ms" or "my" or "km" or "lo"
                     => PluralCategory.Other,
 
-                // Audited integer rules where both 0 and 1 select one.
+                // Integer rules where both 0 and 1 select one.
                 "hi" or "bn" or "gu" or "kn" or "si" or "hy" or "zu"
                     => n <= 1 ? PluralCategory.One : PluralCategory.Other,
 
@@ -96,7 +96,7 @@ namespace CycloneGames.Localization.Core
                 // Maltese.
                 "mt" => ResolveMaltese(n),
 
-                // Generic fallback for languages without an audited specialized rule.
+                // Generic fallback for languages without a specialized rule.
                 _ => n == 1 ? PluralCategory.One : PluralCategory.Other,
             };
         }

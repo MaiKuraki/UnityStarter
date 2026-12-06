@@ -287,7 +287,7 @@ namespace CycloneGames.AtlasPipeline.Tests
         [Test]
         public void Read_AcceptsManifestWithoutSourceLines()
         {
-            const string legacy =
+            const string manifestV1WithoutSourceLines =
                 "# CycloneGames atlas manifest. Generated file - do not edit by hand.\n"
                 + "schema=1\n"
                 + "generator=gen/1\n"
@@ -295,7 +295,7 @@ namespace CycloneGames.AtlasPipeline.Tests
                 + "atlas=UI\tp/ui\t3\tabcdef0123456789\t1\t0\n";
 
             var errors = new List<string>();
-            AtlasManifest parsed = AtlasManifestSerializer.Read(legacy, errors);
+            AtlasManifest parsed = AtlasManifestSerializer.Read(manifestV1WithoutSourceLines, errors);
 
             Assert.IsEmpty(errors);
             Assert.AreEqual(1, parsed.SchemaVersion);

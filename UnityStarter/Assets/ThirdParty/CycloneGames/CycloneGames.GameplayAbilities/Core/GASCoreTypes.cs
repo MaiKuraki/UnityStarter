@@ -82,7 +82,7 @@ namespace CycloneGames.GameplayAbilities.Core
     /// <summary>
     /// Handle to a granted ability spec within an ASC's state.
     /// Allocated by <see cref="GASAbilitySystemState.GrantAbility"/>,
-    /// invalidated on removal. Pass this handle — not the definition — to
+    /// invalidated on removal. Pass this handle, not the definition, to
     /// activation methods, since the same definition may be granted multiple times.
     /// Value 0 means invalid.
     /// </summary>

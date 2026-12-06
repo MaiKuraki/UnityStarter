@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using UnityEngine;
 using UnityEngine.Playables;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.GameplayFramework.Runtime
 {

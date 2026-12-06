@@ -1,0 +1,20 @@
+{
+    "name": "CycloneGames.GameplayAbilities.Choreography",
+    "rootNamespace": "CycloneGames.GameplayAbilities.Choreography",
+    "references": [
+        "CycloneGames.Choreography.Core",
+        "CycloneGames.GameplayAbilities.Core",
+        "CycloneGames.GameplayAbilities.Runtime",
+        "CycloneGames.GameplayTags.Core",
+        "CycloneGames.Logging.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

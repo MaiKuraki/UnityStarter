@@ -1,0 +1,24 @@
+{
+    "name": "CycloneGames.Choreography.AnimationRuntime.Tests.Editor",
+    "rootNamespace": "CycloneGames.Choreography.AnimationRuntime.Tests",
+    "references": [
+        "CycloneGames.Choreography.AnimationRuntime",
+        "CycloneGames.Choreography.Core",
+        "CycloneGames.Choreography.Interaction",
+        "CycloneGames.AnimationRuntime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

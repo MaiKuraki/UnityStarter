@@ -107,7 +107,6 @@ namespace CycloneGames.AssetManagement.Runtime
 		/// </summary>
 		UniTask DestroyAsync();
 
-		// --- Asset Loading ---
 		IAssetHandle<TAsset> LoadAssetAsync<TAsset>(string location, string bucket = null, string tag = null, string owner = null, CancellationToken cancellationToken = default) where TAsset : UnityEngine.Object;
 
 		/// <summary>
@@ -122,7 +121,6 @@ namespace CycloneGames.AssetManagement.Runtime
 		/// </exception>
 		IInstantiateHandle InstantiateAsync(IAssetHandle<GameObject> handle, Transform parent = null, bool worldPositionStays = false, bool setActive = true);
 
-		// --- Query ---
 		/// <summary>
 		/// Returns true if an asset of type <typeparamref name="TAsset"/> at <paramref name="location"/> is
 		/// currently held by the cache (either retained/in-use or pooled idle). Does not trigger a load and

@@ -1,63 +1,72 @@
-# Network Host Permissions
+# Network host permissions
 
-This folder contains Unity-facing platform helpers for LAN listen-server readiness. The API is transport-neutral and can be used before starting a Mirror or Mirage LAN host, or a custom listen-server transport.
+English | [简体中文](README.SCH.md) | [Networking package](../../../README.md)
 
-## Responsibilities
+This folder provides Unity-facing helpers for LAN listen-server readiness. The API is independent of Mirror, Mirage, LiteNetLib, or a custom transport.
 
-- Report whether the current platform can reasonably host a LAN listen-server.
-- Request a Windows Defender Firewall inbound rule in Windows Editor and Windows standalone builds.
-- Verify the live Windows firewall state asynchronously (UniTask + cancellation) and report a confirmed result.
-- Enumerate local IPv4 address candidates for LAN room UI.
-- Provide `NetworkHostPermissionProbe` for scene and menu integration.
-- Provide an Editor diagnostic window through `Tools/CycloneGames/Networking/LAN Host Permission`.
+## Features and boundaries
 
-## Core Types
+- Report whether the current platform can reasonably host a LAN listen server.
+- Request a Windows Defender Firewall inbound rule in the Windows Editor and standalone Player.
+- Verify Windows firewall state asynchronously with UniTask and `CancellationToken`.
+- List local IPv4 candidates for LAN room UI.
+- Provide a `MonoBehaviour` probe and Editor diagnostics window.
 
-| Type | Purpose |
-| --- | --- |
-| `INetworkHostPermissionService` | Runtime-facing host permission service contract. |
-| `NetworkHostPermissionServiceFactory` | Creates the platform-specific default service. |
-| `WindowsNetworkHostPermissionService` | Opens an elevated Windows PowerShell request to add an inbound firewall rule. |
-| `StaticNetworkHostPermissionService` | Returns static platform guidance for platforms where the app cannot edit firewall settings. |
-| `NetworkLocalAddressUtility` | Collects local LAN IPv4 address candidates. |
-| `NetworkHostPermissionProbe` | Optional `MonoBehaviour` bridge for scenes and menus. |
+The helpers do not configure routers, NAT, Wi-Fi permissions, or platform distribution policy. A successful firewall request does not prove that a peer can connect.
 
-## Platform Behavior
+## Installation
 
-| Platform | Host LAN | Runtime Permission Request | Notes |
-| --- | --- | --- | --- |
-| Windows Editor / Standalone | Yes | Yes | Adds a port/protocol inbound firewall rule for the current process after UAC approval. |
-| macOS Editor / Standalone | Yes | No | Rely on the system firewall prompt or user-managed firewall settings. |
-| Linux Editor / Standalone | Yes | No | Firewall tooling varies by distribution. Show IP and port to the player or event organizer. |
-| Android | Possible | No | Requires the correct build permissions and network environment. Cannot edit router or system firewall settings. |
-| iOS | Possible | No | Requires local network permission configuration and player approval. Cannot edit firewall settings. |
-| WebGL | No | No | WebGL cannot host a normal LAN listen-server or receive UDP discovery packets. |
+Add an asmdef reference to `CycloneGames.Networking.Platform.Permissions`. The assembly requires `UniTask` and `CycloneGames.Logging.Core` and is auto-referenced by default.
 
-## Runtime Usage
+## Quick start
+
+Runtime permission check:
 
 ```csharp
 using CycloneGames.Networking.Platform;
 
-INetworkHostPermissionService service = NetworkHostPermissionServiceFactory.CreateDefault("My Game LAN Host");
-NetworkHostPermissionCheckResult status = service.GetStatus(7777, NetworkTransportProtocol.Udp);
+INetworkHostPermissionService service =
+    NetworkHostPermissionServiceFactory.CreateDefault("My Game LAN Host");
 
-// status.CanHostLan and status.RequiresSystemConfiguration describe readiness.
-// status.DeveloperMessage is developer guidance only (not localized player copy).
+NetworkHostPermissionCheckResult status =
+    service.GetStatus(7777, NetworkTransportProtocol.Udp);
+
 if (status.CanRequestAutomatically)
 {
-    NetworkHostPermissionRequestResult result = service.RequestSystemConfiguration(7777, NetworkTransportProtocol.Udp);
-    // result.Launched means the OS request was started; verify the live rule state separately.
-}
-
-// On Windows, verify the live firewall state without blocking the main thread (UniTask + CancellationToken).
-NetworkHostPermissionCheckResult verified = await service.RefreshStatusAsync(7777, NetworkTransportProtocol.Udp, ct);
-if (verified.IsVerified && !verified.RequiresSystemConfiguration)
-{
-    // An enabled inbound rule is present; listener, routing, and peer reachability still require a connection test.
+    NetworkHostPermissionRequestResult request =
+        service.RequestSystemConfiguration(7777, NetworkTransportProtocol.Udp);
+    // Launched means the OS request started. Verify the live rule separately.
 }
 ```
 
-A default-initialized request result has outcome `Unknown` and `Launched == false`; only the explicit `Launched` outcome indicates that an OS request was started.
+## Core concepts
+
+| Type | Responsibility |
+| --- | --- |
+| `INetworkHostPermissionService` | Runtime permission contract |
+| `NetworkHostPermissionServiceFactory` | Creates the platform default service |
+| `WindowsNetworkHostPermissionService` | Requests and verifies Windows firewall state |
+| `StaticNetworkHostPermissionService` | Returns guidance where automated changes are unavailable |
+| `NetworkLocalAddressUtility` | Collects LAN IPv4 candidates |
+| `NetworkHostPermissionProbe` | Optional scene or menu integration |
+
+Windows supports automated requests. macOS and Linux use system-managed firewall behavior. Android and iOS depend on platform permissions and network policy. WebGL cannot host a normal LAN listen server.
+
+## First workflow
+
+On Windows, request the rule and then verify it without blocking the main thread:
+
+```csharp
+NetworkHostPermissionCheckResult verified =
+    await service.RefreshStatusAsync(7777, NetworkTransportProtocol.Udp, ct);
+
+if (verified.IsVerified && !verified.RequiresSystemConfiguration)
+{
+    // The local rule is present. Listener, routing, and peer reachability still need a connection test.
+}
+```
+
+Enumerate local addresses for room UI:
 
 ```csharp
 using System.Collections.Generic;
@@ -67,38 +76,25 @@ List<string> addresses = new List<string>();
 NetworkLocalAddressUtility.GetLanIPv4Addresses(addresses);
 ```
 
-## Extensibility
+## Lifecycle and threading
 
-The platform default from `NetworkHostPermissionServiceFactory.CreateDefault` is only a baseline. Implement
-`INetworkHostPermissionService` to add behavior a platform cannot express here, for example a native iOS
-Local Network permission trigger, an Android nearby/Wi-Fi permission flow, or a Linux service that shells out to
-the distribution firewall; inject it where it is used:
+`NetworkHostPermissionServiceFactory` stores no global mutable state. Inject a custom `INetworkHostPermissionService` into `NetworkHostPermissionProbe` when a platform needs native permission handling.
 
-```csharp
-var probe = GetComponent<NetworkHostPermissionProbe>();
-probe.SetPermissionService(new MyNativeIosLocalNetworkService());
-```
+The service does not write `ProjectSettings`, `PlayerPrefs`, `EditorPrefs`, save files, or hidden global state. On Windows, an approved request creates or replaces an operating-system firewall rule named from the prefix, protocol, and port.
 
-The factory holds no global mutable state, so custom behavior is opt-in per call site and stays test-isolated.
+## Diagnostics and limits
 
-## Persistence
-
-This module does not write project settings, player preferences, editor preferences, save files, or hidden global state.
-
-On Windows, a successful permission request creates or replaces an operating system firewall rule named with this pattern:
-
-```text
-<RuleDisplayNamePrefix> <PROTOCOL> <PORT>
-```
-
-The rule is owned by Windows Defender Firewall and can be removed from Windows settings or PowerShell.
+`Launched` only means the operating-system request started. Check `RefreshStatusAsync` for verified rule state. A verified local rule still does not prove router forwarding, listener state, backend reachability, or peer connectivity.
 
 ## Validation
 
-1. Open `Tools/CycloneGames/Networking/LAN Host Permission` in the Unity Editor.
-2. Set the protocol and port used by the selected transport.
-3. Confirm the window lists at least one LAN IPv4 address.
-4. On Windows, click `Request Firewall Rule` and approve the UAC prompt.
-5. Click `Verify Firewall Rule`; confirm the status reports a verified rule with no further configuration required.
-6. From another machine on the same LAN, connect to the listed host IP and port.
-7. Build a Windows standalone player and repeat the firewall request from the build so the rule targets the player executable rather than the Unity Editor executable.
+1. Open `Tools/CycloneGames/Networking/LAN Host Permission`.
+2. Select the transport protocol and port.
+3. Confirm Windows reports a rule after approval and verification.
+4. Connect from another machine on the same LAN.
+5. Build a Windows standalone Player and repeat the request so the rule targets the Player executable.
+
+## Documentation
+
+- [Networking package](../../../README.md)
+- [Runtime contracts](../../../Documentation~/RuntimeContracts.md)

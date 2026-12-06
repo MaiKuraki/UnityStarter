@@ -87,11 +87,6 @@ namespace CycloneGames.Audio.Runtime
         public string MixerParameterName => mixerParameterName;
         public AudioMixerSnapshot Snapshot => snapshot;
 
-        public void Execute(GameObject emitterObject)
-        {
-            Execute(emitterObject, CancellationToken.None);
-        }
-
         public void Execute(GameObject emitterObject, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -109,11 +104,6 @@ namespace CycloneGames.Audio.Runtime
             }
 
             ExecuteImmediate(emitterObject, default, false);
-        }
-
-        public void Execute(Vector3 actionPosition)
-        {
-            Execute(actionPosition, CancellationToken.None);
         }
 
         public void Execute(Vector3 actionPosition, CancellationToken cancellationToken)
@@ -246,11 +236,6 @@ namespace CycloneGames.Audio.Runtime
             return actions != null && (uint)index < (uint)actions.Length ? actions[index] : null;
         }
 
-        public void Execute(GameObject emitterObject = null)
-        {
-            Execute(emitterObject, CancellationToken.None);
-        }
-
         public void Execute(GameObject emitterObject, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -260,11 +245,6 @@ namespace CycloneGames.Audio.Runtime
             {
                 actions[i]?.Execute(emitterObject, cancellationToken);
             }
-        }
-
-        public void Execute(Vector3 position)
-        {
-            Execute(position, CancellationToken.None);
         }
 
         public void Execute(Vector3 position, CancellationToken cancellationToken)

@@ -68,6 +68,12 @@ namespace CycloneGames.AnimationRuntime.Editor
         private string _poseText = string.Empty;
         private string _phaseCommitLabel = "Commit";
         private long _droppedClipEvents;
+        private int _clipEventQueueCapacity;
+        private int _clipEventQueueHighWater;
+        private long _clipEventBufferTrimCount;
+        private int _softMaskActiveBones;
+        private int _softMaskOmittedFullBones;
+        private long _softMaskNativeBytes;
         private int _phaseMask;
 
         internal AnimationRuntimeRuntimePanel(UnityEditor.Editor owner)
@@ -131,6 +137,12 @@ namespace CycloneGames.AnimationRuntime.Editor
             _phaseMask = behaviour.PhaseOrderMask;
             _phaseCommitLabel = "Commit@" + ShortPhaseName(behaviour.CommitPhase);
             _droppedClipEvents = graph.DroppedClipEvents;
+            _clipEventQueueCapacity = stats.ClipEventQueueCapacity;
+            _clipEventQueueHighWater = stats.ClipEventQueueHighWater;
+            _clipEventBufferTrimCount = stats.ClipEventBufferTrimCount;
+            _softMaskActiveBones = stats.SoftMaskActiveBoneCount;
+            _softMaskOmittedFullBones = stats.SoftMaskOmittedFullWeightBoneCount;
+            _softMaskNativeBytes = stats.SoftMaskNativeBytes;
 
             _poseHash = graph.ComputePoseHash();
             _poseChanged = _poseHash != _lastPoseHash;
@@ -328,6 +340,24 @@ namespace CycloneGames.AnimationRuntime.Editor
                 GUI.contentColor = InspectorUiUtility.WarningColor;
                 EditorGUILayout.LabelField("clip events dropped " + _droppedClipEvents, EditorStyles.miniLabel);
                 GUI.contentColor = previous;
+            }
+
+            if (_clipEventQueueCapacity > 0)
+            {
+                EditorGUILayout.LabelField(
+                    "clip event queue " + _clipEventQueueCapacity
+                    + " | high water " + _clipEventQueueHighWater
+                    + " | trims " + _clipEventBufferTrimCount,
+                    EditorStyles.miniLabel);
+            }
+
+            if (_softMaskActiveBones > 0 || _softMaskOmittedFullBones > 0)
+            {
+                EditorGUILayout.LabelField(
+                    "soft mask exact bones " + _softMaskActiveBones
+                    + " | omitted full " + _softMaskOmittedFullBones
+                    + " | native " + _softMaskNativeBytes + " B",
+                    EditorStyles.miniLabel);
             }
         }
 

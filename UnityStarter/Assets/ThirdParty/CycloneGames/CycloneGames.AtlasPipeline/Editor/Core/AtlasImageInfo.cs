@@ -8,13 +8,9 @@ namespace CycloneGames.AtlasPipeline
     /// loads a Texture2D, so it is safe to call from a preprocess hook on every imported image.
     /// </summary>
     /// <remarks>
-    /// Disk strategy: one sequential read of a small window, then all parsing happens in memory.
-    /// The previous implementation walked the JPEG marker chain with per-byte
-    /// <see cref="Stream.ReadByte"/> calls and allocated a fresh 2-byte and 7-byte array for every
-    /// file; at tens of thousands of images that turned a metadata query into tens of thousands of
-    /// short-lived allocations. A 4 KB window covers essentially every real-world file, and the rare
-    /// image with a multi-kilobyte EXIF or ICC payload falls back to one wider read instead of
-    /// failing.
+    /// Disk strategy: one sequential read of a small window, followed by in-memory parsing. The
+    /// 4 KB window covers common PNG and JPEG headers; images with large EXIF or ICC payloads use
+    /// one wider read.
     /// Memory safety: every marker walk is bounds-checked against the number of bytes actually read,
     /// never against the buffer length, so a truncated or hostile file cannot read past the data.
     /// </remarks>

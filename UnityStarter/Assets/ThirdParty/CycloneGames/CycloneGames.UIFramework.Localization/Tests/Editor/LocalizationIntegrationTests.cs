@@ -184,12 +184,12 @@ namespace CycloneGames.UIFramework.Tests.Editor.Integrations.Localization
         }
 
         [Test]
-        public void LegacySnapshot_RestoresBaseForNewFieldsBeforeApplyingLegacyValues()
+        public void Schema0Snapshot_RestoresBaseForNewFieldsBeforeApplyingSchema0Values()
         {
             UILocaleLayout layout = CreateLayout(out TrackedElement tracked);
             ElementSnapshot baseSnapshot = ElementSnapshot.Capture(tracked);
             ElementSnapshot modern = CreateSnapshot(4f, true);
-            ElementSnapshot legacy = new ElementSnapshot
+            ElementSnapshot schema0 = new ElementSnapshot
             {
                 AnchoredPosition = new Vector2(31f, 42f),
                 SizeDelta = new Vector2(510f, 260f),
@@ -213,7 +213,7 @@ namespace CycloneGames.UIFramework.Tests.Editor.Integrations.Localization
                     {
                         LocaleCode = "fr",
                         SchemaVersion = 0,
-                        Elements = new[] { legacy }
+                        Elements = new[] { schema0 }
                     }
                 });
 
@@ -224,9 +224,9 @@ namespace CycloneGames.UIFramework.Tests.Editor.Integrations.Localization
             Assert.That(tracked.Target.anchorMax, Is.EqualTo(baseSnapshot.AnchorMax));
             Assert.That(tracked.Target.pivot, Is.EqualTo(baseSnapshot.Pivot));
             Assert.That(tracked.Target.localScale, Is.EqualTo(baseSnapshot.LocalScale));
-            Assert.That(tracked.Target.anchoredPosition, Is.EqualTo(legacy.AnchoredPosition));
-            Assert.That(tracked.Target.sizeDelta, Is.EqualTo(legacy.SizeDelta));
-            Assert.That(tracked.Text.fontSize, Is.EqualTo(legacy.FontSize));
+            Assert.That(tracked.Target.anchoredPosition, Is.EqualTo(schema0.AnchoredPosition));
+            Assert.That(tracked.Target.sizeDelta, Is.EqualTo(schema0.SizeDelta));
+            Assert.That(tracked.Text.fontSize, Is.EqualTo(schema0.FontSize));
         }
 
         [Test]

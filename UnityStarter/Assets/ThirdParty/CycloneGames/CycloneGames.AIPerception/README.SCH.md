@@ -1,17 +1,19 @@
 # CycloneGames.AIPerception
 
-面向 Unity agent 的感知模块：注册可被察觉的目标，用 Burst job 一次性为多个观察者求值，并在读取结果时不产生分配。
+面向 Unity agent 的感知模块：目标注册一次，用 Burst job 为多个观察者求值，并复用预分配的结果存储。
 
-- [解决什么问题](#what-it-is-for)
-- [提供什么](#what-it-provides)
+- [特性](#what-it-provides)
+- [安装与依赖](#installation)
 - [为什么这样设计](#why-this-design)
-- [工作原理](#how-it-works)
+- [核心概念](#how-it-works)
 - [快速开始](#getting-started)
+- [第一个工作流](#first-workflow)
 - [教程](#tutorials)
 - [参数与代价](#parameters)
-- [性能与内存](#performance)
+- [性能与容量](#performance)
 - [调试](#debugging)
 - [API 速查](#api)
+- [验证](#validation)
 
 ## <a id="what-it-is-for"></a>解决什么问题
 
@@ -23,9 +25,9 @@
 | 它刚察觉到了什么、什么时候？ | 结果携带距离、位置、时间戳与记忆标记 |
 | 它被什么打到了？ | 一次性刺激，每个关心的监听者各消费一次 |
 
-模块不负责潜行修正、威胁评分、掩体判断与行为选择。这些是感知的消费者，留在外面才能让数据模型保持小。
+模块不负责潜行修正、威胁评分、掩体判断与行为选择。这些系统消费感知结果，位于玩法代码。
 
-## <a id="what-it-provides"></a>提供什么
+## <a id="what-it-provides"></a>特性
 
 - 视觉、听觉、接近与伤害传感器，全部对同一组已注册目标求值。
 - 结果按距离排序，携带位置、时间戳与 `IsFromMemory` 标记。
@@ -35,6 +37,16 @@
 - 手动时钟，可让感知跟随服务器 tick，而不是 `Update`。
 
 它不提供寻路、威胁评分、掩体选择或行为决策。这些读取感知结果，属于玩法代码。
+
+## <a id="installation"></a>安装与依赖
+
+在 Unity `2022.3` 工程中安装 `com.cyclone-games.ai-perception`。包依赖 `com.cyclone-games.logging`、`com.unity.burst`、`com.unity.collections` 与 `com.unity.mathematics`。
+
+| 程序集 | 上下文 | 边界 |
+| --- | --- | --- |
+| `CycloneGames.AIPerception` | Runtime 与 Editor | Unity 运行时传感器、管理器组件、job 与诊断 |
+| `CycloneGames.AIPerception.Editor` | 仅 Editor | Inspector、Scene gizmo 与团队矩阵窗口 |
+| `CycloneGames.AIPerception.Tests.Editor` | Test Runner | 运行时契约与证据测试 |
 
 ## <a id="why-this-design"></a>为什么这样设计
 
@@ -48,7 +60,7 @@
 
 本包采用第三种。注册是显式的，job 运行期间快照只读，结果每帧提交一次。成本因此可预测，给定快照下的输出也可重复。
 
-代价是真实的：感知不能在任意线程查询，每个可感知对象都必须注册。换来的是每帧一次快照加每传感器一个 job，与读取结果的 agent 数量无关。
+这样做的限制是：感知不能在任意线程查询，每个可感知对象都必须注册。每帧仍只需一次快照和每传感器一个 job，成本与读取结果的 agent 数量无关。
 
 ### 注册表为什么自带网格
 
@@ -66,7 +78,7 @@
 
 如果共享索引将来支持 job，这个决定应当用两种布局的实测数据重新评估，而不是按对称性改。
 
-## <a id="how-it-works"></a>工作原理
+## <a id="how-it-works"></a>核心概念
 
 ```mermaid
 flowchart LR
@@ -83,6 +95,10 @@ flowchart LR
 2. 结果与记忆只在 job 完成后、由主线程更新。
 
 ## <a id="getting-started"></a>快速开始
+
+第一个工作流使用管理器组件、`PerceptibleComponent` 与 `AIPerceptionComponent`。
+
+## <a id="first-workflow"></a>第一个工作流
 
 ### 1. 添加管理器
 
@@ -180,7 +196,7 @@ sightConfig.Affiliation = PerceptionAffiliation.Enemies;
 
 `AIPerceptionComponent` 会把自己的 `Observer Team` 写入它创建的每个感知，因此组件上只需设置一次。
 
-态度表是有向的：`A -> B` 与 `B -> A` 是两个独立格子，这正是单向敌意需要的。用 `Tools > CycloneGames > AI Perception > Team Matrix` 可视化编辑；同样的数据也可以存进 `PerceptionTeamAttitudeAsset`（关系列表 + 默认策略，两阵营只序列化一行）。
+态度表是有向的：`A -> B` 与 `B -> A` 是两个独立格子，因此可以表达单向敌意。用 `Tools > CycloneGames > AI Perception > Team Matrix` 可视化编辑；同样的数据也可以存进 `PerceptionTeamAttitudeAsset`（关系列表 + 默认策略，两阵营只序列化一行）。
 
 `Affiliation = All` 的传感器完全跳过查表。
 
@@ -276,7 +292,7 @@ sensor.UpdateSensor(0f);
 | Maximum Results | 每传感器预分配；溢出会丢弃最远的结果 |
 | Spatial Cell Size | 太小则格子数量暴涨，太大退化为线性扫描 |
 
-## <a id="performance"></a>性能与内存
+## <a id="performance"></a>性能与容量
 
 - 无论多少传感器，每帧只做一次快照，成本随注册的感知体数量增长。
 - 每个传感器对候选跑一个 job。候选数低于 `InlineExecutionThreshold` 时改为内联执行，比调度更便宜。
@@ -330,3 +346,7 @@ int Perception.SightDetectedCount;
 IPerceptible Perception.GetClosestSightTarget();
 void Perception.GetAllSightDetections(ref NativeList<DetectionResult> results);
 ```
+
+## <a id="validation"></a>验证
+
+打开 `Window > General > Test Runner`，选择 EditMode，运行 `CycloneGames.AIPerception.Tests.Editor`。测试覆盖注册表、传感器规则、阵营、快照确定性、生命周期、分配证据与编辑器诊断。生产预算应在目标 Player 构建中实测帧成本与内存后确定。

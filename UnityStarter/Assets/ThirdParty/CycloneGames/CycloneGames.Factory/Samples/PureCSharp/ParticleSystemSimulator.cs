@@ -16,7 +16,7 @@ namespace CycloneGames.Factory.Samples.PureCSharp
 
         public ParticleSystemSimulator()
         {
-            // 1. Create the factory for our Particle class
+            // Create the particle factory.
             var particleFactory = new DefaultFactory<Particle>();
 
             // 2. Create the pool using the factory

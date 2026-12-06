@@ -13,7 +13,7 @@ namespace CycloneGames.EventBus.Editor
         /// Returns the display order as indices into the input rows.
         ///
         /// Without <paramref name="freeze"/>, the order is deterministic: severity ascending, then
-        /// subject (ordinal), then category (ordinal). Delta is deliberately NOT a key — it changes on
+        /// subject (ordinal), then category (ordinal). Delta is deliberately NOT a key: it changes on
         /// every snapshot (0.5 s) and made rows swap under the reader.
         ///
         /// With <paramref name="freeze"/>, rows whose <paramref name="stableKeys"/> appeared in

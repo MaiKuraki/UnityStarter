@@ -286,24 +286,21 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                     asc.Tick(Period, isServer: true);
                 }
 
-                long before = System.GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 2000; i++)
-                {
-                    asc.Tick(Period, isServer: true);
-                }
-                long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
-                UnityEngine.Debug.Log($"[CaptureTiming][Alloc] 2000 periodic live-capture ticks: {allocated} bytes");
-                GASAllocationProbe.AssertNoMeasuredAllocation(allocated, "Live magnitude refresh on periodic ticks must stay allocation-free.");
+                GASAllocationProbe.AssertNoAllocation(
+                    () =>
+                    {
+                        for (int i = 0; i < 2000; i++)
+                        {
+                            asc.Tick(Period, isServer: true);
+                        }
+                    },
+                    "Live magnitude refresh on periodic ticks must stay allocation-free.");
             }
             finally
             {
                 asc.Dispose();
             }
         }
-
-        // ---------------------------------------------------------------------
-        // Harness
-        // ---------------------------------------------------------------------
 
         private static void Settle(AbilitySystemComponent asc)
         {

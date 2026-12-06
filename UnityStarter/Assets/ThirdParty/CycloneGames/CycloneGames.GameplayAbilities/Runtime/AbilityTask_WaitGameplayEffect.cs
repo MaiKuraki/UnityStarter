@@ -32,7 +32,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// </summary>
         public static AbilityTask_WaitGameplayEffectApplied WaitGameplayEffectApplied(GameplayAbility ability, bool triggerOnce = true)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitGameplayEffectApplied>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitGameplayEffectApplied>();
             task.onlyTriggerOnce = triggerOnce;
             return task;
         }
@@ -138,7 +138,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// </summary>
         public static AbilityTask_WaitGameplayEffectRemoved WaitGameplayEffectRemoved(GameplayAbility ability, bool triggerOnce = true)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitGameplayEffectRemoved>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitGameplayEffectRemoved>();
             task.onlyTriggerOnce = triggerOnce;
             return task;
         }

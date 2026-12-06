@@ -1800,7 +1800,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
 
             public TrackingTask CreateInactiveTaskForTest()
             {
-                return NewAbilityTask<TrackingTask>();
+                return CreateAbilityTask<TrackingTask>();
             }
 
             public override void OnRemoveAbility()

@@ -9,7 +9,7 @@ using Nakama;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.Networking.Adapter.Nakama.Tests.Editor
 {

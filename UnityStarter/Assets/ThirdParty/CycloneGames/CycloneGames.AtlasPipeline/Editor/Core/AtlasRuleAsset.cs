@@ -3,14 +3,9 @@ using UnityEngine;
 namespace CycloneGames.AtlasPipeline
 {
     /// <summary>
-    /// One import rule as its own asset.
-    /// Rules used to live in a single YAML array inside AtlasPipelineSettings, which made every rule
-    /// edit a conflict for every other contributor and made the settings asset a single point of
-    /// failure. As separate assets, a feature team can own its rule file the way it owns its art
-    /// folder, and two people editing two rules never touch the same file.
-    /// The data itself is still <see cref="AtlasImportRule"/> — a plain serializable class with no
-    /// Unity lifecycle — so the rule logic, the fingerprints and every existing unit test work on
-    /// exactly the same objects as before.
+    /// One import rule stored as its own asset. Feature owners can edit separate rule assets without
+    /// conflicting on the project settings asset.
+    /// The serialized rule data is an <see cref="AtlasImportRule"/> with no Unity lifecycle.
     /// </summary>
     public sealed class AtlasRuleAsset : ScriptableObject
     {
@@ -26,7 +21,7 @@ namespace CycloneGames.AtlasPipeline
         public string DisplayName => rule != null ? rule.Name : name;
 
         /// <summary>
-        /// Takes ownership of a rule object. Used once, by the migration from the legacy inline list:
+        /// Takes ownership of a rule object. Used once, by the migration from the inline rule list:
         /// the source list is cleared right after, so the instance is never shared.
         /// </summary>
         internal void Initialize(AtlasImportRule source)

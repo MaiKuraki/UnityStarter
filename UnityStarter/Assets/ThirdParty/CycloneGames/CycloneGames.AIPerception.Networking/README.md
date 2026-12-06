@@ -6,12 +6,14 @@
 
 ## Table of Contents
 
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Quick Start](#quick-start)
+- [Features](#overview)
+- [Installation and dependencies](#installation)
+- [Core concepts](#architecture)
+- [Quick start](#quick-start)
+- [First workflow](#first-workflow)
 - [Core Rules](#core-rules)
 - [Protocol Reference](#protocol-reference)
-- [Pre-release checks](#pre-release-checks)
+- [Validation](#pre-release-checks)
 - [Troubleshooting](#troubleshooting)
 
 ## Overview
@@ -26,7 +28,11 @@ This module connects local perception to the network. A game composition root ow
 
 The Core assembly has no `UnityEngine` dependency. The Runtime assembly bridges local perception without exposing Unity object identity on the wire.
 
-## Architecture
+## <a id="installation"></a>Installation and dependencies
+
+Install `com.cyclone-games.ai-perception-networking` together with `com.cyclone-games.ai-perception`, `com.cyclone-games.networking`, and `com.cyclone-games.hash`. The Core and Runtime assemblies are `autoReferenced: false`; reference only the assembly your integration uses.
+
+## <a id="architecture"></a>Core concepts
 
 ```mermaid
 flowchart LR
@@ -53,7 +59,11 @@ flowchart LR
     class I output;
 ```
 
-## Quick Start
+## Quick start
+
+Configure the project transport and endpoint, negotiate the profile, then map local detections to stable network identities before creating a snapshot.
+
+## <a id="first-workflow"></a>First workflow
 
 ### Choose and exchange a profile
 
@@ -296,7 +306,7 @@ FNV state hashes are synchronization checksums, not authentication codes. Transp
 
 `AIPerceptionNetworkSyncBridge.GetMemoryStats()` reports profile limits, supplied/scanned/written entries, all loss categories, accepted/rejected snapshots, and last/peak snapshot entry and payload sizes. Callers may publish these counters through their own diagnostics adapter. The bridge installs no pressure responder, invents no confirmation history, and does not duplicate bytes owned by Networking or AIPerception.
 
-## Pre-release checks
+## <a id="pre-release-checks"></a>Validation
 
 - Run `AIPerceptionNetworkingIntegrationTests` in Unity Test Runner EditMode, including oversized input, canonical selection, allocation, codec, authority, and replay tests.
 - Run the companion contract tests and verify every emitted metric matches its cold descriptor.

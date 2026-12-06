@@ -6,15 +6,21 @@
 
 ## 目录
 
-- [概览](#概览)
-- [快速上手](#快速上手)
+- [特性](#概览)
+- [安装与依赖](#installation)
+- [核心概念](#core-concepts)
+- [快速开始](#快速开始)
+- [第一个工作流](#first-workflow)
 - [协议契约](#协议契约)
 - [状态同步](#状态同步)
 - [线程与失败行为](#线程与失败行为)
 - [性能与内存](#性能与内存)
 - [故障排查](#故障排查)
+- [验证](#validation)
 
 ## 概览
+
+本包提供协议注册、不可变复制 profile、authority 与 observer resolver、snapshot/delta DTO、hash-only 校验，以及管理型行为树的 runtime bridge。
 
 ### 同步哪些内容
 
@@ -29,6 +35,14 @@ Bridge 通过网络同步 `RuntimeBlackboard` 状态。Full snapshot 携带 mana
 | `CycloneGames.BehaviorTree.Networking.Tests.Editor` | N/A | N/A | 运行 EditMode tests |
 
 Runtime assembly 引用 `CycloneGames.BehaviorTree.Core`、`CycloneGames.BehaviorTree.Networking.Core` 和 `CycloneGames.Networking.Core`。
+
+## <a id="installation"></a>安装与依赖
+
+安装 `com.cyclone-games.behavior-tree-networking`，Package Manager 会解析 `com.cyclone-games.behavior-tree` 与 `com.cyclone-games.networking`。Core、Runtime 与测试程序集均为 `autoReferenced: false`；协议注册引用 Core，bridge 操作引用 Runtime。
+
+## <a id="core-concepts"></a>核心概念
+
+Bridge 同步 managed node state 投影与 blackboard scope。Transport、认证、authority policy、tick scheduling、接收 cursor 与 resync 决策均由调用方持有。
 
 ```mermaid
 flowchart LR
@@ -62,7 +76,11 @@ flowchart LR
     Delta --> Bridge
 ```
 
-## 快速上手
+## 快速开始
+
+第一个工作流注册消息目录，在 owner 线程创建 bridge，捕获 snapshot，并在接收端 owner 线程应用通过校验的 payload。
+
+## <a id="first-workflow"></a>第一个工作流
 
 ### 添加 assembly 引用
 
@@ -313,7 +331,7 @@ Bridge 会直接执行 snapshot/delta byte limit、通过 `MaxTrackedBlackboardK
 | 协议注册或 handshake 失败 | Range 冲突或 identity 不一致 | 比较 manifest/fingerprint，部署匹配的 v2 codec |
 | 接收时内存峰值过高 | Candidate validation 和 payload copy 随状态大小增长 | 缩小有界 payload/schema 范围、降低频率，在目标硬件 profile |
 
-## 验证
+## <a id="validation"></a>验证
 
 在 Unity Test Runner 中运行 EditMode tests：
 

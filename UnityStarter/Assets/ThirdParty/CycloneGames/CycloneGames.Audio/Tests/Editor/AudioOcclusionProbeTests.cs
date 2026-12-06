@@ -9,7 +9,7 @@ namespace CycloneGames.Audio.Tests
 {
     /// <summary>
     /// Geometry scenarios for the occlusion probe: no cover, full cover, partial cover, and the
-    /// legacy single-ray path.
+    /// single-ray path.
     /// </summary>
     public sealed class AudioOcclusionProbeTests
     {
@@ -79,7 +79,7 @@ namespace CycloneGames.Audio.Tests
             CreateWall(new Vector3(0.9f, 0f, 5f), new Vector3(1.6f, 4f, 0.2f));
 
             float zero = AudioOcclusionProbe.Sample(Emitter, Listener, Everything, 0);
-            Assert.AreEqual(0f, zero, "0 must behave as the legacy single centre ray");
+            Assert.AreEqual(0f, zero, "0 must behave as a single centre ray");
 
             float oversized = AudioOcclusionProbe.Sample(Emitter, Listener, Everything, 99);
             float scaled = oversized * AudioOcclusionProbe.MaximumRayCount;

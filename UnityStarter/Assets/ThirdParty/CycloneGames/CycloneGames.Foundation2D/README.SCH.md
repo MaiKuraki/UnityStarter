@@ -1,12 +1,13 @@
 # CycloneGames.Foundation2D
 
-CycloneGames.Foundation2D 为 `SpriteRenderer` 和 Unity UI `Image` 提供生产级序列帧播放能力。播放所有权显式可控。更新支持 MonoBehaviour 驱动和可选的 Burst 批处理路径。Authoring 工具在 Play Mode 前验证 renderer、材质与序列帧组合。
+CycloneGames.Foundation2D 为 `SpriteRenderer` 和 Unity UI `Image` 提供序列帧播放能力。播放所有权显式可控。更新支持 MonoBehaviour 驱动和可选的 Burst 批处理路径。Authoring 工具在 Play Mode 前验证 renderer、材质与序列帧组合。
 
 ## 目录
 
 - [概述](#概述)
+- [安装与依赖](#安装与依赖)
 - [架构](#架构)
-- [快速上手](#快速上手)
+- [快速开始](#快速开始)
 - [核心概念](#核心概念)
 - [使用指南](#使用指南)
 - [进阶主题](#进阶主题)
@@ -19,7 +20,17 @@ CycloneGames.Foundation2D 为 `SpriteRenderer` 和 Unity UI `Image` 提供生产
 
 本模块处理视觉动画：特效、世界空间装饰物、UI 指示器、角色头像和轻量级群体。需要确定性回滚或服务器权威的玩法代码，以自身维护的版本化状态驱动表现层。
 
-## 快速上手
+## 安装与依赖
+
+包 ID 为 `com.cyclone-games.foundation2d`，目标 Unity 版本为 `2022.3`。依赖
+`com.cyclone-games.logging` `1.0.0`、`com.cyclone-games.factory` `1.0.0` 与
+`com.unity.ugui` `1.0.0`。本仓库中的包位于
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Foundation2D/`。
+
+Burst 集成仅在 `Unity.Burst` 与 `Unity.Collections` 满足当前 asmdef 约束时参与编译。核心
+MonoBehaviour 播放路径不依赖 Burst。
+
+## 快速开始
 
 ### SpriteRenderer
 

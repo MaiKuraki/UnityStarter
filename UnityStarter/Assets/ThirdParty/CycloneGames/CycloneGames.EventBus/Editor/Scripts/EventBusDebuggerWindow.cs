@@ -18,15 +18,15 @@ namespace CycloneGames.EventBus.Editor
     /// Performance model: a retained model rebuilt only on a snapshot tick (0.5 s cadence or a
     /// manual refresh), never per repaint. Every displayed string is formatted during the rebuild,
     /// so OnGUI repaints (mouse move, scroll, focus) perform no managed allocation. The bus row list
-    /// is virtualized — only rows intersecting the scroll viewport are drawn — so the cost of a
+    /// is virtualized, only rows intersecting the scroll viewport are drawn, so the cost of a
     /// repaint is a function of the window height, not of the number of buses. Mini trend bars are
     /// drawn on the Repaint event only. Subscriber rows are capped per bus; the counter aggregates
     /// stay exact while the row list is a bounded sample. Read-only by design.
     ///
     /// <b>Layout-section invariant</b> (see BeginLayoutSection): between the start of a Layout pass and
     /// the end of the following Repaint pass, no state that determines the NUMBER of controls may
-    /// change. Repaint() may be requested at any time — the auto-refresh tick fires <i>between</i>
-    /// passes — and a Repaint reuses the Layout pass's tree, so it must observe the same control count
+    /// change. Repaint() may be requested at any time: the auto-refresh tick fires <i>between</i>
+    /// passes: and a Repaint reuses the Layout pass's tree, so it must observe the same control count
     /// as the Layout that produced it. All data rebuilds and row-range computation therefore happen in
     /// the Layout pass only; the draw passes read frozen state.
     /// </summary>
@@ -75,7 +75,6 @@ namespace CycloneGames.EventBus.Editor
         private static readonly Color TextError = new Color(1f, 0.42f, 0.38f);
         private static readonly Color StateOk = new Color(0.3f, 0.7f, 0.4f);
 
-        // ------------------------------------------------------------------ table columns
         // Titles and tooltips live with the window; widths, minimums and the flexible-column index
         // live in EventBusTableLayout (pure math, unit-tested). One flexible column absorbs surplus;
         // when the window is too narrow, the other columns are squeezed in proportion to their slack
@@ -198,7 +197,6 @@ namespace CycloneGames.EventBus.Editor
         private string _scrollTargetBus;
         private string _scrollTargetContainer;
 
-        // ------------------------------------------------------------------ pending layout state
         // IMGUI requires the Layout and Repaint passes of a frame to allocate the SAME controls.
         // Anything that can change that count (tab switch, expand/collapse, scroll jump) must therefore
         // NOT be applied mid-draw: the draw code records intent here and ApplyPendingState applies it at
@@ -223,7 +221,7 @@ namespace CycloneGames.EventBus.Editor
         private string[] _previousIssueOrder;
 
         // Row-virtualisation geometry. _viewportHeight is a deterministic upper bound (position.height),
-        // never a GetLastRect() result — Layout and Repaint must compute the same row range.
+        // never a GetLastRect() result: Layout and Repaint must compute the same row range.
         private float _viewportHeight;
         private float _rowsStartContentY;
 
@@ -544,7 +542,7 @@ namespace CycloneGames.EventBus.Editor
 
             // Deterministic viewport height for row virtualisation: position.height is an upper bound on
             // the scroll view's height and is identical in the Layout and Repaint passes (a GetLastRect()
-            // result is not — it returns the previous frame's rect during Layout). Drawing a few extra
+            // result is not: it returns the previous frame's rect during Layout). Drawing a few extra
             // rows is harmless: the trailing spacer (total - lastVisible) keeps the content height and
             // the scroll range exactly right.
             _viewportHeight = Mathf.Max(1f, position.height);
@@ -639,9 +637,7 @@ namespace CycloneGames.EventBus.Editor
                 _pendingTab = NoPendingTab;
             }
 
-            // Selection must land AFTER the tab switch: the switch above clears the selection
-            // ("leaving the tab clears it"), so applying it first would wipe the navigation's own
-            // selection — the cross-tab navigation then showed no selection at all.
+            // Selection must land after the tab switch because leaving a tab clears the selection.
             if (_pendingSelectBusKey != null)
             {
                 _selectedBusKey = _pendingSelectBusKey;
@@ -767,7 +763,6 @@ namespace CycloneGames.EventBus.Editor
             }
         }
 
-        // ------------------------------------------------------------------ top bar
 
         private void DrawTopBar()
         {
@@ -893,7 +888,6 @@ namespace CycloneGames.EventBus.Editor
             GUI.color = previous;
         }
 
-        // ------------------------------------------------------------------ warnings
 
         private void DrawWarnings()
         {
@@ -946,15 +940,13 @@ namespace CycloneGames.EventBus.Editor
             if (_issueCount > 0
                 && GUILayout.Button("Open Issues (" + _issueCount + ")", GUILayout.Width(180f)))
             {
-                // Tab switch is structural: defer it. ApplyPendingState also resets _scrollPos when it
-                // actually switches, so we must not touch _scrollPos here (that would change the
-                // virtualized row count mid-draw).
+                // Tab switching is structural and deferred. ApplyPendingState resets _scrollPos on
+                // activation; changing it here would alter the virtualized row count mid-draw.
                 _pendingTab = IssuesTab;
                 Repaint();
             }
         }
 
-        // ------------------------------------------------------------------ issues tab
 
         private void DrawIssuesTab()
         {
@@ -1057,7 +1049,6 @@ namespace CycloneGames.EventBus.Editor
             return severity == 0 ? TextError : severity == 1 ? TextWarning : TextDim;
         }
 
-        // ------------------------------------------------------------------ buses tab
 
         private void DrawHeader()
         {
@@ -1235,7 +1226,7 @@ namespace CycloneGames.EventBus.Editor
         private void DrawBusRows()
         {
             // The header already computed _busRender this frame, and BeginLayoutSection already rebuilt
-            // _flatRows if needed — this pass only reads.
+            // _flatRows if needed: this pass only reads.
             float tableWidth = Sum(_busRender);
 
             int total = _flatRows.Count;
@@ -1250,7 +1241,7 @@ namespace CycloneGames.EventBus.Editor
             }
 
             // Bring a row navigated to from the Issues tab into view. The target Y becomes pending and is
-            // applied at the top of the next Layout pass — never mid-draw (content offset + row index).
+            // applied at the top of the next Layout pass: never mid-draw (content offset + row index).
             if (_scrollTargetBus != null)
             {
                 for (int index = 0; index < _flatRows.Count; index++)
@@ -1275,8 +1266,8 @@ namespace CycloneGames.EventBus.Editor
 
             // Virtualization: only rows intersecting the scroll viewport are drawn, with a spacer rect
             // above and below so the content keeps its full height. The bounds are computed in the Layout
-            // pass ONLY (after the scroll view has settled _scrollPos) and reused verbatim by Repaint —
-            // recomputing them during Repaint is what made the two passes allocate different counts.
+            // pass only, after the scroll view has settled _scrollPos, and reused by Repaint.
+            // Recomputing during Repaint can make the two passes allocate different counts.
             if (Event.current.type == EventType.Layout)
             {
                 RecomputeBusRowRange(total);
@@ -1597,7 +1588,6 @@ namespace CycloneGames.EventBus.Editor
             return false;
         }
 
-        // ------------------------------------------------------------------ summary tab
 
         private void DrawSummaryTab()
         {
@@ -1672,7 +1662,6 @@ namespace CycloneGames.EventBus.Editor
             }
         }
 
-        // ------------------------------------------------------------------ containers tab
 
         private void DrawContainersTab()
         {
@@ -1778,7 +1767,6 @@ namespace CycloneGames.EventBus.Editor
             }
         }
 
-        // ------------------------------------------------------------------ snapshot
 
         private void RefreshSnapshot()
         {
@@ -2492,7 +2480,6 @@ namespace CycloneGames.EventBus.Editor
             return string.Empty;
         }
 
-        // ------------------------------------------------------------------ copy
 
         private string BuildTsv()
         {

@@ -11,12 +11,14 @@ Neither package depends on this module. `CycloneGames.UIFramework` compiles with
 - [CycloneGames.UIFramework.Localization](#cyclonegamesuiframeworklocalization)
   - [Table of Contents](#table-of-contents)
   - [Overview](#overview)
-  - [Core Types](#core-types)
+  - [Installation and Dependencies](#installation-and-dependencies)
+  - [Core Concepts](#core-concepts)
   - [Quick Start](#quick-start)
-  - [Localization Backends](#localization-backends)
+  - [Workflow: Localization Backends](#workflow-localization-backends)
   - [Text Backends](#text-backends)
   - [TextMeshPro Layering](#textmeshpro-layering)
   - [Threading and Lifecycle](#threading-and-lifecycle)
+  - [Validation](#validation)
   - [Removal](#removal)
   - [Troubleshooting](#troubleshooting)
 
@@ -24,7 +26,7 @@ Neither package depends on this module. `CycloneGames.UIFramework` compiles with
 
 `LocalizationWindowBinder` is an `IUIWindowBinder`. It scans the instantiated window hierarchy once, binds every `ILocalizationBindingTarget` in hierarchy order, rolls back in reverse order if any bind fails, and unbinds in reverse order when the window closes. The binder never rescans on locale change; already-bound targets observe the locale change themselves.
 
-`UILocaleLayout` is an `ILocalizationBindingTarget` that stores per-locale geometry and typography snapshots next to a prefab and applies them when the committed locale changes. It requires TextMeshPro because `TrackedElement.Text` is a `TMP_Text`. See [Localized UI Layouts](Documents~/LocalizedLayouts.md).
+`UILocaleLayout` is an `ILocalizationBindingTarget` that stores per-locale geometry and typography snapshots next to a prefab and applies them when the committed locale changes. It requires TextMeshPro because `TrackedElement.Text` is a `TMP_Text`. See [Localized UI Layouts](Documentation~/LocalizedLayouts.md).
 
 ```mermaid
 flowchart LR
@@ -36,7 +38,15 @@ flowchart LR
     Targets --> Layout["UILocaleLayout (TextMeshPro only)"]
 ```
 
-## Core Types
+## Installation and Dependencies
+
+The package ID is `com.cyclone-games.ui-framework-localization`, targeting Unity `2022.3`.
+It depends on `com.cysharp.unitask` `2.5.11`, `com.cyclone-games.localization` `1.0.0`,
+`com.cyclone-games.logging` `1.0.0`, `com.cyclone-games.ui-framework` `1.0.0`, and
+`com.unity.ugui` `1.0.0`. In this repository the package is under
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.UIFramework.Localization/`.
+
+## Core Concepts
 
 | Type | Assembly | Role |
 | --- | --- | --- |
@@ -84,7 +94,7 @@ public sealed class GameUiBootstrap : MonoBehaviour
 
 Standalone canvases that are not managed by `UIService` can bind `UILocaleLayout` from the product composition root instead. The window binder is not required for that path.
 
-## Localization Backends
+## Workflow: Localization Backends
 
 The module consumes the narrow, backend-agnostic contract `ILocalizationProvider` from
 `CycloneGames.Localization.Core`. It never references `CycloneGames.Localization.Runtime`, so a project
@@ -138,6 +148,12 @@ Construction, binding, and disposal are confined to the Unity main thread. The b
 The binder does not require the localization service to be initialized. When the service is not yet initialized, the window still opens and the binding subscribes to `ILocalizationService.Changed`; it binds its targets as soon as the service reports `LocalizationChangeReason.Initialized`. A window that closes before initialization completes never binds and does not leak its subscription. Initialize the service from the main thread, otherwise the binding stays pending and logs an error instead of mutating components from a foreign thread.
 
 The binder participates in the `UIService` open transaction. If any target fails to bind, already-created bindings are disposed in reverse order and the open aborts. Window closure disposes in reverse order as well.
+
+## Validation
+
+Run `CycloneGames.UIFramework.Tests.Editor.Integrations.Localization` in the Unity Test Runner.
+The suite covers binder rollback, locale changes, layout snapshots, schema 0 migration, and
+TextMeshPro layout behavior when the capability assembly is available.
 
 ## Removal
 

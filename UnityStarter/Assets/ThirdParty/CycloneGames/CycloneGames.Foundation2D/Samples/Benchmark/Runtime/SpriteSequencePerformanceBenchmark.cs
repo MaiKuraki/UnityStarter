@@ -7,7 +7,7 @@ using CycloneGames.Factory.Runtime;
 using Unity.Profiling;
 using UnityEngine;
 using CycloneGames.Foundation2D.Runtime;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.Foundation2D.Sample.Runtime
 {

@@ -373,9 +373,8 @@ namespace CycloneGames.GameplayAbilities.Runtime
     [System.Serializable]
     public struct ScalableFloat
     {
-        //  The base value of this float.
         public float BaseValue;
-        //  A scaling factor applied per level. Formula: BaseValue + (ScalingFactorPerLevel * (Level - 1))
+        // Value added per level above level 1.
         public float ScalingFactorPerLevel;
 
         public ScalableFloat(float baseValue, float scalingFactorPerLevel = 0f)
@@ -386,7 +385,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         public float GetValueAtLevel(int level)
         {
-            // Level 1 should use the base value, so we subtract 1.
+            // Level 1 uses the base magnitude, so remove one level from the scaling offset.
             return BaseValue + (ScalingFactorPerLevel * (level > 0 ? level - 1 : 0));
         }
 

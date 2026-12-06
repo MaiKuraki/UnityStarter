@@ -373,8 +373,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Tests.Editor
             }
         }
 
-        // ------------------------------------------------------------------ helpers
-
         private static ProjectileWorld CreateWorld(int capacity)
         {
             var config = new ProjectileWorldConfig(capacity, Math.Max(16, capacity * 2), 8, in Space, 2, 0f, 1);

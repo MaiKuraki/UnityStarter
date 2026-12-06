@@ -1,12 +1,11 @@
-[English](README.md) | [简体中文]
-
 # GameplayAbilities 示例
 
-本目录包含 `CycloneGames.GameplayAbilities` 的可运行示例场景和创作资产。示例展示如何连接 `AbilitySystemComponent`、Attribute、GameplayTag、GameplayEffect、GameplayAbility、GameplayCue、Target Actor、一次性 Runtime Lease、有界 Cue Pool 和启动辅助器。
+[English](README.md)
 
-示例项目用于学习。
+本目录包含 `CycloneGames.GameplayAbilities` 的可运行场景和创作资产。示例覆盖 AbilitySystemComponent 所有权、
+Attribute、GameplayTag、Effect、Ability、Cue、Target Actor、一次性 Lease、有界 Cue Pool 与启动组合。
 
-## 资源位置
+## 特性与资源位置
 
 | 内容 | 路径 | 用途 |
 | --- | --- | --- |
@@ -17,6 +16,14 @@
 | Runtime 示例脚本 | `Samples/Scripts/` | Ability、Attribute、Target Actor、Setup、Cue Pool 和 UI Log Writer 示例。 |
 | Editor 示例脚本 | `Samples/Editor/` | 示例 Property Drawer，以及 ASC Holder Inspector 的 Play Mode Diagnostics 控件。 |
 | 预览媒体 | `../Documents~/DemoPreview_1.gif`、`../Documents~/DemoPreview_2.gif` | 用于入门和文档的 README 预览图。 |
+
+## 核心概念
+
+场景创建一个 `GASRuntimeContext`，并传给每个示例 `AbilitySystemComponent`。ASC 是由 `MonoBehaviour` 承载的普通 C# 对象。示例 manager 负责 context 与 ASC 的释放、临时 UI log writer 的安装，以及逆序 shutdown。
+
+## 安装
+
+通过 Unity Package Manager 安装 `com.cyclone-games.gameplay-abilities`，或将 package 目录放在 `Assets` 下。Package manifest 提供本示例入口，示例使用包的 Runtime、Editor 与可选 VContainer assembly。
 
 ## 快速开始
 
@@ -36,13 +43,13 @@
 
 ## Runtime Diagnostics Overlay
 
-按下 Diagnostics 按钮或 `F` 时，`SampleCombatManager` 会显式注册 Player 与 Enemy 的 ASC。在 Play Mode 中，也可以选择任一 Actor 的 `AbilitySystemComponentHolder`，使用其 **GAS Runtime Overlay** Inspector 区域。多选 Player 与 Enemy 后，可以一次添加、更新或移除两个 Holder 承载的 ASC。Inspector 会显示选中对象的 Live/Registered 数量、全局有界数量与容量，以及当前可见状态。
+按下 Diagnostics 按钮或 `F` 时，`SampleCombatManager` 会显式注册 Player 与 Enemy 的 ASC。在 Play Mode 中，也可以选择任一 Actor 的 `AbilitySystemComponentHolder`，使用其 GAS Runtime Overlay Inspector 区域。多选 Player 与 Enemy 后，可以一次添加、更新或移除两个 Holder 承载的 ASC。Inspector 会显示选中对象的 Live/Registered 数量、全局有界数量与容量，以及当前可见状态。
 
 Inspector 控件是临时命令，不是按 ASC 序列化的开关。它们不会产生 Prefab Override、拥有或 Dispose ASC、调用 `ClearTargets`、移除未选中的 ASC，也不会销毁 Overlay Singleton。Registry 对每个 ASC 只有一条共享记录，因此即使最初由其他调用方注册，Inspector 命令仍会修改选中 ASC 的同一记录。注册关系不拥有目标、不扫描 Scene，也不改变 ASC 生命周期。`SampleCombatManager` 在关闭时移除 Player 与 Enemy 的记录；只有 Singleton 由示例创建且没有其他注册时，示例才销毁 Overlay Singleton。
 
 示例使用 Overlay 的默认配置。如需自定义，可创建 `GASOverlayConfig` 资产（`Create > CycloneGames > GameplayAbilities > Diagnostics > GAS Overlay Config`），在 Overlay 初始化前赋值给 `GASDebugOverlay.ActiveConfiguration`，或作为 `GASDebugOverlay.Initialize` 的 `configuration` 参数传入。`MaxPanels` 控制有界面板容量：默认值为 8，取值限制为 1 到 32，并在当前 Overlay 实例生命周期内保持固定。Overlay 会克隆传入的 Asset，因此 Overlay 内的面板调整不会修改项目资产。Runtime IMGUI Diagnostics 运行在 Unity Main Thread，适用于开发环境和明确配置的支持版本，不应进入 Gameplay Hot Path。
 
-## 建议阅读顺序
+## 工作流教程
 
 ### Character 与 ASC 设置
 

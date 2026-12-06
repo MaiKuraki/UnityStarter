@@ -8,7 +8,7 @@ CycloneGames.Audio.Localization is an optional composition bridge between [Cyclo
 
 - [Overview](#overview)
 - [Assembly and Installation](#assembly-and-installation)
-- [Ownership Boundaries](#ownership-boundaries)
+- [Core Concepts and Ownership](#core-concepts-and-ownership)
 - [Quick Start](#quick-start)
 - [Locale Mapping](#locale-mapping)
 - [Bind and Dispose Lifecycle](#bind-and-dispose-lifecycle)
@@ -67,7 +67,7 @@ When the integration directory is installed and its direct assembly references a
 
 Because these modules live under `Assets/`, their `package.json` files do not make Unity conditionally include local dependencies. Install all required modules together. If the integration is not wanted or either required module is absent, remove this integration package rather than adding PlayerSettings scripting symbols or conditional code to either core Runtime assembly.
 
-## Ownership Boundaries
+## Core Concepts and Ownership
 
 | Concern | Owner |
 | --- | --- |

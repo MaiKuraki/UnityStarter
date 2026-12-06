@@ -11,6 +11,7 @@
 - [CycloneGames.DynamicAtlas](#cyclonegamesdynamicatlas)
   - [目录](#目录)
   - [概述](#概述)
+  - [安装与依赖](#安装与依赖)
   - [架构](#架构)
     - [程序集布局](#程序集布局)
   - [快速开始](#快速开始)
@@ -18,6 +19,7 @@
     - [租约](#租约)
     - [页与拷贝路径](#页与拷贝路径)
     - [容量模型](#容量模型)
+  - [第一个工作流](#第一个工作流)
   - [与构建期图集的关系](#与构建期图集的关系)
   - [性能与内存](#性能与内存)
   - [线程、AOT 与裁剪](#线程aot-与裁剪)
@@ -33,16 +35,25 @@
 
 关键性质：
 
-- **页数有界** —— 显式配置 `pageSize`、`maxPages`、`maxEntries`、`memoryBudgetBytes`。准入失败返回状态码，而不是无限扩张。
-- **显式租约** —— `DynamicAtlasSpriteLease` 是值类型句柄，每个条目持有一个引用。重复释放是幂等的，过期句柄是空操作。
-- **命中零分配** —— 池化的条目与租约记录（上限 256）使缓存内容重复获取不产生分配。
-- **每帧缺失预算** —— `maxMissesPerFrame` 限制同一帧的像素工作量；超出的请求返回 `Throttled`，后续帧自动续上。
-- **GPU 优先拷贝** —— 格式匹配时用 `Graphics.CopyTexture` 直接写入 GPU-only 页；可读 CPU 原始拷贝与同步回读是显式可选项。
-- **稳定键** —— 序数比较、区分大小写、带命名空间的键，长度有上限。
-- **保留策略** —— `RemoveWhenUnused` 或 `RetainUntilCapacityPressure`，配合 `TrimUnused`。
-- **平台档位** —— 通过 `CreateForCurrentPlatform` 提供桌面高端、移动高端、移动低端与 WebGL 起始档位。
+- **页数有界**：显式配置 `pageSize`、`maxPages`、`maxEntries`、`memoryBudgetBytes`。准入失败返回状态码，不会无限扩张。
+- **显式租约**：`DynamicAtlasSpriteLease` 是值类型句柄，每个条目持有一个引用。重复释放是幂等的，过期句柄是空操作。
+- **命中零分配**：池化的条目与租约记录（上限 256）使缓存内容重复获取不产生分配。
+- **每帧缺失预算**：`maxMissesPerFrame` 限制同一帧的像素工作量；超出的请求返回 `Throttled`，后续帧自动续上。
+- **GPU 优先拷贝**：格式匹配时用 `Graphics.CopyTexture` 直接写入 GPU-only 页；可读 CPU 原始拷贝与同步回读是显式可选项。
+- **稳定键**：序数比较、区分大小写、带命名空间的键，长度有上限。
+- **保留策略**：`RemoveWhenUnused` 或 `RetainUntilCapacityPressure`，配合 `TrimUnused`。
+- **平台档位**：通过 `CreateForCurrentPlatform` 提供桌面高端、移动高端、移动低端与 WebGL 起始档位。
 
-完整用法、拷贝路径分析、平台档位表与故障排查见[动态图集指南](Documents~/DynamicAtlas.SCH.md)。
+完整用法、拷贝路径分析、平台档位表与故障排查见[动态图集指南](Documentation~/DynamicAtlas.SCH.md)。
+
+## 安装与依赖
+
+包 ID 为 `com.cyclone-games.dynamic-atlas`，目标 Unity 版本为 `2022.3`。依赖
+`com.cysharp.unitask` `2.5.11` 与 `com.cyclone-games.logging` `1.0.0`。本仓库中的包位于
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DynamicAtlas/`。
+
+运行时程序集为 `CycloneGames.DynamicAtlas.Runtime`，编辑器诊断程序集为
+`CycloneGames.DynamicAtlas.Editor`，可选示例程序集为 `CycloneGames.DynamicAtlas.Samples`。
 
 ## 架构
 
@@ -71,6 +82,8 @@ flowchart LR
 诊断使用稳定的 `CycloneGames.DynamicAtlas` 日志分类。Writer 生命周期由宿主负责；没有后端时 `NullLogWriter` 会丢弃消息。
 
 ## 快速开始
+
+Runtime 上下文：
 
 ```csharp
 using CycloneGames.DynamicAtlas;
@@ -141,6 +154,14 @@ public sealed class InventoryIcon : MonoBehaviour
 ### 容量模型
 
 任一上限触顶时准入直接拒绝，绝不截断：`maxPages`、`maxEntries`、`maxEntriesPerPage`、`memoryBudgetBytes`，以及每帧缺失预算。每次拒绝都带一个 `DynamicAtlasInsertStatus` 值；`DynamicAtlasStats` 的计数器分别统计命中、缺失、插入、驱逐与拒绝。
+
+## 第一个工作流
+
+1. 使用 `DynamicAtlasConfig.CreateForCurrentPlatform()` 或显式有界配置构造 `DynamicAtlasService`。
+2. 用稳定的命名空间 key 获取 Sprite，并保留返回的 `DynamicAtlasSpriteLease`。
+3. 仅在结果为 `Success` 或 `CacheHit` 后，把 `lease.Sprite` 赋给使用方。
+4. Scene 或功能释放 Sprite 时 Dispose lease。
+5. 宿主作用域结束时 Dispose service。
 
 ## 与构建期图集的关系
 

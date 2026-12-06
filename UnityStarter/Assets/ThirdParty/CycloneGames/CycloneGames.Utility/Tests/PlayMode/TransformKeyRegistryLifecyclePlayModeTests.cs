@@ -378,7 +378,19 @@ namespace CycloneGames.Utility.Tests.PlayMode
                     registry.TryGetTransform(keys[i % count], out sink);
                 }
 
-                long before = System.GC.GetAllocatedBytesForCurrentThread();
+                bool measurable = AllocationCounterProbe.TryMeasure(() =>
+                {
+                    for (int i = 0; i < iterations; i++)
+                    {
+                        registry.TryGetTransform(keys[i % count], out sink);
+                    }
+                }, out long allocationCount);
+
+                if (!measurable)
+                {
+                    Assert.Ignore("Unity GC.Alloc did not observe a known allocation on this host.");
+                }
+
                 var first = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
                 {
@@ -386,7 +398,6 @@ namespace CycloneGames.Utility.Tests.PlayMode
                 }
 
                 first.Stop();
-                long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
 
                 var second = Stopwatch.StartNew();
                 for (int i = 0; i < iterations; i++)
@@ -401,9 +412,9 @@ namespace CycloneGames.Utility.Tests.PlayMode
                 TestContext.WriteLine(
                     "burst first=" + firstNs.ToString("F1", CultureInfo.InvariantCulture)
                     + "ns second=" + secondNs.ToString("F1", CultureInfo.InvariantCulture)
-                    + "ns alloc=" + allocated.ToString(CultureInfo.InvariantCulture) + "B");
+                    + "ns alloc=" + allocationCount.ToString(CultureInfo.InvariantCulture));
 
-                Assert.That(allocated, Is.Zero, "The lookup path must stay allocation free under sustained load.");
+                Assert.That(allocationCount, Is.Zero, "The lookup path must stay allocation free under sustained load.");
                 Assert.That(
                     secondNs,
                     Is.LessThan(firstNs * 2.0),

@@ -449,7 +449,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
             try
             {
                 InputUser user = InputUser.PerformPairingWithDevice(keyboard);
-                player = new InputPlayer(0, user, CreateValidConfiguration().PlayerSlots[0], keyboard);
+                player = new InputPlayer(0, user, CreateValidConfiguration().PlayerSlots[0], InputConfigurationLimits.Default, keyboard);
 
                 // The Player map only declares the Gameplay context; the name is part of the identity.
                 Assert.Throws<ArgumentException>(() => player.PushContext(unknown));
@@ -478,7 +478,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
                     "<Keyboard>/enter"
                 };
                 InputUser firstUser = InputUser.PerformPairingWithDevice(keyboard);
-                first = new InputPlayer(0, firstUser, firstConfig, keyboard);
+                first = new InputPlayer(0, firstUser, firstConfig, InputConfigurationLimits.Default, keyboard);
                 Assert.That(first.RebindAction("Gameplay", "Player", "Fire", "<Keyboard>/space", "<Keyboard>/a"), Is.True);
                 string profile = first.ExportBindingOverridesJson();
                 first.Dispose();
@@ -491,7 +491,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
                     "<Keyboard>/space"
                 };
                 InputUser secondUser = InputUser.PerformPairingWithDevice(keyboard);
-                second = new InputPlayer(0, secondUser, reordered, keyboard);
+                second = new InputPlayer(0, secondUser, reordered, InputConfigurationLimits.Default, keyboard);
                 Assert.That(second.ImportBindingOverridesJson(profile), Is.True);
                 Assert.That(second.GetActionBindings("Gameplay", "Player", "Fire")[1], Is.EqualTo("<Keyboard>/a"));
             }
@@ -593,6 +593,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
                     0,
                     user,
                     CreateValidConfiguration().PlayerSlots[0],
+                    InputConfigurationLimits.Default,
                     keyboard);
                 context = new InputContext("Player", "Gameplay");
 
@@ -625,7 +626,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
             {
                 PlayerSlotConfig config = CreateValidConfiguration().PlayerSlots[0];
                 InputUser user = InputUser.PerformPairingWithDevice(keyboard);
-                player = new InputPlayer(0, user, config, keyboard);
+                player = new InputPlayer(0, user, config, InputConfigurationLimits.Default, keyboard);
                 context = new InputContext("Player", "Gameplay");
 
                 first = player.CaptureContext(context);
@@ -659,7 +660,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
             {
                 PlayerSlotConfig config = CreateValidConfiguration().PlayerSlots[0];
                 InputUser user = InputUser.PerformPairingWithDevice(keyboard);
-                player = new InputPlayer(0, user, config, keyboard);
+                player = new InputPlayer(0, user, config, InputConfigurationLimits.Default, keyboard);
                 context = new InputContext("Player", "Gameplay");
                 trigger = new BehaviorSubject<Unit>(Unit.Default);
                 context.AddBinding(trigger, new ActionCommand(player.PopContext));
@@ -686,7 +687,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
             try
             {
                 InputUser user = InputUser.PerformPairingWithDevice(keyboard);
-                player = new InputPlayer(0, user, CreateValidConfiguration().PlayerSlots[0], keyboard);
+                player = new InputPlayer(0, user, CreateValidConfiguration().PlayerSlots[0], InputConfigurationLimits.Default, keyboard);
                 context = new InputContext("Player", "Gameplay");
                 int notificationCount = 0;
                 player.OnContextChanged += _ =>
@@ -718,7 +719,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
             try
             {
                 InputUser user = InputUser.PerformPairingWithDevice(keyboard);
-                player = new InputPlayer(0, user, CreateValidConfiguration().PlayerSlots[0], keyboard);
+                player = new InputPlayer(0, user, CreateValidConfiguration().PlayerSlots[0], InputConfigurationLimits.Default, keyboard);
                 context = new InputContext("Player", "Gameplay");
                 failingSource = Observable.Create<Unit>(_ =>
                     throw new InvalidOperationException("Expected synchronous subscription failure."));
@@ -752,7 +753,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
             try
             {
                 InputUser user = InputUser.PerformPairingWithDevice(keyboard);
-                player = new InputPlayer(0, user, CreateValidConfiguration().PlayerSlots[0], keyboard);
+                player = new InputPlayer(0, user, CreateValidConfiguration().PlayerSlots[0], InputConfigurationLimits.Default, keyboard);
                 context = new InputContext("Player", "Gameplay");
                 trigger = new BehaviorSubject<Unit>(Unit.Default);
                 context.AddBinding(trigger, new ActionCommand(player.Dispose));
@@ -785,7 +786,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
             {
                 PlayerSlotConfig config = CreateValidConfiguration().PlayerSlots[0];
                 user = InputUser.PerformPairingWithDevice(keyboard);
-                player = new InputPlayer(0, user, config, keyboard);
+                player = new InputPlayer(0, user, config, InputConfigurationLimits.Default, keyboard);
                 context = new InputContext("Player", "Gameplay");
                 Observable<Unit> source = Observable.Create<Unit>(_ => new ThrowingDisposable());
                 context.AddBinding(source, NullCommand.Instance);
@@ -817,7 +818,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
             {
                 PlayerSlotConfig config = CreateValidConfiguration().PlayerSlots[0];
                 InputUser user = InputUser.PerformPairingWithDevice(keyboard);
-                player = new InputPlayer(0, user, config, keyboard);
+                player = new InputPlayer(0, user, config, InputConfigurationLimits.Default, keyboard);
 
                 Assert.That(
                     player.RebindAction("Gameplay", "Player", "Fire", "<Keyboard>/space", new string('x', 1025)),
@@ -1717,7 +1718,7 @@ namespace CycloneGames.InputSystem.Runtime.Tests
                 };
 
                 InputUser user = InputUser.PerformPairingWithDevice(gamepad);
-                player = new InputPlayer(0, user, config, gamepad);
+                player = new InputPlayer(0, user, config, InputConfigurationLimits.Default, gamepad);
                 context = new InputContext("Player", "Gameplay");
                 player.PushContext(context);
 

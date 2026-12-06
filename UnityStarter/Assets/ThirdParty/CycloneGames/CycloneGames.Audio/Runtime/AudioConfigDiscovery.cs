@@ -7,7 +7,7 @@ using UnityEngine;
 namespace CycloneGames.Audio.Runtime
 {
     /// <summary>
-    /// Owns the compatibility-only automatic discovery policy for Audio configuration assets.
+    /// Resolves optional Audio configuration assets in the Editor.
     /// In the Editor, discovery falls back to an AssetDatabase type search so newly created
     /// projects work without manual wiring. Player builds never scan or load automatically:
     /// assign the serialized overrides on <see cref="AudioManager"/> or call the corresponding

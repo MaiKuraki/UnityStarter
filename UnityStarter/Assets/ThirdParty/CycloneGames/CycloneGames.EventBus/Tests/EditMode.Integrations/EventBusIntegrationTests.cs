@@ -201,8 +201,8 @@ namespace CycloneGames.EventBus.Tests.Integrations
         {
             var bus = new EventBus<Ping>();
 
-            // AttachExternalCancellation keeps the red phase of this test observable: before the
-            // fix a throwing predicate left the waiter parked forever, and the await would hang.
+            // A throwing predicate must complete the waiter; cancellation prevents a regression
+            // from hanging the test indefinitely.
             var wait = bus.WaitAsync(_ => throw new InvalidOperationException("predicate"))
                 .AttachExternalCancellation(new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token);
 

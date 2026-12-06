@@ -27,21 +27,29 @@ Install `com.cyclone-games.gameplay-framework-asset-management`. Package Manager
 
 Place this package, `CycloneGames.GameplayFramework`, and `CycloneGames.AssetManagement` under the project's Assets tree. The integration asmdef uses direct assembly references, so it participates in compilation whenever those package roots are present. No PlayerSettings symbol or generated capability file is used.
 
-## Composition
+## Core Concepts
 
 Initialize and own the AssetManagement package at the application composition root, then construct the resolver from that package:
 
-~~~csharp
+## Quick Start
+
+Runtime context: construct the resolver after the application has initialized its AssetManagement package.
+
+```csharp
 IAssetPackage assetPackage = applicationAssets;
 IWorldSettingsReferenceResolver resolver =
     new AssetManagementWorldSettingsReferenceResolver(assetPackage);
 
 // Pass resolver to the application-owned GameInstance composition.
-~~~
+```
 
 The resolver supports `WorldSettingsReferenceSource.AssetReference`. For a component type, it loads a prefab `GameObject` and requires exactly one matching component on the prefab root. For other Unity object types, it loads the requested asset directly.
 
-## Ownership and Failure Behavior
+## First Workflow
+
+Create the World with the resolver in its GameInstance composition. During startup, `WorldSettings` selects one entry, calls `Supports(AssetReference)`, and passes the stored location to `ResolveAsync<T>`. The resolver loads the prefab, finds the requested root component, registers one ownership handle, and returns the component.
+
+Use the following behavior as the recovery contract:
 
 - The application owns `IAssetPackage`; the resolver never disposes it.
 - Every non-null `IAssetHandle` is registered with the core-owned `IWorldSettingsLeaseRegistrar` immediately after creation and before its task, cancellation, or asset state is observed.

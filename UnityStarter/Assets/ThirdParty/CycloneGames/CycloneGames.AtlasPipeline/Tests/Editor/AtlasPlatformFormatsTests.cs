@@ -12,9 +12,7 @@ namespace CycloneGames.AtlasPipeline.Tests
     [TestFixture]
     public sealed class AtlasPlatformFormatsTests
     {
-        // ----------------------------------------------------------------
         // Supported-format table
-        // ----------------------------------------------------------------
 
         [Test]
         public void GetSupportedFormats_PerPlatformCounts()
@@ -31,11 +29,10 @@ namespace CycloneGames.AtlasPipeline.Tests
 
         /// <summary>
         /// ASTC needs OpenGL ES 3.1 / Vulkan on Android and an A8 GPU or later on iOS. Devices below
-        /// those lines fall back to ETC2 and PVRTC respectively, and before those were added RGBA32
-        /// was the only non-ASTC option on mobile — 16 MB of VRAM per 2048px atlas against 0.5 MB.
+        /// those requirements use ETC2 or PVRTC instead of uncompressed RGBA32.
         /// </summary>
         [Test]
-        public void MobilePlatforms_ExposeTheirLegacyFallbacks()
+        public void MobilePlatforms_ExposeEtc2AndPvrtcFallbacks()
         {
             IReadOnlyList<AtlasTextureFormat> android =
                 AtlasPlatformFormats.GetSupportedFormats(AtlasPlatform.Android);
@@ -49,7 +46,7 @@ namespace CycloneGames.AtlasPipeline.Tests
         }
 
         [Test]
-        public void LegacyFallbacks_DoNotLeakOntoTheWrongPlatform()
+        public void Etc2AndPvrtcFallbacks_DoNotLeakOntoTheWrongPlatform()
         {
             IReadOnlyList<AtlasTextureFormat> android =
                 AtlasPlatformFormats.GetSupportedFormats(AtlasPlatform.Android);
@@ -108,8 +105,7 @@ namespace CycloneGames.AtlasPipeline.Tests
         }
 
         /// <summary>
-        /// The ordering is the whole point of the fallback chain: an uncompressed atlas must be the
-        /// most expensive option, and the legacy compressed formats must beat it by a wide margin.
+        /// Fallback formats must use less memory than RGBA32.
         /// </summary>
         [Test]
         public void GetBytesPerPixel_Rgba32IsByFarTheMostExpensive()
@@ -194,10 +190,7 @@ namespace CycloneGames.AtlasPipeline.Tests
                     AtlasPlatform.Webgl,
                     AtlasTextureFormat.Bc7));
         }
-
-        // ----------------------------------------------------------------
         // Enum mapping (all 8 formats, one by one)
-        // ----------------------------------------------------------------
 
         [TestCase(AtlasTextureFormat.Astc4x4, ExpectedResult = TextureImporterFormat.ASTC_4x4)]
         [TestCase(AtlasTextureFormat.Astc5x5, ExpectedResult = TextureImporterFormat.ASTC_5x5)]
@@ -223,10 +216,7 @@ namespace CycloneGames.AtlasPipeline.Tests
         {
             return AtlasPlatformFormats.ToTextureImporterCompression(format);
         }
-
-        // ----------------------------------------------------------------
         // Query and validation
-        // ----------------------------------------------------------------
 
         [Test]
         public void GetSupportedFormatIndex_ReturnsMinusOneForUnsupported()

@@ -27,7 +27,6 @@ namespace CycloneGames.DeterministicMath
             W = w;
         }
 
-        // ---- Properties ----
 
         /// <summary>Gets the squared magnitude, saturated at <see cref="FPInt64.MaxValue"/> when out of range.</summary>
         public FPInt64 SqrMagnitude => FPMagnitudeUtility.GetSaturatedSquaredMagnitude(X, Y, Z, W);
@@ -126,7 +125,6 @@ namespace CycloneGames.DeterministicMath
             return true;
         }
 
-        // ---- Static Constructors ----
 
         /// <summary>
         /// Creates a rotation from an axis and an angle in radians (right-hand rule).
@@ -400,7 +398,6 @@ namespace CycloneGames.DeterministicMath
         /// <summary>Creates a rotation looking in the specified forward direction (up defaults to world up).</summary>
         public static FPQuaternion LookRotation(FPVector3 forward) => LookRotation(forward, FPVector3.Up);
 
-        // ---- Operators ----
 
         /// <summary>Hamilton product (rotation composition). q1 * q2 applies q2 then q1.</summary>
         public static FPQuaternion operator *(FPQuaternion a, FPQuaternion b)
@@ -510,7 +507,6 @@ namespace CycloneGames.DeterministicMath
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool operator !=(FPQuaternion a, FPQuaternion b) => !(a == b);
 
-        // ---- Interpolation ----
 
         /// <summary>Spherical interpolation with constant angular speed and <paramref name="t"/> clamped to [0, 1].</summary>
         public static FPQuaternion Slerp(FPQuaternion a, FPQuaternion b, FPInt64 t)
@@ -607,7 +603,6 @@ namespace CycloneGames.DeterministicMath
             ).Normalized;
         }
 
-        // ---- Euler Extraction ----
 
         /// <summary>
         /// Extracts X, Y, and Z Euler angles in radians. ZXY intrinsic order is the default.
@@ -976,11 +971,9 @@ namespace CycloneGames.DeterministicMath
                    (middle >> FPInt64.FractionalBits);
         }
 
-        // ---- Default ----
 
         public static readonly FPQuaternion Identity = new FPQuaternion(FPInt64.Zero, FPInt64.Zero, FPInt64.Zero, FPInt64.One);
 
-        // ---- Equality ----
 
         public bool Equals(FPQuaternion other) => this == other;
         public override bool Equals(object obj) => obj is FPQuaternion q && this == q;

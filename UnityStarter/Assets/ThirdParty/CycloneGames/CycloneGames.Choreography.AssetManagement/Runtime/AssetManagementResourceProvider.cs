@@ -10,6 +10,8 @@ namespace CycloneGames.Choreography.AssetManagement
     /// Optional bridge from Choreography's engine-agnostic resource contract to CycloneGames.AssetManagement.
     /// It loads Unity Object resources by <see cref="ChoreographyResourceReference.Address"/> and keeps a retained
     /// handle per distinct reference until the choreography preload owner releases it.
+    /// <see cref="ChoreographyResourceReference.Tag"/> is passed as the AssetManagement bucket; Provider and Group
+    /// remain Choreography routing metadata and are not interpreted here.
     /// </summary>
     public sealed class AssetManagementResourceProvider : IResourceProvider, IUnityChoreographyResourceResolver
     {
@@ -114,7 +116,7 @@ namespace CycloneGames.Choreography.AssetManagement
         private long _rejectedRequestCount;
         private long _releasedRequestCount;
 
-        /// <summary>Creates a provider with the compatibility default retained-request ceiling.</summary>
+        /// <summary>Creates a provider with the default retained-request ceiling.</summary>
         public AssetManagementResourceProvider(IAssetPackage package, string owner = "Choreography")
             : this(package, owner, 4_096)
         {

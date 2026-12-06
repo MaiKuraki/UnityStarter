@@ -2,7 +2,15 @@
 
 English | [简体中文](README.SCH.md)
 
+## Features
+
 These samples demonstrate explicit, provider-free composition with a directly referenced `UIWindowConfiguration`. The sample scripts require only `UniTask` and `CycloneGames.UIFramework.Runtime`. The runnable scene uses explicit camera references: the `UIFramework` prefab owns a dedicated URP Overlay `UICamera`, and the scene-owned Base Camera serializes that camera in its URP camera stack. No global camera service or runtime camera lookup participates in this composition.
+
+## Installation
+
+Install `CycloneGames.UIFramework` and UniTask. This sample assembly is
+`CycloneGames.UIFramework.Samples` with `autoReferenced: false`, so a host assembly must reference
+it explicitly.
 
 ## Contents
 
@@ -17,7 +25,7 @@ These samples demonstrate explicit, provider-free composition with a directly re
 
 The sample assembly has `autoReferenced: false`; it does not become a default dependency of unrelated project assemblies.
 
-## Run the Classic sample
+## Quick Start: Classic sample
 
 1. From the Unity project root, open `Assets/ThirdParty/CycloneGames/CycloneGames.UIFramework/Samples/SampleScene.unity`.
 2. Select the `Boot` GameObject.
@@ -38,7 +46,7 @@ The bootstrap:
 
 No `async void` lifecycle method is used.
 
-## Run the MVP composition
+## Workflow: MVP composition
 
 Use a separate scene or replace the component on `Boot`:
 
@@ -51,7 +59,7 @@ The MVP bootstrap creates one `UIPresenterBinder`, registers `SampleUIPresenter`
 
 `UIWindow_SampleUI.UICmd_PrimaryAction` can be connected directly to a Button `OnClick` event. The view forwards the command through `ISampleUIViewListener`; the presenter handles it without a global lookup.
 
-## Adapting the sample
+## Core Concepts
 
 - Keep `PrefabReference` and call `OpenAsync(configuration)` when configurations are already referenced by a scene or composition asset.
 - For runtime content, construct an `IUIWindowAssetProvider` and call `OpenAsync(windowId)`. `DelegatedUIWindowAssetProvider` is a zero-dependency reference implementation: inject two load delegates from the composition root. Hosts with a private asset framework can use it directly or implement the same two-method contract.

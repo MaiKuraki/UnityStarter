@@ -1,12 +1,12 @@
-[English] | [Simplified Chinese](README.SCH.md)
-
 # GameplayAbilities Samples
 
-This folder contains a playable sample scene and authoring assets for `CycloneGames.GameplayAbilities`. The samples demonstrate how to connect an `AbilitySystemComponent`, attributes, GameplayTags, GameplayEffects, GameplayAbilities, GameplayCues, target actors, one-shot runtime leases, bounded cue pooling, and startup helpers.
+[简体中文](README.SCH.md)
 
-The sample project is learning material.
+This folder contains a playable scene and authoring assets for `CycloneGames.GameplayAbilities`. It demonstrates
+AbilitySystemComponent ownership, attributes, GameplayTags, effects, abilities, cues, target actors, one-shot leases,
+bounded cue pooling and startup composition.
 
-## Asset Locations
+## Features and asset locations
 
 | Content | Path | Purpose |
 | --- | --- | --- |
@@ -17,6 +17,14 @@ The sample project is learning material.
 | Runtime sample scripts | `Samples/Scripts/` | Ability, attribute, target actor, setup, cue pooling, and UI logger examples. |
 | Editor sample scripts | `Samples/Editor/` | Sample property drawer support and Play Mode diagnostics controls for the ASC holder Inspector. |
 | Preview media | `../Documents~/DemoPreview_1.gif`, `../Documents~/DemoPreview_2.gif` | README preview images for onboarding and documentation. |
+
+## Core Concepts
+
+The scene creates one `GASRuntimeContext` and forwards it to each sample `AbilitySystemComponent`. ASCs are plain C# objects hosted by `MonoBehaviour` components. The sample manager owns context and ASC disposal, temporary UI log-writer installation, and reverse-order shutdown.
+
+## Installation
+
+Install `com.cyclone-games.gameplay-abilities` through Unity Package Manager, or keep its package folder under `Assets`. The sample is exposed by the package manifest and uses the package's Runtime, Editor, and optional VContainer assemblies.
 
 ## Quick Start
 
@@ -36,13 +44,13 @@ Expected result: the UI log reports ability activation, effect application, dama
 
 ## Runtime Diagnostics Overlay
 
-`SampleCombatManager` registers the Player and Enemy ASCs explicitly when the diagnostics button or `F` is pressed. You can also select either actor's `AbilitySystemComponentHolder` during Play Mode and use its **GAS Runtime Overlay** Inspector section. Multi-select Player and Enemy to add, update, or remove both hosted ASCs in one operation. The Inspector reports the selected live and registered counts, the global bounded count and capacity, and current visibility.
+`SampleCombatManager` registers the Player and Enemy ASCs explicitly when the diagnostics button or `F` is pressed. During Play Mode, selecting either actor's `AbilitySystemComponentHolder` exposes the **GAS Runtime Overlay** Inspector section. Multi-select both actors to add, update, or remove their hosted ASCs in one operation. The Inspector reports selected live and registered counts, the global bounded count and capacity, and current visibility.
 
 Inspector controls are transient commands, not serialized per-ASC flags. They do not create Prefab overrides, own or dispose an ASC, call `ClearTargets`, remove unselected ASCs, or destroy the overlay singleton. The registry contains one shared entry per ASC, so an Inspector command changes the selected ASC's entry even when another caller registered it. Registration is non-owning, does not scan the scene, and does not change ASC lifetime. `SampleCombatManager` removes the Player and Enemy entries during shutdown and destroys the overlay singleton only when it created the singleton and no other registrations remain.
 
 The sample runs with the default overlay configuration. To customize it, create a `GASOverlayConfig` asset (`Create > CycloneGames > GameplayAbilities > Diagnostics > GAS Overlay Config`), assign it to `GASDebugOverlay.ActiveConfiguration` before the overlay initializes, or pass it as the `configuration` argument of `GASDebugOverlay.Initialize`. `MaxPanels` controls the bounded panel capacity: it defaults to 8, is clamped to 1 through 32, and is fixed for that overlay instance. The overlay clones the supplied asset, so in-overlay panel edits never modify a project asset. Runtime IMGUI diagnostics run on the Unity main thread and are intended for development and explicitly configured support builds, not gameplay hot paths.
 
-## Recommended Reading Order
+## Workflow Walkthrough
 
 ### Character And ASC Setup
 
@@ -104,7 +112,7 @@ Read the ability scripts in this order:
 | Script Or Assembly | What To Learn |
 | --- | --- |
 | `Scripts/SampleCombatManager.cs` | Scene-owned `GASRuntimeContext` composition, shared ASC initialization, temporary UI log-writer installation, and reverse-order shutdown. |
-| `Scripts/UILogWriter.cs` | Sample-only `ILogWriter`/`IDisposable` decorator that forwards to the previously installed writer, copies bounded messages into the UI, and is restored by `SampleCombatManager` during shutdown. |
+| `Scripts/UILogWriter.cs` | Sample-only `ILogWriter`/`IDisposable` decorator that forwards to the writer installed before it, copies bounded messages into the UI, and is restored by `SampleCombatManager` during shutdown. |
 | `Scripts/Diagnostics/GameplayAbilitiesSampleLog.cs` | Runtime sample logging facade with stable `Category`, ambient `Channel`, and strict explicit-writer creation. |
 | `Editor/Diagnostics/GameplayAbilitiesSampleEditorLog.cs` | Editor sample logging facade in the separate Editor asmdef. |
 | `Scripts/Integrate/Setup/GASManualSetup.cs` | Manual non-DI cue manager startup that accepts a host-supplied `IResourceLocator`, with an optional runtime backing-cache profile. |

@@ -190,12 +190,7 @@ namespace CycloneGames.AtlasPipeline
             SaveSettingsAsset();
         }
 
-        /// <summary>
-        /// Window-local reaction to a project change. The pipeline's own refresh (rescan, dirty
-        /// marking, incremental generation) is subscribed at domain level in
-        /// <see cref="AtlasPipeline"/>, so it keeps working while this window is closed — it used to
-        /// live here, which meant art pulled while the window was shut was never indexed at all.
-        /// </summary>
+        /// <summary>Refreshes window-local caches after a project change.</summary>
         private void OnProjectChanged()
         {
             _validationCacheDirty = true;
@@ -792,10 +787,9 @@ namespace CycloneGames.AtlasPipeline
         private void DrawValidation()
         {
             // Cache the validation result: ValidateForBuild runs RefreshRuleOrder (List.Sort) and a
-            // full file-name scan, and calling it every OnGUI frame would drop frames in the window
-            // itself. The criteria are unified with includeNameScan: true to match the build step,
-            // fixing the previous inconsistency where the window showed READY while the build failed.
-            // The manifest drift check rides the same cache cycle: it answers a structural question
+            // full file-name scan, and calling it every OnGUI frame would drop frames. The criteria
+            // include the build-time name scan so the window and build report the same state. The
+            // manifest drift check uses the same cache cycle: it answers a structural question
             // (no source bytes are read), and CI fails the build on it, so the window has to show it.
             if (_validationCacheDirty)
             {
@@ -855,9 +849,7 @@ namespace CycloneGames.AtlasPipeline
                     ? AtlasInspectorUiUtility.SuccessColor
                     : AtlasInspectorUiUtility.WarningColor);
 
-            // Severity split: blocking findings fail the build, advisory ones do not. They used to
-            // share one flat list rendered as warnings, which made an advisory note look exactly
-            // like the thing that was about to fail the build.
+            // Blocking findings and advisory notes use distinct severity styling.
             for (int i = 0; i < errors.Count; i++)
             {
                 EditorGUILayout.HelpBox(errors[i], MessageType.Error);
@@ -1251,8 +1243,7 @@ namespace CycloneGames.AtlasPipeline
         }
 
         /// <summary>
-        /// The defaults a freshly added rule starts with — the same values the old inline "+"
-        /// used to write, so a new rule behaves identically whichever way it was added.
+        /// Defaults for a rule created through the pipeline window.
         /// </summary>
         private static AtlasImportRule BuildDefaultRule(int ruleNumber)
         {
@@ -1488,15 +1479,13 @@ namespace CycloneGames.AtlasPipeline
             // It still holds the value the ReorderableList sized this element from, so:
             //   collapsing: still true, the body is drawn into a rect that is still tall enough,
             //               and the next pass draws the element short.
-            //   expanding:  still false, so we stop here instead of pushing the body into the
-            //               shrunken rect, and the next pass draws the element tall.
+            //   expanding:  still false, so the body is deferred until the next pass has its
+            //               expanded height.
             // Either way this pass only ever draws into the height it was actually given.
             if (!expanded)
             {
                 return;
             }
-
-            // ── Direct: sprite import ──────────────────────────────────────────────
             DrawPropertyPair(
                 ref rect,
                 line,
@@ -1539,8 +1528,6 @@ namespace CycloneGames.AtlasPipeline
                 AtlasPipelineUi.CompressionQuality,
                 view.AtlasGranularity,
                 AtlasPipelineUi.AtlasGranularity);
-
-            // ── Direct: atlas composition ──────────────────────────────────────────
             DrawSinglePropertyField(
                 ref rect,
                 line,
@@ -1562,8 +1549,6 @@ namespace CycloneGames.AtlasPipeline
                 line,
                 spacing,
                 view);
-
-            // ── Overrides (per-rule) ────────────────────────────────────────────────
             // All "Inherit" fields live here, and the intro text sits inside the section so the
             // explanation is adjacent to what it explains. Two kinds of Inherit share this
             // section: the project-wide settings (Include In Build, Alpha Dilation, Atlas
@@ -1632,8 +1617,6 @@ namespace CycloneGames.AtlasPipeline
                     view.AtlasRotation,
                     AtlasPipelineUi.AtlasRotationRule);
             }
-
-            // ── Keywords & Excludes ─────────────────────────────────────────────────
             DrawPathKeywordList(
                 ref rect,
                 line,
@@ -2142,11 +2125,8 @@ namespace CycloneGames.AtlasPipeline
         /// NOT abort the pass: the caller decides what to draw from the pre-change value, see the
         /// comment at the call site.
         /// <para>
-        /// The obvious remedy here was <c>GUIUtility.ExitGUI()</c>, and it does stop the pass —
-        /// but it works by throwing, and unwinding an exception through the enclosing scroll view
-        /// leaves the GUILayout clip stack unbalanced. That is what produced the stall and the
-        /// misplaced layout on toggle. Changing the state and asking for a repaint costs one
-        /// frame of the old height and leaves the GUI in a consistent state.
+        /// <c>GUIUtility.ExitGUI()</c> unwinds through the scroll view and can unbalance the
+        /// GUILayout clip stack. The foldout updates state and repaints instead.
         /// </para>
         /// </summary>
         private void DrawAdvancedFoldout(
@@ -2356,9 +2336,8 @@ namespace CycloneGames.AtlasPipeline
         /// <summary>
         /// Analytic element height, derived from the same section structure
         /// <see cref="DrawRuleAssetElement"/> draws. Analytic rather than measured because the
-        /// ReorderableList asks for heights BEFORE the draw pass: a measured height is always one
-        /// draw pass behind, which is exactly why expanding a rule used to overlap the next one —
-        /// the click frame drew expanded content into a collapsed-height rect.
+        /// ReorderableList asks for heights before the draw pass. Analytic heights keep expanded
+        /// content out of a collapsed-height rectangle on the click frame.
         /// Every row here is one NextLine advance in the draw code, counted per section so the two
         /// can be diffed side by side when a section changes.
         /// </summary>
@@ -2446,13 +2425,8 @@ namespace CycloneGames.AtlasPipeline
         }
 
         /// <summary>
-        /// Wrapped height of the overrides intro label at the given width, memoised on that width.
-        /// The height callback runs before the draw pass and therefore cannot know the element
-        /// rect, so it used to guess with <c>currentViewWidth - 60</c> while the draw measured the
-        /// real rect — two widths that differ by the scrollbar, the list's own padding and the
-        /// inset the draw applies. Whenever they straddled a wrap boundary the reserved height was
-        /// a line off, and the rule body shifted on the next frame. Sharing one cache keyed by
-        /// width makes the two sides agree; the only stale frame is the one right after a resize.
+        /// Wrapped height of the overrides intro label at the given width. Height and draw passes
+        /// share this width-keyed cache so the reserved height matches the rendered text.
         /// </summary>
         private float MeasureIntroHeight(float width)
         {

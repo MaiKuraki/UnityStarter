@@ -26,7 +26,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// </summary>
         public static AbilityTask_WaitConfirmCancel WaitConfirmCancel(GameplayAbility ability)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitConfirmCancel>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitConfirmCancel>();
             task.resolved = false;
             return task;
         }

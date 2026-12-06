@@ -5,13 +5,7 @@ using UnityEngine;
 namespace CycloneGames.GameplayAbilities.Samples
 {
     /// <summary>
-    /// [INTERMEDIATE] Demonstrates effect stacking mechanics.
-    /// This ability grants a stacking armor buff that increases with each application.
-    /// 
-    /// Key Concepts:
-    /// - EGameplayEffectStackingType.AggregateByTarget
-    /// - Stack limit configuration
-    /// - Duration refresh on stack application
+    /// Applies a stacking armor effect whose aggregation, limit and duration policy come from the effect asset.
     /// </summary>
     [CreateAssetMenu(menuName = "CycloneGames/GameplayAbilities/Samples/Ability/Armor Stack")]
     public class GA_ArmorStack_SO : GameplayAbilitySO

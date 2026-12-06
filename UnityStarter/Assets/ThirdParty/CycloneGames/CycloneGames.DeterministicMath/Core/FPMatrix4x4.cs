@@ -59,7 +59,6 @@ namespace CycloneGames.DeterministicMath
             M33 = m33;
         }
 
-        // ---- Accessors ----
 
         public FPInt64 this[int row, int col]
         {
@@ -86,7 +85,6 @@ namespace CycloneGames.DeterministicMath
             }
         }
 
-        // ---- Static Constructors ----
 
         public static readonly FPMatrix4x4 Identity = new FPMatrix4x4(
             FPInt64.One, FPInt64.Zero, FPInt64.Zero, FPInt64.Zero,
@@ -315,7 +313,6 @@ namespace CycloneGames.DeterministicMath
                 FPInt64.Zero, FPInt64.Zero, FPInt64.MinusOne, FPInt64.Zero);
         }
 
-        // ---- Operators ----
 
         public static FPMatrix4x4 operator *(FPMatrix4x4 a, FPMatrix4x4 b)
         {
@@ -486,7 +483,6 @@ namespace CycloneGames.DeterministicMath
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool operator !=(FPMatrix4x4 a, FPMatrix4x4 b) => !(a == b);
 
-        // ---- Equality ----
 
         public bool Equals(FPMatrix4x4 other) => this == other;
         public override bool Equals(object obj) => obj is FPMatrix4x4 m && this == m;

@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-## 模块概述
+## 特性
 
 本包连接 GameplayFramework Actor 与 CycloneGames GameplayAbilities，同时不让 GameplayFramework Runtime assembly 依赖 GameplayAbilities。它定义 provider contract，并提供用于解析 `AbilitySystemComponent`、初始化 owner/avatar 信息的专用 composition helper。
 
@@ -17,6 +17,10 @@
 
 本包通过 UPM 显式依赖 GameplayFramework 与 GameplayAbilities。Runtime assembly 使用 `autoReferenced: false`；调用 bridge 的项目 assembly 必须显式引用它。
 
+## 核心概念
+
+`IAbilitySystemProvider` 暴露一个已存在的 `AbilitySystemComponent`。Actor 和 provider 都不持有该 component 的所有权。Bridge 只负责解析 provider 并初始化 ability actor information；component 的创建、Tick、reset 和 dispose 由应用 composition root 管理。
+
 ## 安装
 
 ### UPM
@@ -27,11 +31,11 @@
 
 将本包、`CycloneGames.GameplayFramework` 与 `CycloneGames.GameplayAbilities` 放入项目 Assets 目录。Direct asmdef reference 会在这些 package root 存在时启用 integration。不使用 PlayerSettings symbol 或生成的 capability 文件。
 
-## 提供 Ability System
+## 快速开始
 
 在 Actor 子类或同一 GameObject 上的 component 中实现 `IAbilitySystemProvider`：
 
-~~~csharp
+```csharp
 public sealed class AbilitySystemProvider : MonoBehaviour, IAbilitySystemProvider
 {
     public AbilitySystemComponent AbilitySystem { get; private set; }
@@ -41,16 +45,16 @@ public sealed class AbilitySystemProvider : MonoBehaviour, IAbilitySystemProvide
         AbilitySystem = abilitySystem;
     }
 }
-~~~
+```
 
 在 composition 或 Actor 启动阶段解析并初始化关系：
 
-~~~csharp
+```csharp
 if (!actor.InitializeAbilityActorInfo())
 {
     // Actor 没有已初始化的 IAbilitySystemProvider。
 }
-~~~
+```
 
 没有 override 时，helper 会优先使用 `Actor.GetOwner()`，不存在时回退到 Actor 自身，并使用该 Actor 作为 avatar。接收 owner 与 avatar Actor 的 overload 允许应用显式表达持久 owner 和可替换 avatar。
 

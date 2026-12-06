@@ -7,8 +7,9 @@ CycloneGames.UIFramework 负责 Unity 中 UGUI 窗口的生命周期管理。它
 ## 目录
 
 - [概述](#概述)
+- [安装与依赖](#安装与依赖)
 - [架构](#架构)
-- [快速上手](#快速上手)
+- [快速开始](#快速开始)
 - [核心概念](#核心概念)
 - [使用指南](#使用指南)
 - [进阶主题](#进阶主题)
@@ -33,6 +34,16 @@ CycloneGames.UIFramework 负责 Unity 中 UGUI 窗口的生命周期管理。它
 - **生命周期状态机**：`UIWindowState` 仅由 `UIService` 持有；回滚、清理与聚合失败上报。
 - **可选运行时图集**：运行时 Sprite Packing 位于独立的 [CycloneGames.DynamicAtlas](../CycloneGames.DynamicAtlas/README.SCH.md) 包；本包不引用它。
 - **本地化布局**：按语言区分的几何与排版覆盖，由可选的 companion 模块 [CycloneGames.UIFramework.Localization](../CycloneGames.UIFramework.Localization/README.SCH.md) 提供。
+
+## 安装与依赖
+
+包 ID 为 `com.cyclone-games.ui-framework`，目标 Unity 版本为 `2022.3`。包依赖为
+`com.cysharp.unitask` `2.5.11`、`com.cyclone-games.io` `1.0.0`、
+`com.cyclone-games.logging` `1.0.0` 与 `com.unity.ugui` `1.0.0`。本仓库中的包位于
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.UIFramework/`。
+
+核心 Runtime 程序集引用 UniTask、`CycloneGames.Logging.Core` 与 UGUI。Asset 加载、DI、Motion
+与 Localization 集成分别位于可选程序集。
 
 ## 架构
 
@@ -92,7 +103,7 @@ Localization 绑定不属于本包。它位于可选的 companion 模块 [Cyclon
 
 删除模块目录即可移除集成。不要把 `CYCLONEGAMES_HAS_LOCALIZATION` 加进 PlayerSettings。
 
-TextMeshPro 是叠加在该模块之上的另一项可选 capability。`CYCLONEGAMES_HAS_TEXTMESHPRO` 由两条 `versionDefines` 规则按程序集派生，并通过 `defineConstraints` 消费；它同时覆盖 TextMeshPro 存在的两条 Unity 分支。详见 [TextMeshPro 兼容性](Documents~/TextMeshProCompatibility.SCH.md)。
+TextMeshPro 是叠加在该模块之上的另一项可选 capability。`CYCLONEGAMES_HAS_TEXTMESHPRO` 由两条 `versionDefines` 规则按程序集派生，并通过 `defineConstraints` 消费；它同时覆盖 TextMeshPro 存在的两条 Unity 分支。详见 [TextMeshPro 兼容性](Documentation~/TextMeshProCompatibility.SCH.md)。
 
 Runtime 与 Sample 诊断使用稳定的 `CycloneGames.UIFramework` `LogChannel` category；通用 Editor 工具使用 `CycloneGames.UIFramework.Editor`。本包只依赖 backend-neutral 的 `com.cyclone-games.logging` contract，writer 生命周期由 host 负责。未安装 backend 时，`NullLogWriter` 会丢弃消息。应用 composition root 可以安装 `com.cyclone-games.logging.pipeline`，按需加入 `com.cyclone-games.logging.unity`，也可以提供其他 `ILogWriter`；文件路径、轮转、保留、脱敏、flush 与 disposal policy 均由 host 持有。
 
@@ -100,7 +111,7 @@ Runtime 与 Sample 诊断使用稳定的 `CycloneGames.UIFramework` `LogChannel`
 
 可选 sample asmdef 通过 `Samples/Diagnostics/UIFrameworkSampleLog.cs` 遵循同一约定，同时保留既有 `CycloneGames.UIFramework` category。
 
-## 快速上手
+## 快速开始
 
 直接引用窗口需要一个 `UIRoot`、一个 `UIWindowConfiguration`，以及构造 `UIService` 的 composition root。
 

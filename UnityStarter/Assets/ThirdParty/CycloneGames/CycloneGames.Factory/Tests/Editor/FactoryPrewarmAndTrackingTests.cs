@@ -15,9 +15,9 @@ namespace CycloneGames.Factory.Tests.Editor
         [Test]
         public void CapacitySettings_PrewarmCount_InheritsSoftCapacityByDefault()
         {
-            var legacy = new PoolCapacitySettings(softCapacity: 12, hardCapacity: 40);
-            Assert.That(legacy.InitialPrewarm, Is.EqualTo(-1));
-            Assert.That(legacy.PrewarmCount, Is.EqualTo(12));
+            var inheritedPrewarm = new PoolCapacitySettings(softCapacity: 12, hardCapacity: 40);
+            Assert.That(inheritedPrewarm.InitialPrewarm, Is.EqualTo(-1));
+            Assert.That(inheritedPrewarm.PrewarmCount, Is.EqualTo(12));
 
             var explicitZero = new PoolCapacitySettings(softCapacity: 12, hardCapacity: 40, initialPrewarm: 0);
             Assert.That(explicitZero.PrewarmCount, Is.Zero);
@@ -108,7 +108,7 @@ namespace CycloneGames.Factory.Tests.Editor
             var prefab = new GameObject("PrewarmProbePrefab");
             var spawner = new CountingSpawner();
             MonoFastPool<Transform> deferred = null;
-            MonoFastPool<Transform> legacy = null;
+            MonoFastPool<Transform> inheritedPrewarm = null;
             try
             {
                 deferred = new MonoFastPool<Transform>(
@@ -124,18 +124,18 @@ namespace CycloneGames.Factory.Tests.Editor
                 Assert.That(spawner.CreateCalls, Is.EqualTo(10));
                 Assert.That(deferred.CountInactive, Is.EqualTo(10));
 
-                legacy = new MonoFastPool<Transform>(
+                inheritedPrewarm = new MonoFastPool<Transform>(
                     spawner,
                     prefab.transform,
                     new PoolCapacitySettings(softCapacity: 5, hardCapacity: -1));
 
-                Assert.That(spawner.CreateCalls, Is.EqualTo(15), "The legacy path must still prewarm SoftCapacity.");
-                Assert.That(legacy.CountInactive, Is.EqualTo(5));
+                Assert.That(spawner.CreateCalls, Is.EqualTo(15), "An omitted prewarm count uses SoftCapacity.");
+                Assert.That(inheritedPrewarm.CountInactive, Is.EqualTo(5));
             }
             finally
             {
                 deferred?.Dispose();
-                legacy?.Dispose();
+                inheritedPrewarm?.Dispose();
                 Object.DestroyImmediate(prefab);
             }
         }
@@ -231,7 +231,7 @@ namespace CycloneGames.Factory.Tests.Editor
         public void MonoObjectPool_ExternallyDestroyedActive_ReclaimsWithoutRunningReset()
         {
             using var pool = new MonoObjectPool<int, PooledProbe>(
-                new ProbeFactory(),
+                new ScriptablePoolableFactory(),
                 new PoolCapacitySettings(softCapacity: 0, hardCapacity: 4));
 
             PooledProbe item = pool.Spawn(7);
@@ -253,7 +253,7 @@ namespace CycloneGames.Factory.Tests.Editor
         public void MonoObjectPool_ExternallyDestroyedInactive_IsNotHandedOut()
         {
             using var pool = new MonoObjectPool<int, PooledProbe>(
-                new ProbeFactory(),
+                new ScriptablePoolableFactory(),
                 new PoolCapacitySettings(softCapacity: 0, hardCapacity: 4));
 
             pool.Prewarm(1);
@@ -514,7 +514,7 @@ namespace CycloneGames.Factory.Tests.Editor
             }
         }
 
-        private sealed class ProbeFactory : IFactory<PooledProbe>
+        private sealed class ScriptablePoolableFactory : IFactory<PooledProbe>
         {
             public PooledProbe Create()
             {

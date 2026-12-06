@@ -6,7 +6,7 @@ namespace CycloneGames.Factory.Tests.Performance
 {
     /// <summary>
     /// Deterministic zero-allocation gates. These are the only throughput-adjacent assertions allowed to
-    /// run in CI: managed bytes allocated on the current thread is a hard, machine-independent signal,
+    /// run in CI: the managed allocation count on the current thread is a hard, machine-independent signal,
     /// unlike wall-clock time.
     /// <para>
     /// Each scenario runs <see cref="ROUNDS"/> independent rounds and every round must report exactly
@@ -16,10 +16,9 @@ namespace CycloneGames.Factory.Tests.Performance
     /// output.
     /// </para>
     /// <para>
-    /// The byte counter is verified by <see cref="AllocProbe"/> first. Hosts where the counter is dead
-    /// (Unity 2022.3 Editor on Mono) cannot support a byte-level conclusion, so those runs assert the
-    /// GC-independent invariant instead — <see cref="PoolBase{T}.TrackingCapacity"/> must not grow,
-    /// which proves no tracking container reallocated — and then report as skipped rather than passed.
+    /// The Unity GC.Alloc counter is verified by <see cref="AllocProbe"/> first. Hosts where the
+    /// counter is unavailable assert the GC-independent invariant instead:
+    /// <see cref="PoolBase{T}.TrackingCapacity"/> must not grow, then report as skipped rather than passed.
     /// </para>
     /// </summary>
     public sealed class PoolAllocationGateTests
@@ -127,8 +126,8 @@ namespace CycloneGames.Factory.Tests.Performance
 
         /// <summary>
         /// Steady-state loop over a single prewarmed item: spawn and despawn repeatedly. Any growth of a
-        /// tracking container shows up as a reserved-capacity change even on hosts where the byte counter
-        /// is unusable.
+        /// tracking container shows up as a reserved-capacity change even when the allocation counter is
+        /// unavailable.
         /// </summary>
         private static void RunSteadyState<T>(PoolBase<T> pool, string scenario) where T : class
         {
@@ -162,10 +161,8 @@ namespace CycloneGames.Factory.Tests.Performance
         private static void AssertZeroAllocation<T>(PoolBase<T> pool, int reserved, Action workload, string scenario)
             where T : class
         {
-            if (!AllocProbe.IsMeasurable())
+            if (!AllocProbe.TryMeasure(workload, out _))
             {
-                workload();
-
                 Assert.That(pool.TrackingCapacity, Is.EqualTo(reserved),
                     $"{scenario}: a tracking container grew, so the hot path allocated.");
                 Assert.That(pool.CountActive, Is.Zero, $"{scenario}: the workload must end with no active lease.");
@@ -177,10 +174,8 @@ namespace CycloneGames.Factory.Tests.Performance
             long[] rounds = new long[ROUNDS];
             for (int round = 0; round < ROUNDS; round++)
             {
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                workload();
-                rounds[round] = GC.GetAllocatedBytesForCurrentThread() - before;
-                TestContext.WriteLine($"round {round}: {rounds[round]} bytes");
+                Assert.That(AllocProbe.TryMeasure(workload, out rounds[round]), Is.True);
+                TestContext.WriteLine($"round {round}: {rounds[round]} allocations");
             }
 
             Assert.That(pool.TrackingCapacity, Is.EqualTo(reserved),
@@ -189,7 +184,7 @@ namespace CycloneGames.Factory.Tests.Performance
             for (int round = 0; round < rounds.Length; round++)
             {
                 Assert.That(rounds[round], Is.EqualTo(0),
-                    $"{scenario}: round {round} of {rounds.Length} allocated {rounds[round]} managed bytes.");
+                    $"{scenario}: round {round} of {rounds.Length} produced {rounds[round]} managed allocations.");
             }
         }
     }

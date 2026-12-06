@@ -154,10 +154,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.AreEqual(0L, AtlasCapacityPlanner.EstimateBytes(100L, 0d));
             Assert.AreEqual(50L, AtlasCapacityPlanner.EstimateBytes(100L, 0.5d));
         }
-
-        // ----------------------------------------------------------------
         // Paging
-        // ----------------------------------------------------------------
 
         /// <summary>
         /// Pages are shared across platforms — the same packable list must produce the same page files

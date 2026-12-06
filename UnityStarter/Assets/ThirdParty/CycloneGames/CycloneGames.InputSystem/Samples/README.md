@@ -1,59 +1,50 @@
-# InputSystem Sample
+# InputSystem sample
 
-English | [简体中文](README.SCH.md) | [Getting started](../Documents~/GettingStarted.md) | [Configuration guide](../Documents~/Configuration.md) | [Runtime guide](../Documents~/RuntimeGuide.md)
+English | [简体中文](README.SCH.md) | [Getting started](../Documentation~/GettingStarted.md) | [Configuration](../Documentation~/Configuration.md) | [Runtime](../Documentation~/RuntimeGuide.md)
 
-This opt-in sample demonstrates a complete local-input session: load a YAML configuration, create players, route actions through contexts, react to device changes, and release every owned resource. Its assembly is not auto-referenced, its scene is not in Build Settings, and its fixture is not copied into `StreamingAssets` automatically.
+The sample shows a complete local-input session: load a validated configuration, join local players, push gameplay contexts, observe active devices, and release every owned resource.
 
-## Learning goals
+## Features and boundaries
 
-Work through the sample in this order:
+The sample covers:
 
-1. Run one keyboard player with a validated configuration.
-2. Compare locked-device and shared-device join policies.
-3. Follow `OnPlayerInputReady` from input player to spawned GameObject.
-4. Bind generated action identities to commands in a gameplay context.
-5. Verify cancellation, subscription cleanup, context disposal, and manager shutdown.
-6. Switch one player between keyboard/mouse and a gamepad without re-joining.
+- One player with a locked keyboard/mouse or gamepad scheme.
+- Two players on a shared keyboard.
+- Lobby joins with or without device locking.
+- One player switching among paired keyboard, mouse, and gamepad devices.
+- Keyboard/mouse versus gamepad local multiplayer.
+- Context binding, long press, device presentation, cancellation, and shutdown.
 
-## Contents
+The sample assembly is opt-in, the scene is not in Build Settings, and the fixture is not copied into `StreamingAssets` automatically.
+
+## Installation
+
+The package reference and Unity Input System requirements are the same as the [package entry](../README.md). Add the sample through the package Samples section or open it directly from this repository.
+
+The sample uses:
 
 | File | Responsibility |
 | --- | --- |
-| `SampleScene.unity` | Scene setup for the bootstrap, spawn points, and player prefab. |
-| `GameInitializer_Sample.cs` | Owns initialization, join policy, subscriptions, spawned players, and shutdown. |
-| `SimplePlayerController.cs` | Receives commands and owns its runtime material instance. |
-| `Generated/InputActions.cs` | Deterministic constants generated from the sample configuration. |
-| `Fixtures/input_config.txt` | Versioned authoring fixture used only when running this sample. |
-| `Fixtures/input_config_mixed.txt` | Single-player fixture that pairs keyboard, mouse, and gamepad at once. |
+| `SampleScene.unity` | Bootstrap, spawn points, and player prefab |
+| `GameInitializer_Sample.cs` | Initialization, join policy, subscriptions, spawned players, and shutdown |
+| `SimplePlayerController.cs` | Command receiver and player material owner |
+| `Generated/InputActions.cs` | Generated constants for the sample configuration |
+| `Fixtures/input_config.txt` | Standard authoring fixture |
+| `Fixtures/input_config_mixed.txt` | Mixed keyboard, mouse, and gamepad fixture |
 
-## Run the sample
+## Quick start
 
 1. Open `Samples/SampleScene.unity`.
-2. Select `InputManagerSample` and confirm that `Configuration` and `Mixed Configuration` reference the fixtures in `Samples/Fixtures`.
-3. Choose a `Startup Mode`.
-4. Confirm that the player prefab, spawn points, and colors are assigned.
-5. Enter Play Mode with devices appropriate for the selected mode.
+2. Select `InputManagerSample`.
+3. Confirm `Configuration` and `Mixed Configuration` reference the fixtures.
+4. Choose a `Startup Mode`.
+5. Enter Play Mode with the devices required by that mode.
 
-The scene carries its configuration as `TextAsset` references, so nothing has to be copied into `StreamingAssets`. A product may instead use a `StreamingAssets` file, Addressables, a remote source, or another bounded `IInputConfigurationSource`. User overrides still go through `FileInputConfigurationStore`, which writes to `persistentDataPath`.
+The scene keeps configurations as serialized `TextAsset` references. A product may instead use `StreamingAssets`, Addressables, a remote source, or another bounded `IInputConfigurationSource`.
 
-## Stage 1: Read the configuration
+## Core concepts
 
-The fixture defines two control schemes, a `PlayerActions` action map, and a `Gameplay` context. Keyboard movement uses explicit `2DVector` composite parts. The startup mode decides whether connected devices are locked to one player or shared.
-
-The generated identities used by the sample are:
-
-```csharp
-InputActions.Contexts.Gameplay
-InputActions.ActionMaps.PlayerActions
-InputActions.Actions.Gameplay_Move
-InputActions.Actions.Gameplay_Confirm
-```
-
-Regenerate `InputActions.cs` after changing a context name, action-map name, or action name.
-
-## Stage 2: Load and initialize
-
-`GameInitializer_Sample` reads the authored configuration from a `TextAsset` reference and keeps user overrides in a store on `persistentDataPath`. The sample constructs `_inputManager = new InputManager()` at the start of its initialization path and disposes it with the bootstrap:
+`GameInitializer_Sample` creates one `InputManager`, loads configuration and user overrides, and keeps the manager alive until scene teardown:
 
 ```csharp
 var userStore = new FileInputConfigurationStore(
@@ -74,26 +65,24 @@ if (!result.IsSuccess)
 }
 ```
 
-The bootstrap continues only after a successful load. Its cancellation token belongs to the bootstrap GameObject, so scene teardown cancels pending work.
+The cancellation token belongs to the bootstrap GameObject. Destroying the scene cancels pending work.
 
-## Stage 3: Choose a join policy
+Startup modes:
 
-| Startup mode | Result | Typical use |
-| --- | --- | --- |
-| `AutoJoinLockedSinglePlayer` | Creates player `0` and locks a selected scheme. | Single-player gameplay. |
-| `AutoJoinSharedKeyboard` | Creates players `0` and `1` on shared devices. | Two-player keyboard test. |
-| `LobbyWithDeviceLocking` | Listens for join actions and locks participating devices. | Local multiplayer lobby. |
-| `LobbyWithSharedDevices` | Listens for join actions while allowing shared devices. | Shared-device party controls. |
-| `AutoJoinMixedDevices` | Creates player `0` and pairs one device per referenced layout, with no control scheme active. | One player switching between gamepad and keyboard/mouse. |
-| `AutoJoinKeyboardMouseVsGamepad` | Creates player `0` with keyboard/mouse and player `1` with a spare gamepad. | Local multiplayer with mixed device families. |
+| Mode | Result |
+| --- | --- |
+| `AutoJoinLockedSinglePlayer` | Player `0` with a selected scheme |
+| `AutoJoinSharedKeyboard` | Players `0` and `1` on shared devices |
+| `LobbyWithDeviceLocking` | Join listening with exclusive device claims |
+| `LobbyWithSharedDevices` | Join listening while shared devices remain possible |
+| `AutoJoinMixedDevices` | Player `0` with one device per referenced layout and no active scheme |
+| `AutoJoinKeyboardMouseVsGamepad` | Keyboard/mouse player and spare-gamepad player |
 
-Join failure is handled as initialization failure in the sample. A product can instead show a bounded retry UI, a device-selection screen, or an explicit cancel action.
+Each mode uses its own user key and keeps the selected `TextAsset` as the active default.
 
-**Configuration source isolation.** Each startup mode derives its own user configuration key (`user_input_settings_<Mode>.yaml`) and uses `InputSystemBootstrapOptions` with `persistDefaultToUser: false`. The selected `TextAsset` is the active configuration on every run. The bootstrap logs `mode`, `fixture`, `userKey` and `InputSystemLoadResult.Status` so the active source is visible in the Console.
+## First workflow
 
-## Stage 4: Spawn on player-ready
-
-The manager raises `OnPlayerInputReady` after a player has an action asset. The handler validates the player ID and serialized references before instantiating the prefab. The dictionary prevents duplicate ready notifications from creating duplicate player objects.
+The manager raises `OnPlayerInputReady` after a player owns an action asset:
 
 ```csharp
 _inputManager.OnPlayerInputReady += HandlePlayerInputReady;
@@ -105,11 +94,7 @@ private void HandlePlayerInputReady(IInputPlayer inputPlayer)
 }
 ```
 
-Keep presentation spawning outside `InputPlayer`. The input player owns input state; the scene owner decides which GameObject represents it.
-
-## Stage 5: Route actions through a context
-
-The sample creates one gameplay context per player and maps typed observables to commands:
+The sample creates a gameplay context per player:
 
 ```csharp
 var gameplayContext = new InputContext(
@@ -120,91 +105,48 @@ var gameplayContext = new InputContext(
         new MoveCommand(controller.OnMove))
     .AddBinding(
         inputPlayer.GetButtonObservable(InputActions.Actions.Gameplay_Confirm),
-        new ActionCommand(controller.OnConfirm))
-    .AddBinding(
-        inputPlayer.GetLongPressObservable(InputActions.Actions.Gameplay_Confirm),
-        new ActionCommand(controller.OnConfirmLongPress));
+        new ActionCommand(controller.OnConfirm));
 
 gameplayContext.AddTo(controller.destroyCancellationToken);
 inputPlayer.PushContext(gameplayContext);
 ```
 
-This separates three responsibilities:
+`MoveCommand`, `ActionCommand`, and the controller methods are product code. The context decides when the bindings are active; the player owns live subscriptions while the context is active.
 
-- YAML describes available actions and bindings.
-- `InputContext` decides which actions are active for the current state.
-- Commands call gameplay or presentation code without exposing Unity Input System callbacks to it.
+## Lifecycle and threading
 
-For a pause menu, create a higher-priority menu context, push it when the menu opens, then dispose or pop it when the menu closes.
-
-## Stage 6: Observe active devices
-
-`ActiveDeviceKind` allows prompts and icons to follow the player's latest device:
-
-```csharp
-inputPlayer.ActiveDeviceKind
-    .Subscribe(kind => UpdatePromptSet(kind))
-    .AddTo(controller.destroyCancellationToken);
-```
-
-The sample tints the player object instead of swapping prompt sets, so a takeover is visible in the scene:
-
-```csharp
-if (controller != null) controller.ApplyDeviceTint(kind);
-```
-
-A takeover only reaches the player if the device is paired. Under a locked control scheme only that scheme's devices are paired, so a gamepad cannot drive anything regardless of its bindings. `pairAllMatchingDevices: true` on the player slot claims one device per referenced layout and leaves the scheme unset, which is what `Fixtures/input_config_mixed.txt` uses. Every player still associates its action asset with its `InputUser`, so the mixed player's actions are confined to its own paired-device whitelist: keyboard, mouse and gamepad all work, while devices belonging to another player do not. `maxDevicesPerLayout: 1` leaves spare devices for other players, and `deviceSwitchDebounceMs: 120` suppresses prompt jitter when the player alternates rapidly.
-
-`AutoJoinLockedSinglePlayer` activates the `KeyboardMouse` scheme, so gamepad bindings stay masked out on player `0`. `AutoJoinMixedDevices` activates no scheme, so its action asset resolves keyboard, mouse and gamepad controls for that player.
-
-Treat `ActiveDeviceKind` as presentation state. Device ownership and join policy remain the manager's responsibility.
-
-## Stage 7: Release owned state
-
-Shutdown follows the reverse ownership order:
+Shutdown follows reverse ownership order:
 
 1. Unsubscribe from `OnPlayerInputReady`.
 2. Stop join listening.
-3. Destroy spawned player objects; their cancellation tokens dispose contexts and subscriptions.
-4. Dispose the owned manager.
-5. Clear static ownership markers.
+3. Destroy spawned player objects, disposing their contexts and subscriptions through cancellation.
+4. Dispose the manager.
+5. Clear static sample state.
 
-`SubsystemRegistration` resets static sample state when entering a new Play session, including configurations where Domain Reload is disabled.
+`SubsystemRegistration` resets static sample state when a new Play session begins, including sessions without Domain Reload. Input System and scene mutation stay on the Unity main thread.
 
-## Persistence
+The user store writes `user_input_settings_<Mode>.yaml` under `Application.persistentDataPath`. Invalid user content is preserved for diagnostics while the selected fixture remains available.
 
-The sample owns `user_input_settings.yaml` under `Application.persistentDataPath` through `FileInputConfigurationStore`. The file is user-local and must not be committed. When the user key is missing, the validated default fixture is selected and can be saved to the user store by the selected loading policy. Invalid user content is preserved for diagnostics while the validated default remains available for the session.
+## Diagnostics and limits
 
-Delete the sample's user file only when deliberately resetting this sample. Production applications should expose reset through their settings or save service and should define backup, retention, and recovery behavior.
+The sample logs the selected startup mode, fixture name, user key, and `InputSystemLoadResult.Status`. A join failure is treated as initialization failure. Products can replace this with bounded retry UI, device selection, or cancellation.
 
-## Exercises
-
-### Beginner
-
-1. Change `Gameplay/PlayerActions/Confirm` from `<Keyboard>/enter` to `<Keyboard>/space`.
-2. Open the Input System Editor, load the copied configuration, validate it, and generate constants.
-3. Enter Play Mode and verify short press and long press separately.
-
-### Intermediate
-
-1. Add a `Menu` context with `Navigate`, `Submit`, and `Cancel` actions.
-2. Generate constants and create a menu `InputContext`.
-3. Push the menu context above gameplay and release it when the menu closes.
-
-### Advanced
-
-1. Add a settings screen that performs interactive rebinding.
-2. Export the manager binding profile through a product-owned store.
-3. Restart the session, import the profile before joining players, and verify reset behavior.
-4. Add bounded diagnostics for missing layouts, invalid paths, and profile rejection.
+`ActiveDeviceKind` is a presentation hint. `InputPlayer.DeviceActivity` reports richer device identity. A locked scheme masks bindings outside that scheme. A `pairAllMatchingDevices` slot leaves the scheme unset and limits device claims through `maxDevicesPerLayout`.
 
 ## Validation
 
-1. Run the `CycloneGames.InputSystem.Tests.Editor` EditMode tests.
-2. Run the scene once with Domain Reload enabled and once with it disabled.
+1. Run `CycloneGames.InputSystem.Tests.Editor`.
+2. Run the scene with Domain Reload enabled and disabled.
 3. Exercise every startup mode with its required devices.
-4. Trigger repeated player-ready refreshes and confirm one scene object per player ID.
+4. Confirm one scene object per player ID.
 5. Destroy the bootstrap during loading and confirm that no player or subscription remains.
-6. Validate keyboard, mouse, and gamepad paths in the Unity Input Debugger.
-7. With keyboard, mouse and gamepad attached, run `AutoJoinLockedSinglePlayer` and `AutoJoinMixedDevices`. Confirm that only the mixed mode resolves a gamepad control for player `0`.
-8. Run `AutoJoinKeyboardMouseVsGamepad` with at least one gamepad and confirm two players spawn with disjoint device sets.
+6. Validate keyboard, mouse, and gamepad paths in the Input Debugger.
+7. Compare `AutoJoinLockedSinglePlayer` with `AutoJoinMixedDevices`.
+8. Run `AutoJoinKeyboardMouseVsGamepad` and confirm disjoint device sets.
+
+## Documentation
+
+- [Package entry](../README.md)
+- [Getting started](../Documentation~/GettingStarted.md)
+- [Configuration](../Documentation~/Configuration.md)
+- [Runtime guide](../Documentation~/RuntimeGuide.md)

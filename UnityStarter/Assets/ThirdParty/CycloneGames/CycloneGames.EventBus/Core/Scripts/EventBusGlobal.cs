@@ -6,7 +6,7 @@ namespace CycloneGames.EventBus.Core
 {
     /// <summary>
     /// Per-event-type static holder for hosts without a DI container or an EventBusContext.
-    /// A generic static field read is a single load — no hashing, no cast — so publishing through
+    /// A generic static field read is a single load, no hashing, no cast, so publishing through
     /// this holder costs the same as through a directly held reference.
     ///
     /// This is a service locator: dependencies become implicit and tests must reset state. Prefer

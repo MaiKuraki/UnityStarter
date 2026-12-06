@@ -73,27 +73,36 @@ namespace CycloneGames.Audio.Tests.Editor
         }
 
         [Test]
-        public void CacheStatsAndEviction_KeepLegacyClrOverloads()
+        public void CacheStatsAndEviction_ExposeOnlyTheCurrentApi()
         {
-            Type[] legacyStatsParameters =
+            Type[] shortStatsParameters =
             {
                 typeof(int), typeof(int), typeof(int), typeof(int), typeof(int),
                 typeof(int), typeof(int), typeof(int), typeof(int)
             };
-            Type[] legacyEvictionParameters = { typeof(float), typeof(long) };
+            Type[] currentStatsParameters =
+            {
+                typeof(int), typeof(int), typeof(int), typeof(int), typeof(int),
+                typeof(int), typeof(int), typeof(int), typeof(int), typeof(long),
+                typeof(long), typeof(int), typeof(int)
+            };
+            Type[] unboundedEvictionParameters = { typeof(float), typeof(long) };
             Type[] boundedEvictionParameters = { typeof(float), typeof(long), typeof(int) };
 
             Assert.That(
-                typeof(ExternalAudioClipCacheStats).GetConstructor(legacyStatsParameters),
+                typeof(ExternalAudioClipCacheStats).GetConstructor(shortStatsParameters),
+                Is.Null);
+            Assert.That(
+                typeof(ExternalAudioClipCacheStats).GetConstructor(currentStatsParameters),
                 Is.Not.Null);
             Assert.That(
                 typeof(ExternalAudioClipHandle).GetMethod(
                     "EvictExpiredEntries",
                     BindingFlags.Public | BindingFlags.Static,
                     null,
-                    legacyEvictionParameters,
+                    unboundedEvictionParameters,
                     null),
-                Is.Not.Null);
+                Is.Null);
             Assert.That(
                 typeof(ExternalAudioClipHandle).GetMethod(
                     "EvictExpiredEntries",
@@ -102,37 +111,6 @@ namespace CycloneGames.Audio.Tests.Editor
                     boundedEvictionParameters,
                     null),
                 Is.Not.Null);
-        }
-
-        [Test]
-        public void LegacyMaintenance_PreservesFullCacheScanAndEviction()
-        {
-            int seededCount = ExternalAudioClipHandle.MaximumEntriesToScanPerCall + 2;
-            SeedLoadedEntries(seededCount, activeEntryCount: 0, bytesPerEntry: 1L);
-
-            int evicted = ExternalAudioClipHandle.EvictExpiredEntries(0f, 0L);
-            ExternalAudioClipCacheStats stats = ExternalAudioClipHandle.GetCacheStats();
-
-            Assert.That(evicted, Is.EqualTo(seededCount));
-            Assert.That(stats.EntryCount, Is.Zero);
-            Assert.That(stats.LoadedCount, Is.Zero);
-            Assert.That(stats.EvictionScanCount, Is.EqualTo(seededCount));
-        }
-
-        [Test]
-        public void LegacyMaintenance_StopsAfterRestoringPositiveMemoryBudget()
-        {
-            SeedLoadedEntries(entryCount: 3, activeEntryCount: 0, bytesPerEntry: 10L);
-
-            int evicted = ExternalAudioClipHandle.EvictExpiredEntries(
-                float.MaxValue,
-                memoryBudgetBytes: 20L);
-            ExternalAudioClipCacheStats stats = ExternalAudioClipHandle.GetCacheStats();
-
-            Assert.That(evicted, Is.EqualTo(1));
-            Assert.That(stats.EntryCount, Is.EqualTo(2));
-            Assert.That(stats.EvictionScanCount, Is.EqualTo(3));
-            Assert.That(ExternalAudioClipHandle.GetTotalCachedMemoryBytes(), Is.EqualTo(20L));
         }
 
         [Test]

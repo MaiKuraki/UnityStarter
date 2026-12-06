@@ -43,7 +43,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// <param name="triggerOnce">If true, the task ends after receiving one event. If false, it continues listening.</param>
         public static AbilityTask_WaitGameplayEvent WaitGameplayEvent(GameplayAbility ability, GameplayTag tag, bool triggerOnce = true)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitGameplayEvent>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitGameplayEvent>();
             task.eventTag = tag;
             task.onlyTriggerOnce = triggerOnce;
             return task;
@@ -59,7 +59,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 return;
             }
 
-            // Register for gameplay events via the ASC's event delegate system
             eventCallback = HandleGameplayEvent;
             subscriptionOwner.RegisterGameplayEventCallback(eventTag, eventCallback);
         }
@@ -109,7 +108,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         protected override void OnDestroy()
         {
-            // Unregister callback from the event delegate system
             if (subscriptionOwner != null && eventCallback != null)
             {
                 subscriptionOwner.RemoveGameplayEventCallback(eventTag, eventCallback);

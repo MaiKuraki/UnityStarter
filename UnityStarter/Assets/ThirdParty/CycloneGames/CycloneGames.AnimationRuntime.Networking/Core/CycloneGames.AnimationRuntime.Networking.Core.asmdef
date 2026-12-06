@@ -1,0 +1,18 @@
+{
+    "name": "CycloneGames.AnimationRuntime.Networking.Core",
+    "rootNamespace": "CycloneGames.AnimationRuntime.Networking",
+    "references": [
+        "CycloneGames.AnimationRuntime.Core",
+        "CycloneGames.Hash.Core",
+        "CycloneGames.Networking.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

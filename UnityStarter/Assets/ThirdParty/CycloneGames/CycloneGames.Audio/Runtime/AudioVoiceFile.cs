@@ -17,7 +17,6 @@ namespace CycloneGames.Audio.Runtime
     /// </summary>
     public class AudioVoiceFile : AudioNode
     {
-        // ---- Source mode ----
         [SerializeField]
         private AudioFile.AudioFileSourceMode sourceMode = AudioFile.AudioFileSourceMode.EmbeddedClip;
 
@@ -28,8 +27,6 @@ namespace CycloneGames.Audio.Runtime
         /// <summary>External reference (used in ExternalReference mode).</summary>
         [SerializeField]
         private AudioClipReference externalReference = null;
-
-        // ---- Per-node offsets ----
         [SerializeField, Range(-1, 1)]
         private float volumeOffset = 0;
 
@@ -74,8 +71,6 @@ namespace CycloneGames.Audio.Runtime
             this.cachedVoiceLocaleIsValid = false;
             this.voiceLocaleCacheInitialized = false;
         }
-
-        // ---- Source mode helpers ----
         public AudioFile.AudioFileSourceMode SourceMode
         {
             get => this.sourceMode;
@@ -108,8 +103,6 @@ namespace CycloneGames.Audio.Runtime
 
         public AudioClipReference ExternalReference => this.externalReference;
         public AudioClip File => this.file;
-
-        // ---- ProcessNode ----
         public override void ProcessNode(ActiveEvent activeEvent)
         {
             activeEvent.ModulateVolume(this.volumeOffset);

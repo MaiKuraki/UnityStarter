@@ -119,12 +119,12 @@ namespace CycloneGames.Persistence.Tests.MessagePack
         public void Codec_UsesProfileWireIdAsCodecIdentity()
         {
             MessagePackPersistenceProfile profile = MessagePackPersistenceProfile.CreateAot(
-                "messagepack-compat-v1",
+                "messagepack-v1",
                 maxDepth: 64,
                 maxBufferedMessageSize: PersistenceLimits.HardMaximumPayloadBytes);
             var codec = new MessagePackPersistenceCodec<MessagePackClassContract>(profile);
 
-            Assert.That(codec.CodecId.Value, Is.EqualTo("messagepack-compat-v1"));
+            Assert.That(codec.CodecId.Value, Is.EqualTo("messagepack-v1"));
         }
 
         [Test]
@@ -143,10 +143,10 @@ namespace CycloneGames.Persistence.Tests.MessagePack
         }
 
         [Test]
-        public void Profile_SupportsCompatibilitySettingsAndValidatedOptions()
+        public void Profile_SupportsConfiguredValidationAndValidatedOptions()
         {
             var settings = new MessagePackPersistenceProfileSettings(
-                "messagepack-compatible-v1",
+                "messagepack-configured-v1",
                 maxDepth: 32,
                 maxBufferedMessageSize: 4096,
                 validateRequiredMembers: false,
@@ -155,7 +155,7 @@ namespace CycloneGames.Persistence.Tests.MessagePack
             MessagePackPersistenceProfile profile =
                 MessagePackPersistenceProfile.CreateAot(settings);
 
-            Assert.That(profile.WireId, Is.EqualTo("messagepack-compatible-v1"));
+            Assert.That(profile.WireId, Is.EqualTo("messagepack-configured-v1"));
             Assert.That(profile.Settings.ValidateRequiredMembers, Is.False);
             Assert.That(profile.Settings.ValidateNullableAnnotations, Is.False);
             Assert.That(profile.Settings.ThrowOnLegacyFormatter, Is.False);

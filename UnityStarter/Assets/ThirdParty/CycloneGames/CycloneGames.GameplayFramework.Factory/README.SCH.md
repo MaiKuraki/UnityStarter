@@ -27,9 +27,13 @@ GameplayFramework 不依赖 Factory。只有产品已经通过 CycloneGames.Fact
 
 将本包、`CycloneGames.GameplayFramework` 与 `CycloneGames.Factory` 放入项目 Assets 目录。三个 package root 均存在时，direct asmdef reference 会编译 integration。基于 Assets 的项目不使用 Factory 时，应移除本 integration package root。
 
-## 组合
+## 核心概念
 
 创建一个 Factory lifetime，并通过与非 DI 模式相同的显式 composition path 传入 adapter：
+
+## 快速开始
+
+运行上下文：应用已经通过 CycloneGames.Factory 管理 Unity object 创建时，用它替换默认的 `IActorLifetime`。
 
 ```csharp
 using CycloneGames.Factory.Runtime;
@@ -45,7 +49,11 @@ gameplayWorldHost.Configure(composition);
 
 DI container 注册相同 concrete object，并提供相同 constructor。两个 assembly 都不会解析 container，也不使用 Service Locator。
 
-## 所有权与生命周期
+## 第一个工作流
+
+每个 World-owned spawn 都由 World 调用 `FactoryActorLifetime.Create`，每条终止路径都调用 `Release`。Adapter 把同一个 Actor instance 转发给 `IUnityObjectLifetime`，不会额外引入 pooling 或第二套 ownership registry。
+
+Shutdown 与 spawn rollback 遵循以下所有权规则：
 
 - `GameInstance` 把配置的 `IActorLifetime` 传给每个 `World`。
 - `World` 成为每个 `Create` 返回 Actor 的唯一 owner。

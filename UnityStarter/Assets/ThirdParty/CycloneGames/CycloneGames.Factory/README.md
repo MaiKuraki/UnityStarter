@@ -1,22 +1,10 @@
 # CycloneGames.Factory
 
-[English | 简体中文](README.SCH.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 CycloneGames.Factory provides explicit creation contracts, terminal Unity object lifetime contracts, and bounded object pools for pure C# and Unity. The pure-C# core exposes `IFactory` and `ObjectPool` with ownership tracking, capacity policy, diagnostics, and deterministic cleanup; Unity object creation and release are isolated in a dedicated adapter assembly; an optional Native Collections assembly adds dense unmanaged pools with stable handles for high-volume DOD workloads.
 
-## Table of Contents
-
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Quick Start](#quick-start)
-- [Core Concepts](#core-concepts)
-- [Usage Guide](#usage-guide)
-- [Advanced Topics](#advanced-topics)
-- [Common Scenarios](#common-scenarios)
-- [Performance and Memory](#performance-and-memory)
-- [Troubleshooting](#troubleshooting)
-
-## Overview
+## Features
 
 A factory answers one question: who constructs this object, and under what contract? CycloneGames.Factory answers that with small `IFactory` interfaces and a managed `ObjectPool` that owns every item from creation to destruction. The pool tracks active and inactive items, enforces a declared capacity policy, isolates callback failures, and exposes diagnostics snapshots with no per-frame allocation.
 
@@ -24,16 +12,21 @@ The module is split into three runtime assemblies. The pure-C# core has no `Unit
 
 Use this module when creation policy must be injected, when a hot path needs bounded reuse, or when Unity object creation must pass through a verifiable boundary. The composition root owns every factory and pool instance.
 
-### Key Features
+### Included contracts
 
-- **`IFactory<TValue>` / `IFactory<TArg, TValue>`** — minimal creation contracts for parameterless and argument-based construction.
-- **`IUnityObjectSpawner` / `IUnityObjectLifetime`** — main-thread Unity creation and symmetric terminal-release contracts.
-- **`ObjectPool<TArg, TValue>`** — single-owner managed pool with lifecycle callbacks, capacity policy, diagnostics, and quarantine on failure.
-- **`FastObjectPool<T>`** — parameterless pool base for `Component`-style items that do not need spawn arguments.
-- **`MonoPrefabFactory<T>` / `MonoFastPool<T>` / `MonoObjectPool<TArg, TValue>`** — Unity main-thread adapters for prefab instantiation, argument-based `Component` pooling, and fake-null-aware validity.
-- **`NativePool<T>` / `NativeDensePool<T>` / `NativeDenseColumnPool2/3/4`** — unmanaged dense pools with stable handles and SoA column streams.
+- **`IFactory<TValue>` / `IFactory<TArg, TValue>`**: minimal creation contracts for parameterless and argument-based construction.
+- **`IUnityObjectSpawner` / `IUnityObjectLifetime`**: main-thread Unity creation and symmetric terminal-release contracts.
+- **`ObjectPool<TArg, TValue>`**: single-owner managed pool with lifecycle callbacks, capacity policy, diagnostics, and quarantine on failure.
+- **`FastObjectPool<T>`**: parameterless pool base for `Component`-style items that do not need spawn arguments.
+- **`MonoPrefabFactory<T>` / `MonoFastPool<T>` / `MonoObjectPool<TArg, TValue>`**: Unity main-thread adapters for prefab instantiation, argument-based `Component` pooling, and fake-null-aware validity.
+- **`NativePool<T>` / `NativeDensePool<T>` / `NativeDenseColumnPool2/3/4`**: unmanaged dense pools with stable handles and SoA column streams.
 
-## Architecture
+## Installation
+
+Add `"com.cyclone-games.factory": "1.0.0"` to the consuming package. Reference
+`CycloneGames.Factory.Runtime` for managed pools,
+`CycloneGames.Factory.Unity.Runtime` for Unity objects, and
+`CycloneGames.Factory.DOD.Runtime` only when Collections is installed.
 
 | Assembly | Path | Purpose |
 | --- | --- | --- |
@@ -48,25 +41,9 @@ The production Runtime assemblies do not emit logs. Opt-in samples use the categ
 
 The sample asmdef owns `Samples/Diagnostics/FactorySamplesLog.cs`, which provides the standard `Category`, ambient `Channel`, and strict `Create(ILogWriter logWriter)` members. Sample components cache it in a class-local `Log` field instead of constructing channels independently.
 
-```mermaid
-flowchart LR
-    Root["Composition Root"] --> Core["Factory Runtime\npure C# contracts and managed pools"]
-    Root --> UnityAdapter["Unity Runtime\nInstantiate and Component adapters"]
-    Root --> DOD["DOD Runtime\noptional Native Collections owner"]
-    UnityAdapter --> Core
-    DOD -. "independent optional capability" .-> Core
-
-    classDef core fill:#dbeafe,stroke:#1d4ed8,color:#111827;
-    classDef adapter fill:#fef3c7,stroke:#b45309,color:#111827;
-    classDef optional fill:#dcfce7,stroke:#15803d,color:#111827;
-    class Core core;
-    class UnityAdapter adapter;
-    class DOD optional;
-```
-
 The owner converts construction and reuse policy into a `PoolCapacitySettings` value; the pool turns that into a bounded lifecycle; the owner decides when to spawn, despawn, trim, and dispose. Capacity, overflow, and trim policy are visible at the call site, never hidden behind ambient configuration.
 
-## Quick Start
+## Quick start
 
 Reference `CycloneGames.Factory.Runtime` from your asmdef, then import the namespace:
 
@@ -133,7 +110,7 @@ if (pool.TrySpawn(new ProjectileSpawn(20f), out Projectile projectile))
 
 `InitialPrewarm` is the creation budget used at construction (`-1`, the default, inherits `SoftCapacity`). `SoftCapacity` is the retention target `TrimOnDespawn` respects. `HardCapacity` bounds total ownership. The three are independent: `initialPrewarm: 0` with `softCapacity: 512` defers every instantiation while still retaining returned items up to 512.
 
-## Core Concepts
+## Core concepts
 
 ### Factories create, pools own
 
@@ -185,7 +162,7 @@ stateDiagram-v2
 
 The pool tracks identity with `ReferenceEquals`, not user-defined value equality. Foreign returns, duplicate returns, and lifecycle-callback reentrancy are rejected and counted. Active iteration may despawn the item currently being visited but may not mutate unrelated active items. `Dispose` is idempotent and always transitions the exposed state to `Disposed`, even when individual item cleanups fail.
 
-## Usage Guide
+## Workflow: spawn, return, and recover
 
 ### Spawn, despawn, and return
 
@@ -275,7 +252,7 @@ The callback may despawn the current item but may not mutate other active items.
 | One item fails during `DespawnAll`, `Clear`, or `Dispose` | Remaining owned items are still processed; failures are reported as `AggregateException`. |
 | Hard capacity is exhausted | `TrySpawn` returns `false`; `Spawn` follows `OverflowPolicy`. |
 
-## Advanced Topics
+## Advanced workflows
 
 ### Unity adapter composition
 
@@ -292,7 +269,7 @@ var pool = new MonoObjectPool<BulletSpawn, Bullet>(
     new PoolCapacitySettings(64, 256, PoolOverflowPolicy.ReturnNull));
 ```
 
-`DefaultUnityObjectSpawner` rejects a null origin and delegates to `Object.Instantiate`. `MonoPrefabFactory<T>` creates inactive instances so the pool controls activation. `MonoFastPool<T>` is a lightweight `Component` pool that handles activation, optional reparenting, and `Object.Destroy` during permanent cleanup — it does not require an `IFactory` because it owns creation directly.
+`DefaultUnityObjectSpawner` rejects a null origin and delegates to `Object.Instantiate`. `MonoPrefabFactory<T>` creates inactive instances so the pool controls activation. `MonoFastPool<T>` is a lightweight `Component` pool that handles activation, optional reparenting, and `Object.Destroy` during permanent cleanup: it does not require an `IFactory` because it owns creation directly.
 
 Pool `Component` items through `MonoObjectPool<TArg, TValue>`, not the bare `ObjectPool<TArg, TValue>`. The core pool compares validity as a plain reference, which is correct for engine-independent types but cannot see Unity's fake-null, so a destroyed `Component` would look alive. The adapter answers through `UnityEngine.Object`'s operator and quarantines the destroyed instance on the next spawn or despawn.
 
@@ -368,7 +345,7 @@ var pool = new ObjectPool<BulletSpawn, Bullet>(factory, capacitySettings);
 
 A container may register these concrete objects in its composition root. Do not resolve a container from pool items or factory methods.
 
-## Common Scenarios
+## Progressive tutorials
 
 ### Projectile pool with argument-based spawn
 
@@ -459,7 +436,7 @@ IEnumerator PrewarmOverFrames(ObjectPool<ProjectileSpawn, Projectile> pool, int 
 
 `WarmupCoroutine` and `DespawnAllCoroutine` allocate iterator state; they are convenience APIs for frame-spread loading, not strict zero-allocation hot paths.
 
-## Performance and Memory
+## Performance and allocation
 
 | Path | Time complexity | Module-owned allocation | Working state |
 | --- | --- | --- | --- |
@@ -475,13 +452,13 @@ IEnumerator PrewarmOverFrames(ObjectPool<ProjectileSpawn, Projectile> pool, int 
 
 Tracking containers are pre-sized from `Math.Max(InitialPrewarm, SoftCapacity)`. Ownership beyond that count grows the containers, and growth is the only allocation the pool performs on the spawn path. Call `EnsureCapacity(measuredPeak)` once from the composition root when a bounded pool must never allocate during gameplay; `TrackingCapacity` reports the reserved slot count so the guarantee is testable without an allocation counter.
 
-An empty pool keeps no tracking storage: when `TrimInactive` or `Clear` leaves zero items, the reserved arrays are released, so a single peak does not become the permanent footprint of an idle pool. The next spawn — or an explicit `EnsureCapacity` — reserves again.
+An empty pool keeps no tracking storage: when `TrimInactive` or `Clear` leaves zero items, the reserved arrays are released, so a single peak does not become the permanent footprint of an idle pool. The next spawn, or an explicit `EnsureCapacity`, reserves again.
 
 A reference-ownership slot costs roughly 44 bytes across the active list, the inactive list, and the index (measured on a 4096-slot reservation). Reserve a measured peak, not a speculative one.
 
 The module has no static cache, global registry, hidden preference, background thread, or persistent file. Pool-retained items are a bounded reuse cache owned by the pool instance.
 
-### Threading
+### Lifecycle and threading
 
 - Managed pools are single-owner and externally synchronized.
 - Unity adapters are main-thread-only.
@@ -495,7 +472,7 @@ The core uses no reflection, dynamic code generation, filesystem, sockets, nativ
 
 Windows, Linux, macOS, iOS, Android, WebGL, Dedicated Server, and console targets require their own Player/AOT evidence. Editor compilation or EditMode tests do not certify those targets. WebGL receives no special threading assumption because deployment settings can change available capabilities; the single-owner contract remains valid in either case.
 
-## Troubleshooting
+## Diagnostics and limitations
 
 | Symptom | Likely cause | Resolution |
 | --- | --- | --- |
@@ -523,10 +500,10 @@ For a performance claim, measure a declared workload in the target Player build 
 
 ## References
 
-- [Unity Collections package](https://docs.unity3d.com/Packages/com.unity.collections@latest) — required for DOD pool support.
+- [Unity Collections package](https://docs.unity3d.com/Packages/com.unity.collections@latest): required for DOD pool support.
 - [UniTask](https://github.com/Cysharp/UniTask)
 
-## Pool Memory Limits and Maintenance
+## Ownership and maintenance
 
 Managed pool implementations expose `IBoundedPoolMaintenance.TrimInactiveStep(targetInactiveCount, maxWork)`. One call inspects and releases no more than `maxWork` inactive entries, preserves all active leases, and keeps the single-call full-trim form available to explicit lifecycle owners.
 

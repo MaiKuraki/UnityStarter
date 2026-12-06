@@ -53,8 +53,6 @@ namespace CycloneGames.AnimationRuntime.Tests
             return new AnimationTick(step * 0.016d, step, AnimationTimeSource.Update);
         }
 
-        // ------------------------------------------------------------------ fuzz
-
         [Test]
         [Timeout(120000)]
         public void Fuzz_RandomOperationSequence_KeepsInvariants()
@@ -86,7 +84,7 @@ namespace CycloneGames.AnimationRuntime.Tests
                             var request = new AnimationClipRequest(
                                 instance, channel, layer, clips[rng.Next(0, clips.Length)],
                                 rng.NextDouble() * 2d, (float)rng.NextDouble());
-                            AnimationPlaybackHandle handle = graph.BeginPlayback(request);
+                            AnimationPlaybackHandle handle = graph.BeginPlayback(request).Handle;
                             if (handle.IsValid)
                             {
                                 keys.Add(request.Key);
@@ -141,8 +139,6 @@ namespace CycloneGames.AnimationRuntime.Tests
                 }
             }
         }
-
-        // ------------------------------------------------------------------ soak
 
         [Test]
         [Timeout(300000)]
@@ -202,11 +198,8 @@ namespace CycloneGames.AnimationRuntime.Tests
             }
         }
 
-        // ------------------------------------------------------------------ clip churn
-
         /// <summary>
-        /// Measures clip switching, which destroys and recreates the playable on every change.
-        /// Asserts one recreation per switch; update this test if a playable cache is introduced.
+        /// Measures clip switching across distinct clips and asserts one native node recreation per switch.
         /// </summary>
         [Test]
         [Timeout(180000)]
@@ -262,8 +255,6 @@ namespace CycloneGames.AnimationRuntime.Tests
             }
         }
 
-        // ------------------------------------------------------------------ scale
-
         [Test]
         [Timeout(300000)]
         public void Scale_Actors_1_10_50()
@@ -315,15 +306,12 @@ namespace CycloneGames.AnimationRuntime.Tests
             }
         }
 
-        // ------------------------------------------------------------------ lifetime
-
         [Test]
         [Timeout(120000)]
         public void Lifecycle_DestroyedClip_IsTerminatedByTheWatchdog()
         {
 #if !DEBUG
-            // The liveness watchdog is compiled out of release players, so this expectation cannot hold there.
-            // The watchdog is not compiled into release players.
+            // The liveness watchdog is compiled only in development builds.
             Assert.Ignore("The clip-liveness watchdog exists only in the editor and development builds.");
 #endif
             CreateActor("WatchdogActor", out AnimationRuntimeGraph graph);

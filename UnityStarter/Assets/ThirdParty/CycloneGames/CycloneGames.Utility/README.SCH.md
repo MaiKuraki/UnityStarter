@@ -1,10 +1,19 @@
 # CycloneGames.Utility
 
-[English | 简体中文](README.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 一组小型 Unity 工具：常见数量单位格式化、集合操作、颜色与向量运算、安全区域适配、经 authoring 的 Transform 查找、FPS 诊断、singleton，以及少量 Editor drawer。各 helper 相互独立，添加 asmdef 引用后按需使用即可，不需要初始化任何框架。
 
-## 依赖
+## 安装（Installation）
+
+在消费包的 `package.json` 中加入 `"com.cyclone-games.utility": "1.0.0"`，并按
+调用方引用对应 assembly：
+
+| 程序集 | 上下文 |
+| --- | --- |
+| `CycloneGames.Utility.Runtime` | Runtime 工具 |
+| `CycloneGames.Utility.SplashScreenModifier.Runtime` | Runtime 启动画面 hook |
+| `CycloneGames.Utility.Editor` | Editor drawer 与校验器 |
 
 | Package | 用途 |
 | --- | --- |
@@ -26,7 +35,7 @@ using CycloneGames.Utility.Runtime;
 
 诊断使用 `LogChannel` category `CycloneGames.Utility` 和 `CycloneGames.Utility.Editor`。每个产生诊断的 asmdef 都在 `Diagnostics/` 下持有 internal `<FeatureName>Log` facade。
 
-## 快速上手
+## 快速开始（Quick start）
 
 三个不需要场景配置的例子：
 
@@ -51,7 +60,14 @@ if (Colors.TryParseHex("#4A90E2FF".AsSpan(), out Color color))
 }
 ```
 
-## Runtime 工具
+## 特性（Features）
+
+每个 helper 相互独立。调用方可以使用单个工具，不需要初始化更大的框架。
+
+## 核心概念（Core concepts）
+
+Runtime API 位于 `CycloneGames.Utility.Runtime`。Editor API 只编译到
+`CycloneGames.Utility.Editor`，必须在 Editor 执行上下文中调用。
 
 ### 常见数量单位格式化
 
@@ -123,7 +139,7 @@ Rect usablePixels = SafeAreaUtility.CalculatePixelRect(
 
 把 `AdaptiveSafeAreaFitter` 挂到 `RectTransform` 上使用驱动式组件。它持有 `DrivenRectTransformTracker`，缓存上一次屏幕状态，仅在屏幕状态、配置、层级尺寸或驱动值变化时重算。竖屏手机上 `enforceVerticalSymmetry: true` 会为顶部挖孔补上等量的底部 inset，让布局保持居中；横屏时 `enforceHorizontalSymmetry: true` 会镜像侧边挖孔。
 
-### Transform 键注册表
+## 工作流：经 authoring 的 Transform 查找（Workflow）
 
 `TransformKeyRegistry` 把 authoring 的字符串键映射到 Transform。初始化阶段建立索引后再查询：
 
@@ -146,6 +162,8 @@ if (registry.TryGetTransform("Weapon.Muzzle", out Transform muzzle))
 
 Editor 的 `Collect Direct Children` 操作通过 `SerializedObject` 补充缺失的直接子条目，保留 Unity 的 Undo 与 Prefab Override 行为。
 
+## Runtime 组件
+
 ### FPS 诊断
 
 把 `FPSCounter` 挂到项目自己持有的诊断 GameObject 上，通过直接引用调用 `SetVisible` 或设置 `IsVisible`。它不会查找或创建全局实例。移动平均使用固定容量的样本环。仅瞬时值和仅平均值模式会惰性缓存数值字符串，组合模式在显示更新时可能分配拼接字符串。IMGUI 本身有引擎开销，因此这是诊断工具而非生产 HUD。`Persist Across Scenes` 会对整个 GameObject 调用 `DontDestroyOnLoad`，请使用不挂其它组件的专用对象。
@@ -167,7 +185,7 @@ string flavor = TelemetryNames.Instance.BuildFlavor;
 
 全局的 `MonoSingleton<T>` 必须挂在根 GameObject 上，否则实现会记录错误并保持 Scene 生命周期，不会移动无关的层级。带依赖、持有资源、需要有序关闭或按场景/世界多实例的服务应使用显式构造。
 
-## Editor 工具
+## Editor 特性
 
 ### 字符串常量选择器
 
@@ -219,11 +237,11 @@ internal sealed class MyComponentEditor : PropertyGroupInspectorDrawer
 
 颜色预览在 Editor 冷路径反射 Runtime 的 public color 字段得到颜色名，Player 构建不携带重复的颜色名表。`Tools/CycloneGames/Open Persistent Data Path` 使用 `EditorUtility.RevealInFinder`，必要时创建目录，失败时给出 Editor 对话框和日志。
 
-## 启动画面子模块
+## 可选启动画面工作流
 
 `Runtime/Scripts/SplashScreenModifier/` 是物理隔离、按存在即生效的程序集，不需要调用点。安装本包后会在 `BeforeSplashScreen` 注册 `SkipUnitySplashScreen`，Player 构建请求 `SplashScreen.Stop(StopImmediate)`；Editor 与 Dedicated Server 构建为空操作。该程序集使用 `AlwaysLinkAssembly`，确保 Unity linker 处理它的 runtime-init root。`SplashScreen.Stop` 需要许可支持。
 
-## 性能说明
+## 性能与分配
 
 | 路径 | 分配行为 |
 | --- | --- |
@@ -241,7 +259,7 @@ internal sealed class MyComponentEditor : PropertyGroupInspectorDrawer
 
 把某个 helper 放进热路径前，先在目标 backend 和硬件上实测。
 
-## 线程与平台说明
+## 生命周期与线程
 
 - Unity 对象、`Screen`、IMGUI、UGUI、`Transform` 和 Editor API 在本包中都限定为主线程。
 - `Singleton<T>` 的构造与发布遵循 CLR 静态初始化语义，包括 WebGL 的单线程运行时；可变对象本身不会因此变成线程安全。
@@ -253,7 +271,7 @@ internal sealed class MyComponentEditor : PropertyGroupInspectorDrawer
 
 本包不会自动创建或写入偏好、设置、缓存索引、存档、注册表键、plist 值或独立的项目配置资产，也不使用 `EditorPrefs`、`PlayerPrefs` 或 `SessionState`。Inspector 编辑通过 `SerializedObject` 写入 Unity 序列化的 authoring 变更。`TransformKeyRegistry`、`FPSCounter` 和 `AdaptiveSafeAreaFitter` 含 Unity 序列化字段，重命名字段在声明处使用 `FormerlySerializedAs`。
 
-## 故障排查
+## 诊断与限制
 
 | 现象 | 常见原因 | 处理 |
 | --- | --- | --- |
@@ -269,7 +287,7 @@ internal sealed class MyComponentEditor : PropertyGroupInspectorDrawer
 | `StringAsConstSelector` 丢失自定义值 | `AllowCustom` 为 `false` | 设为 `true` 以保留开放外部契约的值。 |
 | Player 构建中颜色预览为空 | 颜色预览仅用于 Editor | 直接通过 Runtime 的 `Colors` 类访问。 |
 
-## 运行测试
+## 验证（Validation）
 
 | 程序集 | 平台 |
 | --- | --- |

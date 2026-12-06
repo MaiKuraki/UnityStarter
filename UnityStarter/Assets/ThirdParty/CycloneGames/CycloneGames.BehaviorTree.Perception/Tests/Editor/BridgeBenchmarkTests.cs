@@ -23,8 +23,8 @@ namespace CycloneGames.BehaviorTree.Integrations.Perception.Tests.Editor
         private const int FromMemoryKey = 66;
 
         [Test]
-        [Explicit("Ten-second benchmark of the legacy publish path.")]
-        public void Benchmark_LegacyPublishPath()
+        [Explicit("Ten-second benchmark of the nearest-target publish path.")]
+        public void Benchmark_NearestTargetPublishPath()
         {
             using var sensor = new FakeSensor();
             using var bridge = new PerceptionBlackboardBridge(sensor, capacity: 8);
@@ -38,7 +38,7 @@ namespace CycloneGames.BehaviorTree.Integrations.Perception.Tests.Editor
 
             sensor.SetResults(results);
 
-            Measure("legacy", () => Step(bridge, blackboard), TimeSpan.FromSeconds(10));
+            Measure("nearest-target", () => Step(bridge, blackboard), TimeSpan.FromSeconds(10));
         }
 
         [Test]

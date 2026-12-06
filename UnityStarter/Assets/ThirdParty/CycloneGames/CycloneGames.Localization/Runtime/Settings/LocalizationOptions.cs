@@ -178,22 +178,8 @@ namespace CycloneGames.Localization.Runtime
             int maxOwners = DefaultMaxOwners,
             int maxTables = DefaultMaxTables,
             long maxEntries = DefaultMaxEntries,
-            long maxRetainedCharacters = DefaultMaxRetainedCharacters)
-            : this(
-                maxOwners,
-                maxTables,
-                maxEntries,
-                maxRetainedCharacters,
-                DefaultMaxCandidateNodes)
-        {
-        }
-
-        public LocalizationResidentLimits(
-            int maxOwners,
-            int maxTables,
-            long maxEntries,
-            long maxRetainedCharacters,
-            long maxCandidateNodes)
+            long maxRetainedCharacters = DefaultMaxRetainedCharacters,
+            long maxCandidateNodes = DefaultMaxCandidateNodes)
         {
             MaxOwners = Clamp(maxOwners, AbsoluteMaxOwners);
             MaxTables = Clamp(maxTables, AbsoluteMaxTables);

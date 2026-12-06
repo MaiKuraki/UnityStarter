@@ -12,8 +12,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
     ///
     /// The project log channel is the primary sink, but <see cref="LogChannel.Create(string)"/> resolves the
     /// process writer on every call and the CycloneGames.Logging backend does not install one in a batch-mode
-    /// test run, so a channel-only sink drops every line. This file survives the run and is the artefact the
-    /// review quotes.
+    /// test run, so a channel-only sink drops every line. This file survives the run as the persisted artifact.
     ///
     /// The file is truncated on the first line of each run; a mid-run domain reload would restart it, which is
     /// acceptable for a mirror. Write failures are ignored so a logging problem can never fail a test.

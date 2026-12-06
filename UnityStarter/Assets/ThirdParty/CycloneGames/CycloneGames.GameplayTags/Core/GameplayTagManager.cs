@@ -284,7 +284,6 @@ namespace CycloneGames.GameplayTags.Core
          }
       }
 
-      // ---- Per-index accessors used by GameplayTag. All resolve against the ambient registry. ----
 
       [MethodImpl(MethodImplOptions.AggressiveInlining)]
       internal static string GetName(int runtimeIndex) => Current.Snapshot.GetName(runtimeIndex);

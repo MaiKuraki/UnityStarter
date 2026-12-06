@@ -152,8 +152,6 @@ namespace CycloneGames.Audio.Runtime
         [SerializeField, Range(0, 360)]
         public float Spread = 0;
 
-        // ---- Advanced 3D Spatial Features ----
-
         /// <summary>
         /// Optional curve mapping normalized distance (0=MinDistance, 1=MaxDistance) to spread angle (0-360).
         /// When enabled, overrides the fixed Spread value. Allows sources to widen as the listener gets close.
@@ -356,15 +354,11 @@ namespace CycloneGames.Audio.Runtime
         protected override void DrawProperties()
         {
             EditorGUI.BeginChangeCheck();
-
-            // ---- Always-visible section ----
             this.mixerGroup = EditorGUILayout.ObjectField("Mixer Group", this.mixerGroup, typeof(AudioMixerGroup), false) as AudioMixerGroup;
             EditorGUILayout.MinMaxSlider("Volume", ref this.MinVolume, ref this.MaxVolume, Volume_Min, Volume_Max);
             EditorGUILayout.MinMaxSlider("Pitch",  ref this.MinPitch,  ref this.MaxPitch,  Pitch_Min,  Pitch_Max);
             this.loop         = EditorGUILayout.Toggle("Loop",          this.loop);
             this.attenuationProfile = EditorGUILayout.ObjectField("Attenuation", this.attenuationProfile, typeof(AudioAttenuationProfile), false) as AudioAttenuationProfile;
-
-            // ---- 3D section (disabled when 2D) ----
             bool usesProfile = this.attenuationProfile != null;
             using (new EditorGUI.DisabledScope(usesProfile))
             {
@@ -384,12 +378,8 @@ namespace CycloneGames.Audio.Runtime
                     this.Spread       = EditorGUILayout.Slider("Spread",          this.Spread,          0f, 360f);
                 }
             }
-
-            // ---- Configuration warning ----
             if (EffectiveSpatialBlend > 0f && (EffectiveAttenuationCurve == null || EffectiveAttenuationCurve.length == 0))
                 EditorGUILayout.HelpBox("Attenuation curve is empty; runtime will fall back to Logarithmic rolloff.", MessageType.Warning);
-
-            // ---- Advanced 3D sub-section (only when spatial) ----
             if (!usesProfile && this.spatialBlend > 0f)
             {
                 EditorGUILayout.Space(4f);

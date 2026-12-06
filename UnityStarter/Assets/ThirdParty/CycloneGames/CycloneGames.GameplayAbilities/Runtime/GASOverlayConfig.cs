@@ -196,16 +196,12 @@ namespace CycloneGames.GameplayAbilities.Runtime
             return CreateInstance<GASOverlayConfig>();
         }
 
-        /// <summary>
-        /// Get the display color for a tag name by checking semantic classifications.
-        /// Checks in order: semantic categories → default tag color.
-        /// </summary>
+        /// <summary>Returns the configured semantic color, or the default tag color when no category matches.</summary>
         public Color GetTagColor(string tagName)
         {
             if (string.IsNullOrEmpty(tagName))
                 return DefaultTagColor;
 
-            // Check semantic classifications
             if (SemanticTagClassifications != null && SemanticTagClassifications.Count > 0)
             {
                 for (int i = 0; i < SemanticTagClassifications.Count; i++)
@@ -215,7 +211,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 }
             }
 
-            // Return default color
             return DefaultTagColor;
         }
 

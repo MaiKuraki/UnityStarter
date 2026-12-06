@@ -44,7 +44,7 @@ namespace CycloneGames.EventBus.Core
     /// diagnostics UI can answer "which subscription failed, with what exception, and why" without
     /// sending the reader to the Console.
     ///
-    /// Reads delegate metadata (<c>Delegate.Method</c>), which a Player build may strip — intended
+    /// Reads delegate metadata (<c>Delegate.Method</c>), which a Player build may strip: intended
     /// for Editor tooling, the same contract as <see cref="IEventBusSubscriberInspection"/>. Owner
     /// thread only, like every other bus member.
     /// </summary>

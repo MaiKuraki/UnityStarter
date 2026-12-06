@@ -27,21 +27,29 @@
 
 将本包、`CycloneGames.GameplayFramework` 与 `CycloneGames.AssetManagement` 放入项目 Assets 目录。Integration asmdef 使用直接 assembly reference，因此这些 package root 存在时会参与编译。不使用 PlayerSettings symbol 或生成的 capability 文件。
 
-## 组合方式
+## 核心概念
 
 在应用 composition root 中初始化并持有 AssetManagement package，再使用该 package 构造 resolver：
 
-~~~csharp
+## 快速开始
+
+运行上下文：在应用完成 AssetManagement package 初始化后构造 resolver。
+
+```csharp
 IAssetPackage assetPackage = applicationAssets;
 IWorldSettingsReferenceResolver resolver =
     new AssetManagementWorldSettingsReferenceResolver(assetPackage);
 
 // 将 resolver 传给由应用持有的 GameInstance composition。
-~~~
+```
 
 Resolver 支持 `WorldSettingsReferenceSource.AssetReference`。解析 component 类型时，它加载 Prefab `GameObject`，并要求 Prefab 根节点上恰好存在一个匹配 component。解析其他 Unity object 类型时，它直接加载请求的 asset。
 
-## 所有权与失败行为
+## 第一个工作流
+
+在 GameInstance composition 中传入 resolver 并创建 World。启动期间，`WorldSettings` 选择一个条目，调用 `Supports(AssetReference)`，再把存储的 location 传给 `ResolveAsync<T>`。Resolver 加载 Prefab、定位请求的根节点 component、注册一个 ownership handle，然后返回该 component。
+
+恢复与失败行为遵循以下契约：
 
 - 应用拥有 `IAssetPackage`；resolver 不会 dispose 它。
 - 每个非空 `IAssetHandle` 在创建后立即注册到 Core 持有的 `IWorldSettingsLeaseRegistrar`，注册发生在读取 task、观察取消或检查 asset 状态之前。

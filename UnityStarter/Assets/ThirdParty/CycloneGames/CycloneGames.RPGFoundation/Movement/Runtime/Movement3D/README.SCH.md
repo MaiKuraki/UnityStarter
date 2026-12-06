@@ -4,7 +4,7 @@
 
 `MovementComponent` 用显式状态机驱动 3D 角色，依赖 `Rigidbody` 与 `CapsuleCollider`，不使用 `CharacterController`。移动与旋转是两套独立 API，配置来自 `MovementConfig` 资产。
 
-## 组件设置
+## 功能与安装
 
 | 项 | 值 |
 | --- | --- |
@@ -15,9 +15,9 @@
 
 用 `Create > CycloneGames > RPG Foundation > Movement > Movement Config` 创建配置并赋值。Inspector 会列出与推荐物理设置不一致的项。
 
-## 配置
+## 核心概念与配置
 
-`MovementConfig` 有 40 个序列化字段。常用值如下：
+`MovementConfig` 有 40 个序列化字段，常用值如下：
 
 | 字段 | 默认值 | 含义 |
 | --- | ---: | --- |
@@ -49,7 +49,7 @@ FallState, RollState, SwimState, FlyState, LadderClimbState, WallClimbState
 
 `RequestStateChange(MovementStateType, object)` 请求切换，`OnStateChanged` 报告实际发生的切换；`OnLanded` 与 `OnJumpStart` 报告对应的边沿事件。
 
-## 输入、旋转与查询
+## 快速开始与首个工作流
 
 ```csharp
 using CycloneGames.RPGFoundation.Movement.Runtime;
@@ -151,6 +151,10 @@ _movement.BindDeterministicStep(driver);
 | 两个后端争用 Animator | 同时挂了两个 presenter | 保留一个，守卫会禁用另一个 |
 | root motion 生效两次 | 两个 `OnAnimatorMove` 处理者 | 只留一个采集者，并实现 `IMovementRootMotionCapture` |
 | 忽略碰撞体请求被拒 | 缓存已满 | 使用 `TryIgnoreCollision`，把拒绝交给项目策略 |
+
+## 验证
+
+运行 `CycloneGames.RPGFoundation.Movement.Tests.Editor` 与 `CycloneGames.RPGFoundation.Movement.DeterministicMath.Tests.Editor`。组件生命周期、碰撞、动画绑定、root motion 与重放应在 PlayMode 中覆盖。
 
 ## 延伸阅读
 

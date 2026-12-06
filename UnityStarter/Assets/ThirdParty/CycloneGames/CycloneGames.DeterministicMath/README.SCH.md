@@ -1,28 +1,16 @@
 # CycloneGames.DeterministicMath
 
-[English | 简体中文](README.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 CycloneGames.DeterministicMath 是一个纯 C# 确定性数学底座，适用于必须根据相同有序输入重现完全相同 raw 数值状态的模拟。它提供有符号 Q32.32 定点数运算、向量、三角函数、旋转、矩阵、2D/3D 几何查询，以及由调用方持有的确定性随机数流。
 
-## 目录
-
-- [概述](#概述)
-- [架构](#架构)
-- [快速上手](#快速上手)
-- [核心概念](#核心概念)
-- [使用指南](#使用指南)
-- [进阶主题](#进阶主题)
-- [常见场景](#常见场景)
-- [性能与内存](#性能与内存)
-- [故障排查](#故障排查)
-
-## 概述
+## 特性（Features）
 
 浮点数适合渲染、authoring 和许多本地效果。同步模拟有不同要求：每个参与者必须在每个有序 tick 结束时得到完全一致的状态。细小的数值差异可能逐步累积，最终导致位置、决策、碰撞结果或随机调用路径发生分歧。DeterministicMath 为这个问题提供数值层：`FPInt64` 使用一个 `long` 保存有符号 Q32.32 值；`FPVector2` 与 `FPVector3` 提供定点向量运算；`FPMath` 提供确定性三角函数与角度函数；`FPQuaternion` 与 `EulerOrder` 提供 3D 旋转；`FPMatrix4x4` 提供 affine 与 projective 变换并显式区分 point 和 direction；`FPGeometry2D` 与 `FPGeometry3D` 提供带校验的图元和 value-based query；`DeterministicRandom` 提供可保存状态的显式 xoshiro256** 随机数流。
 
 Core 程序集不引用 Unity 引擎，也不依赖外部 package。Unity 玩法代码、服务器进程、命令行工具、replay 校验器和测试运行器都可以使用同一套 value contract。网络、物理、调度、持久化、加密、渲染和密码学随机数生成由各自的模块负责。DeterministicMath 为它们提供精确的数值底座。
 
-### 主要特性
+### 类型范围
 
 - **Q32.32 定点**算术，存储于一个有符号 `long`，提供显式 factory 与 wrapping operator。
 - **向量**采用 scaled-intermediate magnitude 与三种归一化策略（`Normalized`、`NormalizedOrZero`、`TryNormalize`）。
@@ -33,24 +21,10 @@ Core 程序集不引用 Unity 引擎，也不依赖外部 package。Unity 玩法
 - **xoshiro256** 随机数流支持 state save/restore 与 rejection-sampled bounded range。
 - **纯 C# Core**：`noEngineReferences: true`，无 unsafe code，无 assembly reference，无全局状态。
 
-## 架构
+## 安装（Installation）
 
-```mermaid
-flowchart TD
-    C["CycloneGames.DeterministicMath.Core<br/>pure C#, no assembly references"]:::core
-    S["Game simulation assembly"]:::consumer --> C
-    U["Unity adapter assembly"]:::adapter --> C
-    N["Networking/save adapter"]:::adapter --> C
-    E["Editor correctness tests"]:::test --> C
-    P["Performance tests"]:::test --> C
-    P --> PT["Unity Performance Testing"]:::external
-
-    classDef core fill:#1f6f5f,color:#ffffff,stroke:#10463c
-    classDef consumer fill:#315a8a,color:#ffffff,stroke:#1d3654
-    classDef adapter fill:#7b5aa6,color:#ffffff,stroke:#4c3768
-    classDef test fill:#9a6a24,color:#ffffff,stroke:#624316
-    classDef external fill:#555555,color:#ffffff,stroke:#333333
-```
+在消费包的 `package.json` 中加入 `com.cyclone-games.deterministic-math`，
+并在使用数值类型的 assembly 中引用 `CycloneGames.DeterministicMath.Core`。
 
 | 程序集 | 用途 |
 | --- | --- |
@@ -75,9 +49,9 @@ flowchart TD
 
 绝大多数 public 数据类型是 immutable value type。`DeterministicRandom` 是有意设计的 mutable struct，因为生成数值会推进它的四个 state word。
 
-## 快速上手
+## 快速开始（Quick start）
 
-在消费者 asmdef 中引用 `CycloneGames.DeterministicMath.Core`，然后导入 namespace：
+在 Runtime、Editor、测试或纯 C# 代码中导入 namespace：
 
 ```csharp
 using CycloneGames.DeterministicMath;
@@ -138,7 +112,7 @@ Tick duration、输入、速度、位置与 velocity 在整个模拟过程中都
 
 当以下条件完全相同时，另一个进程会得到相同的 raw position：Core 实现与数值契约；初始 raw state；tick 数量与 tick 顺序；每个输入值及其应用 tick；分支与 collection iteration order；随机调用的顺序与次数；注入模拟的所有外部查询结果。定点算术不能修复不确定的 update order、无序输入源、job race，或每个 peer 独立计算出的浮点值。确定性是建立在显式 raw contract 之上的完整模拟属性。
 
-## 核心概念
+## 核心概念（Core concepts）
 
 ### Q32.32 基础
 
@@ -149,7 +123,7 @@ numericValue = RawValue / 4294967296
 RawValue     = numericValue * 4294967296
 ```
 
-分辨率精确为 `2^-32`，约为 `2.3283064365386963e-10`。数值范围为 `[-2147483648, 2147483647.99999999976716935634613037109375]`。`FPInt64` constructor 是 private——请使用能够明确表达数据来自 integer、decimal text、floating-point boundary 还是 raw protocol 的 factory。
+分辨率精确为 `2^-32`，约为 `2.3283064365386963e-10`。数值范围为 `[-2147483648, 2147483647.99999999976716935634613037109375]`。`FPInt64` constructor 是 private：请使用能够明确表达数据来自 integer、decimal text、floating-point boundary 还是 raw protocol 的 factory。
 
 | 常量 | 类型 | 含义 |
 | --- | --- | --- |
@@ -201,7 +175,7 @@ public static bool TryCalculateScaledDamage(
 }
 ```
 
-可用的 checked scalar method 包括 `TryAdd`、`TrySubtract`、`TryNegate`、`TryMultiply`、`TryDivide`、`TryMultiplyDivide`、`TryAbs`、`TryCeil`、`TryRound` 与 `TrySqrt`。`TryMultiplyDivide(a, b, divisor)` 使用 full-width intermediate 计算 `(a * b) / divisor`——如果最终结果可表示，但先做 wrapping multiplication 会丢失结果，应使用此方法。
+可用的 checked scalar method 包括 `TryAdd`、`TrySubtract`、`TryNegate`、`TryMultiply`、`TryDivide`、`TryMultiplyDivide`、`TryAbs`、`TryCeil`、`TryRound` 与 `TrySqrt`。`TryMultiplyDivide(a, b, divisor)` 使用 full-width intermediate 计算 `(a * b) / divisor`：如果最终结果可表示，但先做 wrapping multiplication 会丢失结果，应使用此方法。
 
 ### 失败策略
 
@@ -227,7 +201,7 @@ API 区分三种意图：用于模拟已证明范围的 wrapping operator；用�
 
 调用 `Try*` 时，只能在 Boolean result 为 `true` 后消费 output。
 
-## 使用指南
+## 工作流：定点模拟（Workflow）
 
 ### 向量
 
@@ -291,7 +265,7 @@ FPInt64 radians = degrees * FPInt64.Deg2Rad;
 FPMath.SinCos(radians, out FPInt64 sin, out FPInt64 cos);
 ```
 
-Output 顺序是 `sin`，然后是 `cos`。同时需要两个结果时使用 `SinCos`，从而共享一次 CORDIC pass。`Atan2` 参数顺序为 `(y, x)`，返回 `[-Pi, Pi]`；原点 `Atan2(0, 0)` 被定义为 zero。`Tan` 在精确渐近线或 quotient 超出 Q32.32 时 fail fast——`TryTan` 用于预期失败。`Asin` 和 `Acos` 要求输入位于 `[-1, 1]`。
+Output 顺序是 `sin`，然后是 `cos`。同时需要两个结果时使用 `SinCos`，从而共享一次 CORDIC pass。`Atan2` 参数顺序为 `(y, x)`，返回 `[-Pi, Pi]`；原点 `Atan2(0, 0)` 被定义为 zero。`Tan` 在精确渐近线或 quotient 超出 Q32.32 时 fail fast：`TryTan` 用于预期失败。`Asin` 和 `Acos` 要求输入位于 `[-1, 1]`。
 
 `NormalizeAngle` 返回 `[-Pi, Pi]`。`NormalizeAnglePositive` 返回 `[0, TwoPi)`。
 
@@ -323,9 +297,9 @@ FPQuaternion rotation = FPQuaternion.Euler(
 FPVector3 extracted = rotation.ToEuler(EulerOrder.ZXY);
 ```
 
-三个参数始终表示 X、Y、Z angle。`EulerOrder` 控制 intrinsic composition order，而不改变参数含义。可用顺序为 `XYZ`、`XZY`、`YXZ`、`YZX`、`ZXY` 和 `ZYX`。不指定 order 的 overload 使用 `ZXY`。Euler triple 不唯一——接近 gimbal lock 时，应比较最终 rotation 或旋转后的 basis vector，而不是比较提取出的 angle component。
+三个参数始终表示 X、Y、Z angle。`EulerOrder` 控制 intrinsic composition order，而不改变参数含义。可用顺序为 `XYZ`、`XZY`、`YXZ`、`YZX`、`ZXY` 和 `ZYX`。不指定 order 的 overload 使用 `ZXY`。Euler triple 不唯一：接近 gimbal lock 时，应比较最终 rotation 或旋转后的 basis vector，而不是比较提取出的 angle component。
 
-Direction constructor（`TryFromToRotation`、`TryLookRotation`）拒绝 zero direction，并在 supplied up vector 为 zero 或与 forward 共线时使用确定性的 orthogonal reference。`Normalized`、`Inverse`/`TryInverse`、`Slerp`、`Nlerp` 及其 `Unclamped` 变体遵循与 vector 相同的命名约定。Quaternion equality 比较 raw component——一个 quaternion 与其 negation 描述同一个空间旋转，但 raw value 不相等。
+Direction constructor（`TryFromToRotation`、`TryLookRotation`）拒绝 zero direction，并在 supplied up vector 为 zero 或与 forward 共线时使用确定性的 orthogonal reference。`Normalized`、`Inverse`/`TryInverse`、`Slerp`、`Nlerp` 及其 `Unclamped` 变体遵循与 vector 相同的命名约定。Quaternion equality 比较 raw component：一个 quaternion 与其 negation 描述同一个空间旋转，但 raw value 不相等。
 
 ### 矩阵
 
@@ -367,11 +341,11 @@ FPOBB3D orientedBox = new FPOBB3D(
 - Default `FPOBB3D` 的 orientation 为零，因此无效。
 - 边界接触计入 overlap 与 containment。
 
-Overlap、containment、closest-point 与 ray query 作为静态方法暴露在 `FPGeometry2D` 与 `FPGeometry3D` 上。OBB overlap 使用完整 15-axis separating-axis test。所有 ray method 都是 `TryRay*`——失败时 output 保持 default。Circle distance decision 使用 full-width integer intermediate，不依赖已饱和的 public squared-magnitude display value。
+Overlap、containment、closest-point 与 ray query 作为静态方法暴露在 `FPGeometry2D` 与 `FPGeometry3D` 上。OBB overlap 使用完整 15-axis separating-axis test。所有 ray method 都是 `TryRay*`：失败时 output 保持 default。Circle distance decision 使用 full-width integer intermediate，不依赖已饱和的 public squared-magnitude display value。
 
 ### Ray 参数语义
 
-每个 ray result 都满足 `point(t) = Origin + Direction * t`。只有 `Direction` magnitude 为 1 时，返回的 `t` 才是 world-space distance——将 direction 加倍会让同一点对应的 parameter 减半。Ray query 接受 `t >= 0` 的 forward intersection。当 origin 位于闭合 shape 内部时，结果是第一个 forward exit parameter，而不是 zero。
+每个 ray result 都满足 `point(t) = Origin + Direction * t`。只有 `Direction` magnitude 为 1 时，返回的 `t` 才是 world-space distance：将 direction 加倍会让同一点对应的 parameter 减半。Ray query 接受 `t >= 0` 的 forward intersection。当 origin 位于闭合 shape 内部时，结果是第一个 forward exit parameter，而不是 zero。
 
 ### 确定性随机数流
 
@@ -387,7 +361,7 @@ FPInt64 unit = random.NextFP();        // [0, 1)
 FPInt64 spread = random.NextFP(-1, 1); // [-1, 1)
 ```
 
-所有 range maximum 都是 exclusive。Integer bounded sampling 使用 rejection sampling，因此 mapping 无偏。Generator 是 mutable struct——模拟 owner 必须保留自己推进的 instance。Helper 需要推进 caller stream 时使用 `ref` 传递。赋值 struct 会复制四个 state word 并创建一个有意的相同分支。不要并发修改同一个 logical stream。
+所有 range maximum 都是 exclusive。Integer bounded sampling 使用 rejection sampling，因此 mapping 无偏。Generator 是 mutable struct：模拟 owner 必须保留自己推进的 instance。Helper 需要推进 caller stream 时使用 `ref` 传递。赋值 struct 会复制四个 state word 并创建一个有意的相同分支。不要并发修改同一个 logical stream。
 
 ```csharp
 DeterministicRandomState checkpoint = random.SaveState();
@@ -400,7 +374,7 @@ bool exactReplay = first == repeated;
 
 四个 word 全零的 state 无效。`TryRestoreState` 会报告失败，且不会替换当前 state。持久化 `ALGORITHM_ID`、`ALGORITHM_VERSION`、`S0`、`S1`、`S2`、`S3` 必须同时保存；replay 还要求 sampling call 的种类、顺序和次数一致。Bounded call 可能因 rejection sampling 重试而消费多个 raw output。
 
-## 进阶主题
+## 进阶工作流
 
 ### Rollback 与 Resimulation
 
@@ -506,9 +480,9 @@ flowchart LR
     G --> H["Transform, animation, VFX, UI"]
 ```
 
-Authoring data 进入 authoritative state 前只转换一次。模拟结果转换为 Unity value 用于显示。只要 rendering interpolation 永不写回模拟，它可以继续使用浮点。同步模拟使用显式 integer tick scheduler——Unity frame rate 与 `FixedUpdate` scheduling 属于表现或 orchestration，除非产品正式将其定义为 authoritative tick source。
+Authoring data 进入 authoritative state 前只转换一次。模拟结果转换为 Unity value 用于显示。只要 rendering interpolation 永不写回模拟，它可以继续使用浮点。同步模拟使用显式 integer tick scheduler：Unity frame rate 与 `FixedUpdate` scheduling 属于表现或 orchestration，除非产品正式将其定义为 authoritative tick source。
 
-## 常见场景
+## 渐进教程
 
 ### Lockstep 单位移动
 
@@ -534,7 +508,7 @@ public void ApplyMoveCommand(int unitId, FPVector2 destination, int tick)
 }
 ```
 
-两个 peer 计算出相同位置，因为所有操作都使用 Q32.32 定点。这里使用 `Normalized`，因为 zero delta 表示单位已到达目的地——调用方在调用前处理这种情况。
+两个 peer 计算出相同位置，因为所有操作都使用 Q32.32 定点。这里使用 `Normalized`，因为 zero delta 表示单位已到达目的地：调用方在调用前处理这种情况。
 
 ### 确定性掉落
 
@@ -604,9 +578,9 @@ foreach (Entity entity in _entities)
 }
 ```
 
-把 `16 / 9` 写成 `FPInt64.FromInt(16) / 9`，不要写成 integer expression——integer 结果是 `1`。透视使用 right-handed view space，depth range 为 `[0, 1]`。
+把 `16 / 9` 写成 `FPInt64.FromInt(16) / 9`，不要写成 integer expression：integer 结果是 `1`。透视使用 right-handed view space，depth range 为 `[0, 1]`。
 
-## 性能与内存
+## 性能与分配
 
 ### 成本模型
 
@@ -632,7 +606,7 @@ foreach (Entity entity in _entities)
 9. 避免无意复制大型 matrix 和 mutable random stream。
 10. 使用代表性游戏数据测量真实 Player/backend。
 
-即使选定 arithmetic batch 不分配，formatting、exception creation、boxing、caller collection、delegate 与 Unity adapter 仍可能分配。Performance suite 使用包含 10,240 个变化 operand 的确定性 array，每项 benchmark 执行 5 次 warmup 和 20 次 measurement。随包提供的 benchmark workload 不是 release 性能基线——制定 release budget 或 allocation 要求前，必须在选定 Player backend、目标架构、compiler setting 和代表性 workload 下重新测量。
+即使选定 arithmetic batch 不分配，formatting、exception creation、boxing、caller collection、delegate 与 Unity adapter 仍可能分配。Performance suite 使用包含 10,240 个变化 operand 的确定性 array，每项 benchmark 执行 5 次 warmup 和 20 次 measurement。随包提供的 benchmark workload 不是 release 性能基线：制定 release budget 或 allocation 要求前，必须在选定 Player backend、目标架构、compiler setting 和代表性 workload 下重新测量。
 
 ### 所有权、生命周期与线程
 
@@ -651,7 +625,7 @@ foreach (Entity entity in _entities)
 
 模块不使用 `PlayerPrefs`、`EditorPrefs`、`SessionState`、registry key、environment variable、scene、Prefab 或 ScriptableObject setting。磁盘上没有需要清理的 module-owned 内容。Fixed-point snapshot 只暴露 raw value；random checkpoint 暴露四个 state word；持久化由所属层处理。
 
-## 故障排查
+## 诊断与限制
 
 | 现象 | 可能原因 | 解决方法 |
 | --- | --- | --- |
@@ -670,7 +644,7 @@ foreach (Entity entity in _entities)
 | `16 / 9` 产生 `1` | 定点转换前先做了 integer division | 先转换至少一个 operand：`FPInt64.FromInt(16) / 9` |
 | `RAW_ONE` 当作 `FPInt64`，或 `One` 当作 `long` | 混淆 raw 与 typed constant | `RAW_ONE` 是 `long`；`One` 是 `FPInt64` |
 
-## 验证
+## 验证（Validation）
 
 ### Unity Editor
 
@@ -712,7 +686,7 @@ foreach (Entity entity in _entities)
 
 Release claim 应明确写出已验证的具体 platform、runtime、test corpus、raw contract 与 performance budget。
 
-## 查找表内存所有权
+## 所有权与生命周期
 
 当前 checkout 长期保留一个 process-global、含 32 个元素的固定 `long[]` CORDIC atan table。`FPMath.GetMemorySnapshot()` 在不公开或复制 table data 的前提下，报告精确 element count 与推导得到的 element-payload byte count（`Length * sizeof(long)`）。payload bytes 不包含 managed array header、长度字段、对齐、runtime bookkeeping 与 allocator overhead。
 

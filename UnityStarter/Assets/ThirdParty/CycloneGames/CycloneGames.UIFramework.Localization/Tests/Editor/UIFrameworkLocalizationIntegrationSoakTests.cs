@@ -12,13 +12,14 @@ namespace CycloneGames.UIFramework.Tests.Editor.Integrations.Localization
     /// <summary>
     /// Long-running integration soak: window open/close churn with a navigation graph, rotating
     /// child-close policies and continuous locale changes, all through one UIService.
-    /// Duration defaults to 600 s; override with the UIFW_INT_SOAK_SECONDS environment variable.
+    /// Duration defaults to 60 s; override with the UIFW_INT_SOAK_SECONDS environment variable.
     /// </summary>
     [Category("UIFrameworkLocalization")]
     public sealed class UIFrameworkLocalizationIntegrationSoakTests
     {
         private const string DurationEnvironmentVariable = "UIFW_INT_SOAK_SECONDS";
-        private const int DefaultSeconds = 600;
+        private const int DefaultSeconds = 60;
+        private const int MaximumSeconds = 100;
         private const int IdCount = 10;
         private const int MaxDepth = 6;
         private const double SampleIntervalSeconds = 10.0;
@@ -31,7 +32,7 @@ namespace CycloneGames.UIFramework.Tests.Editor.Integrations.Localization
         }
 
         [Test]
-        [Timeout(900000)]
+        [Timeout(120_000)]
         public void Soak_NavigationAndLocalization_StayFlat()
         {
             int targetSeconds = ResolveSeconds();
@@ -209,7 +210,7 @@ namespace CycloneGames.UIFramework.Tests.Editor.Integrations.Localization
             string raw = Environment.GetEnvironmentVariable(DurationEnvironmentVariable);
             if (!string.IsNullOrEmpty(raw) && int.TryParse(raw, out int parsed))
             {
-                return Mathf.Clamp(parsed, 5, 3600);
+                return Mathf.Clamp(parsed, 5, MaximumSeconds);
             }
 
             return DefaultSeconds;

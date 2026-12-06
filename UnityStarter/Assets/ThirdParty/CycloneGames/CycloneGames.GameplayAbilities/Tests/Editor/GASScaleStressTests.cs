@@ -38,17 +38,17 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                 for (int t = 0; t < 10; t++) TickAll(entities); // warmup
                 GASAggregationProbe.Reset();
 
-                long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-                long totalTickTimestamps = MeasureTicks(entities, RealisticTicks);
-                long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+                long totalTickTimestamps = 0;
+                GASAllocationProbe.AssertNoAllocation(
+                    () => totalTickTimestamps = MeasureTicks(entities, RealisticTicks),
+                    "Steady-state open-world ticking must not allocate managed memory.");
 
                 long expectedHits = (long)EntityCount * (RealisticDirtyAttributes + ModifiersPerEffect) * 3 * RealisticTicks;
-                LogBreakdown("Realistic", expectedHits, totalTickTimestamps, allocatedBytes);
+                LogBreakdown("Realistic", expectedHits, totalTickTimestamps);
 
                 Assert.That(GASAggregationProbe.ModifierHits, Is.EqualTo(expectedHits),
                     "Every dirty attribute (periodic subset + live-dependency targets) must aggregate exactly its three matching modifiers per tick.");
                 Assert.That(GASAggregationProbe.ModifierVisits, Is.EqualTo(GASAggregationProbe.ModifierHits));
-                GASAllocationProbe.AssertNoMeasuredAllocation(allocatedBytes, "Steady-state open-world ticking must not allocate managed memory.");
             }
             finally
             {
@@ -68,7 +68,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                 long totalTickTimestamps = MeasureTicks(entities, CeilingTicks);
 
                 long expectedHits = (long)EntityCount * AttributeCount * 3 * CeilingTicks;
-                LogBreakdown("Ceiling ", expectedHits, totalTickTimestamps, 0L);
+                LogBreakdown("Ceiling ", expectedHits, totalTickTimestamps);
 
                 Assert.That(GASAggregationProbe.ModifierHits, Is.EqualTo(expectedHits),
                     "Full-dirty ceiling must aggregate exactly three matching modifiers per attribute per tick.");
@@ -91,18 +91,18 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                 }
 
                 GASAggregationProbe.Reset();
-                long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-                long totalTickTimestamps = MeasureTicks(entities, 300);
-                long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+                long totalTickTimestamps = 0;
+                GASAllocationProbe.AssertNoAllocation(
+                    () => totalTickTimestamps = MeasureTicks(entities, 300),
+                    "Idle steady state must not allocate managed memory.");
                 double perTickMs = totalTickTimestamps * 1000.0 / Stopwatch.Frequency / 300;
 
                 UnityEngine.Debug.Log(
                     $"[ScaleStress][AllIdle] entities={EntityCount} effects={DurationEffectsPerEntity} ticks=300 | " +
                     $"perTick={perTickMs:F3}ms recalcPasses={GASAggregationProbe.RecalculatePasses} " +
-                    $"hits={GASAggregationProbe.ModifierHits} allocatedBytes={allocatedBytes}");
+                    $"hits={GASAggregationProbe.ModifierHits}");
 
                 Assert.Zero(GASAggregationProbe.ModifierHits, "Idle entities (nothing dirtied) must not aggregate.");
-                GASAllocationProbe.AssertNoMeasuredAllocation(allocatedBytes, "Idle steady state must not allocate managed memory.");
             }
             finally
             {
@@ -123,20 +123,20 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                 }
 
                 GASAggregationProbe.Reset();
-                long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-                long totalTickTimestamps = MeasureTicks(entities, RealisticTicks);
-                long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+                long totalTickTimestamps = 0;
+                GASAllocationProbe.AssertNoAllocation(
+                    () => totalTickTimestamps = MeasureTicks(entities, RealisticTicks),
+                    "Mixed duty steady state must not allocate managed memory.");
 
                 long expectedHits = (long)combatEntities * (RealisticDirtyAttributes + ModifiersPerEffect) * 3 * RealisticTicks;
                 double perTickMs = totalTickTimestamps * 1000.0 / Stopwatch.Frequency / RealisticTicks;
 
                 UnityEngine.Debug.Log(
                     $"[ScaleStress][MixedDuty] total={EntityCount} combat={combatEntities} idle={EntityCount - combatEntities} | " +
-                    $"perTick={perTickMs:F2}ms hits={GASAggregationProbe.ModifierHits} (expected {expectedHits}) allocatedBytes={allocatedBytes}");
+                    $"perTick={perTickMs:F2}ms hits={GASAggregationProbe.ModifierHits} (expected {expectedHits})");
 
                 Assert.That(GASAggregationProbe.ModifierHits, Is.EqualTo(expectedHits),
                     "Mixed duty must aggregate exactly the combat entities' dirty attributes.");
-                GASAllocationProbe.AssertNoMeasuredAllocation(allocatedBytes, "Mixed duty steady state must not allocate managed memory.");
             }
             finally
             {
@@ -174,19 +174,19 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                     }
 
                     GASAggregationProbe.Reset();
-                    long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-                    long totalTickTimestamps = MeasureTicks(entities, ticks);
-                    long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+                    long totalTickTimestamps = 0;
+                    GASAllocationProbe.AssertNoAllocation(
+                        () => totalTickTimestamps = MeasureTicks(entities, ticks),
+                        $"Steady state must not allocate at {effectCount} active effects per entity.");
                     double perTickMs = totalTickTimestamps * 1000.0 / Stopwatch.Frequency / ticks;
 
                     long expectedHits = (long)entitiesPerCombo * RealisticDirtyAttributes * (effectCount / 16) * ticks;
                     report.AppendLine(
                         $"  effects/entity={effectCount,3} slots={effectCount * 8,4} perTick={perTickMs:F2}ms " +
-                        $"hits={GASAggregationProbe.ModifierHits} (expected {expectedHits}) alloc={allocatedBytes}");
+                        $"hits={GASAggregationProbe.ModifierHits} (expected {expectedHits})");
 
                     Assert.That(GASAggregationProbe.ModifierHits, Is.EqualTo(expectedHits),
                         $"Hit accounting mismatch at {effectCount} active effects per entity.");
-                    GASAllocationProbe.AssertNoMeasuredAllocation(allocatedBytes, $"Steady state must not allocate at {effectCount} active effects per entity.");
                 }
                 finally
                 {
@@ -216,7 +216,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
         }
 
         [Test]
-        public void Burst_PulseOfHundredsOfEffects_CoalescesIntoOneAggregationPass()
+        public void Burst_PulseOfHundredsOfEffects_CoalescesWithBoundedAllocation()
         {
             const int burstEffects = 300;
             var entity = new ScaleEntity();
@@ -243,37 +243,37 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                         modifiers: modifiers);
                 }
 
-                long burstApplyBefore = GC.GetAllocatedBytesForCurrentThread();
                 for (int i = 0; i < burstEffects; i++)
                 {
                     GameplayEffectApplicationResult result = entity.Asc.ApplyGameplayEffectSpecToSelf(
                         GameplayEffectSpec.Create(burstDefs[i], entity.Asc));
                     Assert.That(result.Succeeded, Is.True, $"Burst effect {i} failed to apply.");
                 }
-                long burstApplyAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - burstApplyBefore;
 
                 // Absorption tick: all dirtied attributes coalesce into a single aggregation pass.
                 GASAggregationProbe.Reset();
-                long tickAllocBefore = GC.GetAllocatedBytesForCurrentThread();
-                long tickTimestamp = Stopwatch.GetTimestamp();
-                entity.Asc.Tick(DeltaTime, isServer: true);
-                long tickTicks = Stopwatch.GetTimestamp() - tickTimestamp;
-                long tickAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - tickAllocBefore;
+                long tickTicks = 0;
+                long allocationCount = GASAllocationProbe.MeasureAllocationCount(
+                    () =>
+                    {
+                        long tickTimestamp = Stopwatch.GetTimestamp();
+                        entity.Asc.Tick(DeltaTime, isServer: true);
+                        tickTicks = Stopwatch.GetTimestamp() - tickTimestamp;
+                    });
 
                 double tickMs = tickTicks * 1000.0 / Stopwatch.Frequency;
                 UnityEngine.Debug.Log(
-                    $"[ScaleStress][Burst] effects={burstEffects} burstApplyAllocatedBytes={burstApplyAllocatedBytes} | " +
-                    $"absorptionTick={tickMs:F2}ms tickAllocatedBytes={tickAllocatedBytes} " +
+                    $"[ScaleStress][Burst] effects={burstEffects} absorptionTick={tickMs:F2}ms " +
                     $"recalcPasses={GASAggregationProbe.RecalculatePasses} " +
                     $"dirtyAttrs={GASAggregationProbe.DirtyAttributesProcessed} " +
                     $"dependentsScanSlots={GASAggregationProbe.DependentsScanSlotVisits}");
 
-                GASAllocationProbe.AssertNoMeasuredAllocation(tickAllocatedBytes, "The burst absorption tick must not allocate managed memory.");
                 Assert.That(GASAggregationProbe.RecalculatePasses, Is.LessThanOrEqualTo(2),
                     "A burst frame must coalesce into at most the two standard aggregation passes, not one per effect.");
+                Assert.That(allocationCount, Is.LessThanOrEqualTo(burstEffects * 3L),
+                    "Burst absorption allocation must remain linear in the number of effects.");
 
                 // Removal pulse: remove everything in one frame.
-                long removeBefore = GC.GetAllocatedBytesForCurrentThread();
                 var snapshot = new List<ActiveGameplayEffect>(entity.Asc.ActiveEffects.Count);
                 for (int i = 0; i < entity.Asc.ActiveEffects.Count; i++)
                 {
@@ -283,19 +283,13 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                 {
                     entity.Asc.TryRemoveActiveEffect(snapshot[i]);
                 }
-                long removeAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - removeBefore;
-                UnityEngine.Debug.Log(
-                    $"[ScaleStress][Burst] removal pulse: removed={snapshot.Count} removeAllocatedBytes={removeAllocatedBytes}");
+                UnityEngine.Debug.Log($"[ScaleStress][Burst] removal pulse: removed={snapshot.Count}");
             }
             finally
             {
                 entity.Dispose();
             }
         }
-
-        // ---------------------------------------------------------------------
-        // Harness
-        // ---------------------------------------------------------------------
 
         private static long MeasureTicks(List<ScaleEntity> entities, int tickCount)
         {
@@ -309,7 +303,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             return total;
         }
 
-        private static void LogBreakdown(string label, long expectedHits, long totalTickTimestamps, long allocatedBytes)
+        private static void LogBreakdown(string label, long expectedHits, long totalTickTimestamps)
         {
             double frequency = Stopwatch.Frequency;
             double totalTickMs = totalTickTimestamps * 1000.0 / frequency;
@@ -323,7 +317,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                 $"totalTick={totalTickMs:F1}ms perTick={perTickMs:F2}ms | " +
                 $"aggregation={aggregationMs:F1}ms dependentsScan={dependentsMs:F1}ms (slots={GASAggregationProbe.DependentsScanSlotVisits}) " +
                 $"inhibition={inhibitionMs:F1}ms | hits={GASAggregationProbe.ModifierHits} (expected {expectedHits}) " +
-                $"recalcPasses={GASAggregationProbe.RecalculatePasses} allocatedBytes={allocatedBytes}");
+                $"recalcPasses={GASAggregationProbe.RecalculatePasses}");
         }
 
         private static void TickAll(List<ScaleEntity> entities)

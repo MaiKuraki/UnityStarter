@@ -1,22 +1,10 @@
 # CycloneGames.Factory
 
-[English | 简体中文](README.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 CycloneGames.Factory 为纯 C# 与 Unity 提供显式创建契约、Unity 对象终止生命周期契约和有界对象池。纯 C# 核心暴露 `IFactory` 与 `ObjectPool`，包含所有权跟踪、容量策略、诊断和确定性清理；Unity 对象创建与释放隔离在独立 adapter assembly 中；可选的 Native Collections assembly 为高数量 DOD workload 提供基于稳定句柄的密集 unmanaged pool。
 
-## 目录
-
-- [概述](#概述)
-- [架构](#架构)
-- [快速上手](#快速上手)
-- [核心概念](#核心概念)
-- [使用指南](#使用指南)
-- [进阶主题](#进阶主题)
-- [常见场景](#常见场景)
-- [性能与内存](#性能与内存)
-- [故障排查](#故障排查)
-
-## 概述
+## 特性（Features）
 
 Factory 回答一个问题：谁在什么契约下构造这个对象？CycloneGames.Factory 用小型 `IFactory` 接口和托管 `ObjectPool` 回答它。Pool 从创建到销毁拥有每个 item，跟踪 active 与 inactive 状态，执行声明的容量策略，隔离 callback 失败，并以零逐帧分配暴露诊断快照。
 
@@ -24,7 +12,7 @@ Factory 回答一个问题：谁在什么契约下构造这个对象？CycloneGa
 
 适用场景：创建策略需要注入、热路径需要有界复用、或 Unity 对象创建需要经过可验证边界。Composition root 拥有每个 factory 与 pool instance。
 
-### 主要特性
+### 契约范围
 
 - **`IFactory<TValue>` / `IFactory<TArg, TValue>`**：无参和带参构造的最小创建契约。
 - **`IUnityObjectSpawner` / `IUnityObjectLifetime`**：Unity 主线程创建与对称终止释放契约。
@@ -33,7 +21,12 @@ Factory 回答一个问题：谁在什么契约下构造这个对象？CycloneGa
 - **`MonoPrefabFactory<T>` / `MonoFastPool<T>` / `MonoObjectPool<TArg, TValue>`**：Unity 主线程 adapter，用于 prefab 实例化、带参数的 `Component` 池化，以及识别 Unity 假空的可用性判断。
 - **`NativePool<T>` / `NativeDensePool<T>` / `NativeDenseColumnPool2/3/4`**：unmanaged 密集 pool，含稳定句柄与 SoA 列流。
 
-## 架构
+## 安装（Installation）
+
+在消费包的 `package.json` 中加入 `"com.cyclone-games.factory": "1.0.0"`。
+托管池引用 `CycloneGames.Factory.Runtime`，Unity 对象引用
+`CycloneGames.Factory.Unity.Runtime`，仅在安装 Collections 时引用
+`CycloneGames.Factory.DOD.Runtime`。
 
 | 程序集 | 路径 | 用途 |
 | --- | --- | --- |
@@ -48,25 +41,9 @@ Factory 回答一个问题：谁在什么契约下构造这个对象？CycloneGa
 
 Sample asmdef 持有 `Samples/Diagnostics/FactorySamplesLog.cs`，提供标准的 `Category`、ambient `Channel` 和严格绑定的 `Create(ILogWriter logWriter)` 成员。Sample component 通过 class-local `Log` 字段缓存该 channel，不再各自构造 channel。
 
-```mermaid
-flowchart LR
-    Root["Composition Root"] --> Core["Factory Runtime\n纯 C# 契约与托管池"]
-    Root --> UnityAdapter["Unity Runtime\nInstantiate 与 Component adapter"]
-    Root --> DOD["DOD Runtime\n可选 Native Collections owner"]
-    UnityAdapter --> Core
-    DOD -. "独立可选能力" .-> Core
-
-    classDef core fill:#dbeafe,stroke:#1d4ed8,color:#111827;
-    classDef adapter fill:#fef3c7,stroke:#b45309,color:#111827;
-    classDef optional fill:#dcfce7,stroke:#15803d,color:#111827;
-    class Core core;
-    class UnityAdapter adapter;
-    class DOD optional;
-```
-
 所有者把构造与复用策略转换成 `PoolCapacitySettings` 值，pool 据此构建有界生命周期，所有者决定何时 spawn、despawn、trim 与 dispose。容量、溢出与 trim 策略都在调用处可见，绝不隐藏在隐式配置背后。
 
-## 快速上手
+## 快速开始（Quick start）
 
 在你的 asmdef 中引用 `CycloneGames.Factory.Runtime`，然后导入命名空间：
 
@@ -133,7 +110,7 @@ if (pool.TrySpawn(new ProjectileSpawn(20f), out Projectile projectile))
 
 `InitialPrewarm` 是构造期的创建预算（`-1` 为默认值，表示沿用 `SoftCapacity`）；`SoftCapacity` 是 `TrimOnDespawn` 遵循的保留目标；`HardCapacity` 限制总所有权。三者互相独立：`initialPrewarm: 0` 配合 `softCapacity: 512` 可以完全推迟实例化，同时仍然把返回的 item 保留到 512 个。
 
-## 核心概念
+## 核心概念（Core concepts）
 
 ### Factory 创建，Pool 拥有
 
@@ -185,7 +162,7 @@ stateDiagram-v2
 
 Pool 用 `ReferenceEquals` 跟踪身份，不依赖用户定义的值相等。Foreign return、duplicate return 与生命周期 callback reentrancy 都被拒绝并计数。Active iteration 可以归还当前正在访问的 item，但不能修改其他 active item。`Dispose` 幂等，即使单个 item 清理失败也会把对外状态设为 `Disposed`。
 
-## 使用指南
+## 工作流：spawn、return 与恢复（Workflow）
 
 ### Spawn、Despawn 与 Return
 
@@ -275,7 +252,7 @@ Callback 可以归还当前 item，但不能修改其他 active item。Pool 检�
 | `DespawnAll`/`Clear`/`Dispose` 中一个 item 失败 | 继续处理其余 owned item，最终以 `AggregateException` 报告 |
 | Hard capacity 耗尽 | `TrySpawn` 返回 `false`；`Spawn` 遵循 `OverflowPolicy` |
 
-## 进阶主题
+## 进阶工作流
 
 ### Unity adapter 组合
 
@@ -368,7 +345,7 @@ var pool = new ObjectPool<BulletSpawn, Bullet>(factory, capacitySettings);
 
 Container 可以在 composition root 注册这些具体对象。Pool item 和 factory method 不应访问 container。
 
-## 常见场景
+## 渐进教程
 
 ### 带参数 spawn 的投射物 pool
 
@@ -459,7 +436,7 @@ IEnumerator PrewarmOverFrames(ObjectPool<ProjectileSpawn, Projectile> pool, int 
 
 `WarmupCoroutine` 与 `DespawnAllCoroutine` 会分配 iterator state，是分帧 loading 的便利 API，不属于严格 zero-allocation 热路径。
 
-## 性能与内存
+## 性能与分配
 
 | 路径 | 时间复杂度 | 模块级分配 | 工作状态 |
 | --- | --- | --- | --- |
@@ -481,7 +458,7 @@ IEnumerator PrewarmOverFrames(ObjectPool<ProjectileSpawn, Projectile> pool, int 
 
 模块没有 static cache、全局 registry、隐藏偏好、后台线程或持久化文件。Pool 保留的 item 是由 pool instance 拥有的有界复用 cache。
 
-### 线程
+### 生命周期与线程
 
 - 托管池是 single-owner，由外部同步。
 - Unity adapter 仅限主线程。
@@ -495,7 +472,7 @@ Core 不使用反射、动态代码生成、文件系统、socket、native plugi
 
 Windows、Linux、macOS、iOS、Android、WebGL、Dedicated Server 与主机目标都需要独立 Player/AOT 证据。Editor 编译或 EditMode tests 不能认证这些目标。WebGL 是否具有线程能力取决于部署设置；无论能力如何，single-owner 契约都保持不变。
 
-## 故障排查
+## 诊断与限制
 
 | 现象 | 可能原因 | 解决方法 |
 | --- | --- | --- |
@@ -507,7 +484,7 @@ Windows、Linux、macOS、iOS、Android、WebGL、Dedicated Server 与主机目�
 | Native handle 失效 | item 已归还、pool 已 clear，或 generation 已改变 | 获取新 handle；禁止持久化 runtime handle |
 | Active iteration 抛出异常 | callback 修改了当前 item 以外的 active item | 只归还当前 item；其他修改推迟到迭代之后 |
 
-## 验证
+## 验证（Validation）
 
 通过 Unity Test Runner 运行聚焦测试：
 
@@ -523,10 +500,10 @@ Allocation gate 会先验证字节计数器本身：在 `GC.GetAllocatedBytesFor
 
 ## 参考
 
-- [Unity Collections 包](https://docs.unity3d.com/Packages/com.unity.collections@latest) —— DOD pool 支持的依赖。
+- [Unity Collections 包](https://docs.unity3d.com/Packages/com.unity.collections@latest) ： DOD pool 支持的依赖。
 - [UniTask](https://github.com/Cysharp/UniTask)
 
-## 对象池内存限制与维护
+## 所有权与维护
 
 Managed pool 实现公开 `IBoundedPoolMaintenance.TrimInactiveStep(targetInactiveCount, maxWork)`。单次调用最多检查并释放 `maxWork` 个 inactive entry，保留全部 active lease，同时继续为显式 lifecycle owner 提供原有完整 trim 行为。
 

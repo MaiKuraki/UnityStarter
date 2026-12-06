@@ -61,7 +61,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
                 Assert.That(slot.Contexts[0].BlocksLowerPriority, Is.EqualTo(blocks));
 
                 // The two-argument constructor delegates the policy to the configuration.
-                player = new InputPlayer(0, user, slot, device);
+                player = new InputPlayer(0, user, slot, InputConfigurationLimits.Default, device);
                 player.PushContext(new InputContext("M0", "C0"));
                 player.PushContext(new InputContext("M0", "C0"));
 

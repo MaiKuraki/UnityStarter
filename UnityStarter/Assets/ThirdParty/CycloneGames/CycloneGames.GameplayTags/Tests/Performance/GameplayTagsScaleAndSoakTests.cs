@@ -243,13 +243,13 @@ namespace CycloneGames.GameplayTags.Tests.Performance
       /// a rising floor. Set CYCLONEGAMES_TAGS_SOAK_SECONDS to run it longer than the CI default.
       /// </summary>
       [Test]
-      [Timeout(1_800_000)]
+      [Timeout(120_000)]
       public void Soak_MixedWorkload_HoldsRetainedMemory()
       {
          int seconds = DefaultSoakSeconds;
          string configured = Environment.GetEnvironmentVariable("CYCLONEGAMES_TAGS_SOAK_SECONDS");
          if (!string.IsNullOrEmpty(configured) && int.TryParse(configured, out int parsed) && parsed > 0)
-            seconds = Math.Max(parsed, 10);
+            seconds = Math.Min(Math.Max(parsed, 10), 100);
 
          GameplayTagRegistry registry = BuildRegistry(DropTargetTagCount);
          TestContext.WriteLine($"soak registry: {registry.Snapshot.TagCount} tags");

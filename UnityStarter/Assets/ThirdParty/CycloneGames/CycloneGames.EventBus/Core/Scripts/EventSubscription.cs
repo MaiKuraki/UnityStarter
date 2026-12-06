@@ -16,7 +16,7 @@ namespace CycloneGames.EventBus.Core
     /// Subscription handle for <see cref="EventBus{T}"/>. Holds (bus, handler, slot) instead of an
     /// unsubscribe closure so the bus can pool it: subscribe and release are allocation-free and
     /// O(1) in steady state. Single-thread-confined; a released handle may be re-bound by the pool,
-    /// so never retain one after release — call Subscribe again.
+    /// so never retain one after release: call Subscribe again.
     /// </summary>
     public sealed class EventSubscription<T> : IEventSubscription where T : struct
     {

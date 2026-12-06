@@ -27,9 +27,13 @@ Install `com.cyclone-games.gameplay-framework-factory`. Package Manager resolves
 
 Place this package, `CycloneGames.GameplayFramework`, and `CycloneGames.Factory` under the project's Assets tree. Direct asmdef references compile the integration when all three package roots are present. Remove this integration package root when Factory is not part of an Assets-based project.
 
-## Composition
+## Core Concepts
 
 Create one Factory lifetime and pass the adapter through the same explicit composition path used without a DI container:
+
+## Quick Start
+
+Runtime context: replace the default `IActorLifetime` when the application already owns Unity object creation through CycloneGames.Factory.
 
 ```csharp
 using CycloneGames.Factory.Runtime;
@@ -45,7 +49,11 @@ gameplayWorldHost.Configure(composition);
 
 A DI container registers the same concrete objects and supplies the same constructors. Neither assembly resolves a container or uses a service locator.
 
-## Ownership and Lifecycle
+## First Workflow
+
+The World calls `FactoryActorLifetime.Create` for each owned spawn and `Release` for every terminal path. The adapter forwards the same Actor instance to `IUnityObjectLifetime`; it never adds pooling or a second ownership registry.
+
+Use these ownership rules during shutdown and spawn rollback:
 
 - `GameInstance` passes the configured `IActorLifetime` to each `World`.
 - `World` becomes the sole owner of every Actor returned from `Create`.

@@ -4,7 +4,7 @@ using CycloneGames.Factory.Runtime;
 namespace CycloneGames.Factory.Samples.PureUnity
 {
     /// <summary>
-    /// Demonstrates MonoFastPool usage — lightweight, main-thread only, no lifecycle callbacks.
+    /// Demonstrates MonoFastPool usage: lightweight, main-thread only, no lifecycle callbacks.
     /// For pools with automatic OnSpawned/OnDespawned, see AdvancedObjectPoolSample (ObjectPool).
     /// </summary>
     public class GameManager_PureUnity : MonoBehaviour
@@ -40,7 +40,7 @@ namespace CycloneGames.Factory.Samples.PureUnity
                 }
 
                 // MonoFastPool does not auto-invoke IPoolable callbacks.
-                // The caller is responsible for initialization — this is by design for lightweight scenarios.
+                // The caller is responsible for initialization: this is by design for lightweight scenarios.
                 bullet.OnSpawned(new BulletData
                 {
                     InitialPosition = transform.position,

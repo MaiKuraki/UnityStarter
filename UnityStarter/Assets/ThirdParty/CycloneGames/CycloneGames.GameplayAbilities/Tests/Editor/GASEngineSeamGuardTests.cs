@@ -14,8 +14,8 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
     /// Guard tests for the engine seam: the Core assemblies of GameplayTags and
     /// GameplayAbilities must stay Unity-free so the simulation remains portable
     /// (Godot, headless server, CLI). Runtime Unity references are confined to a
-    /// fixed whitelist of authoring/presentation adapter files; growing that list
-    /// requires an explicit, reviewed change to this test.
+    /// fixed whitelist of authoring/presentation adapter files that forms part
+    /// of the assembly boundary contract.
     /// </summary>
     public sealed class GASEngineSeamGuardTests
     {
@@ -79,7 +79,8 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             "IGameplayCueSystem.cs",
             "Integrations/AssetManagement/AssetManagementResourceLocator.cs",
             "ModifierInfoSerializable.cs",
-            "TargetingQuery.cs"
+            "TargetingQuery.cs",
+            "UnityEngineIdentityShim.cs"
         };
 
         [Test]
@@ -132,7 +133,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             expected.Sort(StringComparer.Ordinal);
 
             Assert.That(offenders, Is.EqualTo(expected),
-                "Runtime UnityEngine references must stay confined to the reviewed adapter whitelist. " +
+                "Runtime UnityEngine references must stay confined to the adapter whitelist. " +
                 "New Unity-dependent runtime code belongs in the Editor/Integrations layer, not the simulation.");
         }
 

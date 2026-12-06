@@ -178,10 +178,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.IsNotEmpty(errors);
             Assert.That(errors[0], Does.Contain("power of two"));
         }
-
-        // ----------------------------------------------------------------
         // Tri-state toggles: include-in-build and alpha dilation
-        // ----------------------------------------------------------------
 
         [Test]
         public void ResolveToggle_InheritFollowsTheGlobalDefault()
@@ -253,10 +250,7 @@ namespace CycloneGames.AtlasPipeline.Tests
 
             Assert.IsFalse(pixelArt.ResolveAlphaDilation(globalDefault: true));
         }
-
-        // ----------------------------------------------------------------
         // Pixel-art smart default: dilation off, rotation off when Inherit
-        // ----------------------------------------------------------------
 
         [Test]
         public void AlphaDilation_PixelArtInheritsOff_RegardlessOfGlobalDefault()

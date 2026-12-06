@@ -109,7 +109,7 @@ namespace CycloneGames.Factory.DODBullet
             }
         }
 
-        // Batch despawn using mask — avoids per-element swap overhead
+        // Batch despawn using mask: avoids per-element swap overhead
         void HandleDespawning()
         {
             int count = _bulletPool.ActiveCount;

@@ -295,7 +295,6 @@ namespace CycloneGames.EventBus.Sample
             _context = null;
         }
 
-        // ------------------------------------------------------------------ handlers
 
         private void OnValueChanged(SampleValueChangedEvent evt) { }
         private void OnValueChangedScoped(SampleValueChangedEvent evt) { }
@@ -330,7 +329,7 @@ namespace CycloneGames.EventBus.Sample
 
     /// <summary>
     /// Subscribes and then destroys itself without unsubscribing. The debugger's destroyed-target
-    /// detection is expected to flag this row — it exists to demonstrate the leak warning.
+    /// detection is expected to flag this row: it exists to demonstrate the leak warning.
     /// </summary>
     public sealed class SampleLeakDemoSubscriber : MonoBehaviour
     {

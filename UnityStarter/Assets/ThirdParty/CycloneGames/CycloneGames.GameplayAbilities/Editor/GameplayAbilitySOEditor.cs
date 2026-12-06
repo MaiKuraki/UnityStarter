@@ -17,36 +17,29 @@ namespace CycloneGames.GameplayAbilities.Editor
         private static readonly HashSet<string> s_BasePropertyNames = new HashSet<string>();
         private static bool s_BasePropertiesInitialized;
 
-        // Basic
         private SerializedProperty abilityNameProp;
         private SerializedProperty instancingPolicyProp;
         private SerializedProperty executionPolicyProp;
         private SerializedProperty costEffectProp;
         private SerializedProperty cooldownEffectProp;
 
-        // Activation
         private SerializedProperty activateOnGrantedProp;
         private SerializedProperty triggerDataProp;
 
-        // Tags - ability identity
         private SerializedProperty abilityTagsProp;
         private SerializedProperty activationOwnedTagsProp;
 
-        // Tags - activation requirements
         private SerializedProperty activationBlockedTagsProp;
         private SerializedProperty activationRequiredTagsProp;
 
-        // Tags - interaction
         private SerializedProperty cancelWithTagProp;
         private SerializedProperty blockWithTagProp;
 
-        // Tags - source/target
         private SerializedProperty srcRequiredProp;
         private SerializedProperty srcBlockedProp;
         private SerializedProperty tgtRequiredProp;
         private SerializedProperty tgtBlockedProp;
 
-        // Foldout states
         private bool showBasic = true;
         private bool showCostCooldown = true;
         private bool showActivation = true;
@@ -193,14 +186,12 @@ namespace CycloneGames.GameplayAbilities.Editor
             EnsureStyles();
             serializedObject.Update();
 
-            // ═══ Summary ═══
             showSummary = EditorGUILayout.Foldout(showSummary, "Ability Summary", true);
             if (showSummary) DrawSummary();
 
             EditorGUILayout.Space(4);
             DrawValidationWarnings();
 
-            // ═══ Basic Definition ═══
             DrawSectionLine();
             showBasic = EditorGUILayout.Foldout(showBasic, "Basic Definition", true);
             if (showBasic)
@@ -214,7 +205,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(4);
 
-            // ═══ Cost & Cooldown ═══
             DrawSectionLine();
             showCostCooldown = EditorGUILayout.Foldout(showCostCooldown, "Cost & Cooldown", true);
             if (showCostCooldown)
@@ -227,7 +217,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(4);
 
-            // ═══ Activation ═══
             DrawSectionLine();
             showActivation = EditorGUILayout.Foldout(showActivation, "Activation", true);
             if (showActivation)
@@ -240,7 +229,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(4);
 
-            // ═══ Ability Tags ═══
             DrawSectionLine();
             showAbilityTags = EditorGUILayout.Foldout(showAbilityTags, "Ability Tags & Activation Requirements", true);
             if (showAbilityTags)
@@ -256,7 +244,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(4);
 
-            // ═══ Interaction Tags ═══
             DrawSectionLine();
             showInteractionTags = EditorGUILayout.Foldout(showInteractionTags, "Interaction Tags (Cancel/Block)", true);
             if (showInteractionTags)
@@ -269,7 +256,6 @@ namespace CycloneGames.GameplayAbilities.Editor
 
             EditorGUILayout.Space(4);
 
-            // ═══ Source/Target Tags ═══
             DrawSectionLine();
             showSourceTargetTags = EditorGUILayout.Foldout(showSourceTargetTags, "Source/Target Tag Requirements", true);
             if (showSourceTargetTags)
@@ -285,7 +271,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 EditorGUI.indentLevel--;
             }
 
-            // ═══ Derived Fields ═══
             DrawDerivedClassFields();
 
             serializedObject.ApplyModifiedProperties();
@@ -308,7 +293,6 @@ namespace CycloneGames.GameplayAbilities.Editor
             if (string.IsNullOrEmpty(name)) name = target.name;
             sb.Append("<b>").Append(name).Append("</b>");
 
-            // Instancing
             var instancing = (Runtime.EGameplayAbilityInstancingPolicy)instancingPolicyProp.enumValueIndex;
             string instLabel = instancing switch
             {
@@ -330,11 +314,9 @@ namespace CycloneGames.GameplayAbilities.Editor
             };
             sb.Append("  \u2022  ").Append(executionLabel);
 
-            // Passive
             if (activateOnGrantedProp.boolValue)
                 sb.Append("\n<color=#66DD88>Passive (Activates on Grant)</color>");
 
-            // Cost / Cooldown
             bool hasCost = costEffectProp.objectReferenceValue != null;
             bool hasCooldown = cooldownEffectProp.objectReferenceValue != null;
             if (hasCost || hasCooldown)
@@ -344,7 +326,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 if (hasCooldown) sb.Append("Cooldown: ").Append(cooldownEffectProp.objectReferenceValue.name);
             }
 
-            // Triggers
             if (triggerDataProp != null && triggerDataProp.arraySize > 0)
             {
                 sb.Append('\n').Append(triggerDataProp.arraySize).Append(" trigger(s)");
@@ -367,7 +348,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 hasWarnings = true;
             }
 
-            // Passive with cooldown is unusual
             if (!activateOnGrantedProp.hasMultipleDifferentValues &&
                 !cooldownEffectProp.hasMultipleDifferentValues &&
                 activateOnGrantedProp.boolValue &&
@@ -377,7 +357,6 @@ namespace CycloneGames.GameplayAbilities.Editor
                 hasWarnings = true;
             }
 
-            // Runtime definitions require an explicit instance owner.
             if (!instancingPolicyProp.hasMultipleDifferentValues &&
                 instancingPolicyProp.enumValueIndex == (int)Runtime.EGameplayAbilityInstancingPolicy.NonInstanced)
             {

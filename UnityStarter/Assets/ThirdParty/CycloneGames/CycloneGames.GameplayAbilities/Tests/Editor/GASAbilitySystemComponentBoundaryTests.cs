@@ -61,12 +61,23 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             Assert.That(immunityTags.Contains(tag), Is.True);
 
             int checksum = EnumerateViews(attributeSets, activeEffects, abilities, dirtyNames, dirtyValues, addedTags, removedTags, combinedTags, immunityTags, 1);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            checksum += EnumerateViews(attributeSets, activeEffects, abilities, dirtyNames, dirtyValues, addedTags, removedTags, combinedTags, immunityTags, 1_000);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            int steadyChecksum = 0;
+            GASAllocationProbe.AssertNoAllocation(
+                () => steadyChecksum = EnumerateViews(
+                    attributeSets,
+                    activeEffects,
+                    abilities,
+                    dirtyNames,
+                    dirtyValues,
+                    addedTags,
+                    removedTags,
+                    combinedTags,
+                    immunityTags,
+                    1_000),
+                "Steady state must not allocate managed memory.");
+            checksum += steadyChecksum;
 
             Assert.That(checksum, Is.GreaterThan(0));
-            GASAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
 
             asc.TryRemoveActiveEffect(effectResult.ActiveEffect);
             asc.ClearAbility(abilitySpec);
@@ -189,14 +200,15 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             Assert.That(asc.TryActivateAbility(spec), Is.True);
             asc.Tick(0f, isServer: true);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1_000; i++)
-            {
-                asc.Tick(0f, isServer: true);
-            }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            GASAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
+            GASAllocationProbe.AssertNoAllocation(
+                () =>
+                {
+                    for (int i = 0; i < 1_000; i++)
+                    {
+                        asc.Tick(0f, isServer: true);
+                    }
+                },
+                "Steady state must not allocate managed memory.");
 
             asc.ClearAbility(spec);
             asc.Dispose();
@@ -432,14 +444,15 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
 
             attributes.Resource.OnCurrentValueChanged -= rejectingObserver;
             attributes.Resource.SetCurrentValueRaw(1);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1_000; i++)
-            {
-                attributes.Resource.SetCurrentValueRaw((i & 1) == 0 ? 2 : 1);
-            }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            GASAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
+            GASAllocationProbe.AssertNoAllocation(
+                () =>
+                {
+                    for (int i = 0; i < 1_000; i++)
+                    {
+                        attributes.Resource.SetCurrentValueRaw((i & 1) == 0 ? 2 : 1);
+                    }
+                },
+                "Steady state must not allocate managed memory.");
             attributes.Resource.OnCurrentValueChanged -= laterObserver;
             asc.Dispose();
         }
@@ -653,7 +666,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                 GameplayAbilitySpec spec,
                 GameplayAbilityActivationInfo activationInfo)
             {
-                CallbackTickTask task = NewAbilityTask<CallbackTickTask>();
+                CallbackTickTask task = CreateAbilityTask<CallbackTickTask>();
                 task.Configure(() =>
                 {
                     TickCount++;

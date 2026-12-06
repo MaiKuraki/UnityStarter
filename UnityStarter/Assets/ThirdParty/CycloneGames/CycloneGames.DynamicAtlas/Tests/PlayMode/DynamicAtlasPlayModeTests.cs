@@ -102,7 +102,7 @@ namespace CycloneGames.DynamicAtlas.Tests.PlayMode
         {
             if ((SystemInfo.copyTextureSupport & CopyTextureSupport.Basic) == 0)
             {
-                Assert.Inconclusive(
+                Assert.Ignore(
                     "CopyTextureSupport.Basic is unavailable on this device; the GPU copy path cannot run.");
             }
 

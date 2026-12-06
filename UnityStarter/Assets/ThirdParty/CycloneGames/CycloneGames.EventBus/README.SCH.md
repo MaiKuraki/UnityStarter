@@ -1,48 +1,23 @@
 # CycloneGames.EventBus
 
-[English | 简体中文](README.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
-面向 Unity 与纯 C# 宿主的零分配一对多事件总线，按生产环境负载设计：同步确定性派发、显式的线程边界、有界容器、可配置的帧成本上限——在包括移动端、WebGL、主机在内的所有平台上行为一致。
+面向 Unity 与纯 C# 宿主的同步一对多事件总线，提供有序派发、显式线程边界、有界队列和可配置的 tick 预算。
 
-## 目录
+## 特性（Features）
 
-- [CycloneGames.EventBus](#cyclonegameseventbus)
-  - [目录](#目录)
-  - [为什么需要这个模块](#为什么需要这个模块)
-  - [架构](#架构)
-  - [第 1 级：最小可用总线](#第-1-级最小可用总线)
-  - [第 2 级：用 Scope 成组管理订阅](#第-2-级用-scope-成组管理订阅)
-  - [第 3 级：用 EventStream 做批量缓冲](#第-3-级用-eventstream-做批量缓冲)
-  - [第 4 级：跨线程边界](#第-4-级跨线程边界)
-  - [第 5 级：用 EventBusContext 做组合](#第-5-级用-eventbuscontext-做组合)
-  - [第 6 级：异步与响应式集成](#第-6-级异步与响应式集成)
-  - [可以依赖的语义](#可以依赖的语义)
-    - [派发期间的结构变更](#派发期间的结构变更)
-    - [错误策略](#错误策略)
-    - [重入上限](#重入上限)
-    - [线程模型速查](#线程模型速查)
-  - [容量、预算与背压](#容量预算与背压)
-  - [性能与平台说明](#性能与平台说明)
-  - [诊断与故障排查](#诊断与故障排查)
-  - [示例](#示例)
-  - [验证](#验证)
+- `EventBus<T>` 提供有序同步派发。
+- `SubscriptionScope` 统一管理订阅生命周期。
+- `EventStream<T>` 提供有界批处理。
+- `MpscEventQueue<T>` 提供跨线程入口。
+- `EventBusPump` 按预算排空多个来源。
+- 提供订阅检查、故障检查和 Editor diagnostics。
+- 可选集成 Logging、UniTask、R3 与 VitalRouter。
 
-## 为什么需要这个模块
+## 安装（Installation）
 
-解耦通知看起来很简单——一个回调列表加一个循环——但生产环境会以可预期的方式击碎简单实现：
-
-| 朴素实现的问题 | 生产环境中的代价 | 本模块的方案 |
-| --- | --- | --- |
-| `List<Action>` + `foreach` 派发 | 每次发布都有枚举器与闭包分配，移动端出现 GC 尖峰 | `EventBus<T>`：句柄池化、数组派发，发布路径 **0 字节** |
-| "处处线程安全"的总线 | 热路径上的锁或并发集合，在弱多核硬件上代价最高 | 单线程密闭总线（无锁）+ 唯一一座显式跨线程桥（`MpscEventQueue<T>`） |
-| 后台生产者的无界队列 | 消费者一旦停滞，内存无限增长直到进程死亡 | 有界容器：拒绝、计数、施加背压 |
-| 无帧成本控制 | 积压在一帧内排空，直接卡帧 | `EventBusPump` 双预算（每源 + 每帧） |
-| 订阅者抛异常 | 一个坏掉的监听者会静默阻断排在它后面的所有人 | 显式 `PublishErrorPolicy`；默认策略永不跳过任何订阅者 |
-| 派发中订阅/退订 | 视时序不同导致处理器被跳过、重复投递或崩溃 | 有文档、有测试覆盖的结构变更语义 |
-
-贯穿全部设计的原则：**热路径几乎什么都不做，其他一切都是显式的**。发布就是一次数组扫描——无锁、无分配、无日志。跨线程、批处理、调度、错误处理都是按需组合的机制，而不是无论用不用都要付费的环境行为。
-
-## 架构
+在消费包的 `package.json` 中加入 `"com.cyclone-games.event-bus": "1.0.0"`，
+再按宿主引用需要的 assembly：
 
 | 程序集 | 路径 | 职责 |
 | --- | --- | --- |
@@ -70,9 +45,10 @@ flowchart LR
     end
 ```
 
-保证可移植性的依赖规则：**Core 只依赖 BCL**——无引擎 API、无 `unsafe`、无反射、无动态代码生成。非 Unity 宿主（headless 服务器、CLI 工具、其他引擎）可以原样使用 Core，只需用自己的 tick 驱动替换两个 `MonoBehaviour` 适配器。
+Core 只依赖 BCL，不使用引擎 API、`unsafe`、反射或动态代码生成。非 Unity
+宿主可以原样使用 Core，并用自己的 tick 驱动替换两个 `MonoBehaviour` adapter。
 
-## 第 1 级：最小可用总线
+## 快速开始（Quick start）
 
 事件就是普通的 struct。不需要接口、基类或特性：
 
@@ -103,13 +79,10 @@ subscription.Dispose(); // 幂等。O(1) 退订。
 static void OnValueChanged(ValueChangedEvent evt) { /* 同步执行 */ }
 ```
 
-即使在这个最小级别，你也已经获得：
+总线在发布线程按订阅顺序同步派发。预热后，分配测试显示 `Publish` 不分配。
+每次发布的成本为 `O(订阅数)`，每个处理器一次间接调用。
 
-- **同步、有序派发**——处理器按订阅顺序在发布线程上执行。无队列、无异步完成、无重排。
-- **零分配**——预热之后 `Publish` 不分配任何内存。
-- **确定性成本**——每次发布 `O(订阅数)`，每个处理器一次间接调用。可以逐帧 profiling。
-
-## 第 2 级：用 Scope 成组管理订阅
+## 工作流：用 Scope 成组管理订阅（Workflow）
 
 真实系统会订阅多个事件，并且必须在关闭时全部释放。Scope 收集句柄并按相反顺序统一释放：
 
@@ -136,11 +109,12 @@ public sealed class PanelController : MonoBehaviour
 }
 ```
 
-显式 Scope——而不是弱引用——是本模块对"陈旧订阅者"的答案。弱事件模式会把泄漏问题换成非确定性投递和额外 GC 压力；Scope 让释放时机成为代码中可见的设计决定。
+`SubscriptionScope` 让释放时机显式可见，并避免陈旧订阅者。把 Scope 绑定到
+owner 的生命周期，dispose 时统一释放全部订阅。
 
-## 第 3 级：用 EventStream 做批量缓冲
+## 工作流：用 EventStream 批量缓冲
 
-当一个系统每帧产生大量事件时，逐个立即发布会让派发成本和顺序变成隐式的——与帧内其他工作交织在一起。`EventStream<T>` 把"一帧内散落的 N 次发布"变成"写 N 次，冲洗一次"：
+当一个系统每帧产生大量事件时，逐个立即发布会让派发成本和顺序变成隐式的：与帧内其他工作交织在一起。`EventStream<T>` 把"一帧内散落的 N 次发布"变成"写 N 次，冲洗一次"：
 
 ```csharp
 var stream = new EventStream<ValueChangedEvent>(capacity: 512);
@@ -154,15 +128,12 @@ stream.TryWrite(new ValueChangedEvent { Id = 7, NewValue = 0.5f });
 pump.Drain(maxEventsPerTarget: 256, maxEventsPerTick: 2048);
 ```
 
-换来的性质：
+`EventStream<T>` 让 flush 时机显式且可复现。`FlushTo(bus, budget)` 可以把大批量
+分摊到多帧。容量在构造时固定，写满时拒绝写入并计入 `RejectedCount`。
 
-- **显式的派发时机**——冲洗点是一个决定，可复现、可 profiling。
-- **帧成本上限**——`FlushTo(bus, budget)` 可以把大批量摊到多帧。
-- **有界内存**——容量构造时固定。写满时拒绝写入并计入 `RejectedCount`；永不增长。
+## 工作流：跨线程边界
 
-## 第 4 级：跨线程边界
-
-总线按设计是单线程密闭的——这正是它能无锁的原因。后台工作（网络、加载、任务完成回调）通过 `MpscEventQueue<T>` 进入，这是一座有界、无锁的多生产者/单消费者环：
+总线按设计是单线程密闭的：这正是它能无锁的原因。后台工作（网络、加载、任务完成回调）通过 `MpscEventQueue<T>` 进入，这是一座有界、无锁的多生产者/单消费者环：
 
 ```csharp
 var queue = new MpscEventQueue<AssetLoadedEvent>(capacity: 1024);
@@ -195,12 +166,12 @@ sequenceDiagram
 三条规则保证安全：
 
 1. **只有属主线程接触总线。** 队列就是线程边界的全部。
-2. **`TryEnqueue` 返回 `false` 是背压，不是丢失。** 事件仍在你手里：重试、丢弃或自行计数。`RejectedCount` 持续上升说明消费者跟不上——加大容量或排空预算。
+2. **`TryEnqueue` 返回 `false` 是背压，不是丢失。** 事件仍在你手里：重试、丢弃或自行计数。`RejectedCount` 持续上升说明消费者跟不上：加大容量或排空预算。
 3. **关闭顺序**：先 `Close()` 入口 → 生产者观察到 `false` 后停止 → 在属主线程排空（或 `Clear()`）剩余事件。关闭后已入队的事件仍可排空。
 
-必须在其他线程释放订阅的回调（例如线程池线程上触发的取消），使用 `bus.ScheduleRemoval(handle)`——总线上唯一线程安全的成员。移除会在属主线程的下一个入口点生效。
+必须在其他线程释放订阅的回调（例如线程池线程上触发的取消），使用 `bus.ScheduleRemoval(handle)`：总线上唯一线程安全的成员。移除会在属主线程的下一个入口点生效。
 
-## 第 5 级：用 EventBusContext 做组合
+## 工作流：用 EventBusContext 组合
 
 一个应用拥有很多总线。`EventBusContext` 是组合根门面：总线、命令发布器、根 Scope 的统一入口，带显式销毁顺序（订阅 → 子 Scope → 拥有的总线 → 命令后端）：
 
@@ -223,11 +194,11 @@ context.RootScope.Add(bus, handler);
 | `RegisterOwnedBus<T>` | 所有权转移给 Context。 |
 | `GetOrCreateBus<T>` | 由 Context 创建并拥有。 |
 
-模块刻意不提供进程级单例。对完全没有组合根的代码，`EventBusGlobal<T>` 提供按类型的静态持有者——同时带有服务定位器通常的代价（依赖隐式化、测试必须重置状态）。有组合根的地方优先使用 Context 或构造函数注入。
+模块刻意不提供进程级单例。对完全没有组合根的代码，`EventBusGlobal<T>` 提供按类型的静态持有者：同时带有服务定位器通常的代价（依赖隐式化、测试必须重置状态）。有组合根的地方优先使用 Context 或构造函数注入。
 
 命令端口（`ICommandPublisher`）覆盖"定向、单处理器"的命令场景，与一对多通知互补。内置 `InProcessCommandPublisher` 是零依赖实现；其他后端（例如 VitalRouter 适配器）通过 `EventBusBuilder.WithCommandPublisherFactory` 注入，因此 Core 永不引用任何集成程序集。
 
-## 第 6 级：异步与响应式集成
+## 可选集成
 
 可选，仅在安装对应包时编译：
 
@@ -241,7 +212,7 @@ Observable<ValueChangedEvent> observable = bus.ToObservable();
 
 集成类型只出现在各自的程序集中；Core 不依赖 UniTask、R3、VitalRouter 或任何日志库。日志走窄端口 `IEventBusLogSink`（默认 `NullEventBusLogSink`：冷路径一次 `IsEnabled` 调用，派发路径零成本）。
 
-## 可以依赖的语义
+## 核心概念（Core concepts）
 
 ### 派发期间的结构变更
 
@@ -266,7 +237,7 @@ Observable<ValueChangedEvent> observable = bus.ToObservable();
 
 ### 重入上限
 
-`MaxDispatchDepth`（默认 64）为递归发布设界——处理器发布的事件又回到自身。无界链只可能以栈溢出告终，而栈溢出在任何平台上都无法恢复。被拒绝的发布计入 `DroppedReentrantCount` 并以 `Warning` 记录日志；该计数上升意味着存在需要打断的发布环，而不是应该盲目调高的上限。
+`MaxDispatchDepth`（默认 64）为递归发布设界：处理器发布的事件又回到自身。无界链只可能以栈溢出告终，而栈溢出在任何平台上都无法恢复。被拒绝的发布计入 `DroppedReentrantCount` 并以 `Warning` 记录日志；该计数上升意味着存在需要打断的发布环，而不是应该盲目调高的上限。
 
 ### 线程模型速查
 
@@ -274,7 +245,7 @@ Observable<ValueChangedEvent> observable = bus.ToObservable();
 | --- | --- |
 | `EventBus<T>`、`EventStream<T>`、`EventBusPump`、`EventBusContext`、`SubscriptionScope` | 单线程密闭（属主线程） |
 | `MpscEventQueue<T>` | `TryEnqueue`/`Close` 任意线程；`TryDequeue`/`FlushTo`/`Clear` 仅属主线程 |
-| `EventBus<T>.ScheduleRemoval` | 任意线程——总线唯一的跨线程成员 |
+| `EventBus<T>.ScheduleRemoval` | 任意线程：总线唯一的跨线程成员 |
 
 同步原语仅限 `Interlocked` 与 `Volatile`。派发路径无锁、无自旋、不创建线程。
 
@@ -282,13 +253,13 @@ Observable<ValueChangedEvent> observable = bus.ToObservable();
 
 模块内的一切都是**有界的、构造时定容的**。这就是长期运行稳定性的答案：没有任何结构随运行时间增长，因此内存与帧成本在进程生命周期内保持平稳。
 
-- **总线**用 `initialCapacity` 按稳态订阅数定容；用 `PeakSubscriptionCount` 实测校准。后备数组只增不减——一次性峰值之后用 `Clear()` 或重建总线。
+- **总线**用 `initialCapacity` 按稳态订阅数定容；用 `PeakSubscriptionCount` 实测校准。后备数组只增不减：一次性峰值之后用 `Clear()` 或重建总线。
 - **Stream 和 Ring 按最坏的一帧定容**，而不是平均帧。容器满了会拒绝并计数（`RejectedCount`），而不是分配。
-- **帧上界**用泵的双预算控制：每源预算（公平性——一个被打满的源不能饿死邻居）与每帧预算（真正的帧成本上限）。两者在 `EventBusPumpMonoBehaviour` 上都可在运行时调整，因此针对低配设备无需改代码即可调低。
-- **拒绝 ≠ 丢失。** `RejectedCount` 是被拒绝的写入（调用方可重试——正常背压）；`DroppedCount` 是确认的丢失（已进入容器、被 `Clear` 丢弃未读）。两者分开，离线排查才有可能。
+- **帧上界**用泵的双预算控制：每源预算（公平性：一个被打满的源不能饿死邻居）与每帧预算（每帧成本上限）。两者在 `EventBusPumpMonoBehaviour` 上都可在运行时调整，因此针对低配设备无需改代码即可调低。
+- **拒绝 ≠ 丢失。** `RejectedCount` 是被拒绝的写入（调用方可重试：正常背压）；`DroppedCount` 是确认的丢失（已进入容器、被 `Clear` 丢弃未读）。两者分开，离线排查才有可能。
 - **容器计数器要送进面板。** 总线计数器对背压是盲的，因此把你关心的容器用 `context.RegisterContainer(队列|Stream|发布器)` 注册进去。它们的 `Pending` / `Rejected` / `Dropped` 随即出现在调试器的 **Containers** 标签页，并聚合进 Summary 的 **Backpressure** 分区。注册是借用引用：context 从不会 dispose 容器。
 
-对高频事件，优先减少发布（在源头做变更检测或限频）或通过 Stream 批量冲洗。合并（latest-value-wins）刻意不内置——哪个值存活是产品决策，由调用方拥有。
+对高频事件，优先减少发布（在源头做变更检测或限频）或通过 Stream 批量冲洗。合并（latest-value-wins）刻意不内置：哪个值存活是产品决策，由调用方拥有。
 
 ## 性能与平台说明
 
@@ -308,7 +279,7 @@ Observable<ValueChangedEvent> observable = bus.ToObservable();
 - **AOT / IL2CPP / 裁剪安全**：无反射、无动态代码生成、无 `unsafe`、无 P/Invoke。
 - **WebGL**：线程原语在单线程目标上编译为空操作；环退化为普通 FIFO，行为不变。
 - **移动端 / ARM64**：环位置与争用计数器按 128 字节填充，同时覆盖 64 字节与 128 字节缓存行架构。
-- **内存卫生**：压缩清理陈旧委托、含引用的已消费环槽被清零、句柄池有上界——已销毁的监听者不会被模块钉活。
+- **内存卫生**：压缩清理陈旧委托、含引用的已消费环槽被清零、句柄池有上界：已销毁的监听者不会被模块钉活。
 
 ## 诊断与故障排查
 
@@ -324,15 +295,15 @@ Observable<ValueChangedEvent> observable = bus.ToObservable();
 
 窗口默认打开 **Issues** 标签页：按严重度排序的总览（严重度 / 类别 / 主体 / 定位 / 数值 / Δ / 修复 / 趋势），一屏回答*哪个事件、在哪里、为什么、怎么修*。每行可点击跳到所属 bus（自动展开）或容器；每个 bus/容器保留最近 32 次快照的迷你趋势条。订阅者异常在此直接透出异常类型、消息与肇事 handler，无需再跳 Console。
 
-最近一次订阅者异常由第三个冷路径端口 `IEventBusFaultInspection`（`TryGetLastFault` → `Count`、`ExceptionTypeName`、截断至 256 字符的 `Message`、`SubscriberName`、`DeclaringTypeName`）暴露。它读取委托元数据，故 `SubscriberName`/`DeclaringTypeName` 在 Player 构建中可能被裁剪——与 `IEventBusSubscriberInspection` 同为编辑器工具契约。
+最近一次订阅者异常由第三个冷路径端口 `IEventBusFaultInspection`（`TryGetLastFault` → `Count`、`ExceptionTypeName`、截断至 256 字符的 `Message`、`SubscriberName`、`DeclaringTypeName`）暴露。它读取委托元数据，故 `SubscriberName`/`DeclaringTypeName` 在 Player 构建中可能被裁剪：与 `IEventBusSubscriberInspection` 同为编辑器工具契约。
 
-容器背压是另一个更窄的端口（`IEventBusContainerDiagnostics`）：`MpscEventQueue<T>`、`EventStream<T>`、`InProcessCommandPublisher` 与 `EventBusPump` 各自暴露 `GetContainerSnapshot()`。用 `context.RegisterContainer(...)` 注册后，调试器的 **Containers** 标签页逐行列出，Summary 标签页聚合 Pending / Rejected / Dropped。队列被写满、Stream 拒绝写入、或泵的某个源积压，都会在这里最先暴露——总线计数器看不见这些。
+容器背压是另一个更窄的端口（`IEventBusContainerDiagnostics`）：`MpscEventQueue<T>`、`EventStream<T>`、`InProcessCommandPublisher` 与 `EventBusPump` 各自暴露 `GetContainerSnapshot()`。用 `context.RegisterContainer(...)` 注册后，调试器的 **Containers** 标签页逐行列出，Summary 标签页聚合 Pending / Rejected / Dropped。队列被写满、Stream 拒绝写入、或泵的某个源积压，都会在这里最先暴露：总线计数器看不见这些。
 
-**泄漏定位工作流**：调试器出现红色 `Dead N` pill 或错误横幅，意味着有订阅者比它的 target 活得久。展开对应 bus 行——每个 `DESTROYED` 行都给出处理方法名、声明类型与已销毁 target 的类型，用一次 IDE 全局搜索即可定位到那条 `Subscribe` 调用。修复方式是结构性的而不是加判空：把订阅绑定到生命周期（`EventBusScopeMonoBehaviour` 或 `SubscriptionScope`），让销毁时自动释放。
+**泄漏定位工作流**：调试器出现红色 `Dead N` pill 或错误横幅，意味着有订阅者比它的 target 活得久。展开对应 bus 行：每个 `DESTROYED` 行都给出处理方法名、声明类型与已销毁 target 的类型，用一次 IDE 全局搜索即可定位到那条 `Subscribe` 调用。修复方式是结构性的而不是加判空：把订阅绑定到生命周期（`EventBusScopeMonoBehaviour` 或 `SubscriptionScope`），让销毁时自动释放。
 
 | 症状 | 可能原因 | 处理 |
 | --- | --- | --- |
-| 调试器出现 `DESTROYED` 行 / "destroyed subscriber targets" 警告 | 订阅者的 target 已销毁但未退订。委托会钉住其整个对象图（真实泄漏，内存受限设备上最严重），且仍会被调用——若 handler 访问 Unity API 则每次发布付一次异常成本 | 按行内显示的方法名、声明类型、target 类型全局搜索对应的 `Subscribe` 调用，然后改用 `EventBusScopeMonoBehaviour`、`SubscriptionScope`，或在 `OnDestroy` 中显式 `Dispose` |
+| 调试器出现 `DESTROYED` 行 / "destroyed subscriber targets" 警告 | 订阅者的 target 已销毁但未退订。委托会钉住其整个对象图（真实泄漏，内存受限设备上最严重），且仍会被调用：若 handler 访问 Unity API 则每次发布付一次异常成本 | 按行内显示的方法名、声明类型、target 类型全局搜索对应的 `Subscribe` 调用，然后改用 `EventBusScopeMonoBehaviour`、`SubscriptionScope`，或在 `OnDestroy` 中显式 `Dispose` |
 | 处理器不触发 | 在派发轮中订阅，或发布到了另一个总线实例 | 轮中订阅下一轮生效；检查实例 |
 | `DroppedReentrantCount` 上升 | 处理器在环中发布自己的事件类型 | 打断环或拆分事件类型 |
 | `Compact`/`Clear` 抛 `InvalidOperationException` | 在处理器内调用 | 派发中这些操作会自动推迟；请在派发外调用 |
@@ -342,7 +313,7 @@ Observable<ValueChangedEvent> observable = bus.ToObservable();
 
 ## 示例
 
-`Samples/` 目录内置了一个 Demo。把 `EventBusSampleBootstrap` 组件挂到场景中任意 GameObject 上并进入 Play 模式：它会构建 `EventBusContext` 并通过每种容器驱动真实流量——直接发布、批量 `EventStream`、后台线程 `MpscEventQueue`，外加可选的故障注入（会抛异常的订阅者、订阅抖动、销毁未退订的泄漏目标、触发深度上限的递归发布链），让调试窗口的每个计数器都有真实数据可看。它还会注册所有容器，并故意灌满一个偏小的 Stream，使调试器的 **Containers** 标签页里 `Rejected`（被拒绝的写入）与 `Dropped`（缓冲区事件被丢弃未读）双双上升——这正是总线计数器无法提供的背压视图。Editor 桥接会自动注册 context；打开 `Tools/CycloneGames/EventBus/Debugger` 后按 Play 即可。流量速率与故障注入均可在 Inspector 调整。删除 `Samples` 文件夹即可完全移除。
+`Samples/` 目录内置了一个 Demo。把 `EventBusSampleBootstrap` 组件挂到场景中任意 GameObject 上并进入 Play 模式：它会构建 `EventBusContext` 并通过每种容器驱动真实流量：直接发布、批量 `EventStream`、后台线程 `MpscEventQueue`，外加可选的故障注入（会抛异常的订阅者、订阅抖动、销毁未退订的泄漏目标、触发深度上限的递归发布链），让调试窗口的每个计数器都有真实数据可看。它还会注册所有容器，并故意灌满一个偏小的 Stream，使调试器的 **Containers** 标签页里 `Rejected`（被拒绝的写入）与 `Dropped`（缓冲区事件被丢弃未读）双双上升：这正是总线计数器无法提供的背压视图。Editor 桥接会自动注册 context；打开 `Tools/CycloneGames/EventBus/Debugger` 后按 Play 即可。流量速率与故障注入均可在 Inspector 调整。删除 `Samples` 文件夹即可完全移除。
 
 ## 验证
 

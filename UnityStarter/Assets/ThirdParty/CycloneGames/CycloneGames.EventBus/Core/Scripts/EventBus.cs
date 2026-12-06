@@ -190,7 +190,7 @@ namespace CycloneGames.EventBus.Core
             // loop's count snapshot would let a mid-round subscribe fire in that same round. The
             // reclaimed slot comes off the free list, so reuse is O(1) and independent of the live
             // subscriber count. (The cost model that matters: a first-fit scan here would be
-            // O(first dead slot), which after a compaction is O(live) — the holes sit at the tail.)
+            // O(first dead slot), which after a compaction is O(live): the holes sit at the tail.)
             DrainPendingRemovals();
             if (_dispatchDepth == 0 && _freeCount > 0)
             {
@@ -419,7 +419,7 @@ namespace CycloneGames.EventBus.Core
         }
 
         /// <summary>
-        /// Thread-safe deferred unsubscribe — the only sanctioned way to release a subscription
+        /// Thread-safe deferred unsubscribe: the only sanctioned way to release a subscription
         /// from a non-owner thread. The removal is applied on the owner thread at the next
         /// <see cref="Publish"/>, <see cref="Subscribe"/>, <see cref="Clear"/> or Dispose.
         /// </summary>
@@ -544,7 +544,7 @@ namespace CycloneGames.EventBus.Core
             }
 
             // Ceiling scales with capacity inside fixed bounds. A bus sized for N subscribers may
-            // retain up to N handles — exactly the churn amplitude it can be asked to recycle;
+            // retain up to N handles: exactly the churn amplitude it can be asked to recycle;
             // beyond the hard cap a surplus handle is left to the collector rather than pinning
             // memory. See HandlePoolMaxLimit for the absolute bound and its size.
             int limit = _handlers.Length < HandlePoolMinLimit ? HandlePoolMinLimit : _handlers.Length;

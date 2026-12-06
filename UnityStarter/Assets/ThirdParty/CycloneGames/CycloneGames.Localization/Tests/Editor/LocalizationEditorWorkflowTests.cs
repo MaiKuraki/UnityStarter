@@ -8,6 +8,7 @@ using CycloneGames.Localization.Runtime;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace CycloneGames.Localization.Tests.Editor
@@ -467,6 +468,11 @@ namespace CycloneGames.Localization.Tests.Editor
         [Test]
         public void ConfiguredTableAssetsOpenTheirWorkspace()
         {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            {
+                Assert.Ignore("Editor window creation requires an initialized graphics device.");
+            }
+
             var stringTable = ScriptableObject.CreateInstance<StringTable>();
             var metadata = ScriptableObject.CreateInstance<StringTableMetadata>();
             try

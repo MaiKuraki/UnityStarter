@@ -181,10 +181,8 @@ namespace CycloneGames.GameplayTags.Unity.Editor
                 List<TreeViewItem> flatItems = new(snapshot.TagCount + 1) { noneItem };
                 var itemByIndex = new Dictionary<int, TreeViewItem>(snapshot.TagCount);
 
-                // Runtime indices ascend with parents before descendants and the snapshot already stores
-                // the parent chain as a compressed row, so the tree builds in one pass. The previous
-                // implementation split and re-interpolated every tag name to rediscover that hierarchy -
-                // O(N*depth) string allocations on every popup open for information the snapshot holds.
+                // Runtime indices are ordered parent before child, and the snapshot stores the parent
+                // chain, so the tree builds in one pass without re-parsing every tag name.
                 for (int runtimeIndex = 1; runtimeIndex < snapshot.TotalTagCount; runtimeIndex++)
                 {
                     string name = snapshot.GetName(runtimeIndex);

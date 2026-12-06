@@ -938,6 +938,12 @@ namespace CycloneGames.DataTable.Tests.Editor.Tools.Luban
         [Test]
         public void ReadOnlyPresentation_InheritsLabelChromeAndBoundedTextBehavior()
         {
+            if (Application.isBatchMode)
+            {
+                Assert.Ignore(
+                    "EditorStyles requires an initialized interactive Editor skin.");
+            }
+
             GUIStyle pathStyle = DataTableLubanInspectorUi.GetReadOnlyPathStyleForTests();
             GUIStyle outputStyle = DataTableLubanInspectorUi.GetReadOnlyOutputStyleForTests();
 

@@ -49,14 +49,17 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
 
             GASAggregationProbe.Reset();
             var tickTimestamps = new long[MeasuredTicks];
-            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-            for (int t = 0; t < MeasuredTicks; t++)
-            {
-                long start = Stopwatch.GetTimestamp();
-                TickAll(characters);
-                tickTimestamps[t] = Stopwatch.GetTimestamp() - start;
-            }
-            long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+            GASAllocationProbe.AssertNoAllocation(
+                () =>
+                {
+                    for (int t = 0; t < MeasuredTicks; t++)
+                    {
+                        long start = Stopwatch.GetTimestamp();
+                        TickAll(characters);
+                        tickTimestamps[t] = Stopwatch.GetTimestamp() - start;
+                    }
+                },
+                "Full-load dirty-attribute aggregation must not allocate managed memory.");
 
             Array.Sort(tickTimestamps);
             long medianTickTicks = tickTimestamps[MeasuredTicks / 2];
@@ -87,8 +90,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                 $"recalcPasses={GASAggregationProbe.RecalculatePasses} dirtyAttrs={GASAggregationProbe.DirtyAttributesProcessed} " +
                 $"effectsSkipped={GASAggregationProbe.EffectsSkippedPeriodicOrInhibited} | " +
                 $"modifierVisits={GASAggregationProbe.ModifierVisits} hits={GASAggregationProbe.ModifierHits} " +
-                $"wasted={wastedVisits} wasteRatio={wasteRatio:P1} | " +
-                $"allocatedBytes={allocatedBytes}");
+                $"wasted={wastedVisits} wasteRatio={wasteRatio:P1}");
 
             // Correctness invariant: independently derived fixed-point expectations.
             int executions = characters[0].PeriodicExecutions;

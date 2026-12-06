@@ -7,6 +7,7 @@ CycloneGames.Cheat is an internal command layer for debug, QA, GM, automation, a
 ## Table of Contents
 
 - [Overview](#overview)
+- [Installation and Dependencies](#installation-and-dependencies)
 - [Architecture](#architecture)
 - [Quick Start](#quick-start)
 - [Core Concepts](#core-concepts)
@@ -33,6 +34,17 @@ Use this module to give debug consoles, test runners, GM tools, and automation a
 - **`ENABLE_CHEAT` build gate** — when undefined, the runtime becomes a no-op with zero dispatch overhead.
 - **Unified logging** — defaults to the process `ILogWriter`, supports explicit writer injection and live replacement through `ICheatLogWriterConfigurable`.
 - **Optional VContainer installer** — registers `ICheatCommandRuntime`, `ICheatCommandPublisher`, and `ICheatCommandControl` as singletons.
+
+## Installation and Dependencies
+
+The package ID is `com.cyclone-games.cheat`, targeting Unity `2022.3`. It depends on
+`com.cysharp.unitask` `2.0.0`, `com.cyclone-games.logging` `1.0.0`, and
+`jp.hadashikick.vitalrouter.unity` `2.0.0`. In this repository the package is under
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Cheat/`.
+
+Reference `CycloneGames.Cheat.Runtime` from the user assembly. `CycloneGames.Cheat.Core` carries
+package-neutral contracts. The VContainer installer appears only when `VCONTAINER_PRESENT` is
+defined.
 
 ## Architecture
 
@@ -155,7 +167,7 @@ The package does not expose a global static facade. Long-lived projects keep own
 
 Every runtime also enforces a constructor-defined concurrent-command ceiling. The default is `256` and the absolute supported maximum is `4096`. A narrow admission critical section evaluates duplicate identity first, then capacity, then registers state and commits the running counter as one operation. A duplicate therefore never consumes the last slot or degrades into a capacity rejection, and concurrent publishers cannot exceed the configured limit. A capacity-rejected publish increments `CapacityRejectedCommandCount` and never reaches VitalRouter. Handler dispatch, asynchronous waiting, cancellation callbacks, writer callbacks, and token-source disposal always run outside the admission critical section.
 
-The historical `PublishAsync` contract remains available and completes without a result when duplicate or capacity admission rejects a command. It does not emit a log for each admission rejection. Callers that must make a deterministic product decision should request the optional `ICheatCommandAdmissionPublisher` capability and inspect its `CheatCommandPublishResult`. Capacity diagnostics were deliberately not added to `ICheatCommandRuntime` or `ICheatCommandControl`, so existing external implementations of those interfaces remain source compatible.
+`PublishAsync` completes without a result when duplicate or capacity admission rejects a command and does not emit a log for each rejection. Callers that must make a deterministic product decision should request the optional `ICheatCommandAdmissionPublisher` capability and inspect `CheatCommandPublishResult`. Capacity diagnostics are exposed only through that admission capability.
 
 ### Build gate
 
@@ -328,7 +340,7 @@ ICheatLogWriterConfigurable logging = runtime;
 logging.LogWriter = replacementWriter;
 ```
 
-Historical package-specific logger contracts, adapters, constructors, and properties are no longer part of the public API. Integrations use only `CycloneGames.Logging.ILogWriter`: inject one with `CheatCommandRuntime(int, ILogWriter)`, set `ICheatLogWriterConfigurable.LogWriter`, or supply an `ILogWriter` factory to `CheatVContainerInstaller`. `LogWriter` is read and written with `Volatile.Read` / `Volatile.Write`, so it can be replaced from another thread; writer ownership and disposal remain with the composition root.
+Integrations use `CycloneGames.Logging.ILogWriter`: inject one with `CheatCommandRuntime(int, ILogWriter)`, set `ICheatLogWriterConfigurable.LogWriter`, or supply an `ILogWriter` factory to `CheatVContainerInstaller`. `LogWriter` is read and written with `Volatile.Read` / `Volatile.Write`, so it can be replaced from another thread; writer ownership and disposal remain with the composition root.
 
 ### Build and CI
 

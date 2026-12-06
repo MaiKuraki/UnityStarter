@@ -144,11 +144,11 @@ namespace CycloneGames.AnimationRuntime.Tests
                 new[] { _clips[0], _clips[1] },
                 new[] { 0f, 1f }))
             {
-                Assert.IsTrue(_graph.SetLayerSource(0, node.Playable));
+                Assert.IsTrue(_graph.SetLayerSource(0, node.Playable).Succeeded());
                 Assert.IsTrue(_graph.IsLayerExternallySourced(0));
 
                 AnimationPlaybackHandle handle = _graph.BeginPlayback(
-                    new AnimationClipRequest(1, 0, 0, _clips[0], 0d, 1f));
+                    new AnimationClipRequest(1, 0, 0, _clips[0], 0d, 1f)).Handle;
 
                 Assert.IsFalse(handle.IsValid, "a layer driven by an external node must reject clip playbacks");
             }
@@ -162,7 +162,7 @@ namespace CycloneGames.AnimationRuntime.Tests
                 new[] { _clips[0], _clips[1] },
                 new[] { 0f, 1f });
 
-            Assert.IsTrue(_graph.SetLayerSource(0, node.Playable));
+            Assert.IsTrue(_graph.SetLayerSource(0, node.Playable).Succeeded());
             node.Dispose();
 
             _graph.Commit(new AnimationTick(0d, 0L, AnimationTimeSource.Update));

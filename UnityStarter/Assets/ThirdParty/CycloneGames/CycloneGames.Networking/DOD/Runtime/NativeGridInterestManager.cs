@@ -61,7 +61,6 @@ namespace CycloneGames.Networking.DOD
             _observerPositions = new NativeHashMap<int, float3>(16, Allocator.Persistent);
         }
 
-        // --- Configuration API ---
 
         public void SetObserverPosition(int connectionId, float3 position)
         {
@@ -79,7 +78,6 @@ namespace CycloneGames.Networking.DOD
             _observerGroups[connectionId] = groups;
         }
 
-        // --- IInterestManager ---
 
         public void PreUpdate(IReadOnlyList<INetworkEntity> allEntities)
         {
@@ -211,7 +209,6 @@ namespace CycloneGames.Networking.DOD
             return math.distancesq((float3)entity.Position, observerPos) <= _visibilityRangeSqr;
         }
 
-        // --- Internals ---
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static long PackKey(int x, int z) => ((long)x << 32) | (uint)z;
@@ -233,7 +230,6 @@ namespace CycloneGames.Networking.DOD
             }
         }
 
-        // --- IDisposable ---
 
         public void Dispose()
         {
@@ -246,7 +242,6 @@ namespace CycloneGames.Networking.DOD
             if (_observerPositions.IsCreated) _observerPositions.Dispose();
         }
 
-        // --- Data Structures ---
 
         internal struct SortedEntity : IComparable<SortedEntity>
         {
