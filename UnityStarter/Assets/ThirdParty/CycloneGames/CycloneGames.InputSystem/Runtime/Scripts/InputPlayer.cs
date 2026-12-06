@@ -15,7 +15,7 @@ namespace CycloneGames.InputSystem.Runtime
     /// <summary>
     /// Main-thread-owned runtime input state for one player.
     /// </summary>
-    public sealed class InputPlayer : IInputPlayer, IDisposable
+    public sealed class InputPlayer : IInputPlayer, IInputContextOwner, IDisposable
     {
         private static readonly LogChannel Log = InputSystemLog.Channel;
 
@@ -310,6 +310,8 @@ namespace CycloneGames.InputSystem.Runtime
         private ProjectionDiagnostics _projection;
         private readonly Stack<InputContext> _contextStack = new Stack<InputContext>();
         private readonly HashSet<InputContext> _contextSet = new HashSet<InputContext>();
+        private Dictionary<InputContext, long> _contextStackActivationIds;
+        private long _nextContextActivationId;
         private readonly Stack<CaptureEntry> _captureStack = new Stack<CaptureEntry>();
         private readonly HashSet<InputContext> _captureSet = new HashSet<InputContext>();
         private readonly List<InputContext> _tempContextList = new List<InputContext>();
@@ -447,7 +449,7 @@ namespace CycloneGames.InputSystem.Runtime
             return removed;
         }
 
-        public bool RemoveContext(InputContext context)
+        internal bool RemoveContext(InputContext context)
         {
             EnsureUsable();
             if (context == null ||
@@ -468,12 +470,89 @@ namespace CycloneGames.InputSystem.Runtime
             return removed;
         }
 
-        public void PushContext(InputContext context)
+        void IInputContextOwner.ReleaseContextFromOwner(InputContext context)
+        {
+            EnsureMainThread();
+            if (_isDisposed || context == null) return;
+            RemoveContext(context);
+        }
+
+        private void ScheduleContextActivationRelease(InputContext context, long activationId)
+        {
+            if (Cysharp.Threading.Tasks.PlayerLoopHelper.IsMainThread)
+            {
+                ReleaseContextActivation(context, activationId);
+                return;
+            }
+
+            CleanupSafely(
+                () => UniTask.Post(
+                    () => ReleaseContextActivation(context, activationId),
+                    PlayerLoopTiming.Update),
+                "queue a context lease release");
+        }
+
+        private void ReleaseContextActivation(InputContext context, long activationId)
+        {
+            if (!Cysharp.Threading.Tasks.PlayerLoopHelper.IsMainThread)
+            {
+                ScheduleContextActivationRelease(context, activationId);
+                return;
+            }
+
+            if (_isDisposed || context == null || _contextStackActivationIds == null) return;
+            if (!_contextStackActivationIds.TryGetValue(context, out long currentId) ||
+                currentId != activationId)
+            {
+                return;
+            }
+
+            if (!RemoveContextFromStack(_contextStack, _contextSet, context)) return;
+            if (!_captureSet.Contains(context))
+            {
+                context.RemoveOwner(this);
+                _contextPolicyOverrides.Remove(context);
+                _resolvedContexts.Remove(context);
+            }
+
+            InvalidateBufferedEdges();
+            RequestContextRefresh();
+        }
+
+        internal void PushContext(InputContext context)
         {
             EnsureUsable();
             if (context == null) return;
             ValidateContextForActivation(context);
+            PushContextCore(context);
+        }
 
+        public IInputContextLease AcquireContextLease(
+            InputContext context,
+            CancellationToken lifetimeToken = default)
+        {
+            EnsureUsable();
+            if (context == null) throw new ArgumentNullException(nameof(context));
+            if (lifetimeToken.IsCancellationRequested) return InactiveInputContextLease.Instance;
+            ValidateContextForActivation(context);
+
+            _contextStackActivationIds ??= new Dictionary<InputContext, long>();
+            long activationId = PushContextCore(context);
+            var lease = new InputContextLease(this, context, activationId);
+            try
+            {
+                lease.AttachLifetime(lifetimeToken);
+                return lease;
+            }
+            catch
+            {
+                lease.Dispose();
+                throw;
+            }
+        }
+
+        private long PushContextCore(InputContext context)
+        {
             if (_contextSet.Contains(context))
             {
                 RemoveContextFromStack(_contextStack, _contextSet, context);
@@ -482,8 +561,18 @@ namespace CycloneGames.InputSystem.Runtime
             _contextStack.Push(context);
             _contextSet.Add(context);
             context.AddOwner(this);
+            long activationId = 0;
+            if (_contextStackActivationIds != null)
+            {
+                unchecked { _nextContextActivationId++; }
+                if (_nextContextActivationId == 0) _nextContextActivationId = 1;
+                activationId = _nextContextActivationId;
+                _contextStackActivationIds[context] = activationId;
+            }
+
             InvalidateBufferedEdges();
             RequestContextRefresh();
+            return activationId;
         }
 
         public IDisposable CaptureContext(InputContext context)
@@ -506,12 +595,13 @@ namespace CycloneGames.InputSystem.Runtime
             return new InputContextCapture(this, entry);
         }
 
-        public void PopContext()
+        internal void PopContext()
         {
             EnsureUsable();
             if (_contextStack.Count == 0) return;
 
             InputContext context = _contextStack.Pop();
+            _contextStackActivationIds?.Remove(context);
             _contextSet.Remove(context);
             InvalidateBufferedEdges();
             if (!_captureSet.Contains(context))
@@ -2264,7 +2354,11 @@ namespace CycloneGames.InputSystem.Runtime
 
             for (int i = _tempContextList.Count - 1; i >= 0; i--) stack.Push(_tempContextList[i]);
             _tempContextList.Clear();
-            if (found) set.Remove(context);
+            if (found)
+            {
+                set.Remove(context);
+                _contextStackActivationIds?.Remove(context);
+            }
             return found;
         }
 
@@ -2349,6 +2443,7 @@ namespace CycloneGames.InputSystem.Runtime
             _captureSet.Clear();
             while (_contextStack.Count > 0) _contextStack.Pop().RemoveOwner(this);
             _contextSet.Clear();
+            _contextStackActivationIds?.Clear();
             _contextPolicyOverrides.Clear();
             _resolvedContexts.Clear();
             _activeContexts.Clear();
@@ -2503,6 +2598,60 @@ namespace CycloneGames.InputSystem.Runtime
         {
             if (!Cysharp.Threading.Tasks.PlayerLoopHelper.IsMainThread)
                 throw new InvalidOperationException("InputPlayer operations must run on the Unity main thread.");
+        }
+
+        private sealed class InputContextLease : IInputContextLease
+        {
+            private InputPlayer _owner;
+            private InputContext _context;
+            private readonly long _activationId;
+            private CancellationTokenRegistration _lifetimeRegistration;
+            private int _isDisposed;
+
+            internal InputContextLease(InputPlayer owner, InputContext context, long activationId)
+            {
+                _owner = owner;
+                _context = context;
+                _activationId = activationId;
+            }
+
+            internal void AttachLifetime(CancellationToken lifetimeToken)
+            {
+                if (!lifetimeToken.CanBeCanceled) return;
+                _lifetimeRegistration = lifetimeToken.Register(
+                    static state => ((InputContextLease)state).ReleaseFromLifetime(),
+                    this);
+            }
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _isDisposed, 1) != 0) return;
+
+                try
+                {
+                    _lifetimeRegistration.Dispose();
+                }
+                finally
+                {
+                    ReleaseRegistration();
+                }
+            }
+
+            private void ReleaseFromLifetime()
+            {
+                if (Interlocked.Exchange(ref _isDisposed, 1) != 0) return;
+                ReleaseRegistration();
+            }
+
+            private void ReleaseRegistration()
+            {
+                InputPlayer owner = Interlocked.Exchange(ref _owner, null);
+                InputContext context = Interlocked.Exchange(ref _context, null);
+                if (owner != null && context != null)
+                {
+                    owner.ScheduleContextActivationRelease(context, _activationId);
+                }
+            }
         }
 
         private sealed class InputContextCapture : IDisposable

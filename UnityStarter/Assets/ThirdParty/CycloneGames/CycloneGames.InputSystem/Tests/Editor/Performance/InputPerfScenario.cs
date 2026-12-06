@@ -227,17 +227,18 @@ namespace CycloneGames.InputSystem.Tests.Editor
             return Encoding.UTF8.GetString(VYaml.Serialization.YamlSerializer.Serialize(configuration).ToArray());
         }
 
-        /// <summary>
-        /// Pushes the whole configured context stack for a player so that every context is active.
-        /// </summary>
-        internal static List<InputContext> PushAllContexts(IInputPlayer player, PerfScenario scenario)
+        internal static List<InputContext> AcquireAllContexts(
+            IInputPlayer player,
+            PerfScenario scenario,
+            out List<IDisposable> leases)
         {
             var contexts = new List<InputContext>(scenario.Contexts);
+            leases = new List<IDisposable>(scenario.Contexts);
             for (int i = 0; i < scenario.Contexts; i++)
             {
                 var context = new InputContext("Map" + i, "Ctx" + i, i, scenario.BlocksLowerPriority);
                 contexts.Add(context);
-                player.PushContext(context);
+                leases.Add(player.AcquireContextLease(context));
             }
 
             return contexts;

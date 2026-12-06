@@ -7,6 +7,11 @@ using UnityEngine;
 
 namespace CycloneGames.InputSystem.Runtime
 {
+    internal interface IInputContextOwner
+    {
+        void ReleaseContextFromOwner(InputContext context);
+    }
+
     #region Context
 
     /// <summary>
@@ -34,7 +39,7 @@ namespace CycloneGames.InputSystem.Runtime
         internal readonly Dictionary<Observable<bool>, IBoolCommand> BoolBindings = new();
 
         // Players whose stacks currently contain this context; disposal removes it from each of them.
-        private readonly HashSet<IInputPlayer> _owners = new();
+        private readonly HashSet<IInputContextOwner> _owners = new();
         private bool _isDisposed;
 
         /// <summary>
@@ -132,16 +137,16 @@ namespace CycloneGames.InputSystem.Runtime
             return true;
         }
 
-        internal void AddOwner(IInputPlayer player)
+        internal void AddOwner(IInputContextOwner owner)
         {
             EnsureMutable();
-            if (player != null) _owners.Add(player);
+            if (owner != null) _owners.Add(owner);
         }
 
-        internal void RemoveOwner(IInputPlayer player)
+        internal void RemoveOwner(IInputContextOwner owner)
         {
             EnsureMainThread();
-            if (player != null) _owners.Remove(player);
+            if (owner != null) _owners.Remove(owner);
         }
 
         /// <summary>
@@ -156,7 +161,7 @@ namespace CycloneGames.InputSystem.Runtime
 
             int count = _owners.Count;
             if (count == 0) return;
-            var ownersCopy = new IInputPlayer[count];
+            var ownersCopy = new IInputContextOwner[count];
             _owners.CopyTo(ownersCopy);
             _owners.Clear();
 
@@ -165,7 +170,7 @@ namespace CycloneGames.InputSystem.Runtime
             {
                 try
                 {
-                    ownersCopy[i].RemoveContext(this);
+                    ownersCopy[i].ReleaseContextFromOwner(this);
                 }
                 catch (Exception exception) when (
                     exception is not OutOfMemoryException &&
