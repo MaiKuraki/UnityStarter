@@ -330,7 +330,7 @@ namespace CycloneGames.InputSystem.Sample
                     new ActionCommand(controller.OnConfirmLongPress));
 
             gameplayContext.AddTo(controller.destroyCancellationToken);
-            inputPlayer.PushContext(gameplayContext);
+            inputPlayer.AcquireContextLease(gameplayContext, controller.destroyCancellationToken);
             inputPlayer.ActiveDeviceKind
                 .Subscribe(kind =>
                 {

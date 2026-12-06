@@ -1,11 +1,16 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using CycloneGames.InputSystem.Runtime;
+using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using R3;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Users;
+using UnityEngine.TestTools;
 using UIS = UnityEngine.InputSystem.InputSystem;
 
 namespace CycloneGames.InputSystem.Tests.Editor
@@ -307,6 +312,160 @@ namespace CycloneGames.InputSystem.Tests.Editor
             player.Dispose();
             Assert.Throws<ObjectDisposedException>(() => player.SetContextPolicy(contexts[0], 0, false));
             Assert.Throws<ObjectDisposedException>(() => player.ClearContextPolicy(contexts[0]));
+            Assert.Throws<ObjectDisposedException>(() => player.RemoveContext(contexts[0]));
+        }
+
+        [Test]
+        public void ContextLease_RemovesOnlyItsOwnActivation()
+        {
+            InputPlayer player = CreatePlayer(2, out InputContext[] contexts);
+            player.PushContext(contexts[0]);
+
+            IInputContextLease lease = player.AcquireContextLease(contexts[1]);
+            Assert.That(ActiveContexts(player), Is.EqualTo(new[] { contexts[1] }));
+
+            lease.Dispose();
+            Assert.That(ActiveContexts(player), Is.EqualTo(new[] { contexts[0] }));
+            Assert.DoesNotThrow(lease.Dispose);
+        }
+
+        [Test]
+        public void ContextLease_StaleLeaseDoesNotRemoveAReplacementActivation()
+        {
+            InputPlayer player = CreatePlayer(1, out InputContext[] contexts);
+            IInputContextLease first = player.AcquireContextLease(contexts[0]);
+            IInputContextLease second = player.AcquireContextLease(contexts[0]);
+
+            first.Dispose();
+            Assert.That(ActiveContexts(player), Is.EqualTo(new[] { contexts[0] }),
+                "Releasing an old lease must not remove a newer activation of the same context.");
+
+            second.Dispose();
+            Assert.That(ActiveContexts(player), Is.Empty);
+        }
+
+        [Test]
+        public void ContextLease_LegacyRepushSupersedesAnOlderLease()
+        {
+            InputPlayer player = CreatePlayer(1, out InputContext[] contexts);
+            IInputContextLease lease = player.AcquireContextLease(contexts[0]);
+            player.PushContext(contexts[0]);
+
+            lease.Dispose();
+
+            Assert.That(ActiveContexts(player), Is.EqualTo(new[] { contexts[0] }),
+                "Legacy stack management must not be undone by an older scoped lease.");
+            Assert.That(player.RemoveContext(contexts[0]), Is.True);
+        }
+
+        [Test]
+        public void ContextLease_MultipleLayersPreserveBlockingAndPriorityProjection()
+        {
+            InputPlayer player = CreatePlayer(4, out InputContext[] contexts);
+            IInputContextLease[] leases = new IInputContextLease[contexts.Length];
+            for (int i = 0; i < contexts.Length; i++)
+            {
+                leases[i] = player.AcquireContextLease(contexts[i]);
+            }
+
+            Assert.That(player.SetContextPolicy(contexts[3], 100, false), Is.True);
+            Assert.That(player.SetContextPolicy(contexts[1], 90, true), Is.True);
+            Assert.That(ActiveContexts(player), Is.EqualTo(new[] { contexts[3], contexts[1] }),
+                "Lease-backed layers must preserve non-adjacent active priority selection.");
+            Assert.That(EnabledMapCount(player), Is.EqualTo(2));
+
+            for (int i = leases.Length - 1; i >= 0; i--) leases[i].Dispose();
+        }
+
+        [Test]
+        public void ContextLease_ComposesWithCaptureOwnership()
+        {
+            InputPlayer player = CreatePlayer(1, out InputContext[] contexts);
+            IInputContextLease lease = player.AcquireContextLease(contexts[0]);
+            IDisposable capture = player.CaptureContext(contexts[0]);
+
+            lease.Dispose();
+            Assert.That(ActiveContexts(player), Is.EqualTo(new[] { contexts[0] }),
+                "Releasing the stack registration must not release a separate capture lease.");
+
+            capture.Dispose();
+            Assert.That(ActiveContexts(player), Is.Empty);
+        }
+
+        [Test]
+        public void ContextLease_SharedContextStaysOwnedByOtherPlayers()
+        {
+            InputPlayer first = CreatePlayer(1, out _);
+            InputPlayer second = CreatePlayer(1, out _);
+            var shared = new InputContext("M0", "C0", 0, false);
+            IInputContextLease firstLease = first.AcquireContextLease(shared);
+            IInputContextLease secondLease = second.AcquireContextLease(shared);
+
+            firstLease.Dispose();
+            Assert.That(ActiveContexts(first), Is.Empty);
+            Assert.That(ActiveContexts(second), Is.EqualTo(new[] { shared }));
+
+            secondLease.Dispose();
+            Assert.That(ActiveContexts(second), Is.Empty);
+        }
+
+        [Test]
+        public void ContextLease_LifetimeCancellationReleasesTheActivation()
+        {
+            InputPlayer player = CreatePlayer(1, out InputContext[] contexts);
+            using var cancellation = new CancellationTokenSource();
+            IInputContextLease lease = player.AcquireContextLease(contexts[0], cancellation.Token);
+            Assert.That(ActiveContexts(player), Is.EqualTo(new[] { contexts[0] }));
+
+            cancellation.Cancel();
+
+            Assert.That(ActiveContexts(player), Is.Empty);
+            Assert.DoesNotThrow(lease.Dispose);
+        }
+
+        [Test]
+        public void ContextLease_AlreadyCanceledTokenDoesNotActivate()
+        {
+            InputPlayer player = CreatePlayer(1, out InputContext[] contexts);
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+
+            IInputContextLease lease = player.AcquireContextLease(contexts[0], cancellation.Token);
+
+            Assert.That(ActiveContexts(player), Is.Empty);
+            Assert.DoesNotThrow(lease.Dispose);
+        }
+
+        [UnityTest]
+        public IEnumerator ContextLease_BackgroundCancellationReleasesOnTheMainThread()
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                InputPlayer player = CreatePlayer(1, out InputContext[] contexts);
+                using var cancellation = new CancellationTokenSource();
+                IInputContextLease lease = player.AcquireContextLease(contexts[0], cancellation.Token);
+                Assert.That(ActiveContexts(player), Is.EqualTo(new[] { contexts[0] }));
+
+                await Task.Run(() => cancellation.Cancel());
+                await UniTask.Yield(PlayerLoopTiming.Update);
+
+                Assert.That(ActiveContexts(player), Is.Empty);
+                Assert.DoesNotThrow(lease.Dispose);
+            });
+        }
+
+        [Test]
+        public void ContextLease_DisposeIsSafeAfterPlayerOrContextDisposal()
+        {
+            InputPlayer firstPlayer = CreatePlayer(1, out InputContext[] firstContexts);
+            IInputContextLease firstLease = firstPlayer.AcquireContextLease(firstContexts[0]);
+            firstPlayer.Dispose();
+            Assert.DoesNotThrow(firstLease.Dispose);
+
+            InputPlayer secondPlayer = CreatePlayer(1, out InputContext[] secondContexts);
+            IInputContextLease secondLease = secondPlayer.AcquireContextLease(secondContexts[0]);
+            secondContexts[0].Dispose();
+            Assert.DoesNotThrow(secondLease.Dispose);
         }
     }
 }

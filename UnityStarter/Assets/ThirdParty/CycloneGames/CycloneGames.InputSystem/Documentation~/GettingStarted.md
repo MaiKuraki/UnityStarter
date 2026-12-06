@@ -84,6 +84,7 @@ public sealed class InputBootstrap : MonoBehaviour
     private InputManager _manager;
     private IInputPlayer _player;
     private InputContext _gameplay;
+    private IInputContextLease _gameplayLease;
 
     private void Awake()
     {
@@ -108,6 +109,7 @@ public sealed class InputBootstrap : MonoBehaviour
 
     private void OnDestroy()
     {
+        _gameplayLease?.Dispose();
         _gameplay?.Dispose();
         _manager?.Dispose();
     }
@@ -126,7 +128,7 @@ _gameplay = new InputContext("PlayerActions", "Gameplay")
         _player.GetButtonObservable("Gameplay", "PlayerActions", "Confirm"),
         new ActionCommand(OnConfirm));
 
-_player.PushContext(_gameplay);
+_gameplayLease = _player.AcquireContextLease(_gameplay, this);
 ```
 
 The command target remains ordinary product code:
