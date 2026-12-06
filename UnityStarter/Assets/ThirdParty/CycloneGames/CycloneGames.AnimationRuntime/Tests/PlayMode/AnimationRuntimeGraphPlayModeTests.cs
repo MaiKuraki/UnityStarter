@@ -2,6 +2,7 @@ using System;
 using CycloneGames.AnimationRuntime.Core;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Playables;
 
 namespace CycloneGames.AnimationRuntime.Tests
 {
@@ -45,6 +46,29 @@ namespace CycloneGames.AnimationRuntime.Tests
             return new AnimationTick(step * 0.016d, step, AnimationTimeSource.Update);
         }
 
+        private sealed class SwitchableThrowingDiagnostics : IAnimationDiagnostics
+        {
+            public bool Throw;
+
+            public bool IsEnabled(AnimationDiagnosticLevel level)
+            {
+                if (Throw)
+                {
+                    throw new InvalidOperationException("Injected PlayMode diagnostics failure.");
+                }
+
+                return false;
+            }
+
+            public void Report(AnimationDiagnosticLevel level, string message)
+            {
+                if (Throw)
+                {
+                    throw new InvalidOperationException("Injected PlayMode diagnostics failure.");
+                }
+            }
+        }
+
         [Test]
         public void Constructor_NullAnimator_Throws()
         {
@@ -55,7 +79,8 @@ namespace CycloneGames.AnimationRuntime.Tests
         [Test]
         public void BeginPlayback_NullClip_IsRejectedWithoutCounting()
         {
-            AnimationPlaybackHandle handle = _graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, null, 0d, 1f));
+            AnimationPlaybackHandle handle = _graph.BeginPlayback(
+                new AnimationClipRequest(1, 0, 0, null, 0d, 1f)).Handle;
 
             Assert.IsFalse(handle.IsValid);
             Assert.AreEqual(0, _graph.GetStats().ActivePlaybacks);
@@ -154,7 +179,10 @@ namespace CycloneGames.AnimationRuntime.Tests
             var clip = new AnimationClip();
             try
             {
-                _graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                int liveGraphsBefore = AnimationRuntimeRegistry.LiveGraphCount;
+                int livePlaybacksBefore = AnimationRuntimeRegistry.LivePlaybackCount;
+                AnimationPlaybackHandle oldHandle = _graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f)).Handle;
                 _graph.Commit(Tick(0));
 
                 Assert.AreEqual(1, _graph.GetStats().ActivePlaybacks);
@@ -166,6 +194,11 @@ namespace CycloneGames.AnimationRuntime.Tests
                 Assert.AreEqual(0, _graph.GetStats().ActivePlaybacks);
                 Assert.IsFalse(AnimationRuntimeRegistry.IsAnimatorOwned(_animator));
                 Assert.IsTrue(AnimationRuntimeRegistry.IsAnimatorOwned(animator));
+                Assert.IsFalse(_graph.IsPlaybackAlive(oldHandle));
+                Assert.AreEqual(liveGraphsBefore, AnimationRuntimeRegistry.LiveGraphCount,
+                    "rebinding replaces one graph and must not count it as a second live graph");
+                Assert.AreEqual(livePlaybacksBefore, AnimationRuntimeRegistry.LivePlaybackCount,
+                    "old playbacks must leave the global live-playback count exactly once");
             }
             finally
             {
@@ -173,6 +206,49 @@ namespace CycloneGames.AnimationRuntime.Tests
                 _graph = null;
                 UnityEngine.Object.DestroyImmediate(clip);
                 UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void RebindBuildFailure_KeepsOldBinding()
+        {
+            var source = new GameObject("AnimationRuntimeRebindFailureSource");
+            var target = new GameObject("AnimationRuntimeRebindFailureTarget");
+            var sourceAnimator = source.AddComponent<Animator>();
+            var targetAnimator = target.AddComponent<Animator>();
+            sourceAnimator.fireEvents = false;
+            targetAnimator.fireEvents = true;
+            var clip = new AnimationClip();
+            var diagnostics = new SwitchableThrowingDiagnostics();
+            var graph = new AnimationRuntimeGraph(
+                sourceAnimator,
+                new[] { AnimationLayerDescriptor.Default },
+                diagnostics);
+
+            try
+            {
+                AnimationPlaybackHandle handle = graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f)).Handle;
+                graph.Commit(Tick(0));
+                int graphIdBefore = graph.GraphId;
+
+                diagnostics.Throw = true;
+                Assert.Throws<InvalidOperationException>(() => graph.TryRebind(targetAnimator));
+
+                Assert.IsTrue(graph.IsInitialized, "PlayMode must retain the old graph after a failed rebind");
+                Assert.AreSame(sourceAnimator, graph.TargetAnimator);
+                Assert.AreEqual(graphIdBefore, graph.GraphId);
+                Assert.IsTrue(AnimationRuntimeRegistry.IsAnimatorOwned(sourceAnimator));
+                Assert.IsFalse(AnimationRuntimeRegistry.IsAnimatorOwned(targetAnimator));
+                Assert.IsTrue(graph.IsPlaybackAlive(handle));
+                Assert.AreEqual(1, graph.GetStats().ActivePlaybacks);
+            }
+            finally
+            {
+                graph.Dispose();
+                UnityEngine.Object.DestroyImmediate(clip);
+                UnityEngine.Object.DestroyImmediate(source);
+                UnityEngine.Object.DestroyImmediate(target);
             }
         }
 
@@ -225,7 +301,7 @@ namespace CycloneGames.AnimationRuntime.Tests
             try
             {
                 var request = new AnimationClipRequest(5, 0, 0, clip, 0d, 1f);
-                AnimationPlaybackHandle handle = _graph.BeginPlayback(request);
+                AnimationPlaybackHandle handle = _graph.BeginPlayback(request).Handle;
 
                 Assert.IsTrue(_graph.IsPlaybackAlive(handle));
 
@@ -252,6 +328,101 @@ namespace CycloneGames.AnimationRuntime.Tests
 
             _graph.SetLayerWeight(99, 1f);
             Assert.AreEqual(0f, _graph.GetLayerWeight(99), 1e-6f);
+        }
+
+        [Test]
+        public void SetLayerWeight_NonFiniteValuesUseFiniteBounds()
+        {
+            _graph.SetLayerWeight(0, float.NaN);
+            Assert.AreEqual(0f, _graph.GetLayerWeight(0));
+
+            _graph.SetLayerWeight(0, float.PositiveInfinity);
+            Assert.AreEqual(1f, _graph.GetLayerWeight(0));
+
+            _graph.SetLayerWeight(0, float.NegativeInfinity);
+            Assert.AreEqual(0f, _graph.GetLayerWeight(0));
+        }
+
+        [TestCase(float.NaN, 0f)]
+        [TestCase(float.PositiveInfinity, 1f)]
+        [TestCase(float.NegativeInfinity, 0f)]
+        public void PlaybackWeight_NonFiniteValuesUseFiniteBounds(float input, float expected)
+        {
+            var clip = new AnimationClip();
+            var snapshots = new AnimationPlaybackSnapshot[1];
+            try
+            {
+                _graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, input));
+                _graph.Commit(Tick(0));
+
+                Assert.AreEqual(1, _graph.CopyPlaybackSnapshots(0, snapshots));
+                Assert.AreEqual(expected, snapshots[0].Weight);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(clip);
+            }
+        }
+
+        [Test]
+        public void CallerOwnedTree_CreatesNoOutputAndLeavesHostGraphAlive()
+        {
+            PlayableGraph host = PlayableGraph.Create("AnimationRuntimeHost");
+            host.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            var tree = new AnimationRuntimeTree(host, new[] { AnimationLayerDescriptor.Default });
+            var clip = new AnimationClip();
+
+            try
+            {
+                Assert.AreEqual(0, host.GetOutputCount());
+                Assert.IsTrue(host.IsValid());
+                Assert.IsTrue(tree.RootPlayable.IsValid());
+                Assert.AreEqual(host, tree.RootPlayable.GetGraph());
+
+                AnimationPlaybackResult result = tree.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                Assert.AreEqual(AnimationOperationStatus.Success, result.Status);
+                tree.Commit(new AnimationTick(0d, 0L, AnimationTimeSource.Update));
+
+                var snapshots = new AnimationPlaybackSnapshot[1];
+                Assert.AreEqual(1, tree.CopyPlaybackSnapshots(0, snapshots));
+                Assert.AreEqual(1f, snapshots[0].Weight, 1e-6f);
+            }
+            finally
+            {
+                tree.Dispose();
+                UnityEngine.Object.DestroyImmediate(clip);
+            }
+
+            Assert.IsTrue(host.IsValid(), "borrowed tree dispose must not destroy the host graph");
+            Assert.AreEqual(0, host.GetOutputCount());
+            host.Destroy();
+        }
+
+        [Test]
+        public void OwnedGraph_CreatesExactlyOneOutput()
+        {
+            Assert.AreEqual(1, _graph.PlayableGraph.GetOutputCount());
+        }
+
+        [Test]
+        public void CallerOwnedTree_DoesNotChangeOwnedGraphCount()
+        {
+            int liveGraphsBefore = AnimationRuntimeRegistry.LiveGraphCount;
+            PlayableGraph host = PlayableGraph.Create("AnimationRuntimeLiveCountHost");
+            var tree = new AnimationRuntimeTree(host, new[] { AnimationLayerDescriptor.Default });
+            try
+            {
+                Assert.AreEqual(liveGraphsBefore, AnimationRuntimeRegistry.LiveGraphCount);
+            }
+            finally
+            {
+                tree.Dispose();
+                if (host.IsValid())
+                {
+                    host.Destroy();
+                }
+            }
         }
     }
 }

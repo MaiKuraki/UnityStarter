@@ -19,5 +19,5 @@
     "optionalUnityReferences": [
         "TestAssemblies"
     ],
-    "noEngineReferences": true
+    "noEngineReferences": false
 }

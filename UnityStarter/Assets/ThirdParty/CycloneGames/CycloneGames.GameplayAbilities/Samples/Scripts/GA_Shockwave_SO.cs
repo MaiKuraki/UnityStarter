@@ -29,16 +29,14 @@ namespace CycloneGames.GameplayAbilities.Sample
 
         public override void ActivateAbility(GameplayAbilityActorInfo actorInfo, GameplayAbilitySpec spec, GameplayAbilityActivationInfo activationInfo)
         {
-            // Create a targeting query to find enemies.
             var query = new TargetingQuery
             {
                 OwningAbility = this,
-                IgnoreCaster = true, // A shockwave should not hit the caster.
+                IgnoreCaster = true,
                 RequiredTags = this.targetRequiredFactions,
                 ForbiddenTags = this.targetForbiddenFactions
             };
 
-            // Create the task with our sphere overlap actor.
             var targetTask = AbilityTask_WaitTargetData.WaitTargetData(this,
                 new GameplayAbilityTargetActor_SphereOverlap(-1, query, radius));
 
@@ -61,7 +59,6 @@ namespace CycloneGames.GameplayAbilities.Sample
                 return;
             }
 
-            // The TargetActor has already filtered for valid enemies. We can now commit the ability.
             if (!CommitAbility(ActorInfo, Spec).Succeeded)
             {
                 EndAbility();
@@ -89,18 +86,11 @@ namespace CycloneGames.GameplayAbilities.Sample
     }
 
     /// <summary>
-    /// [INTERMEDIATE] Radial knockback-style AoE that only hits hostile factions.
-    /// Combines area targeting with tag-based faction filtering.
-    ///
-    /// Key Concepts:
-    /// - Faction filtering with GameplayTagContainer
-    /// - Area-of-effect damage application
-    /// - CommitAbility with cost and cooldown
+    /// Area sample ability that applies a damage effect to targets accepted by the authored faction tags.
     /// </summary>
     [CreateAssetMenu(fileName = "GA_Shockwave", menuName = "CycloneGames/GameplayAbilities/Samples/Ability/Shockwave")]
     public class GA_Shockwave_SO : GameplayAbilitySO
     {
-        // NEW: Configurable properties for the shockwave.
         [Tooltip("The radius of the shockwave effect in meters.")]
         public float Radius = 8.0f;
 

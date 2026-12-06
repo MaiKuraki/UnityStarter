@@ -242,14 +242,22 @@ namespace CycloneGames.Audio.Runtime
         /// </summary>
         /// <param name="actionEvent">The action event asset to execute.</param>
         /// <param name="emitterObject">Optional emitter object used by play actions that do not specify an explicit position.</param>
-        void ExecuteActionEvent(AudioActionEvent actionEvent, GameObject emitterObject);
+        /// <param name="cancellationToken">Lifetime token for delayed actions.</param>
+        void ExecuteActionEvent(
+            AudioActionEvent actionEvent,
+            GameObject emitterObject,
+            CancellationToken cancellationToken);
 
         /// <summary>
         /// Execute a reusable audio action event using a world-space position context.
         /// </summary>
         /// <param name="actionEvent">The action event asset to execute.</param>
         /// <param name="position">World-space position used by play actions that do not specify an explicit position.</param>
-        void ExecuteActionEvent(AudioActionEvent actionEvent, Vector3 position);
+        /// <param name="cancellationToken">Lifetime token for delayed actions.</param>
+        void ExecuteActionEvent(
+            AudioActionEvent actionEvent,
+            Vector3 position,
+            CancellationToken cancellationToken);
 
         /// <summary>
         /// Resolve a registered audio state group by name.

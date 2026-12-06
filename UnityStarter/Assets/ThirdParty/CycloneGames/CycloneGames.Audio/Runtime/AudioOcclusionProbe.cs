@@ -20,7 +20,7 @@ namespace CycloneGames.Audio.Runtime
         private const float RayOffsetMeters = 0.35f;
 
         /// <summary>
-        /// Returns the blocked fraction in [0, 1]. A ray count of one produces the legacy binary result.
+        /// Returns the blocked fraction in [0, 1]. A ray count of one produces a binary result.
         /// </summary>
         internal static float Sample(Vector3 emitterPosition, Vector3 listenerPosition, LayerMask occlusionLayers, int rayCount)
         {

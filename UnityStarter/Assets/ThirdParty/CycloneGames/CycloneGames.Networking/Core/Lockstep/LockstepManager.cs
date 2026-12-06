@@ -44,7 +44,7 @@ namespace CycloneGames.Networking.Lockstep
         private readonly TInput[] _inputScratch;
 
         private int _currentFrame;
-        private int _latestInputFrame;             // Highest frame for which we've submitted local input
+        private int _latestInputFrame;             // Highest frame accepted for local input
         private int _stallCounter;
 
         // Per-frame state hash for desync detection

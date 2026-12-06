@@ -84,7 +84,7 @@ namespace CycloneGames.Audio.Runtime
             [Tooltip("Physics layers to test for occlusion. Typically walls, terrain, large static objects.")]
             public LayerMask occlusionLayers;
 
-            [Tooltip("Rays sampled per occlusion probe. 1 = binary (legacy), 2-5 = partial cover between the centre and the sides.")]
+            [Tooltip("Rays sampled per occlusion probe. 1 = binary, 2-5 = partial cover between the centre and the sides.")]
             public int rayCount;
 
             [Tooltip("Low-pass cutoff frequency when fully occluded (Hz). Lower = more muffled.")]

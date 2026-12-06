@@ -16,7 +16,7 @@ using CycloneGames.BehaviorTree.Runtime.Nodes.Compositors;
 using CycloneGames.BehaviorTree.Runtime.Nodes.Decorators;
 using CycloneGames.Logging;
 using UnityEngine;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.BehaviorTree.Editor
 {

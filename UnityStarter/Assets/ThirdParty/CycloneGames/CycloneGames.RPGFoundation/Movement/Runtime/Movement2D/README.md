@@ -6,7 +6,7 @@
 It uses `Rigidbody2D` and `Unity.Mathematics.float2` for velocity and context
 values. Configuration comes from a `MovementConfig2D` asset.
 
-## Component setup
+## Features and installation
 
 | Item | Value |
 | --- | --- |
@@ -20,7 +20,7 @@ Create the config with
 `Create > CycloneGames > RPG Foundation > Movement > Movement Config 2D`,
 assign it to the component, then set `movementType`.
 
-## Configuration
+## Core concepts and configuration
 
 `MovementConfig2D` has 37 serialized fields. The table lists the values most
 often changed. Defaults come from the asset source.
@@ -65,7 +65,7 @@ JumpState2D, FallState2D, RollState2D, LadderClimbState2D, WallClimbState2D
 transition. `OnStateChanged` reports the transition that actually happened.
 Climbing uses `ClimbingMode.None`, `Ladder` or `Wall`.
 
-## Input and queries
+## Quick start and first workflow
 
 ```csharp
 using CycloneGames.RPGFoundation.Movement.Runtime.Movement2D;
@@ -164,6 +164,10 @@ so `BeginReplay` / `EndReplay` can save and restore them.
 | Jump feels unresponsive | Coyote or buffer windows at zero | Set both to about `0.1f` |
 | Tunneling through thin colliders | Collision detection changed | Keep `CollisionDetectionMode2D.Continuous` |
 | Correction replays a roll | Replay window missing | Bracket `ApplyFullState` with `BeginReplay` / `EndReplay` |
+
+## Validation
+
+Run `CycloneGames.RPGFoundation.Movement.Tests.Editor` and `CycloneGames.RPGFoundation.Movement.DeterministicMath.Tests.Editor`. Exercise component lifecycle, ground probes, animation binding, and replay in PlayMode.
 
 ## See also
 

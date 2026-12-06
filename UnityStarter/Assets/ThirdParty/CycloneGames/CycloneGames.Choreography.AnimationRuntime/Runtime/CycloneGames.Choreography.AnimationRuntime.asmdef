@@ -1,0 +1,19 @@
+{
+    "name": "CycloneGames.Choreography.AnimationRuntime",
+    "rootNamespace": "CycloneGames.Choreography.AnimationRuntime",
+    "references": [
+        "CycloneGames.Choreography.Core",
+        "CycloneGames.Choreography.Interaction",
+        "CycloneGames.AnimationRuntime",
+        "CycloneGames.AnimationRuntime.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -11,7 +11,6 @@ namespace CycloneGames.DeterministicMath
     /// </summary>
     public static class FPMath
     {
-        // ---- CORDIC atan(2^-i) table, 32 entries, Q32.32 raw values ----
 
         private static readonly long[] AtanTable =
         {
@@ -62,7 +61,6 @@ namespace CycloneGames.DeterministicMath
                 checked((long)AtanTable.Length * sizeof(long)));
         }
 
-        // ---- Public Trig API ----
 
         /// <summary>Sine.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -229,7 +227,6 @@ namespace CycloneGames.DeterministicMath
             return FPInt64.FromRaw(raw);
         }
 
-        // ---- Internal CORDIC Core ----
 
         /// <summary>
         /// CORDIC rotation mode: compute (cos, sin) of an angle.
@@ -291,7 +288,7 @@ namespace CycloneGames.DeterministicMath
 
             // Handle sign and quadrant mapping.
             // CORDIC vectoring mode converges for x > 0.
-            // If x < 0, we rotate into the right half-plane and adjust at the end.
+            // Map x < 0 into the right half-plane, then restore the quadrant offset.
             FPInt64 resultOffset = FPInt64.Zero;
 
             if (xRaw < 0)

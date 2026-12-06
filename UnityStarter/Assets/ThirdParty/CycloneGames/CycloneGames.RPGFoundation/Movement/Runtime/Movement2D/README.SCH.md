@@ -4,7 +4,7 @@
 
 `MovementComponent2D` 用显式状态机驱动 2D 角色，依赖 `Rigidbody2D`，速度与上下文使用 `Unity.Mathematics.float2`，配置来自 `MovementConfig2D` 资产。
 
-## 组件设置
+## 功能与安装
 
 | 项 | 值 |
 | --- | --- |
@@ -16,9 +16,9 @@
 
 用 `Create > CycloneGames > RPG Foundation > Movement > Movement Config 2D` 创建配置，赋值给组件后设置 `movementType`。
 
-## 配置
+## 核心概念与配置
 
-`MovementConfig2D` 有 37 个序列化字段。下表列出常改项，默认值取自资产源码。
+`MovementConfig2D` 有 37 个序列化字段。下表列出常用字段，默认值取自资产源码。
 
 | 字段 | 默认值 | 含义 |
 | --- | ---: | --- |
@@ -52,7 +52,7 @@ JumpState2D, FallState2D, RollState2D, LadderClimbState2D, WallClimbState2D
 
 `RequestStateChange(MovementStateType, object)` 请求切换，`OnStateChanged` 报告实际发生的切换。攀爬使用 `ClimbingMode.None`、`Ladder` 或 `Wall`。
 
-## 输入与查询
+## 快速开始与首个工作流
 
 ```csharp
 using CycloneGames.RPGFoundation.Movement.Runtime.Movement2D;
@@ -146,6 +146,10 @@ _movement.BindDeterministicStep(driver);
 | 跳跃手感迟钝 | coyote 或 buffer 窗口为 0 | 两者设为约 `0.1f` |
 | 穿透薄碰撞体 | 碰撞检测模式被改动 | 保持 `CollisionDetectionMode2D.Continuous` |
 | 校正时重播翻滚 | 缺少重放窗口 | 用 `BeginReplay` / `EndReplay` 包住 `ApplyFullState` |
+
+## 验证
+
+运行 `CycloneGames.RPGFoundation.Movement.Tests.Editor` 与 `CycloneGames.RPGFoundation.Movement.DeterministicMath.Tests.Editor`。组件生命周期、着地探测、动画绑定与重放应在 PlayMode 中覆盖。
 
 ## 延伸阅读
 

@@ -1,10 +1,19 @@
 # CycloneGames.Utility
 
-[English | 简体中文](README.SCH.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 A set of small Unity helpers: invariant formatting, collection operations, color and vector math, safe-area fitting, authored Transform lookup, FPS diagnostics, singletons, and a few Editor drawers. Each helper is independent. Add the asmdef reference and use the one you need; there is no framework to initialize.
 
-## Requirements
+## Installation
+
+Add `"com.cyclone-games.utility": "1.0.0"` to the consuming package. Reference
+the assembly that matches the caller:
+
+| Assembly | Context |
+| --- | --- |
+| `CycloneGames.Utility.Runtime` | Runtime helpers |
+| `CycloneGames.Utility.SplashScreenModifier.Runtime` | Runtime splash-screen hook |
+| `CycloneGames.Utility.Editor` | Editor drawers and validators |
 
 | Package | Used for |
 | --- | --- |
@@ -51,7 +60,15 @@ if (Colors.TryParseHex("#4A90E2FF".AsSpan(), out Color color))
 }
 ```
 
-## Runtime helpers
+## Features
+
+Each helper is independent. Callers can use one utility without initializing a
+larger framework.
+
+## Core concepts
+
+Runtime APIs live in `CycloneGames.Utility.Runtime`. Editor APIs are compiled
+only in `CycloneGames.Utility.Editor` and require the Editor execution context.
 
 ### Invariant formatting
 
@@ -123,7 +140,7 @@ Rect usablePixels = SafeAreaUtility.CalculatePixelRect(
 
 Attach `AdaptiveSafeAreaFitter` to a `RectTransform` for the driven component. It owns a `DrivenRectTransformTracker`, caches the last screen state, and recalculates only when screen state, configuration, hierarchy dimensions or driven values change. On a phone in portrait, `enforceVerticalSymmetry: true` adds a matching bottom inset for a top notch so layout stays centered. With the device rotated, `enforceHorizontalSymmetry: true` mirrors a side notch.
 
-### Transform key registry
+## Workflow: authored Transform lookup
 
 `TransformKeyRegistry` maps authored string keys to Transforms. Build the index during initialization, then look up:
 
@@ -146,6 +163,8 @@ Behavior:
 
 The `Collect Direct Children` Editor action adds missing direct-child entries through `SerializedObject`, retaining Unity's Undo and Prefab Override behavior.
 
+## Runtime components
+
 ### FPS diagnostics
 
 Attach `FPSCounter` to a diagnostic GameObject owned by the product and call `SetVisible` or assign `IsVisible` through a direct reference. It does not discover or create a global instance. The moving average uses a fixed bounded sample ring. Instant-only and average-only modes lazily cache observed numeric strings; combined mode can allocate a composed string on display updates. IMGUI has engine-owned costs, so this is a diagnostic tool, not a production HUD. `Persist Across Scenes` applies `DontDestroyOnLoad` to the entire GameObject, so use a dedicated owner with no unrelated components.
@@ -167,7 +186,7 @@ string flavor = TelemetryNames.Instance.BuildFlavor;
 
 A global authored `MonoSingleton<T>` must sit on a root GameObject; otherwise the implementation logs an error and retains Scene lifetime instead of moving an unrelated hierarchy. Use explicit construction for services with dependencies, owned resources, ordered shutdown or scene/world-scoped multi-instance systems.
 
-## Editor helpers
+## Editor features
 
 ### String constant selector
 
@@ -219,11 +238,11 @@ There is no global fallback Editor, so unrelated Unity and third-party Inspector
 
 Colors Preview derives color names from Runtime public color fields during an Editor-only reflection pass, so Player builds do not carry a duplicated table. `Tools/CycloneGames/Open Persistent Data Path` uses `EditorUtility.RevealInFinder`; it creates the directory if needed and reports failures with an Editor dialog and log.
 
-## Splash screen submodule
+## Optional splash-screen workflow
 
 `Runtime/Scripts/SplashScreenModifier/` is a physically isolated assembly enabled by presence, with no call site. Adding this package registers `SkipUnitySplashScreen` at `BeforeSplashScreen`; Player builds request `SplashScreen.Stop(StopImmediate)`. Editor and Dedicated Server builds are no-ops. The assembly uses `AlwaysLinkAssembly` so Unity's linker processes its runtime-init root. `SplashScreen.Stop` requires a license that permits it.
 
-## Performance notes
+## Performance and allocation
 
 | Path | Allocation behavior |
 | --- | --- |
@@ -241,7 +260,7 @@ Colors Preview derives color names from Runtime public color fields during an Ed
 
 Profile the target backend and hardware before choosing a helper for a hot path.
 
-## Threading and platform notes
+## Lifecycle and threading
 
 - Unity objects, `Screen`, IMGUI, UGUI, `Transform` and Editor APIs are main-thread only here.
 - `Singleton<T>` construction/publication follows CLR static initialization semantics, including WebGL's single-threaded runtime. The mutable object is not made thread-safe.
@@ -253,7 +272,7 @@ Profile the target backend and hardware before choosing a helper for a hot path.
 
 This package does not create or write preferences, settings, cache indexes, save data, registry keys, plist values or standalone project configuration assets. It does not use `EditorPrefs`, `PlayerPrefs` or `SessionState`. Inspector edits write Unity-serialized authoring changes through `SerializedObject`. `TransformKeyRegistry`, `FPSCounter` and `AdaptiveSafeAreaFitter` contain Unity-serialized fields; renamed fields use `FormerlySerializedAs` where declared.
 
-## Troubleshooting
+## Diagnostics and limitations
 
 | Symptom | Likely cause | Resolution |
 | --- | --- | --- |
@@ -269,7 +288,7 @@ This package does not create or write preferences, settings, cache indexes, save
 | `StringAsConstSelector` loses a custom value | `AllowCustom` is `false` | Set `AllowCustom = true` to preserve values from open external contracts. |
 | Colors Preview is empty in Player build | Colors Preview is Editor-only | Access colors through the Runtime `Colors` class directly. |
 
-## Running the tests
+## Validation
 
 | Assembly | Platform |
 | --- | --- |

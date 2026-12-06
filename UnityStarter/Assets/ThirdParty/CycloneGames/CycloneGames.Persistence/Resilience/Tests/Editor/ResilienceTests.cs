@@ -60,16 +60,24 @@ namespace CycloneGames.Persistence.Resilience.Tests
         }
 
         [Test]
-        public void Gate_RejectsBeyondCapacityAndReleasesPermit()
+        public async Task Gate_RejectsBeyondCapacityAndReleasesPermit()
         {
             var gate = new BoundedWriteGate(1, TimeSpan.FromMilliseconds(20), null);
-            IDisposable first = gate.AcquireAsync().GetAwaiter().GetResult();
+            IDisposable first = await gate.AcquireAsync();
 
-            Assert.ThrowsAsync<TimeoutException>(async () => await gate.AcquireAsync());
+            try
+            {
+                using IDisposable unexpected = await gate.AcquireAsync();
+                Assert.Fail("A saturated gate must reject the second acquisition.");
+            }
+            catch (TimeoutException)
+            {
+            }
+
             Assert.That(gate.RejectedCount, Is.EqualTo(1));
             first.Dispose();
 
-            IDisposable second = gate.AcquireAsync().GetAwaiter().GetResult();
+            IDisposable second = await gate.AcquireAsync();
             Assert.That(gate.AcquiredCount, Is.EqualTo(2));
             second.Dispose();
             gate.Dispose();

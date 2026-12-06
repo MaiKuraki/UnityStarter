@@ -96,7 +96,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.AreEqual(
                 rawPath,
                 _rule.NormalizedSourceFolder,
-                "When the GUID is invalid, the rule must fall back to the historical path string so "
+                "When the GUID is invalid, the rule must fall back to the serialized path string so "
                 + "validation reports a missing folder instead of silently failing to match.");
         }
     }

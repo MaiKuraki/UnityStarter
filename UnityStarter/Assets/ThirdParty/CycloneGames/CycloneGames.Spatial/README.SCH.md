@@ -1,35 +1,10 @@
 # CycloneGames.Spatial
 
-[English](README.md) | 简体中文
+[English](README.md) | [简体中文](README.SCH.md)
 
 Unity 与纯 C# 宿主通用的均匀空间哈希网格。半径查询只走半径覆盖到的格子，成本跟附近元素的数量有关，跟总数无关。
 
-## 目录
-
-- [这是什么](#这是什么)
-- [快速开始](#快速开始)
-- [格子、句柄、层级](#格子句柄层级)
-- [查询](#查询)
-- [教程](#教程)
-  - [1. 维护实体并查询周围](#1-维护实体并查询周围)
-  - [2. 找到最近的敌人](#2-找到最近的敌人)
-  - [3. 移动实体](#3-移动实体)
-  - [4. 构建一次，查询多次](#4-构建一次查询多次)
-  - [5. 选格尺寸](#5-选格尺寸)
-  - [6. 大世界](#6-大世界)
-- [参考](#参考)
-  - [API](#api)
-  - [容量](#容量)
-  - [内存](#内存)
-  - [复杂度](#复杂度)
-  - [线程](#线程)
-  - [分配](#分配)
-  - [诊断](#诊断)
-  - [上限](#上限)
-  - [接口](#接口)
-- [常见错误](#常见错误)
-
-## 这是什么
+## 特性（Features）
 
 世界被划分成均匀的格子，每格挂着落在其中的元素。半径查询遍历半径覆盖的格子，再逐个判断格里的元素。
 
@@ -39,7 +14,13 @@ Unity 与纯 C# 宿主通用的均匀空间哈希网格。半径查询只走半�
 碰撞求解、射线、扫掠检测不要用它。那些属于窄阶段，你自己的或者 `CycloneGames.DeterministicMath` 的。元素只有几百个
 时也不划算，线性扫描更快，而且好读得多。
 
-## 快速开始
+## 安装（Installation）
+
+在消费包的 `package.json` 中加入 `"com.cyclone-games.spatial": "1.0.0"`，并在
+调用方 asmdef 中引用 `CycloneGames.Spatial.Core`。Core assembly 不引用 Unity
+引擎，也没有 package dependency。
+
+## 快速开始（Quick start）
 
 ```csharp
 using CycloneGames.Spatial.Core;
@@ -62,16 +43,16 @@ grid.Dispose();
 
 查询写进你自己的缓冲。移除用的是插入时返回的句柄。
 
-## 格子、句柄、层级
+## 核心概念（Core concepts）
 
-**格子。** `GridSettings` 保存格尺寸和世界原点。位置按 `floor((position - origin) / cellSize)` 映射到格子。是 floor
+`GridSettings` 保存格尺寸和世界原点。位置按 `floor((position - origin) / cellSize)` 映射到格子。是 floor
 不是截断，所以 -0.5 属于 -1 号格。
 
-**句柄。** `SpatialHandle` 是 16 字节值类型，由 `TryInsert` 返回，`TryUpdate`、`TryRemove`、`TryGetPosition` 都用它
+`SpatialHandle` 由 `TryInsert` 返回，`TryUpdate`、`TryRemove`、`TryGetPosition` 都用它
 定位元素。元素被移除后句柄失效；槽位被复用时它也不会复活，因为每次复用都会推进 64 位世代号。过期句柄返回 `false`。
 把句柄存在保存实体的地方就行。
 
-**层级。** 每个元素带 32 位层级，查询按位与匹配。
+每个元素带 32 位层级，查询按位与匹配。
 
 ```csharp
 const uint Enemies = 1u << 0;
@@ -97,7 +78,7 @@ int count = grid.QuerySphere(x, y, z, 20f, buffer, buffer.Length, layerMask: Ene
 
 `QueryNearest` 还会填一个平方距离缓冲。平方距离省掉开方，排序结果和距离一致。
 
-## 教程
+## 渐进教程
 
 ### 1. 维护实体并查询周围
 
@@ -215,7 +196,7 @@ grid.SetOrigin(playerX, playerY, playerZ);
 `SpatialSnapshot` 的跨度固定为每轴 ±1 048 576 格，2 米格时约 ±2 097 km。越界时 `Build` 抛异常，不会错索引。
 可变网格用 32 位格索引，实践中碰不到上限。
 
-## 参考
+## API 参考
 
 ### API
 
@@ -257,23 +238,9 @@ grid.SetOrigin(playerX, playerY, playerZ);
 
 ### 内存
 
-每个逐元素字段一条连续数组，按槽位索引：
-
-| 数组 | 每槽字节 |
-| --- | --- |
-| 载荷 | `sizeof(TItem)`（引用类型为 8） |
-| 链指针与格键 | 20 |
-| 位置（xyz） | 12 |
-| 世代、层级、状态、空闲栈 | 17 |
-| 合计 | 49 + `sizeof(TItem)` |
-
-```
-槽位字节 = Capacity * (49 + sizeof(TItem))
-桶字节   = BucketCapacity * 17
-```
-
-两套容量都向上取 2 的幂，预算时按"槽位最多 2 倍、桶最多约 3.5 倍元素数"估。10 万个引用类型元素分散在独立格子时
-约 11.9 MB。
+网格为每个元素字段保存一个平面数组，并另有一个 bucket table。内存与
+`Capacity`、`BucketCapacity` 和 `TItem` 大小成比例。容量按 2 的幂向上取整。
+应在目标 Unity Player 中测量实际进程内存；源元素数量不能直接推算保留内存。
 
 `SpatialSnapshot` 除了同样的逐元素数组，还多两条有序键相关的数组。它的格查找表是一张开放寻址的 `int` 表，长度取
 不小于"占用格数 × 2"的 2 的幂，因此每个占用格约 8 字节，另加对齐到 2 的幂的余量。
@@ -330,7 +297,17 @@ Release 下不检查，直接返回 `true`。
 
 方法收接口时，每次调用多一次分派。吞吐敏感的地方直接用具体类型。
 
-## 常见错误
+## 验证（Validation）
+
+在 Unity `2022.3.62f3` 中运行包内 EditMode assembly：
+
+```text
+<UnityEditor> -batchmode -nographics -projectPath <repo-root>/UnityStarter -runTests -testPlatform EditMode -assemblyNames CycloneGames.Spatial.Tests.Editor -testResults <result-path>
+```
+
+测试覆盖插入、容量、查询、snapshot、diagnostics、线程断言和分配证据。
+
+## 诊断与限制
 
 | 现象 | 原因 |
 | --- | --- |

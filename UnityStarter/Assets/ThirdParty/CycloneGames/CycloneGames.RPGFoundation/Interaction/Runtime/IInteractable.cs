@@ -13,10 +13,8 @@ namespace CycloneGames.RPGFoundation.Interaction.Runtime
     /// </summary>
     public interface IInteractable
     {
-        /// <summary>Fallback prompt text displayed when localization is not used.</summary>
         string InteractionPrompt { get; }
 
-        /// <summary>Localization-ready prompt data (table name, key, fallback). Null if localization is disabled.</summary>
         InteractionPromptData? PromptData { get; }
 
         /// <summary>Whether this object is currently available for interaction.</summary>

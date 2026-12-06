@@ -12,7 +12,7 @@ using NUnit.Framework;
 
 using CycloneGames.AssetManagement.Runtime;
 using CycloneGames.AssetManagement.Runtime.Cache;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.AssetManagement.Tests.Editor
 {

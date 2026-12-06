@@ -2,11 +2,11 @@
 
 [English](./README.md) | 简体中文
 
-`CycloneGames.RPGFoundation` 为 Unity 项目提供可复用的 RPG 基础模块。包内系统按玩法领域组织，核心契约与 Unity 运行时对象解耦，Unity-facing 行为通过独立的 Runtime、Editor、Tests 和 Integration 程序集暴露。
+`CycloneGames.RPGFoundation` 为 Unity 项目提供可复用的 RPG 基础模块。包内系统按玩法领域组织，核心契约与 Unity 运行时对象解耦，面向 Unity 的行为通过独立的 Runtime、Editor、Tests 和 Integration 程序集暴露。
 
 当前包包含 `Interaction`、`Movement`、`Projectile` 和 `Trajectory`。可选网络桥接位于独立包中，可选第三方或 CycloneGames 集成位于隔离的 integration assembly 中。
 
-## 如何选择模块
+## 功能与模块边界
 
 | 模块 | 适用场景 | 不适用场景 |
 | --- | --- | --- |
@@ -16,6 +16,43 @@
 | `Trajectory/` | 射线、球形/圆形 sweep、hitscan 武器、光束预览、反射激光、穿透链和服务器命中校验。 | 长生命周期的可视飞行实体或跟踪导弹生命周期状态。 |
 
 火球、奥术飞弹、跟踪导弹、箭矢、可见飞行子弹和任何需要生命周期所有权的对象使用 `Projectile`。轨道炮、激光、霰弹 pellet trace、反射光束、目标预览和权威 hitscan 校验使用 `Trajectory`。
+
+## 核心概念
+
+| 概念 | 契约 |
+| --- | --- |
+| `Core` | 可在 headless 或 EditMode 环境运行的引擎无关契约与模拟。 |
+| `Runtime` | Unity 组件、ScriptableObject、物理 adapter 与表现桥接。 |
+| `Editor` | 不进入 Player build 的 authoring 窗口、Inspector 与设置。 |
+| Integration assembly | 通过独立 asmdef 与依赖隔离的可选 adapter。 |
+| Authority state | 由明确 composition 或 simulation thread 持有的模拟状态。 |
+
+## 安装与依赖
+
+UPM 标识为 `com.cyclone-games.rpg-foundation`。当前仓库把包放在 `Assets/ThirdParty/CycloneGames/CycloneGames.RPGFoundation/`，因此调用方的 asmdef 必须显式引用所需程序集。`package.json` 声明 Mathematics、UniTask、R3、VitalRouter、Hash、Logging、Spatial 与 Factory 依赖。
+
+可选的 Interaction、Movement 与 Projectile networking package 分别安装。DeterministicMath、GameplayFramework 与 navigation integration 由各自的 integration asmdef 条件编译。
+
+## 快速开始与首个工作流
+
+先按玩法问题选择模块、安装依赖，再执行该模块的首个工作流。下面的 Projectile 示例只使用 Core，可直接在无 Unity 的测试或服务端进程运行：
+
+```csharp
+using CycloneGames.RPGFoundation.Projectile.Core;
+
+var space = ProjectileSpaceProfile.Full3D();
+var config = new ProjectileWorldConfig(
+    capacity: 128,
+    eventCapacity: 64,
+    collisionHitCapacity: 8,
+    space: in space,
+    maxCollisionIterations: 4,
+    maxDeltaTime: 1f / 60f,
+    maxSubSteps: 4);
+var world = new ProjectileWorld(in config);
+```
+
+继续阅读 [Projectile：第一颗子弹](./Projectile/README.SCH.md#3-快速开始与首个工作流生成步进与读取状态) 或 [Trajectory：快速开始](./Trajectory/README.SCH.md#快速开始)。
 
 ## 包结构
 
@@ -40,20 +77,6 @@
 | `Tests/` | 模块契约和运行时行为的 EditMode 与 PlayMode 测试。 |
 | `Runtime/Integrations/` | 通过独立 asmdef 隔离的可选第三方或 CycloneGames 模块 adapter。 |
 
-```mermaid
-flowchart LR
-    Core["Unity-free Core assemblies"]
-    Runtime["Unity Runtime adapters"]
-    Integrations["Optional integrations"]
-    Networking["Optional networking packages"]
-    Game["Consuming game code"]
-
-    Game --> Runtime
-    Runtime --> Core
-    Integrations --> Core
-    Networking --> Core
-```
-
 Core 程序集可在 Unity、EditMode tests、CLI 工具、headless server 和未来非 Unity adapter 中使用。Runtime 程序集是 Unity 边界。Integration 程序集依赖宿主模块和可选依赖，但宿主模块 Core 不反向依赖 integration。
 
 ## 模块文档
@@ -64,6 +87,7 @@ Core 程序集可在 Unity、EditMode tests、CLI 工具、headless server 和�
 | `Movement/` | `Movement/Runtime/Movement2D/README.md`、`Movement/Runtime/Movement3D/README.md` | 2D/3D 移动组件、寻路 adapter、动画抽象、状态门控和技能集成。 |
 | `Projectile/` | [README.md](./Projectile/README.md) / [README.SCH.md](./Projectile/README.SCH.md) | Projectile 生命周期模拟、制导、碰撞 sweep、反弹/穿透行为、view、Factory-backed pooling bridge、确定性集成和测试。 |
 | `Trajectory/` | [README.md](./Trajectory/README.md) / [README.SCH.md](./Trajectory/README.SCH.md) | 即时轨迹求解、swept 命中检测、反射、穿透链、固定 buffer、Unity physics adapter 和确定性集成。 |
+| 包级契约 | [ModuleContracts.md](./Documentation~/ModuleContracts.md) / [ModuleContracts.SCH.md](./Documentation~/ModuleContracts.SCH.md) | 程序集所有权、生命周期、线程、序列化、可选集成、诊断与验证契约。 |
 
 ## 程序集边界
 
@@ -104,7 +128,7 @@ Core 程序集可在 Unity、EditMode tests、CLI 工具、headless server 和�
 - 客户端预测与校正：transport-neutral networking packages 可以承载 snapshot、correction data、prediction key 和 validation payload。
 - Lockstep 或 rollback：需要 bit-identical 模拟时，使用 `DeterministicMath` integration 和确定性 collision world。
 
-Unity Physics 不是所有支持平台上的确定性 lockstep 真相来源。Unity physics adapter 适合客户端表现、Editor 工具和服务器权威 Unity 模拟。Lockstep 或 rollback 命中校验应使用确定性 collision world 和稳定 target ID。
+Unity Physics 不能作为跨平台 lockstep 的确定性来源。Unity physics adapter 适合客户端表现、Editor 工具和服务器权威 Unity 模拟。Lockstep 或 rollback 命中校验应使用确定性 collision world 和稳定 target ID。
 
 ## 可选集成
 

@@ -6,9 +6,6 @@ using UnityEngine;
 
 namespace CycloneGames.Choreography.CycloneAudio.Tests
 {
-    /// <summary>
-    /// Verifies the provider's current constructor and diagnostics contracts.
-    /// </summary>
     public sealed class CycloneAudioProviderContractTests
     {
         [Test]

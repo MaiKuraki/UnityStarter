@@ -1,83 +1,35 @@
 # CycloneGames.Choreography.NetworkClock
 
-[English](README.md) | 简体中文
+[English](README.md)
 
 | | |
 | --- | --- |
 | 程序集 | `CycloneGames.Choreography.NetworkClock`、`CycloneGames.Choreography.NetworkClock.Networking` |
 | 依赖 | `CycloneGames.Choreography.Core`；适配层额外引用 `CycloneGames.Networking.Core` |
 | 引擎引用 | 无 |
-| 适配层门控 | `CYCLONEGAMES_HAS_NETWORKING`，由 `com.cyclone-games.networking` `[1.0.0,2.0.0)` 的 `versionDefines` 产生 |
+| 适配层 define | `CYCLONEGAMES_HAS_NETWORKING` |
 
-## 1. 范围
+## 特性与边界
 
-用权威时钟驱动 `ChoreographyScheduler` 播放。核心程序集只引用 `CycloneGames.Choreography.Core`：宿主通过
-`IChoreographyNetworkTimeProvider` 提供时钟采样，时钟源把采样换算成 `ExternalSectionClockDriver` 消费的
-段内时间。适配层是独立程序集，核心层可以在没有适配层的情况下使用。
+本集成用权威时钟驱动 `ChoreographyScheduler`。宿主通过 `IChoreographyNetworkTimeProvider` 提供 clock sample，
+`ChoreographyNetworkClockSource` 把它映射为 `ExternalSectionClockDriver` 使用的 section-local time。
 
-`CycloneGames.Choreography.NetworkClock` 无条件编译。适配层由 `CYCLONEGAMES_HAS_NETWORKING` 门控，仅当
-`com.cyclone-games.networking` 以包形式安装且版本落在 `[1.0.0,2.0.0)` 时编译。
+时钟估计、RTT 补偿与平滑由宿主负责。本包只做时间映射，不发送消息、不复制 playhead、不停止 playback。
 
-时钟估计、RTT 补偿与平滑由提供方负责。本包只做时间映射，不发送消息、不复制播放头、不停止播放。
+## 安装与依赖
 
-## 2. 契约
+NetworkClock core assembly 只引用 `CycloneGames.Choreography.Core`，不引用 engine。
 
-```csharp
-public interface IChoreographyNetworkTimeProvider
-{
-    bool TryGetTime(out ChoreographyNetworkTime time);
-}
-```
+`com.cyclone-games.networking` 以 `[1.0.0,2.0.0)` 安装时，Unity 通过 `versionDefines` 发出
+`CYCLONEGAMES_HAS_NETWORKING` 并编译 adapter。调用方不需要手动设置该符号。
 
-`ChoreographyNetworkTime` 是值类型，携带 `ServerSeconds`、`TickIndex` 与 `TickRate`。构造时把非有限秒数与
-非正速率归一化。`TickIndex = -1` 与 `TickRate = 0` 表示提供方没有 tick 域。返回 `false` 表示权威时钟当前
-不可用。
-
-## 3. 时间映射
-
-`ChoreographyNetworkClockSource` 以本次播放起始时的权威时钟值构造。每次求值：
-
-```text
-elapsed     = max(0, ServerSeconds - StartServerSeconds)
-timeline    = elapsed * ClockState.Speed
-sectionTime = clamp(timeline - ClockState.SectionStart, 0, ClockState.SectionDuration)
-```
-
-驱动据此解析 `ChoreographyTimelineStep.FromAbsolute(ClockState.SectionStart + sectionTime, ...)`。
-`SourceTime` 携带原始权威秒数；`TickIndex` 与 `TickRate` 会传入 `ChoreographyPlaybackSample`，供按 tick
-域对齐的 provider 使用。
-
-时钟源不保存播放头历史，单调基准取 `ClockState.SectionLocalTime`。每次求值为 O(1) 且无分配。
-
-## 4. 配置
-
-`ChoreographyNetworkClockOptions` 以值嵌入。
-
-| 选项 | 默认值 | 含义 |
-| --- | --- | --- |
-| `RewindPolicy` | `Clamp` | `Clamp` 在权威时钟落后时保持播放头；`Rewind` 允许在当前段内回退，并会重放时间线事件。 |
-| `RewindToleranceSeconds` | `0` | 不超过该值的回退视为时钟抖动，无论 `RewindPolicy` 为何都钳制；`0` 表示不做幅度分级。 |
-| `MaximumAdvanceSecondsPerSample` | `0` | 每次求值允许的最大前进秒数；`0` 表示不限制。 |
-
-`ChoreographyPlayer` 把回退的 absolute step 当作完整重绕：游标重置、活动 clip 停止、时间线事件重新派发。
-`Clamp` 防止时钟重同步重放玩法标记。超过容差的 `Rewind` 只能作用于当前段，因为
-`ExternalSectionClockDriver` 以 `SectionStart + LocalTime` 解析目标时间，而 `LocalTime` 被限制在
-`[0, SectionDuration]`。跨段 seek 需要宿主停止该实例，并以新锚点重新发起播放。
-
-前进上限在每次求值都生效，因此大幅向前重同步会逐帧吸收，而不是一步跳到位；它也决定 `Clamp` 冻结后的
-追赶速度——若不启用，权威时钟追上时播放头会直接跳到目标位置，并在同一帧派发所有跨过的事件。
-
-无效的 `RewindPolicy` 值在构造时抛出 `ArgumentOutOfRangeException`。
-
-`Rebase(double startServerSeconds)` 在时钟重同步或权威方迁移后重新锚定播放，仅允许所有者线程调用；
-回退策略决定播放头是否等待新锚点追上。
-
-## 5. 组合
+## 快速开始
 
 ```csharp
 using CycloneGames.Choreography.Core;
 using CycloneGames.Choreography.NetworkClock;
 
+// Runtime composition。networkTimeProvider 由宿主拥有。
 var source = new ChoreographyNetworkClockSource(
     networkTimeProvider,
     playCommand.StartServerSeconds,
@@ -101,31 +53,63 @@ var request = new ChoreographyPlayRequest(
 int instanceId = scheduler.Play(asset, request);
 ```
 
-一个时钟源与一个驱动属于一个播放实例。`ChoreographyPlayRequest.ClockDriver` 在 `Play` 时绑定二者，
-各实例持有独立的锚点与策略。
+应从产生或消费权威时钟的同一 owner thread 驱动 scheduler。
 
-## 6. 创作要求
+## 核心概念
 
-`ExternalSectionClockDriver` 仅对 `ChoreographySectionClock.Source` 为 `External`、`Audio`、`Animation` 或
-`Timeline` 的段查询时钟源；其它段继续使用内部或固定帧驱动。完全由权威时钟驱动的时间线应把每段都设为
-`External`。
+`IChoreographyNetworkTimeProvider.TryGetTime()` 返回携带 `ServerSeconds`、`TickIndex` 与 `TickRate` 的
+`ChoreographyNetworkTime`。构造时会归一化非有限秒数与非正速率。`TickIndex = -1` 与 `TickRate = 0` 表示 provider
+没有 tick 域。
 
-`ChoreographySectionClock.ExternalEndPolicy` 决定时钟不可用时的行为：`ContinueInternal` 回退到外部 step，
-`Hold` 冻结当前段，`CompleteSection` / `CompleteTimeline` 结束播放。
+每次求值：
 
-## 7. 运行时行为
+```text
+elapsed     = max(0, ServerSeconds - StartServerSeconds)
+timeline    = elapsed * ClockState.Speed
+sectionTime = clamp(timeline - ClockState.SectionStart, 0, ClockState.SectionDuration)
+```
 
-- `TryGetSample` 从不设置 `Completed`。播放生命周期由宿主通过 `ChoreographyScheduler.Stop` 管理，或由
-  时间线到达 `TotalDuration` 结束。
-- 稳态工作全部是所有者线程上的值类型运算。没有锁、委托、订阅、静态可变字段或池化缓冲区。
-- `ChoreographyNetworkClockSource` 不支持并发调用 `Rebase` 与 `TryGetSample`；两者应在驱动调度器的
-  同一线程调用。
+Driver 解析 `ChoreographyTimelineStep.FromAbsolute(ClockState.SectionStart + sectionTime, ...)`。`SourceTime` 携带
+原始权威秒数，`TickIndex` 与 `TickRate` 会转发到 `ChoreographyPlaybackSample`。
 
-## 8. Networking 适配层
+`ChoreographyNetworkClockOptions` 控制 rewind 与 forward advance：
 
-`CycloneGames.Choreography.NetworkClock.Networking` 引用 `CycloneGames.Networking.Core`，由
-`CYCLONEGAMES_HAS_NETWORKING` 门控，暴露 `ChoreographyNetworkTimeProvider`，把 `LocalTimeSeconds` 已对齐
-权威时间线的 `INetworkTimeSource` 适配过来：
+| 选项 | 默认值 | 含义 |
+| --- | --- | --- |
+| `RewindPolicy` | `Clamp` | 权威时间落后时保持 playhead |
+| `RewindToleranceSeconds` | `0` | 不高于该值的 rewind 当作 jitter |
+| `MaximumAdvanceSecondsPerSample` | `0` | 限制单次求值前进量；`0` 不限制 |
+
+接受 backward step 时，`Rewind` 会重放 timeline event。`Clamp` 防止时钟重同步重放 gameplay marker。超过容差的
+rewind 只作用于当前 section；跨 section seek 需要新的 playback anchor。
+
+## 第一个工作流
+
+1. 读取已对齐权威时间的 `ChoreographyNetworkTime`。
+2. 用 playback start time 创建 `ChoreographyNetworkClockSource`。
+3. 配置 rewind 与 maximum-advance policy。
+4. 用 `ExternalSectionClockDriver` 包装 source。
+5. 通过 `ChoreographyPlayRequest.ClockDriver` 传入 driver。
+6. 在 provider owner thread 上 tick scheduler。
+
+`ExternalSectionClockDriver` 只对 clock source 为 `External`、`Audio`、`Animation` 或 `Timeline` 的 section 查询
+source。其它 section 保持 internal 或 fixed-frame clock。
+
+## 渐进教程
+
+`Rebase(double startServerSeconds)` 在时钟重同步或 authority migration 后重新锚定 playback。它只能在 owner thread
+调用。Rewind policy 决定 playhead 是否等待新 anchor。
+
+`ChoreographySectionClock.ExternalEndPolicy` 控制不可用路径：
+
+| Policy | 行为 |
+| --- | --- |
+| `ContinueInternal` | 回退到 outer step |
+| `Hold` | 冻结当前 section |
+| `CompleteSection` | 完成当前 section |
+| `CompleteTimeline` | 完成 timeline |
+
+受门控 adapter 暴露：
 
 ```csharp
 using CycloneGames.Choreography.NetworkClock.Networking;
@@ -133,6 +117,47 @@ using CycloneGames.Choreography.NetworkClock.Networking;
 var provider = new ChoreographyNetworkTimeProvider(networkTimeSource);
 ```
 
-`NetworkTickId` 与 `NetworkTickRate` 分别作为 `TickIndex` 与 `TickRate` 透传。适配层不做时钟同步；未对齐的
-`INetworkTimeSource` 会产生未对齐的播放。`versionDefines` 只对已安装的包发出宏，因此以 asset 源码形式
-检出的模板项目会跳过该程序集，核心程序集仍然可用。
+`NetworkTickId` 与 `NetworkTickRate` 转为 `TickIndex` 与 `TickRate`。Adapter 不对齐 source；未对齐的
+`INetworkTimeSource` 会产生未对齐 playback。
+
+## 生命周期与线程
+
+- 一个 source 与一个 driver 属于一个 playback instance。
+- 两类对象均具有 owner-thread affinity。
+- 不要并发调用 `Rebase` 与 `TryGetSample`。
+- 在求值 authority sample 的同一线程 tick scheduler。
+- 丢弃 source、driver 或 anchor 前停止 scheduler。
+
+`TryGetSample` 不会完成 playback。Scheduler 或宿主负责结束播放。
+
+## 性能与容量
+
+稳态工作是 owner thread 上的 value-type 运算。映射不保留输入历史，每次求值读取一次时钟。Forward cap 与
+rewind tolerance 都是标量比较。
+
+本集成没有独立帧时间基准。应在目标 authority-clock 配置中与完整 Choreography scheduler 一起测量。
+
+## 诊断与限制
+
+- 无效 `RewindPolicy` 在构造时抛出 `ArgumentOutOfRangeException`。
+- `ChoreographyNetworkTime` 归一化非有限权威时间。
+- External sample 不可用时，`ContinueInternal` 保持播放推进。
+- `Hold`、`CompleteSection` 与 `CompleteTimeline` 提供显式失败策略。
+
+本集成不报告 RTT，也不估计 clock drift。这些诊断属于宿主 provider。
+
+## 可选集成
+
+Networking adapter 需要 `com.cyclone-games.networking`。Adapter 不存在时，core NetworkClock source 仍可编译，
+宿主可以提供自定义 `IChoreographyNetworkTimeProvider`。
+
+## 验证
+
+当前 project 的测试程序集：
+
+```text
+CycloneGames.Choreography.Tests.Editor
+```
+
+NetworkClock 目录没有独立测试程序集。应编译当前启用的 adapter，并用宿主 clock composition 运行 Choreography
+core suite。不得把不存在的集成测试记录为通过。

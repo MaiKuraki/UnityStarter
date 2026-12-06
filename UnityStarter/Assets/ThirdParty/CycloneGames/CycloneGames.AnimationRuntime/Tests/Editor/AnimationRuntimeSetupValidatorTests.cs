@@ -1,3 +1,4 @@
+using System.IO;
 using CycloneGames.AnimationRuntime.Editor;
 using NUnit.Framework;
 using UnityEngine;
@@ -97,7 +98,7 @@ namespace CycloneGames.AnimationRuntime.Tests
         [Test]
         public void AnimatePhysicsOutsideFixedUpdate_IsAFrameWarning()
         {
-            Animator animator = CreateAnimator(false, AnimatorUpdateModeCompat.FixedMode);
+            Animator animator = CreateAnimator(false, AnimatorUpdateModeAdapter.FixedMode);
 
             int count = Validate(animator, true, AnimationCommitPhase.LateUpdate, RootMotionOwnership.External);
 
@@ -177,7 +178,7 @@ namespace CycloneGames.AnimationRuntime.Tests
         [Test]
         public void ValidSetup_ProducesNoFindings()
         {
-            Animator animator = CreateAnimator(false, AnimatorUpdateModeCompat.FixedMode);
+            Animator animator = CreateAnimator(false, AnimatorUpdateModeAdapter.FixedMode);
 
             int count = Validate(
                 animator, true, AnimationCommitPhase.FixedUpdate, RootMotionOwnership.Backend,
@@ -189,7 +190,7 @@ namespace CycloneGames.AnimationRuntime.Tests
         [Test]
         public void FindingsStopAtTheBufferCapacity()
         {
-            Animator animator = CreateAnimator(true, AnimatorUpdateModeCompat.FixedMode);
+            Animator animator = CreateAnimator(true, AnimatorUpdateModeAdapter.FixedMode);
             var small = new AnimationSetupFinding[1];
 
             int count = AnimationRuntimeSetupValidator.Validate(
@@ -197,6 +198,36 @@ namespace CycloneGames.AnimationRuntime.Tests
                 true, false, false, true, false, true, small);
 
             Assert.AreEqual(1, count);
+        }
+
+        [Test]
+        public void PackageIdentityShim_UsesSharedNamespace()
+        {
+            string path = Path.Combine(
+                Directory.GetCurrentDirectory(),
+                "Assets",
+                "ThirdParty",
+                "CycloneGames",
+                "CycloneGames.AnimationRuntime",
+                "Runtime",
+                "UnityEngineIdentityShim.cs");
+            string source = File.ReadAllText(path);
+
+            StringAssert.Contains("namespace CycloneGames.UnityObjectIdentity", source);
+            StringAssert.DoesNotContain("namespace CycloneGames." + "Compat", source);
+        }
+
+        [Test]
+        public void AnimatorUpdateModeAdapter_UsesCurrentName()
+        {
+            var assembly = typeof(AnimationRuntimeBehaviour).Assembly;
+
+            Assert.IsNotNull(assembly.GetType(
+                "CycloneGames.AnimationRuntime.AnimatorUpdateModeAdapter",
+                throwOnError: false));
+            Assert.IsNull(assembly.GetType(
+                "CycloneGames.AnimationRuntime.AnimatorUpdateMode" + "Compat",
+                throwOnError: false));
         }
     }
 }

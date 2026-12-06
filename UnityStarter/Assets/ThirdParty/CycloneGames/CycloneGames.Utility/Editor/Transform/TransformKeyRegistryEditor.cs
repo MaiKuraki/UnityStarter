@@ -328,7 +328,7 @@ namespace CycloneGames.Utility.Editor
                 InvalidateValidation();
             }
 
-            // Sized to the caption instead of a fixed guess, so "Add Entry" is never clipped.
+            // Fit the button to its caption so localized labels remain visible.
             Rect addRect = EditorGUILayout.GetControlRect();
             addRect.width = Mathf.Min(addRect.width, Mathf.Max(AddButtonMinWidth, MeasureButtonWidth(AddContent.text)));
             if (GUI.Button(addRect, AddContent))

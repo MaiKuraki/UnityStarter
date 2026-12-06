@@ -546,12 +546,49 @@ namespace CycloneGames.GameplayAbilities.Networking
 
         private void SortRecords()
         {
-            Array.Sort(abilities, 0, AbilityCount, AbilityComparer.Instance);
-            Array.Sort(attributes, 0, AttributeCount, AttributeComparer.Instance);
-            Array.Sort(effects, 0, EffectCount, EffectComparer.Instance);
-            Array.Sort(effectTags, 0, EffectTagCount, EffectTagComparer.Instance);
-            Array.Sort(effectMagnitudes, 0, EffectMagnitudeCount, EffectMagnitudeComparer.Instance);
-            Array.Sort(looseTags, 0, LooseTagCount, LooseTagComparer.Instance);
+            SortRecords(abilities, AbilityCount, AbilityComparer.Instance);
+            SortRecords(attributes, AttributeCount, AttributeComparer.Instance);
+            SortRecords(effects, EffectCount, EffectComparer.Instance);
+            SortRecords(effectTags, EffectTagCount, EffectTagComparer.Instance);
+            SortRecords(effectMagnitudes, EffectMagnitudeCount, EffectMagnitudeComparer.Instance);
+            SortRecords(looseTags, LooseTagCount, LooseTagComparer.Instance);
+        }
+
+        // Unity's Mono implementation allocates from Array.Sort when called with an interface
+        // comparer. This in-place heapsort keeps the canonical sort allocation-free and O(n log n).
+        private static void SortRecords<T>(T[] values, int count, IComparer<T> comparer)
+        {
+            for (int root = (count >> 1) - 1; root >= 0; root--)
+                SiftDown(values, count, root, comparer);
+
+            for (int end = count - 1; end > 0; end--)
+            {
+                T value = values[end];
+                values[end] = values[0];
+                values[0] = value;
+                SiftDown(values, end, 0, comparer);
+            }
+        }
+
+        private static void SiftDown<T>(T[] values, int count, int root, IComparer<T> comparer)
+        {
+            while (true)
+            {
+                int child = (root << 1) + 1;
+                if (child >= count)
+                    return;
+
+                int right = child + 1;
+                if (right < count && comparer.Compare(values[right], values[child]) > 0)
+                    child = right;
+                if (comparer.Compare(values[child], values[root]) <= 0)
+                    return;
+
+                T value = values[root];
+                values[root] = values[child];
+                values[child] = value;
+                root = child;
+            }
         }
 
         private ulong ComputeChecksum()

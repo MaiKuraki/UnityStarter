@@ -61,7 +61,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             }
         }
 
-        // ---- Ambient registry against a host-supplied source -------------------------------------
 
         [Test]
         public void AmbientRegistry_ResolvesHostSuppliedSourceInEditor()
@@ -85,7 +84,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             Assert.That(container.HasTag(parent), Is.True);
         }
 
-        // ---- Diagnostics port --------------------------------------------------------------------
 
         [TestCase(GameplayTagsDiagnosticLevel.Trace)]
         [TestCase(GameplayTagsDiagnosticLevel.Warning)]
@@ -138,7 +136,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             }
         }
 
-        // ---- Unity bootstrap ---------------------------------------------------------------------
 
         [Test]
         public void UnityBootstrap_InitializationDoesNotReplaceUserDiagnostics()
@@ -160,7 +157,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             }
         }
 
-        // ---- Optional Logging adapter ------------------------------------------------------------
 
         [TestCase(GameplayTagsDiagnosticLevel.Trace, LogSeverity.Trace)]
         [TestCase(GameplayTagsDiagnosticLevel.Debug, LogSeverity.Debug)]
@@ -223,7 +219,6 @@ namespace CycloneGames.GameplayTags.Tests.Editor
             Assert.That(writer.CallCount, Is.EqualTo(3));
         }
 
-        // ---- Fixtures ----------------------------------------------------------------------------
 
         private sealed class LambdaSource : IGameplayTagSource
         {

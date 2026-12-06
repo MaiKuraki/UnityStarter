@@ -62,6 +62,30 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
     }
 
+    /// <summary>Fault injection that can be armed after the initial graph has been constructed successfully.</summary>
+    internal sealed class SwitchableThrowingDiagnostics : IAnimationDiagnostics
+    {
+        internal bool Throw;
+
+        public bool IsEnabled(AnimationDiagnosticLevel level)
+        {
+            if (Throw)
+            {
+                throw new InvalidOperationException("Injected diagnostics failure.");
+            }
+
+            return false;
+        }
+
+        public void Report(AnimationDiagnosticLevel level, string message)
+        {
+            if (Throw)
+            {
+                throw new InvalidOperationException("Injected diagnostics failure.");
+            }
+        }
+    }
+
     /// <summary>
     /// Shared helpers for the evidence suite. Every fixture destroys what it created so the order of tests in a
     /// run cannot influence the registry counters or the Animator ownership table.
@@ -208,9 +232,8 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         /// <summary>
-        /// Removes an Animator from the process-wide ownership table. Only used to clean up state left behind by
-        /// a failed construction; the module exposes no public API for this, which is itself part of
-        /// the finding.
+        /// Removes an Animator from the process-wide ownership table after an intentional failed-construction test.
+        /// The production API deliberately exposes no ownership-removal path.
         /// </summary>
         protected static void RemoveAnimatorOwnership(Animator animator)
         {

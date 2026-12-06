@@ -2,13 +2,14 @@
 
 [English](README.md) | 简体中文
 
-`Trajectory` 负责求解即时路径：射线、球形/圆形 sweep、穿透链和反射段。它是一个无状态路径求解器，不是 projectile 生命周期系统。飞行物用 `Projectile`；hitscan 武器、光束预览、反射激光、瞄准预测和服务端命中校验用 `Trajectory`。
+`Trajectory` 负责求解即时路径：射线、球形或圆形 sweep、穿透链和反射段。它是无状态路径求解器，不管理 projectile 生命周期。飞行物使用 `Projectile`；hitscan 武器、光束预览、反射激光、瞄准预测和服务端命中校验使用 `Trajectory`。
 
 ## 目录
 
-- [概述](#概述)
+- [功能与边界](#功能与边界)
+- [安装与程序集](#安装与程序集)
 - [架构](#架构)
-- [快速上手](#快速上手)
+- [快速开始](#快速开始)
 - [核心概念](#核心概念)
 - [使用指南](#使用指南)
 - [进阶主题](#进阶主题)
@@ -16,17 +17,17 @@
 - [性能与内存](#性能与内存)
 - [故障排查](#故障排查)
 
-## 概述
+## 功能与边界
 
-`TrajectorySolver.Trace` 接收 `TrajectoryQuery`，查询 `ITrajectoryCollisionWorld`，将 segment 和 hit 记录写入由调用方持有的 `TrajectoryTraceBuffer`。求解器始终使用 swept segment cast，而非仅检查终点。Core 不依赖 Unity，Unity Physics adapter 将 sweep 请求转换为 3D 的 `RaycastNonAlloc`、`SphereCastNonAlloc`、`CapsuleCastNonAlloc`、`BoxCastNonAlloc`，以及 2D 的 `Physics2D.Raycast`、`CircleCast`、`CapsuleCast`、`BoxCast`。
+`TrajectorySolver.Trace` 接收 `TrajectoryQuery`，查询 `ITrajectoryCollisionWorld`，把 segment 和 hit 记录写入调用方持有的 `TrajectoryTraceBuffer`。求解器始终执行 swept segment cast，不会只检查终点。Core 不依赖 Unity；Unity Physics adapter 会把 sweep 请求转换为 3D 的 `RaycastNonAlloc`、`SphereCastNonAlloc`、`CapsuleCastNonAlloc`、`BoxCastNonAlloc`，以及 2D 的 `Physics2D.Raycast`、`CircleCast`、`CapsuleCast`、`BoxCast`。
 
 ### 为什么需要它
 
-物理引擎回答的是"这条射线打到了什么"。武器、光束或 AI 视线检查要的往往不止于此：子弹反弹之后的完整路径、穿透弹依次穿过的每一层，或者在一台没有渲染器的服务端上重新算出同一个答案。
+物理引擎回答的是"这条射线打到了什么"。武器、光束或 AI 视线检查通常还需要子弹反弹后的完整路径、穿透弹依次穿过的每一层，或者在没有渲染器的服务端重新计算同一个结果。
 
-手写这段循环，等于每个功能都要面对同样的三个问题：每次查询分配一个命中数组，把忽略状态从一段传到下一段，让 2D、3D 与服务端三条路径各自演化到对不上。
+如果每个功能都手写这段循环，就会重复处理数组分配和跨段忽略状态，2D、3D 与服务端路径也容易逐渐不一致。
 
-本模块把这段循环收成一次调用。`TrajectorySolver.Trace` 把完整的 segment 与 hit 链写入调用方持有的 buffer，在其中应用反射与穿透上限，并让忽略状态跨段传递。Core 不含 Unity 类型，因此同一份代码在客户端、无头服务端与定点回放中给出同一个答案。
+本模块把这些处理收进一次调用。`TrajectorySolver.Trace` 把完整的 segment 与 hit 链写入调用方持有的 buffer，应用反射与穿透上限，并让忽略状态跨段传递。Core 不含 Unity 类型，因此客户端、无头服务端与定点回放可以复用同一份代码。
 
 ### 适用情景
 
@@ -44,26 +45,30 @@
 
 ### 主要特性
 
-- **射线、球形、胶囊与盒形 sweep** — 2D 和 3D，支持 swept from-to cast（防穿墙）
-- **批量追踪** — `TrajectoryBatchTracer` 为散弹与 AI 视线批检复用预分配的逐 query buffer，构造后 0 分配
-- **反射与穿透** — 可配置 continuation，固定迭代预算
-- **调用方持有缓冲区** — 复用 buffer 时不产生 per-trace 托管分配
-- **Unity-free Core** — `noEngineReferences: true`，可在 headless/server context 中使用
-- **DeterministicMath 集成** — 用于 lockstep、rollback、replay 的定点 solver
-- **折线路径** — `TrajectoryPolylineSolver.Trace` 沿调用方给定的点列求解碰撞，曲线、路点与传送门路径由此进入求解器
-- **曲线采样** — Bezier、正弦、衰减正弦与抛物线采样，位于独立的不依赖 Unity 的程序集
-- **Editor preset** — `TrajectoryQueryPresetAsset` 提供 Hitscan、Ricochet Beam、Piercing Beam、Capsule、Box preset
-- **Debug probe 与 Workbench** — Scene View 中预览 segment、hit point、normal 与扫掠体积线框；场景级 Workbench 列出所有 probe、展示 segment 与 hit 表、计时全量重 trace 并套用预设
+- 支持 2D 和 3D 的射线、球形、胶囊与盒形 sweep，并通过 from-to cast 检查完整线段。
+- `TrajectoryBatchTracer` 为散弹与 AI 视线批检复用预分配 buffer，构造后不再分配。
+- 支持可配置的反射与穿透 continuation，并受固定迭代预算限制。
+- `TrajectoryTraceBuffer` 由调用方持有，复用后不会产生 per-trace 托管分配。
+- Core 设置 `noEngineReferences: true`，可用于 headless 服务端。
+- DeterministicMath 集成提供 lockstep、rollback 和 replay 使用的定点 solver。
+- `TrajectoryPolylineSolver.Trace` 沿调用方给定的点列求解碰撞，可接收曲线、路点和传送门路径。
+- Bezier、正弦、衰减正弦与抛物线采样位于不依赖 Unity 的独立程序集。
+- `TrajectoryQueryPresetAsset` 提供 Hitscan、Ricochet Beam、Piercing Beam、Capsule 和 Box 预设。
+- Scene View 可预览 segment、hit point、normal 与扫掠体积；Workbench 会列出 probe、展示 segment 与 hit 表、计时全量 retrace 并应用预设。
+
+## 安装与程序集
+
+| 程序集 | 内容 | Unity 依赖 |
+| --- | --- | --- |
+| `CycloneGames.RPGFoundation.Trajectory.Core` | Query、hit、segment、buffer、solver 与 collision contract | 无 |
+| `CycloneGames.RPGFoundation.Trajectory.Curves` | Bezier、正弦、衰减正弦与抛物线采样 | 无 |
+| `CycloneGames.RPGFoundation.Trajectory.Runtime` | 2D 与 3D Unity physics adapter | 有 |
+| `CycloneGames.RPGFoundation.Trajectory.Editor` | Inspector、Scene View、preset 与 workbench | 仅 Editor |
+| `CycloneGames.RPGFoundation.Trajectory.Integrations.DeterministicMath` | 定点 query 与 solver 集成 | 无 |
+
+本包不依赖传输层。使用方直接引用 Core；使用随包 physics adapter 的 Unity 项目再引用 Runtime。
 
 ## 架构
-
-```mermaid
-flowchart LR
-    Core["Trajectory Core\n纯 C#"] --> Runtime["Unity Runtime adapter\nPhysics / Physics2D"]
-    Core --> Deterministic["DeterministicMath integration\nFPVector3 / FPInt64"]
-    Ability["GameplayAbilities"] --> Core
-    Projectile["Projectile"] -. 可以消费轨迹结果 .-> Core
-```
 
 ### 模块布局
 
@@ -74,7 +79,7 @@ flowchart LR
 | `Runtime/Integrations/DeterministicMath/` | 用于 lockstep、rollback、server replay 或确定性校验的 fixed-point solver。 |
 | `Tests/Editor/` | Nearest-hit selection、reflection continuation、pierce ignore state、确定性重复运行。 |
 
-## 快速上手
+## 快速开始
 
 构建 query，调用 `Trace`，读取结果：
 
@@ -107,7 +112,7 @@ for (int i = 0; i < buffer.HitCount; i++)
 | `ITrajectoryCollisionWorld` | 碰撞 adapter 边界。Core 不知道 Unity collider、scene、transform 或 physics scene。 |
 | `TrajectoryTraceBuffer` | 调用方持有的预分配 segment、hit 和 cast scratch 数组。复用无分配。 |
 | `TrajectorySolver.Trace` | 将 `TrajectorySegment` 和 `TrajectoryHit` 写入 buffer，返回 `TrajectoryTraceResult`。 |
-| `TrajectoryQueryValidator` | 将 query 校验结果写入调用方提供的 issue 数组 — 可在 Inspector、CI、server config 中复用。 |
+| `TrajectoryQueryValidator` | 将 query 校验结果写入调用方提供的 issue 数组，可在 Inspector、CI 和 server config 中复用。 |
 
 ### Projectile 与 Trajectory
 
@@ -126,13 +131,13 @@ for (int i = 0; i < buffer.HitCount; i++)
 
 碰撞世界返回 `TrajectoryHitResponse`：
 
-- `Stop` — 记录命中并结束轨迹。
-- `Reflect` — 记录命中，按命中法线反射方向，离开表面一个 offset，用剩余距离继续。
-- `Pierce` — 记录命中，沿当前方向前移，忽略刚命中的目标，用剩余距离继续。
+- `Stop`：记录命中并结束轨迹。
+- `Reflect`：记录命中，按命中法线反射方向，离开表面一个 offset，用剩余距离继续。
+- `Pierce`：记录命中，沿当前方向前移，忽略刚命中的目标，用剩余距离继续。
 
 每次 non-alloc cast 返回多个结果时，solver 选择最近的有效命中。等距离命中优先使用稳定目标身份做 tie-break。
 
-Pierce 连续段不会重复命中本次 trace 已经穿过的目标：solver 自行抑制这类重复，扫描最近 8 条 pierce 命中。Reflect 刻意豁免，因为反射回同一面墙是合法用法。adapter 若也实现了 `IgnoredTargetEntityId` / `IgnoredTargetObjectId` 过滤，属冗余但正确 —— 正确性不再依赖 adapter 配合。
+Pierce 连续段不会重复命中本次 trace 已经穿过的目标。solver 会扫描最近 8 条 pierce 命中并抑制重复。Reflect 不受此限制，因为反射回同一面墙是合法用法。adapter 若也实现了 `IgnoredTargetEntityId` / `IgnoredTargetObjectId` 过滤，这层过滤冗余但不影响正确性。
 
 adapter 契约是可执行的：`TrajectoryCollisionWorldConformance.VerifySweep` 用一条已知会穿过最薄碰撞体的线段扫掠一次，校验上报的距离、载荷与响应值。每个 adapter 跑一次即可；它与 `ProjectileCollisionWorldConformance` 在抛射物模块中承担的角色一致。
 
@@ -225,7 +230,7 @@ TrajectoryTraceResult result = TrajectoryPolylineSolver.Trace(path, in query, wo
 
 ### 多人一致性
 
-Core 使用 `float` — 适合 server-authoritative 或 client-predicted 玩法，最终命中校验由服务器负责。
+Core 使用 `float`，适合 server-authoritative 或 client-predicted 玩法，最终命中校验由服务器负责。
 
 Lockstep 或 rollback 玩法使用 `DeterministicMath` integration（`FPVector3` 和 `FPInt64`）。确定性仍取决于碰撞世界；Unity Physics 不是跨平台确定性的。
 
@@ -247,7 +252,7 @@ Lockstep 或 rollback 玩法使用 `DeterministicMath` integration（`FPVector3`
 
 `Tools/CycloneGames/Trajectory/Workbench` 打开场景级窗口：列出所有 probe、以表格展示已记录的 segment 与 hit、解释 trace flags、对所有 probe 全量重 trace 并计时、一键套用形状预设。扫描由手动触发，不会每帧运行。
 
-场景显示开关（segments / hits / normals / labels / handles / idle indicator）位于 `TrajectoryGizmoSettings`，属于视图偏好而非模块配置。真相源是显式、可审查的文件 `ProjectSettings/CycloneGames.TrajectoryGizmoSettings.json`（见 `TrajectoryGizmoSettings.SettingsFileRelativePath`）；Workbench 展示该路径、显示文件错误，并提供 Reload / Reset / Reveal。不会写入 EditorPrefs、PlayerPrefs 或 SessionState。未选中的 probe 只画一条低成本指示线；完整路径仅在选中时追踪。
+场景显示开关（segments / hits / normals / labels / handles / idle indicator）位于 `TrajectoryGizmoSettings`，属于视图偏好而非模块配置。配置保存在版本控制中的 `ProjectSettings/CycloneGames.TrajectoryGizmoSettings.json`（见 `TrajectoryGizmoSettings.SettingsFileRelativePath`）；Workbench 展示该路径、显示文件错误，并提供 Reload / Reset / Reveal。它不会写入 EditorPrefs、PlayerPrefs 或 SessionState。未选中的 probe 只绘制指示线；完整路径仅在选中时追踪。
 
 ## 常见场景
 
@@ -257,7 +262,7 @@ Lockstep 或 rollback 玩法使用 `DeterministicMath` integration（`FPVector3`
 
 ### 反射光束
 
-设置 `maxReflectionCount = 2` 或更高。每次反射记录一个命中，反射方向后继续 — 可视化效果为弹跳激光。
+设置 `maxReflectionCount = 2` 或更高。每次反射记录一个命中并沿新方向继续，可用于绘制弹跳激光。
 
 ### 穿透射击
 
@@ -271,13 +276,13 @@ Lockstep 或 rollback 玩法使用 `DeterministicMath` integration（`FPVector3`
 
 - 调用方复用 `TrajectoryTraceBuffer` 时不产生 per-trace 托管分配。
 - Core 无状态；`TrajectorySolver` 不持有共享可变状态，只要每个线程持有自己的 buffer 即可并发调用。`TrajectoryTraceBuffer` 自身可变，非线程安全。
-- Buffer 是可变且由调用方持有的对象 — 每个 worker、actor 或 ability execution 使用自己的 buffer。
+- Buffer 可变且由调用方持有。每个 worker、actor 或 ability execution 使用自己的 buffer。
 - Buffer 不变式：`HitCount <= SegmentCount`；每条已记录命中的 `SegmentIndex` 都能解析到存在的段；每个段的 `HitIndex` 为 `-1` 或有效命中索引。solver 在提交命中与其段之前会同时检查两个容量。
 - `ITrajectoryCollisionWorld.Cast` 接收 `Span<TrajectoryHit>` 借用，其长度就是硬性写入上限。`ref struct` 不能被存字段或捕获，因此 adapter 无法在调用结束后继续持有它。
 - 命中按**路径顺序**存储，不是距离顺序。`TrajectoryTraceResult.NearestHitIndex` 给出沿路径最近的命中（无命中为 -1），调用方无需自行扫描。
-- `TrajectoryBatchTracer` 每个槽位持有一个 buffer。构造期分配，`TraceAll` 不再分配。tracer 非线程安全 —— 每个 worker 使用自己的实例。
+- `TrajectoryBatchTracer` 每个槽位持有一个 buffer。构造期分配，`TraceAll` 不再分配。tracer 非线程安全，每个 worker 应使用自己的实例。
 - Unity adapter 封装 Unity Physics，必须在 Unity 支持的线程/上下文调用。
-- DeterministicMath integration 不依赖 Unity，可在 headless/server 代码中运行。该程序集仅在通过 UPM 解析到 `com.cyclone-games.deterministic-math` 1.x 时才参与编译 —— 这是给「在其他项目以 UPM 引用本包」的消费者准备的预期形态。
+- DeterministicMath integration 不依赖 Unity，可在 headless 或 server 代码中运行。该程序集仅在通过 UPM 解析到 `com.cyclone-games.deterministic-math` 1.x 时参与编译。
 
 ### 持久化
 

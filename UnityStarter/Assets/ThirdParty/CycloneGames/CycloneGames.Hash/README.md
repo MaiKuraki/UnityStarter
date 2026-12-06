@@ -1,22 +1,10 @@
 # CycloneGames.Hash
 
-[English | 简体中文](README.SCH.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 CycloneGames.Hash provides deterministic, non-cryptographic hashing primitives for Unity projects, build pipelines, and pure C# services. It packages FNV-1a (32/64-bit), XXH64, stable non-zero identifiers, and explicit byte-order helpers behind a pure C# core with no `UnityEngine` dependency, so the same hashing contract produces identical digests across Runtime, Editor, CLI, headless, and server environments.
 
-## Table of Contents
-
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Quick Start](#quick-start)
-- [Core Concepts](#core-concepts)
-- [Usage Guide](#usage-guide)
-- [Advanced Topics](#advanced-topics)
-- [Common Scenarios](#common-scenarios)
-- [Performance and Memory](#performance-and-memory)
-- [Troubleshooting](#troubleshooting)
-
-## Overview
+## Features
 
 CycloneGames.Hash computes fixed-width digests from algorithm, seed, byte order, and input bytes. Each API exposes those parameters at the call site.
 
@@ -30,7 +18,7 @@ Use this module when:
 
 Do not use this module for cryptographic authentication, tamper resistance, password storage, or guaranteed-unique identifiers.
 
-### Key features
+### Included algorithms
 
 - **FNV-1a 32-bit and 64-bit** for ordered composition of small fields and bytes.
 - **XXH64** one-shot and streaming for fast digests of larger payloads.
@@ -38,9 +26,10 @@ Do not use this module for cryptographic authentication, tamper resistance, pass
 - **HashByteOrder** explicit little-endian and big-endian read/write helpers.
 - **Pure C# core** with `noEngineReferences: true`, span-based APIs, and zero module-owned heap allocation on the hot paths.
 
-## Architecture
+## Installation
 
-The module is one assembly plus its tests:
+Add `com.cyclone-games.hash` to the consuming package, then reference
+`CycloneGames.Hash.Core` from the assembly definition that calls the API.
 
 | Assembly | Path | Purpose |
 | --- | --- | --- |
@@ -67,9 +56,9 @@ flowchart LR
 
 The owner converts meaningful data into canonical bytes; the module turns those bytes into a digest; the owner decides what to do with the result. Algorithm choice, seed, field order, encoding, and byte order are visible at the call site, never hidden behind ambient configuration.
 
-## Quick Start
+## Quick start
 
-Add an asmdef reference to `CycloneGames.Hash.Core`, then import the namespace:
+Import the namespace in Runtime, Editor, or test code:
 
 ```csharp
 using CycloneGames.Hash.Core;
@@ -115,7 +104,7 @@ public static ulong ComputePacketHash(
 
 Appending `A`, then `B`, then `C` produces the same digest as hashing the concatenated byte sequence `A || B || C`.
 
-## Core Concepts
+## Core concepts
 
 ### Algorithm selection
 
@@ -177,7 +166,7 @@ public static ulong ComputeManifestHash(
 
 An FNV running state is not a secret key and provides no protection against malicious input.
 
-## Usage Guide
+## Workflow: define canonical input
 
 ### Hashing text
 
@@ -377,7 +366,7 @@ public static ulong RegisterAbilityId(
 
 Reserve and validate such registries during authoring, loading, or composition, not in a per-frame hot path.
 
-## Advanced Topics
+## Advanced workflows
 
 ### Combining digests from independent partitions
 
@@ -401,7 +390,7 @@ Switch to a cryptographic digest (SHA-256 with a signature or MAC) when the hash
 
 FNV-1a and XXH64 detect accidental differences. They do not prove origin, prevent tampering, or resist deliberate collision construction.
 
-## Common Scenarios
+## Progressive tutorials
 
 ### Content cache invalidation
 
@@ -459,7 +448,7 @@ public static ulong ComputeTagId(string canonicalName)
 
 The owner retains the canonical name and rejects collisions during authoring.
 
-## Performance and Memory
+## Performance and allocation
 
 | Path | Time complexity | Module-owned allocation | Working state |
 | --- | --- | --- | --- |
@@ -485,7 +474,7 @@ Caller code can still allocate through `Encoding.GetBytes(string)`, new arrays a
 
 The Runtime assembly is enabled for all Unity platforms, has no `UnityEngine` or platform SDK reference, uses portable integer arithmetic, spans, and `BinaryPrimitives`, uses explicit endianness, uses no unsafe code, native plugin, reflection, or dynamic code generation, and owns no thread, file, socket, handle, or native container. Release validation runs the same known vectors and chunk-boundary tests under the target scripting backend, followed by target-specific performance and allocation measurements.
 
-## Troubleshooting
+## Diagnostics and limitations
 
 | Symptom | Cause | Resolution |
 | --- | --- | --- |
@@ -512,6 +501,6 @@ When `com.unity.test-framework.performance` is installed, also run `CycloneGames
 - [xxHash reference implementation](https://github.com/Cyan4973/xxHash)
 - [IETF FNV draft](https://datatracker.ietf.org/doc/draft-eastlake-fnv/)
 
-## Memory Ownership
+## Ownership and lifecycle
 
 Hash consumes caller-owned input, retains no payload, and keeps streaming state inline in a caller-owned value. The package therefore owns no process-global metric source or pressure responder. Any future process-global mutable reference state requires a new ownership and capacity review.

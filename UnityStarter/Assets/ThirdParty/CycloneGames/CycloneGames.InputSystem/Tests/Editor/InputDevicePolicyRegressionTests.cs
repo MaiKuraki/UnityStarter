@@ -313,7 +313,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
         }
 
         [Test]
-        public void NewConfigurationFields_SurviveValidationAndAreClamped()
+        public void DevicePolicyBudgets_SurviveValidationAndAreClamped()
         {
             string yaml = SingleSlotYaml(debounceMs: 999999, maxPerLayout: 999999);
             byte[] bytes = Encoding.UTF8.GetBytes(yaml);
@@ -453,9 +453,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
             b.AppendLine("            longPressValueThreshold: 0.5");
         }
 
-        // ------------------------------------------------------------------
         // Device activity stream: precise identity for prompt UI replacement.
-        // ------------------------------------------------------------------
         [Test]
         public void DeviceActivity_CarriesFullIdentity()
         {
@@ -631,9 +629,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
             return blocker;
         }
 
-        // ------------------------------------------------------------------
         // Device loss recovery.
-        // ------------------------------------------------------------------
         [Test]
         public void ReassignPlayerDevices_RecoversSchemeMaskAndWhitelist()
         {
@@ -769,9 +765,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
             return string.IsNullOrEmpty(groups as string) ? "<none>" : (string)groups;
         }
 
-        // ------------------------------------------------------------------
         // Contract clarity and value-type size.
-        // ------------------------------------------------------------------
         [Test]
         public void SchemaVersion_ProfileContractIsIndependentFromTheConfiguration()
         {
@@ -791,9 +785,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
                 "A 104-byte value type embedding Unity's InputBinding should not be copied in List<T>.");
         }
 
-        // ------------------------------------------------------------------
         // Property-based invariant: two players never own the same device.
-        // ------------------------------------------------------------------
         [TestCase(101)]
         [TestCase(2027)]
         [TestCase(31337)]

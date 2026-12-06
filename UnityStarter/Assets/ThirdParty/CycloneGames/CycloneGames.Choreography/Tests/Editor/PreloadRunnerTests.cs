@@ -22,7 +22,7 @@ namespace CycloneGames.Choreography.Tests
             ChoreographyResourceReference r1 = new ChoreographyResourceReference("r1", ChoreographyResourceKind.AudioEvent);
             ChoreographyResourceReference r2 = new ChoreographyResourceReference("r2", ChoreographyResourceKind.Vfx);
 
-            PreloadRunner runner = new PreloadRunner(provider);
+            PreloadRunner runner = new PreloadRunner(provider, NullChoreographyDiagnostics.Instance);
             PreloadResult result = default;
             runner.Completed += r => result = r;
 
@@ -48,7 +48,7 @@ namespace CycloneGames.Choreography.Tests
             ChoreographyResourceReference r1 = new ChoreographyResourceReference("r1", ChoreographyResourceKind.AudioEvent);
             ChoreographyResourceReference r2 = new ChoreographyResourceReference("r2", ChoreographyResourceKind.Vfx);
 
-            PreloadRunner runner = new PreloadRunner(provider);
+            PreloadRunner runner = new PreloadRunner(provider, NullChoreographyDiagnostics.Instance);
             PreloadResult result = default;
             runner.Completed += r => result = r;
 
@@ -69,7 +69,7 @@ namespace CycloneGames.Choreography.Tests
             ChoreographyResourceReference r1 = new ChoreographyResourceReference("r1", ChoreographyResourceKind.AudioEvent);
             ChoreographyResourceReference r2 = new ChoreographyResourceReference("r2", ChoreographyResourceKind.Vfx);
 
-            PreloadRunner runner = new PreloadRunner(provider);
+            PreloadRunner runner = new PreloadRunner(provider, NullChoreographyDiagnostics.Instance);
             PreloadResult result = default;
             runner.Completed += r => result = r;
 
@@ -207,7 +207,7 @@ namespace CycloneGames.Choreography.Tests
         public void Preload_EmptyBatchCompletesImmediately()
         {
             FakeResourceProvider provider = new FakeResourceProvider();
-            PreloadRunner runner = new PreloadRunner(provider);
+            PreloadRunner runner = new PreloadRunner(provider, NullChoreographyDiagnostics.Instance);
 
             runner.Begin(new List<ChoreographyResourceReference>(), PreloadOptions.Default);
 
@@ -221,7 +221,7 @@ namespace CycloneGames.Choreography.Tests
             FakeResourceProvider provider = new FakeResourceProvider();
             ChoreographyResourceReference r1 = new ChoreographyResourceReference("r1", ChoreographyResourceKind.AudioEvent);
             ChoreographyResourceReference r2 = new ChoreographyResourceReference("r2", ChoreographyResourceKind.Vfx);
-            PreloadRunner runner = new PreloadRunner(provider);
+            PreloadRunner runner = new PreloadRunner(provider, NullChoreographyDiagnostics.Instance);
             PreloadResult result = default;
             runner.Completed += r => result = r;
 
@@ -240,7 +240,9 @@ namespace CycloneGames.Choreography.Tests
         public void Preload_NullProviderHandleReportsFailure()
         {
             ChoreographyResourceReference reference = new ChoreographyResourceReference("missing", ChoreographyResourceKind.Vfx);
-            PreloadRunner runner = new PreloadRunner(new NullResourceProvider());
+            PreloadRunner runner = new PreloadRunner(
+                new NullResourceProvider(),
+                NullChoreographyDiagnostics.Instance);
             PreloadResult result = default;
             runner.Completed += r => result = r;
 
@@ -272,7 +274,7 @@ namespace CycloneGames.Choreography.Tests
                         })
                 });
             TestChoreographyAsset asset = new TestChoreographyAsset("asset", section);
-            PreloadRunner runner = new PreloadRunner(provider);
+            PreloadRunner runner = new PreloadRunner(provider, NullChoreographyDiagnostics.Instance);
 
             runner.Begin(asset, PreloadOptions.Default);
             provider.Complete(resource, true);

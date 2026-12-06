@@ -2,25 +2,13 @@
 
 `CycloneGames.GameplayFramework.Networking` connects the engine-independent networking primitives in `CycloneGames.Networking` to the Unity-facing GameplayFramework runtime. The package supplies bounded wire contracts, explicit message-security policies, server-authoritative damage validation, Actor capture for the shared replication planner, Actor transfer snapshots, and a network-aware game-session adapter.
 
-The package has two assembly layers:
+## Features
 
-```mermaid
-flowchart LR
-    GFC["GameplayFramework.Core"] --> NC["GameplayFramework.Networking.Core"]
-    N["Networking.Core"] --> NC
-    NC --> NR["GameplayFramework.Networking.Runtime"]
-    GFC --> NR
-    GFR["GameplayFramework.Runtime"] --> NR
-    N --> NR
-
-    classDef core fill:#d8f3dc,stroke:#2d6a4f,color:#081c15
-    classDef unity fill:#dbeafe,stroke:#1d4ed8,color:#172554
-    class GFC,N,NC core
-    class GFR,NR unity
-```
-
-- `CycloneGames.GameplayFramework.Networking.Core` has `noEngineReferences: true`. Protocol definitions, codecs, security-policy composition, validation, and network value types can run without `UnityEngine`.
-- `CycloneGames.GameplayFramework.Networking.Runtime` contains the Unity adapters for `Actor`, `PlayerController`, `GameSession`, and `Vector3`.
+- A bounded protocol manifest for Actor migration, damage requests, and damage results.
+- Fail-closed security policies with explicit directions, exact payload limits, replay protection, authentication, and optional encryption or signatures.
+- Server-authoritative damage validation with monotonic cooldown accounting.
+- Actor capture and apply adapters for the shared Networking replication planner.
+- A network-aware GameSession adapter for staged connections, identity bindings, address bans, and disconnect coordination.
 
 ## Installation
 
@@ -33,6 +21,15 @@ Install these packages in the Unity project:
 The integration package declares the first two dependencies in `package.json`. Projects that embed packages under `Assets/` must keep the corresponding assembly definitions available because Unity does not resolve local `package.json` dependencies there.
 
 No scripting define symbol, global service locator, or hidden Editor preference is required.
+
+## Core Concepts
+
+| Assembly | Responsibility |
+| --- | --- |
+| `CycloneGames.GameplayFramework.Networking.Core` | Engine-independent protocol values, codecs, security policy composition, migration validation, and damage rules |
+| `CycloneGames.GameplayFramework.Networking.Runtime` | Unity adapters for `Actor`, `PlayerController`, `GameSession`, transforms, and live replication capture |
+
+The protocol owns message IDs `11000` through `11999`. Runtime transport callbacks must marshal into the World owner thread before they call the session adapter or mutate Actor state. The package does not own the transport, serializer, replication scheduler, or durable ban storage.
 
 ## Quick start
 

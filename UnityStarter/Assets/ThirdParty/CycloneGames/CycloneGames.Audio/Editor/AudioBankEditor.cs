@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading;
 using CycloneGames.Logging;
 using System.Text;
 using UnityEngine;
@@ -1756,7 +1757,7 @@ namespace CycloneGames.Audio.Editor
             {
                 if (GUILayout.Button("Execute", EditorStyles.toolbarButton))
                 {
-                    ((AudioActionEvent)target).Execute();
+                    ((AudioActionEvent)target).Execute(null, CancellationToken.None);
                 }
             }
             GUILayout.FlexibleSpace();

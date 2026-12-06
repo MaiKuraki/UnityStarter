@@ -26,6 +26,19 @@ namespace CycloneGames.AnimationRuntime.Core
         TickDriven = 1
     }
 
+    /// <summary>Selects the clip clock for one playback while retaining the graph policy as the default.</summary>
+    public enum AnimationPlaybackTimeMode : byte
+    {
+        /// <summary>Use the graph's <see cref="AnimationTimePolicy"/>.</summary>
+        Inherit = 0,
+
+        /// <summary>The playback consumes clip-local time directly from each request.</summary>
+        External = 1,
+
+        /// <summary>The playback folds the absolute commit clock through its speed and loop mode.</summary>
+        TickDriven = 2
+    }
+
     /// <summary>Wrap behaviour applied to the absolute clock when the graph folds it.</summary>
     public enum AnimationLoopMode : byte
     {
@@ -50,7 +63,7 @@ namespace CycloneGames.AnimationRuntime.Core
         /// <summary>Global authoritative clock in seconds for weight ramps, layer fades and exit timing.</summary>
         public readonly double TransitionTime;
 
-        /// <summary>Monotonic step index. Two commits with the same index evaluate once.</summary>
+        /// <summary>Monotonic step index. A successfully committed step is a no-op when submitted again.</summary>
         public readonly long StepIndex;
 
         /// <summary>Where the clock came from. Diagnostics only.</summary>

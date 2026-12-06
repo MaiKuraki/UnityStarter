@@ -9,8 +9,8 @@ namespace CycloneGames.Utility.Runtime
     /// </summary>
     /// <remarks>
     /// Rendering is opt-in through a target-specific Editor derived from
-    /// <c>PropertyGroupInspectorDrawer</c>. The broad attribute target list is retained for source
-    /// compatibility; the renderer only interprets attributes attached to visible serialized fields.
+    /// <c>PropertyGroupInspectorDrawer</c>. Only attributes attached to visible serialized fields
+    /// affect Inspector rendering.
     /// </remarks>
     [AttributeUsage(
         AttributeTargets.Field | AttributeTargets.Property | AttributeTargets.Class | AttributeTargets.Struct,
@@ -30,7 +30,7 @@ namespace CycloneGames.Utility.Runtime
         /// Whether following visible serialized fields remain in this group until another group,
         /// an <see cref="EndPropertyGroupAttribute"/>, or the end of the Inspector.
         /// </param>
-        /// <param name="groupColorIndex">Legacy Utility palette index in the inclusive range 0-139.</param>
+        /// <param name="groupColorIndex">Utility palette index in the inclusive range 0-139.</param>
         /// <param name="closedByDefault">Whether a newly created Inspector starts with the group collapsed.</param>
         public PropertyGroupAttribute(
             string groupName,

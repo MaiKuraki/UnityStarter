@@ -482,9 +482,9 @@ namespace CycloneGames.DeviceFeedback.Runtime
                 : FeedbackResult.Accepted(totalMilliseconds, patternSegmentCount: pattern.Length));
         }
 
-        public void VibratePop() => FixedTransient(50L, 0.8f, 0.9f, 0 /* pop */);
-        public void VibratePeek() => FixedTransient(100L, 0.5f, 0.5f, 1 /* peek */);
-        public void VibrateNope() => FixedTransient(150L, 0.6f, 0.5f, 2 /* nope */);
+        public void VibratePop() => PlayTransient(50L, 0.8f, 0.9f, 0);
+        public void VibratePeek() => PlayTransient(100L, 0.5f, 0.5f, 1);
+        public void VibrateNope() => PlayTransient(150L, 0.6f, 0.5f, 2);
 
         public void VibrateIOS(IOSImpactStyle style)
         {
@@ -613,7 +613,7 @@ namespace CycloneGames.DeviceFeedback.Runtime
             return result;
         }
 
-        private void FixedTransient(long milliseconds, float intensity, float sharpness, int kind)
+        private void PlayTransient(long milliseconds, float intensity, float sharpness, int kind)
         {
             FeedbackStatus guard = Guard();
             if (guard != FeedbackStatus.Accepted) { Finish(FeedbackResult.Rejected(guard)); return; }

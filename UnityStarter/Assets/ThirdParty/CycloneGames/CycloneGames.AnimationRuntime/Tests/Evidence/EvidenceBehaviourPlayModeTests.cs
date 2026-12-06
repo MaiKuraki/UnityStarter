@@ -17,10 +17,8 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
     /// </summary>
     public sealed class EvidenceBehaviourPlayModeTests : EvidenceTestBase
     {
-        // ---------------------------------------------------------------- H03
-
         [UnityTest]
-        public IEnumerator H03_ExecutionOrderMinus100_CommitsBeforeDefaultOrderScripts()
+        public IEnumerator ExecutionOrderMinus100_CommitsBeforeDefaultOrderScripts()
         {
             if (!Application.isPlaying)
             {
@@ -33,13 +31,13 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             try
             {
                 lateRoot = CreateBehaviourActor(
-                    "H03LateRoot",
+                    "LateUpdateCommitRoot",
                     AnimationCommitPhase.LateUpdate,
                     out AnimationRuntimeBehaviour lateBehaviour,
                     out CommitOrderProbe lateProbe);
 
                 updateRoot = CreateBehaviourActor(
-                    "H03UpdateRoot",
+                    "UpdateCommitRoot",
                     AnimationCommitPhase.Update,
                     out AnimationRuntimeBehaviour updateBehaviour,
                     out CommitOrderProbe updateProbe);
@@ -66,7 +64,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 int updatePhaseGap = updatePhaseSamples[0].y - updatePhaseSamples[0].x;
 
                 NoteEvidence(
-                    "H03",
+                    "commit-order",
                     "samples as (commits in Update, commits in LateUpdate): LateUpdate phase "
                     + Format(latePhaseSamples) + " gap " + latePhaseGap + "; Update phase "
                     + Format(updatePhaseSamples) + " gap " + updatePhaseGap);
@@ -165,20 +163,18 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             return builder.ToString();
         }
 
-        // ---------------------------------------------------------------- H04
-
         [UnityTest]
-        public IEnumerator H04_ChildAnimator_PutsTheAnimatorAndTheRootMotionHandlerOnDifferentObjects()
+        public IEnumerator ChildAnimator_PutsTheAnimatorAndTheRootMotionHandlerOnDifferentObjects()
         {
             if (!Application.isPlaying)
             {
                 Assert.Ignore("Component lifecycle evidence needs play mode; run under PlayMode.");
             }
 
-            var root = new GameObject("H04Root");
+            var root = new GameObject("ChildAnimatorRoot");
             root.SetActive(false);
 
-            var child = new GameObject("H04Model");
+            var child = new GameObject("ChildAnimatorModel");
             child.transform.SetParent(root.transform, false);
             var animator = child.AddComponent<Animator>();
 
@@ -198,7 +194,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 Assert.AreSame(animator, behaviour.TargetAnimator);
 
                 NoteEvidence(
-                    "H04",
+                    "child-animator-binding",
                     "behaviour object = " + behaviour.gameObject.name
                     + ", Animator object = " + behaviour.TargetAnimator.gameObject.name
                     + ", same object = " + ReferenceEquals(behaviour.gameObject, animator.gameObject));
@@ -211,7 +207,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
                 // Observation only: does the engine deliver OnAnimatorMove at all in this configuration?
                 LogAssert.ignoreFailingMessages = true;
-                clip = new AnimationClip { name = "H04RootMotion" };
+                clip = new AnimationClip { name = "ChildAnimatorRootMotion" };
                 var curve = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, 1f));
                 clip.SetCurve(string.Empty, typeof(Animator), "RootT.x", curve);
 
@@ -222,7 +218,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }
 
                 NoteEvidence(
-                    "H04",
+                    "child-animator-root-motion",
                     "OnAnimatorMove deliveries after 5 frames: parent " + parentProbe.Calls
                     + ", child that owns the Animator " + childProbe.Calls
                     + ", frames seen by parent " + parentProbe.Frames
@@ -243,14 +239,14 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [UnityTest]
-        public IEnumerator H04b_BackendOnTheSameObject_IsActive()
+        public IEnumerator BackendOnTheSameObject_IsActive()
         {
             if (!Application.isPlaying)
             {
                 Assert.Ignore("Component lifecycle evidence needs play mode; run under PlayMode.");
             }
 
-            var root = new GameObject("H04bRoot");
+            var root = new GameObject("SameObjectRootMotion");
             root.SetActive(false);
             var animator = root.AddComponent<Animator>();
             var behaviour = root.AddComponent<AnimationRuntimeBehaviour>();
@@ -263,7 +259,9 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 Assert.IsTrue(behaviour.IsRootMotionActive,
                     "the supported same-object layout keeps Backend root motion working");
                 Assert.IsTrue(animator.applyRootMotion);
-                NoteEvidence("H04b", "same-object Backend: IsRootMotionActive=" + behaviour.IsRootMotionActive);
+                NoteEvidence(
+                    "backend-root-motion-same-object",
+                    "same-object Backend: IsRootMotionActive=" + behaviour.IsRootMotionActive);
                 yield return null;
             }
             finally
@@ -272,23 +270,21 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H18
-
         [UnityTest]
-        public IEnumerator H18b_FailedRebind_LeavesTheComponentAndGraphInAgreement()
+        public IEnumerator FailedRebind_LeavesTheComponentAndGraphInAgreement()
         {
             if (!Application.isPlaying)
             {
                 Assert.Ignore("Component lifecycle evidence needs play mode; run under PlayMode.");
             }
 
-            var root = new GameObject("H18bRoot");
+            var root = new GameObject("RebindConflictRoot");
             root.SetActive(false);
             var animatorA = root.AddComponent<Animator>();
             var behaviour = root.AddComponent<AnimationRuntimeBehaviour>();
             root.SetActive(true);
 
-            CreateActor("H18bOther", out Animator animatorB);
+            CreateActor("RebindConflict", out Animator animatorB);
             var otherOwner = new AnimationRuntimeGraph(animatorB, new[] { AnimationLayerDescriptor.Default });
 
             try
@@ -300,7 +296,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 Assert.IsFalse(moved, "rebinding onto an Animator that another graph owns must be refused");
 
                 NoteEvidence(
-                    "H18b",
+                    "behaviour-rebind-conflict",
                     "after the refused rebind: TryRebind=" + moved
                     + ", behaviour.TargetAnimator=" + behaviour.TargetAnimator.name
                     + ", behaviour.IsInitialized=" + behaviour.IsInitialized
@@ -329,21 +325,21 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [UnityTest]
-        public IEnumerator H26_TickDrivenBehaviour_PlaysWithoutUpdatePlayback()
+        public IEnumerator TickDrivenBehaviour_PlaysWithoutUpdatePlayback()
         {
             if (!Application.isPlaying)
             {
                 Assert.Ignore("Component lifecycle evidence needs play mode; run under PlayMode.");
             }
 
-            var root = new GameObject("H26Root");
+            var root = new GameObject("TickDrivenBehaviourRoot");
             root.SetActive(false);
             var animator = root.AddComponent<Animator>();
             var behaviour = root.AddComponent<AnimationRuntimeBehaviour>();
             SetPrivateField(behaviour, "_timePolicy", AnimationTimePolicy.TickDriven);
             root.SetActive(true);
 
-            AnimationClip clip = new AnimationClip { name = "H26Clip" };
+            AnimationClip clip = new AnimationClip { name = "TickDrivenBehaviourClip" };
             var curve = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(2f, 1f));
             clip.SetCurve(string.Empty, typeof(Transform), "localPosition.x", curve);
 
@@ -362,7 +358,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 int count = behaviour.Graph.CopyPlaybackSnapshots(0, buffer);
                 Assert.AreEqual(1, count);
                 NoteEvidence(
-                    "H26",
+                    "tick-driven-behaviour",
                     "TickDriven behaviour after 5 frames without UpdatePlayback: playback time = "
                     + buffer[0].Time.ToString("0.000") + " s");
 
@@ -377,14 +373,14 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [UnityTest]
-        public IEnumerator H28_CommitNow_AtLongMaxStep_WrapsToZero()
+        public IEnumerator CommitNow_AtLongMaxStep_WrapsToZero()
         {
             if (!Application.isPlaying)
             {
                 Assert.Ignore("Component lifecycle evidence needs play mode; run under PlayMode.");
             }
 
-            var root = new GameObject("H28Root");
+            var root = new GameObject("StepIndexWrapRoot");
             root.SetActive(false);
             root.AddComponent<Animator>();
             var behaviour = root.AddComponent<AnimationRuntimeBehaviour>();
@@ -398,7 +394,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 behaviour.CommitNow();
 
                 long step = (long)GetPrivateField(behaviour, "_stepIndex");
-                NoteEvidence("H28", "step index after the long boundary = " + step);
+                NoteEvidence("step-index-wrap", "step index after the long boundary = " + step);
                 Assert.AreEqual(0L, step, "the step index wraps to 0 instead of becoming a negative, invalid step");
             }
             finally
@@ -468,9 +464,9 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [UnityTest]
-        public IEnumerator H29_MultipleChildAnimators_ReportWhichOneIsUsed()
+        public IEnumerator MultipleChildAnimators_ReportWhichOneIsUsed()
         {
-            var root = new GameObject("H29Root");
+            var root = new GameObject("MissingAnimatorRoot");
             var body = new GameObject("Body");
             body.transform.SetParent(root.transform);
             var bodyAnimator = body.AddComponent<Animator>();
@@ -503,7 +499,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [UnityTest]
-        public IEnumerator H30_FixedUpdateCommit_UsesFixedTime()
+        public IEnumerator FixedUpdateCommit_UsesFixedTime()
         {
             if (!Application.isPlaying)
             {
@@ -513,7 +509,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             float previousScale = Time.timeScale;
             Time.timeScale = 10f;
 
-            var root = new GameObject("H30Root");
+            var root = new GameObject("FixedUpdateRoot");
             root.SetActive(false);
             root.AddComponent<Animator>();
             var behaviour = root.AddComponent<AnimationRuntimeBehaviour>();
@@ -521,7 +517,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             SetPrivateField(behaviour, "_commitPhase", AnimationCommitPhase.FixedUpdate);
             root.SetActive(true);
 
-            AnimationClip clip = new AnimationClip { name = "H30Clip" };
+            AnimationClip clip = new AnimationClip { name = "FixedUpdateClip" };
             clip.SetCurve(string.Empty, typeof(Transform), "localPosition.x",
                 new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(10f, 1f)));
             var buffer = new AnimationPlaybackSnapshot[4];
@@ -542,7 +538,9 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 double t3 = buffer[0].Time;
 
                 float fixedDelta = Time.fixedDeltaTime;
-                NoteEvidence("H30", "fixed steps: " + t1.ToString("0.000") + " -> " + t2.ToString("0.000")
+                NoteEvidence(
+                    "fixed-update-progression",
+                    "fixed steps: " + t1.ToString("0.000") + " -> " + t2.ToString("0.000")
                     + " -> " + t3.ToString("0.000") + " (fixedDelta=" + fixedDelta.ToString("0.000") + ")");
 
                 Assert.Greater(t2, t1, "the first fixed step must advance clip time");
@@ -559,14 +557,14 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [UnityTest]
-        public IEnumerator H25_MissingAnimator_DisablesAndRecoversWhenOneAppears()
+        public IEnumerator MissingAnimator_DisablesAndRecoversWhenOneAppears()
         {
             if (!Application.isPlaying)
             {
                 Assert.Ignore("Component lifecycle evidence needs play mode; run under PlayMode.");
             }
 
-            var root = new GameObject("H25Root");
+            var root = new GameObject("RecoveredAnimatorRoot");
             root.SetActive(false);
             var behaviour = root.AddComponent<AnimationRuntimeBehaviour>();
             root.SetActive(true);
@@ -582,7 +580,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 behaviour.Initialize();
 
                 NoteEvidence(
-                    "H25",
+                    "missing-animator-recovery",
                     "after adding an Animator and re-initializing: enabled=" + behaviour.enabled
                     + ", initialized=" + behaviour.IsInitialized);
 

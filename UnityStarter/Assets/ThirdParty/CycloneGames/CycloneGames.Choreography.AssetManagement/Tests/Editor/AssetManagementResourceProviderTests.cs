@@ -211,15 +211,13 @@ namespace CycloneGames.Choreography.AssetManagement.Tests
         }
 
         [Test]
-        public void Provider_PreservesLegacyClrConstructor()
+        public void TwoArgumentConstruction_UsesDefaultRetentionCeiling()
         {
-            Assert.That(
-                typeof(AssetManagementResourceProvider).GetConstructor(new[]
-                {
-                    typeof(IAssetPackage),
-                    typeof(string)
-                }),
-                Is.Not.Null);
+            var provider = new AssetManagementResourceProvider(
+                new ControlledAssetPackage(),
+                "ChoreographyTests");
+
+            Assert.That(provider.GetMemoryStats().MaximumRetainedRequestCount, Is.EqualTo(4_096));
         }
 
         [Test]

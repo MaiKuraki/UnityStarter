@@ -20,7 +20,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         public static AbilityTask_WaitTargetData WaitTargetData(GameplayAbility ability, ITargetActor actorInstance)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitTargetData>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitTargetData>();
             task.targetActorInstance = actorInstance;
             return task;
         }
@@ -34,7 +34,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 return;
             }
 
-            // Re-wire configure call to pass delegates
+        // Rebind the target-actor callbacks to this task instance.
             targetActorInstance.Configure(this.Ability, HandleTargetDataReady, HandleCancelled);
             targetActorInstance.StartTargeting();
         }

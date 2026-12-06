@@ -13,7 +13,7 @@ using UnityEngine;
 namespace CycloneGames.BehaviorTree.Integrations.Spatial.Tests.Editor
 {
     /// <summary>
-    /// Multi-minute soak of the adapter and the managed tree inside the Editor. Marked explicit so it
+    /// Time-boxed soak of the adapter and the managed tree inside the Editor. Marked explicit so it
     /// runs on demand rather than in the default gate; every threshold is loose enough to survive Mono
     /// and Editor background work, and only catches order-of-magnitude regressions.
     /// </summary>
@@ -23,17 +23,19 @@ namespace CycloneGames.BehaviorTree.Integrations.Spatial.Tests.Editor
         private const int DistanceKey = 2002;
 
         [Test]
-        [Explicit("Two-and-a-half minute soak; run on demand. The runner caps a single test at 180 s.")]
+        [Explicit("Sixty-second soak; run on demand. The runner caps a single test at 120 s.")]
+        [Timeout(120_000)]
         public void Soak_ShallowTree()
         {
-            RunSoak("shallow-256x8", agents: 256, depth: 8, duration: TimeSpan.FromSeconds(150));
+            RunSoak("shallow-256x8", agents: 256, depth: 8, duration: TimeSpan.FromSeconds(60));
         }
 
         [Test]
-        [Explicit("Two-and-a-half minute soak; run on demand. The runner caps a single test at 180 s.")]
+        [Explicit("Sixty-second soak; run on demand. The runner caps a single test at 120 s.")]
+        [Timeout(120_000)]
         public void Soak_DeepTree()
         {
-            RunSoak("deep-128x128", agents: 128, depth: 128, duration: TimeSpan.FromSeconds(150));
+            RunSoak("deep-128x128", agents: 128, depth: 128, duration: TimeSpan.FromSeconds(60));
         }
 
         /// <summary>

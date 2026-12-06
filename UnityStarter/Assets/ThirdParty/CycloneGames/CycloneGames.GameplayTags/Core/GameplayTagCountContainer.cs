@@ -87,6 +87,9 @@ namespace CycloneGames.GameplayTags.Core
       private int[] m_BatchTotalDeltas = Array.Empty<int>();
       private int m_BatchCount;
 
+      // Reused for container-to-container mutations that exceed the stack staging capacity.
+      private int[] m_InputScratch = Array.Empty<int>();
+
       private readonly GameplayTagRegistry m_Registry;
       private Dictionary<int, TagDelegateEntry> m_DelegateMap;
       private List<OnTagCountChangedDelegate> m_GlobalAnyChange;
@@ -420,6 +423,7 @@ namespace CycloneGames.GameplayTags.Core
          m_BatchIndices = Array.Empty<int>();
          m_BatchExplicitDeltas = Array.Empty<int>();
          m_BatchTotalDeltas = Array.Empty<int>();
+         m_InputScratch = Array.Empty<int>();
          m_RuntimeIndexEpoch = 0;
 
          // The recorded owner thread is part of the state that returns to its initial value.
@@ -463,7 +467,11 @@ namespace CycloneGames.GameplayTags.Core
          int explicitCount = container.ExplicitTagCount;
          Span<int> indices = stackalloc int[StackBatchCapacity];
          if (explicitCount > StackBatchCapacity)
-            indices = new int[explicitCount];
+         {
+            if (m_InputScratch.Length < explicitCount)
+               m_InputScratch = new int[explicitCount];
+            indices = m_InputScratch;
+         }
          indices = indices.Slice(0, explicitCount);
 
          for (int i = 0; i < explicitCount; i++)
@@ -475,7 +483,15 @@ namespace CycloneGames.GameplayTags.Core
             indices[i] = runtimeIndex;
          }
 
-         Mutate(snapshot, indices, delta);
+         try
+         {
+            Mutate(snapshot, indices, delta);
+         }
+         finally
+         {
+            if (m_InputScratch.Length > MaxRetainedBatchEntryCount)
+               m_InputScratch = Array.Empty<int>();
+         }
       }
 
       /// <summary>

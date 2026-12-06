@@ -11,13 +11,10 @@ namespace CycloneGames.Audio.Editor
     [CustomEditor(typeof(AudioPlatformProfile))]
     public sealed class AudioPlatformProfileEditor : UnityEditor.Editor
     {
-        // ---- Per-platform outer foldout ----
         private bool showDesktop = true;
         private bool showMobile  = true;
         private bool showWebGL   = true;
         private bool showConsole = true;
-
-        // ---- Per-platform inner section foldouts ----
         private struct PlatformFolds
         {
             public bool policy;
@@ -119,13 +116,8 @@ namespace CycloneGames.Audio.Editor
 
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
 
-            // One-line summary across the top
             EditorGUILayout.LabelField(BuildSummary(property), EditorStyles.wordWrappedMiniLabel);
 
-            // =========================================================
-            // Sub-section: Playback Policy
-            // Badge: whether repeat-trigger throttling is on
-            // =========================================================
             EditorGUILayout.Space(3f);
             bool throttleOn = property.FindPropertyRelative("enableRepeatTriggerThrottling").boolValue;
             folds.policy = InspectorUiUtility.DrawSubFoldoutHeader("Playback Policy", folds.policy, throttleOn);
@@ -146,10 +138,6 @@ namespace CycloneGames.Audio.Editor
                 EditorGUI.indentLevel--;
             }
 
-            // =========================================================
-            // Sub-section: Audibility Culling
-            // Badge: enableAudibilityCulling
-            // =========================================================
             EditorGUILayout.Space(3f);
             bool cullingOn = property.FindPropertyRelative("enableAudibilityCulling").boolValue;
             folds.culling = InspectorUiUtility.DrawSubFoldoutHeader("Audibility Culling", folds.culling, cullingOn);
@@ -168,9 +156,6 @@ namespace CycloneGames.Audio.Editor
                 EditorGUI.indentLevel--;
             }
 
-            // =========================================================
-            // Sub-section: Category Multipliers  (no enabled toggle)
-            // =========================================================
             EditorGUILayout.Space(3f);
             folds.categories = InspectorUiUtility.DrawSubFoldoutHeader("Category Multipliers", folds.categories);
             if (folds.categories)
@@ -189,20 +174,12 @@ namespace CycloneGames.Audio.Editor
                 EditorGUI.indentLevel--;
             }
 
-            // =========================================================
-            // Sub-section: Update LOD
-            // Badge: updateLOD.enabled
-            // =========================================================
             EditorGUILayout.Space(3f);
             var lodProp = property.FindPropertyRelative("updateLOD");
             bool lodOn = lodProp != null && lodProp.FindPropertyRelative("enabled").boolValue;
             folds.lod = InspectorUiUtility.DrawSubFoldoutHeader("Update LOD", folds.lod, lodOn);
             if (folds.lod) DrawUpdateLODContent(lodProp);
 
-            // =========================================================
-            // Sub-section: Occlusion
-            // Badge: occlusion.enabled
-            // =========================================================
             EditorGUILayout.Space(3f);
             var occProp = property.FindPropertyRelative("occlusion");
             bool occOn = occProp != null && occProp.FindPropertyRelative("enabled").boolValue;
@@ -213,10 +190,6 @@ namespace CycloneGames.Audio.Editor
             EditorGUILayout.EndVertical();
             EditorGUILayout.Space(3f);
         }
-
-        // -----------------------------------------------------------------
-        // Update LOD inner content
-        // -----------------------------------------------------------------
         private static void DrawUpdateLODContent(SerializedProperty lod)
         {
             if (lod == null) return;
@@ -255,10 +228,7 @@ namespace CycloneGames.Audio.Editor
             }
             EditorGUI.indentLevel--;
         }
-
-        // -----------------------------------------------------------------
         // Occlusion inner content
-        // -----------------------------------------------------------------
         private static void DrawOcclusionContent(SerializedProperty occ)
         {
             if (occ == null) return;
@@ -272,7 +242,7 @@ namespace CycloneGames.Audio.Editor
                 EditorGUILayout.PropertyField(occ.FindPropertyRelative("occlusionLayers"),
                     new GUIContent("Occlusion Layers", "Physics layers that block sound. Walls, terrain, etc."));
                 EditorGUILayout.PropertyField(occ.FindPropertyRelative("rayCount"),
-                    new GUIContent("Ray Count", "1 = binary occlusion (legacy). 2-5 samples partial cover between the centre and the sides."));
+                    new GUIContent("Ray Count", "1 = binary occlusion. 2-5 samples partial cover between the centre and the sides."));
                 EditorGUILayout.PropertyField(occ.FindPropertyRelative("maxOcclusionDistance"),
                     new GUIContent("Max Distance (m)", "Events beyond this distance skip occlusion raycasts."));
                 EditorGUILayout.PropertyField(occ.FindPropertyRelative("occludedCutoffHz"),
@@ -294,10 +264,7 @@ namespace CycloneGames.Audio.Editor
             }
             EditorGUI.indentLevel--;
         }
-
-        // -----------------------------------------------------------------
         // Helpers
-        // -----------------------------------------------------------------
         private static void DrawLODIntervalRow(string label, SerializedProperty prop)
         {
             if (prop == null) return;

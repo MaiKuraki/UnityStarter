@@ -227,10 +227,6 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             }
         }
 
-        // ---------------------------------------------------------------------
-        // Harness
-        // ---------------------------------------------------------------------
-
         private static void LogTimeline(string scenario, IReadOnlyList<long> timeline)
         {
             var builder = new StringBuilder();

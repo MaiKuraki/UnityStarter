@@ -7,6 +7,14 @@ step, publishes one immutable animation frame per step, and hands complete
 state to the optional networking extension. Core contracts are pure C# and
 compile without UnityEngine.
 
+## Features and boundaries
+
+- Drives one authoritative simulation step for 2D or 3D characters.
+- Records input intent and resolves layers, root motion, collision, gravity, and ground state.
+- Publishes immutable animation frames and one-shot action events on the step.
+- Captures complete state for correction, late join, rollback, and replay.
+- Leaves input bindings, visual animation assets, networking transport, and product movement policy to the caller.
+
 ## Contents
 
 1. [Install](#install)
@@ -412,6 +420,18 @@ full. `GetMemorySnapshot()` reports counts and rejection counters in O(1).
 | Root motion teleports through geometry | A backend writes the transform directly | Use `IRootMotionSource` and `BindRootMotion` |
 | Replay replays a jump or roll | Correction window not bracketed | Call `BeginReplay` before and `EndReplay` after applying the state |
 | Preset not listed | Asset is not a `MovementConfigPresetAsset` | Create it from the CycloneGames menu |
+
+## Validation
+
+Run the affected EditMode assemblies:
+
+```text
+CycloneGames.RPGFoundation.Movement.Tests.Editor
+CycloneGames.RPGFoundation.Movement.DeterministicMath.Tests.Editor
+CycloneGames.RPGFoundation.Movement.Networking.Tests.Editor
+```
+
+Run the 2D and 3D samples in PlayMode when changing component lifecycle, collision, animation binding, or replay behavior.
 
 ## Further reading
 

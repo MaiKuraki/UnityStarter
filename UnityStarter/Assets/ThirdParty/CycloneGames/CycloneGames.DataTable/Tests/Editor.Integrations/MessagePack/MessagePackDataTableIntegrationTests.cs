@@ -231,7 +231,7 @@ namespace CycloneGames.DataTable.Tests.Editor.Integrations.MessagePack
         }
 
         [Test]
-        public void Profile_SupportsCompatibilitySettingsAndValidatedOptions()
+        public void Profile_SupportsConfiguredValidationAndValidatedOptions()
         {
             var settings = new MessagePackDataTableProfileSettings(
                 maxDepth: 32,

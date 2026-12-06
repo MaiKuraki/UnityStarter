@@ -28,8 +28,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking.Tests.Editor
 
         private static readonly ProjectileSpaceProfile Space = ProjectileSpaceProfile.Full3D();
 
-        // ---------------------------------------------------------------- spawn
-
         [Test]
         public void Spawn_CreatesTheProjectileFromTheMessage()
         {
@@ -134,8 +132,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking.Tests.Editor
             Assert.That(world.ActiveCount, Is.EqualTo(0));
         }
 
-        // ---------------------------------------------------------------- despawn
-
         [Test]
         public void Despawn_RemovesTheProjectile()
         {
@@ -172,8 +168,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking.Tests.Editor
             Assert.That(handler.DespawnRejectedInvalidCount, Is.EqualTo(1L),
                 "a malformed despawn must not be counted as an already-dead one");
         }
-
-        // ---------------------------------------------------------------- correction
 
         [Test]
         public void Correction_PatchesInPlaceWhenNoHardResetFlagIsSet()
@@ -278,8 +272,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking.Tests.Editor
             Assert.That(world.ActiveCount, Is.EqualTo(1));
         }
 
-        // ---------------------------------------------------------------- hit
-
         [Test]
         public void Hit_ForwardsOnceAndLeavesTheWorldUntouched()
         {
@@ -343,8 +335,6 @@ namespace CycloneGames.RPGFoundation.Projectile.Networking.Tests.Editor
             Assert.That(handler.HitRejectedInvalidCount, Is.EqualTo(1L));
             Assert.That(world.ActiveCount, Is.EqualTo(0));
         }
-
-        // ---------------------------------------------------------------- helpers
 
         private static ProjectileWorld CreateWorld(int capacity)
         {

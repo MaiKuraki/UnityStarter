@@ -34,11 +34,9 @@ namespace CycloneGames.Audio.Runtime
         /// <summary>Auto-resume when OnApplicationFocus(true) fires (window regains focus).</summary>
         ResumeOnFocusGain = 1 << 3,
 
-        // ---- Convenience presets ----
-
         /// <summary>Auto-pause on any loss event, but never auto-resume (game decides when to resume).</summary>
         AutoPauseOnly = PauseOnAppPause | PauseOnFocusLost,
-        /// <summary>Full automatic pause and resume on both events (default, backward-compatible).</summary>
+        /// <summary>Full automatic pause and resume on both Unity lifecycle events.</summary>
         All = PauseOnAppPause | ResumeOnAppResume | PauseOnFocusLost | ResumeOnFocusGain
     }
 
@@ -1071,8 +1069,16 @@ namespace CycloneGames.Audio.Runtime
         bool IAudioService.ClearParameterValue(string parameterName, GameObject emitterObject) => ClearParameterValue(parameterName, emitterObject);
         void IAudioService.SetState(AudioStateGroup stateGroup, int stateValue) => SetState(stateGroup, stateValue);
         bool IAudioService.SetState(string stateGroupName, string stateName) => SetState(stateGroupName, stateName);
-        void IAudioService.ExecuteActionEvent(AudioActionEvent actionEvent, GameObject emitterObject) => ExecuteActionEvent(actionEvent, emitterObject);
-        void IAudioService.ExecuteActionEvent(AudioActionEvent actionEvent, Vector3 position) => ExecuteActionEvent(actionEvent, position);
+        void IAudioService.ExecuteActionEvent(
+            AudioActionEvent actionEvent,
+            GameObject emitterObject,
+            CancellationToken cancellationToken) =>
+            ExecuteActionEvent(actionEvent, emitterObject, cancellationToken);
+        void IAudioService.ExecuteActionEvent(
+            AudioActionEvent actionEvent,
+            Vector3 position,
+            CancellationToken cancellationToken) =>
+            ExecuteActionEvent(actionEvent, position, cancellationToken);
         AudioStateGroup IAudioService.GetStateGroupByName(string stateGroupName) => GetStateGroupByName(stateGroupName);
         bool IAudioService.TryGetState(string stateGroupName, out string stateName) => TryGetState(stateGroupName, out stateName);
         void IAudioService.LoadBank(AudioBank bank, bool overwriteExisting) => LoadBank(bank, overwriteExisting);
@@ -1348,15 +1354,6 @@ namespace CycloneGames.Audio.Runtime
             return true;
         }
 
-        public static void ExecuteActionEvent(AudioActionEvent actionEvent, GameObject emitterObject = null)
-        {
-            if (actionEvent == null) throw new ArgumentNullException(nameof(actionEvent));
-
-            AudioRuntimeThreadGuard.EnsureMainThread(nameof(ExecuteActionEvent));
-
-            actionEvent.Execute(emitterObject);
-        }
-
         public static void ExecuteActionEvent(
             AudioActionEvent actionEvent,
             GameObject emitterObject,
@@ -1366,16 +1363,6 @@ namespace CycloneGames.Audio.Runtime
 
             AudioRuntimeThreadGuard.EnsureMainThread(nameof(ExecuteActionEvent));
             actionEvent.Execute(emitterObject, cancellationToken);
-        }
-
-        public static void ExecuteActionEvent(AudioActionEvent actionEvent, Vector3 position)
-        {
-            if (actionEvent == null) throw new ArgumentNullException(nameof(actionEvent));
-
-            AudioRuntimeThreadGuard.EnsureMainThread(nameof(ExecuteActionEvent));
-            if (!IsFinite(position)) return;
-
-            actionEvent.Execute(position);
         }
 
         public static void ExecuteActionEvent(
@@ -3409,7 +3396,7 @@ namespace CycloneGames.Audio.Runtime
                 return;
             }
 
-            // Check if we should shrink
+            // Shrink the pool only after idle capacity exceeds its threshold.
             if (idleTime < shrinkIdleThreshold) return;
             if (currentTime - lastShrinkTime < shrinkInterval) return;
 

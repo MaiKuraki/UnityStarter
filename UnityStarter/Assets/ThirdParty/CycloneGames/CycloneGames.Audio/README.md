@@ -9,6 +9,7 @@ Derived from Microsoft's [Audio-Manager-for-Unity](https://github.com/microsoft/
 ## Table of Contents
 
 - [Overview](#overview)
+- [Installation and Dependencies](#installation-and-dependencies)
 - [Architecture](#architecture)
 - [Quick Start](#quick-start)
 - [Core Concepts](#core-concepts)
@@ -35,6 +36,15 @@ The runtime assembly has two direct dependencies: UniTask and the engine-indepen
 - **Deterministic bank clip residency** through `IAudioBankClipLease` — load every external clip a bank references before anyone plays it.
 - **DSP-scheduled playback** via `PlayEventScheduled` against `AudioSettings.dspTime`.
 - **Standalone stable voice locales** through canonical `VoiceLocaleId` values, an ordered fallback snapshot, and exact voice-locale selection that does not require CycloneGames.Localization.
+
+## Installation and Dependencies
+
+The package ID is `com.cyclone-games.audio`, targeting Unity `2022.3`. It depends on
+`com.cysharp.unitask` `2.0.0` and `com.cyclone-games.logging` `1.0.0`. In this repository the
+package is under `UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Audio/`.
+
+Runtime code uses `CycloneGames.Audio.Runtime`; Editor tools use
+`CycloneGames.Audio.Editor`; tests use `CycloneGames.Audio.Tests.Editor`.
 
 ## Architecture
 
@@ -94,7 +104,7 @@ All audio service and resolver calls require the Unity main thread.
 
 Static audio APIs self-create the manager on first use. A scene-placed manager is adopted through its own `Awake`, which also destroys duplicate instances; because component `Awake` ordering is undefined, call audio APIs from `Start` or later, or register explicitly with `AudioManager.SetInstance`.
 
-Assign the four optional configuration overrides on `AudioManager` when the product owns their location. Automatic discovery is a synchronous main-thread, Editor-only compatibility fallback: in the Editor it uses `AssetDatabase.FindAssets` by type (first found wins, with a warning when several assets exist), while Player builds perform no scan and no load — discovery returns null and the negative cache holds until `ClearCache`, subsystem registration, or destruction of the cached Unity object allows a new search. A discovery exception does not publish a cached miss, so the next request may retry. Production builds must wire configuration explicitly: assign the serialized overrides, or load the assets through your asset management system (for example CycloneGames.AssetManagement) and call the corresponding `SetConfig` method before the first configuration request.
+Assign the four optional configuration overrides on `AudioManager` when the product owns their location. Automatic discovery is a synchronous main-thread Editor fallback: it uses `AssetDatabase.FindAssets` by type (first found wins, with a warning when several assets exist). Player builds perform no scan and no load, so discovery returns null. Production builds must assign the serialized overrides or load the assets through the product asset layer and call the corresponding `SetConfig` method before the first configuration request.
 
 ### 2. Author a bank
 
@@ -172,13 +182,13 @@ Never retain a raw `ActiveEvent` after playback stops — the same object may be
 
 ### Delayed action-event ownership
 
-`AudioEventAction.Execute`, `AudioActionEvent.Execute`, and `AudioManager.ExecuteActionEvent` provide additive overloads that accept a caller-owned `CancellationToken`. Use a scene, feature, interaction, or other explicit product lifetime:
+`AudioEventAction.Execute`, `AudioActionEvent.Execute`, and `AudioManager.ExecuteActionEvent` require a caller-owned `CancellationToken`. Use a scene, feature, interaction, or other explicit product lifetime:
 
 ```csharp
 actionEvent.Execute(gameObject, featureLifetimeToken);
 ```
 
-Cancellation prevents delayed actions that have not started from executing; it does not roll back actions that already ran. The token is not stored in the shared `ScriptableObject`, so one caller cannot cancel another caller's execution. The legacy overloads remain source compatible and use `CancellationToken.None`; they are intentionally detached and therefore must not be used for indefinitely repeated scheduling unless the product accepts that lifetime. `.Forget()` observes the delayed worker's terminal exception but is not a cancellation mechanism. The worker explicitly treats cancellation from its own token as a normal terminal outcome, independent of `UniTaskScheduler.PropagateOperationCanceledException`; default PlayerLoop-polled cancellation keeps continuation and Unity API access on the main owner thread.
+Cancellation prevents delayed actions that have not started from executing. It does not roll back actions that already ran. The token is not stored in the shared `ScriptableObject`, so one caller cannot cancel another caller's execution. `.Forget()` observes the delayed worker's terminal exception but is not a cancellation mechanism. The worker treats cancellation from its own token as a normal terminal outcome, independent of `UniTaskScheduler.PropagateOperationCanceledException`; default PlayerLoop-polled cancellation keeps continuation and Unity API access on the main owner thread.
 
 ### Pause model
 
@@ -512,11 +522,11 @@ External clip loads run at most `AudioManager.ExternalClipMaximumConcurrentLoads
 
 `AudioEventRouter` admits at most one active looping task per trigger index. Repeated `StartLoopingTrigger` calls for the same index and trigger object are idempotent until that loop exits or the router cancels its loops; callers that intentionally need overlapping loops must use distinct trigger indices. Replacing the trigger object at an index and starting it immediately cancels that slot's prior worker. Disable or destruction invalidates the complete loop generation. When the trigger-array length changes, the next start request invalidates the old generation; without a new start request, an already running loop exits at its next post-delay index/reference check. A late completion cannot clear a newly started loop. Trigger wiring is exposed through the `AudioEventRouter.Triggers` property (serialized name `triggers`, unchanged); element mutation is allowed because the array is shared with the serializer.
 
-Each delayed action execution owns one UniTask timer/state machine until it runs or is canceled. Systems that can trigger repeatedly must impose their own admission/rate policy and pass a bounded lifetime token; the legacy detached overload is not a zero-allocation or leak-proof scheduling primitive.
+Each delayed action execution owns one UniTask timer/state machine until it runs or is canceled. Systems that can trigger repeatedly must impose their own admission/rate policy and pass a bounded lifetime token.
 
 `AudioManager.GetMemoryStats()` exposes an additive main-thread snapshot for governance adapters. External-cache lifecycle counts, reference totals, and decoded-byte estimates are maintained incrementally, so sampling is O(1) with respect to cache size. `TrimIdleMemory(maximumItems)` only releases zero-reference external clips and idle sources above the initial pool; active playback and bank clip leases are protected. Its argument is one shared work budget for both external-cache entry scans and source-slot scans, with the hard ceiling `MaximumIdleTrimItemsPerCall` (1,024), not a guaranteed release count.
 
-Bounded external-cache maintenance uses a persistent round-robin cursor and scans no more than the supplied work budget. Automatic TTL/budget maintenance uses this path and scans at most 256 entries per invocation. The internal legacy two-parameter `EvictExpiredEntries` call remains source-compatible and intentionally preserves its original behavior: it scans the full cache, globally score-sorts eligible victims, and, for a positive memory budget, stops after an eviction restores that budget. It is a compatibility cold path and must not be called from update loops or governance responders. The explicit three-parameter overload and `TrimIdleMemory` are the bounded paths; their requested work is clamped or validated against the 1,024-entry ceiling.
+Bounded external-cache maintenance uses a persistent round-robin cursor and scans no more than the supplied work budget. Automatic TTL and memory-budget maintenance uses this path and scans at most 256 entries per invocation. `ExternalAudioClipHandle.EvictExpiredEntries` requires a maximum entry count, and `TrimIdleMemory` applies the same bounded-work model. Requested work is clamped or validated against the 1,024-entry ceiling.
 
 The Runtime asmdef has no platform exclusions. It requires no unsafe code, dynamic code generation, or runtime reflection. Target backend verification — codec support, StreamingAssets behavior, focus/pause transitions, pool limits, latency, memory — is required for each shipping platform.
 

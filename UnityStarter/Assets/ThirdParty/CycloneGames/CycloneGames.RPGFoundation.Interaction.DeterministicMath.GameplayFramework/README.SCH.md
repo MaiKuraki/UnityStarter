@@ -2,11 +2,11 @@
 
 [English](README.md) | 简体中文
 
-## 概述
+## 功能与边界
 
-此 companion package 是 GameplayFramework Actor 与确定性 RPGFoundation Interaction authority 数据之间的窄 Unity 边界。Actor 提供 Unity 生命周期与身份上下文；显式 `IInteractionDeterministicPositionProvider` 提供权威定点位置。
+该配套包是 GameplayFramework Actor 与确定性 RPGFoundation Interaction authority 数据之间的窄 Unity 边界。Actor 提供 Unity 生命周期与身份上下文；显式 `IInteractionDeterministicPositionProvider` 提供权威定点位置。
 
-此 bridge 不会从 `Transform` 推导 authority 位置，从而将渲染插值与浮点场景状态隔离在确定性验证之外。
+该桥接层不会从 `Transform` 推导 authority 位置，因此渲染插值与浮点场景状态不会进入确定性验证。
 
 ## 包结构
 
@@ -20,6 +20,15 @@ CycloneGames.RPGFoundation.Interaction.DeterministicMath.GameplayFramework/
     InteractionDeterministicGameplayFrameworkIntegrationTests.cs
 ```
 
+## 核心概念
+
+| 概念 | 契约 |
+| --- | --- |
+| Actor | 提供 Unity 生命周期与对象身份。 |
+| `IInteractionDeterministicPositionProvider` | 从模拟状态提供权威定点位置。 |
+| Target snapshot | 将 Actor 身份与确定性位置复制到 Interaction authority 模型。 |
+| Request payload | 携带确定性交互请求，不读取 Transform。 |
+
 ## 程序集与依赖
 
 | 程序集 | 职责 | Unity 依赖 | 使用方引用方式 |
@@ -27,9 +36,9 @@ CycloneGames.RPGFoundation.Interaction.DeterministicMath.GameplayFramework/
 | `CycloneGames.RPGFoundation.Interaction.DeterministicMath.GF` | Actor 与 deterministic position adapter 方法。 | 有 | 显式引用 |
 | `CycloneGames.RPGFoundation.Interaction.DeterministicMath.GF.Tests.Editor` | EditMode 行为测试。 | 有 | 仅 Test Runner |
 
-package.json 声明 Runtime assembly 直接使用的全部 package dependency：RPGFoundation、Interaction DeterministicMath companion、DeterministicMath 和 GameplayFramework。程序集设置为 `autoReferenced: false`。本包不需要 scripting define symbol 或 DI 容器。
+`package.json` 声明 Runtime 程序集直接使用的全部 package dependency：RPGFoundation、Interaction DeterministicMath 配套包、DeterministicMath 和 GameplayFramework。程序集设置为 `autoReferenced: false`。本包不需要 scripting define symbol 或 DI 容器。
 
-此包不引用非确定性的 Interaction GameplayFramework companion。使用方可以独立安装任一 bridge；同时暴露两种 authority path 时也可以同时安装。
+此包不引用非确定性的 Interaction GameplayFramework 配套包。使用方可以独立安装任一桥接包；同时使用两种 authority path 时也可以同时安装。
 
 ## 安装
 
@@ -51,7 +60,7 @@ CycloneGames.RPGFoundation.Interaction.DeterministicMath.GameplayFramework/
 
 integration assembly 使用直接 asmdef reference。同一套源码可在 Assets 项目中编译，不需要 PlayerSettings 宏或生成的 capability 文件。
 
-## 确定性 Actor 组合
+## 快速开始与首个工作流
 
 确定性模拟 owner 实现 `IInteractionDeterministicPositionProvider`：
 

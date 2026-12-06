@@ -1,6 +1,6 @@
 using System;
 using UnityObject = UnityEngine.Object;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.GameplayFramework.Runtime
 {

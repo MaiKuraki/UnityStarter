@@ -65,10 +65,9 @@ namespace CycloneGames.AtlasPipeline.Tests
         }
 
         /// <summary>
-        /// The historical behaviour, preserved for existing projects: the file stem alone. Two
-        /// identically named files under different folders collapse into one atlas and one set of
-        /// sprites silently never ships. It is detected during indexing and blocked by
-        /// ValidateForBuild; the collisionSafe switch below is the fix.
+        /// With collision-safe keys disabled, the file stem alone is used. Two
+        /// identically named files under different folders collapse into one atlas. Indexing and
+        /// `ValidateForBuild` detect that condition.
         /// </summary>
         [Test]
         public void PerSpriteWithoutCollisionSafety_CollapsesSameNamedFiles()

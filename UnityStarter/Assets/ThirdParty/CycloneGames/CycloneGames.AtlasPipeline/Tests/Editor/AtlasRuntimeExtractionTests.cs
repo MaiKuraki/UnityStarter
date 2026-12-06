@@ -72,10 +72,7 @@ namespace CycloneGames.AtlasPipeline.Tests
                 atlasRotationMode: rotationMode,
                 runtimeExtraction: runtimeExtraction);
         }
-
-        // ----------------------------------------------------------------
         // The preset field itself
-        // ----------------------------------------------------------------
 
         [Test]
         public void RuntimeExtraction_DefaultsToFalse()
@@ -85,10 +82,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.IsFalse(CreateRule(runtimeExtraction: false).RuntimeExtraction);
             Assert.IsTrue(CreateRule(runtimeExtraction: true).RuntimeExtraction);
         }
-
-        // ----------------------------------------------------------------
         // ResolveEffectivePacking truth table: global x rule x preset
-        // ----------------------------------------------------------------
 
         [TestCase(false, false, AtlasRotationMode.Inherit, true, true, true, true,
             Description = "No preset, Inherit: global values pass through")]
@@ -139,10 +133,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.IsTrue(enableRotation);
             Assert.IsFalse(enableTightPacking);
         }
-
-        // ----------------------------------------------------------------
         // Effective format: the preset forces RGBA32 on every platform
-        // ----------------------------------------------------------------
 
         [Test]
         public void GetEffectiveFormat_PresetForcesRgba32OnEveryPlatform()
@@ -205,10 +196,7 @@ namespace CycloneGames.AtlasPipeline.Tests
                 AtlasTextureFormat.Rgba32,
                 AtlasPipeline.GetEffectiveFormat(rule, AtlasPlatform.Android));
         }
-
-        // ----------------------------------------------------------------
         // Global atlas readability
-        // ----------------------------------------------------------------
 
         [Test]
         public void CreateTextureSettings_ReadableDefaultsToFalse()
@@ -249,10 +237,7 @@ namespace CycloneGames.AtlasPipeline.Tests
 
             Assert.IsTrue(textureSettings.sRGB);
         }
-
-        // ----------------------------------------------------------------
         // IsRuntimeExtractionEffective: the inspector hint's question
-        // ----------------------------------------------------------------
 
         [Test]
         public void IsRuntimeExtractionEffective_PresetRule_IsAlwaysEffective()

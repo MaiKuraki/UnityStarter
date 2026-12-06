@@ -10,7 +10,8 @@ namespace CycloneGames.Choreography.Core
     ///
     /// Per tick the scheduler advances every active player (each player reports lifecycle callbacks into this
     /// scheduler as its sink), buffers the active samples, groups them by channel and track kind, applies the
-    /// governing strategy's weight to each sample, and finally dispatches begin/update calls to the providers.
+    /// governing strategy's weight to each sample, dispatches begin/update calls to the providers, and then invokes
+    /// the optional <see cref="IChoreographyTickEndProvider"/> lifecycle before queue promotion.
     /// Clip stops and events are dispatched immediately as they occur. Players and instance records are pooled so
     /// steady-state playback allocates only when the per-tick sample buffer must grow.
     /// </summary>
@@ -91,6 +92,7 @@ namespace CycloneGames.Choreography.Core
         private long _strategyRejectedCount;
         private long _trimmedPoolItemCount;
         private long _droppedSampleCount;
+        private double _timelineTime;
 
         /// <summary>Raised for every timeline event crossed by any instance during <see cref="Tick"/>.</summary>
         public event Action<ChoreographyEventInvocation> EventRaised;
@@ -354,11 +356,13 @@ namespace CycloneGames.Choreography.Core
 
         /// <summary>
         /// Advances all active players from an explicit time authority sample, resolves per-channel weights, and
-        /// dispatches to providers. Completed instances are recycled and queued requests are promoted afterwards.
+        /// dispatches to providers. Tick-end providers run after all samples are dispatched, then completed instances
+        /// are recycled and queued requests are promoted.
         /// </summary>
         public void Tick(in ChoreographyTimelineStep step)
         {
             _sampleCount = 0;
+            AdvanceTimelineClock(in step);
 
             for (int i = 0; i < _instances.Count; i++)
             {
@@ -373,8 +377,53 @@ namespace CycloneGames.Choreography.Core
             _currentTickInstance = null;
 
             ResolveAndDispatch();
+            DispatchTickEnd(in step);
             RemovePending();
             PromoteQueue();
+        }
+
+        private void AdvanceTimelineClock(in ChoreographyTimelineStep step)
+        {
+            if (step.Mode == ChoreographyTimelineStepMode.Absolute)
+            {
+                _timelineTime = step.TargetTime;
+                return;
+            }
+
+            double next = _timelineTime + step.DeltaTime;
+            if (!double.IsNaN(next) && !double.IsInfinity(next))
+            {
+                _timelineTime = next;
+            }
+        }
+
+        private void DispatchTickEnd(in ChoreographyTimelineStep step)
+        {
+            var tickEnd = new ChoreographyTickEnd(step.TickIndex, _timelineTime, step.ClockKind);
+            IChoreographyTickEndProvider dispatched = null;
+
+            if (_providers.Animation is IChoreographyTickEndProvider animation)
+            {
+                animation.OnTickEnd(in tickEnd);
+                dispatched = animation;
+            }
+
+            if (_providers.Audio is IChoreographyTickEndProvider audio && !ReferenceEquals(audio, dispatched))
+            {
+                audio.OnTickEnd(in tickEnd);
+                dispatched = audio;
+            }
+
+            if (_providers.Vfx is IChoreographyTickEndProvider vfx && !ReferenceEquals(vfx, dispatched))
+            {
+                vfx.OnTickEnd(in tickEnd);
+                dispatched = vfx;
+            }
+
+            if (_providers.Resources is IChoreographyTickEndProvider resources && !ReferenceEquals(resources, dispatched))
+            {
+                resources.OnTickEnd(in tickEnd);
+            }
         }
 
         private void ResolveAndDispatch()
@@ -659,8 +708,6 @@ namespace CycloneGames.Choreography.Core
             Array.Resize(ref _sampleBuffer, next);
             return true;
         }
-
-        // --- IChoreographyPlaybackSink (explicitly implemented; players call these while ticking) ---
 
         void IChoreographyPlaybackSink.OnClipStarted(in ChoreographyPlaybackSample sample) => BufferSample(in sample, true);
 

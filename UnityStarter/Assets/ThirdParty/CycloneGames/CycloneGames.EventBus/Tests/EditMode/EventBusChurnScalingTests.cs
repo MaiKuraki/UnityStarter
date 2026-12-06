@@ -11,16 +11,15 @@ namespace CycloneGames.EventBus.Tests
     /// these checks do.
     ///
     /// Reuse cost is pinned against the live subscriber count; handle recycling is pinned against the
-    /// churn amplitude; dispatch fanout is a coarse budget that must stay green on every revision.
+    /// churn amplitude; dispatch fanout is a coarse budget for the tested workload.
     ///
     /// Timing is min-of-N rounds to shed Mono/JIT noise. Absolute numbers are printed with an
     /// "[EventBus Scaling]" prefix so a measurement excerpt is self-describing.
     ///
-    /// Allocation note: a host may report a constant 0 from GC.GetAllocatedBytesForCurrentThread(),
-    /// which makes a byte-level assertion vacuous. The handle-recycling check therefore counts the
-    /// exact thing the pool controls: whether a subscribe rents a recycled handle or must construct a
-    /// new one. Constructing a new handle IS the allocation, so counting new instances is a stricter,
-    /// GC-independent signal than a byte counter.
+    /// Allocation note: this test deliberately counts subscription handles instead of profiling bytes.
+    /// The handle-recycling check counts the exact thing the pool controls: whether a subscribe rents a
+    /// recycled handle or must construct a new one. Constructing a new handle IS the allocation, so
+    /// counting new instances provides a GC-independent signal.
     /// </summary>
     public sealed class EventBusChurnScalingTests
     {
@@ -31,7 +30,6 @@ namespace CycloneGames.EventBus.Tests
             public int Value;
         }
 
-        // ------------------------------------------------------------------ reuse cost
 
         [Test]
         public void SubscribeChurn_ReuseCostDoesNotScaleWithLiveSubscribers()
@@ -94,7 +92,6 @@ namespace CycloneGames.EventBus.Tests
             return best;
         }
 
-        // ------------------------------------------------------------------ handle recycling
 
         [Test]
         public void HandlePool_RecyclesAboveThePoolCeiling()
@@ -182,7 +179,6 @@ namespace CycloneGames.EventBus.Tests
             }
         }
 
-        // ------------------------------------------------------------------ dispatch fanout
 
         [Test]
         public void DispatchFanout_NoCatastrophicRegression()

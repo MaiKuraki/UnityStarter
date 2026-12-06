@@ -8,7 +8,6 @@ namespace CycloneGames.DeterministicMath
     /// </summary>
     public static class FPGeometry2D
     {
-        // ---- Circle-Circle ----
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool CircleOverlap(FPCircle a, FPCircle b)
@@ -26,7 +25,6 @@ namespace CycloneGames.DeterministicMath
                 (ulong)circle.Radius.RawValue);
         }
 
-        // ---- AABB-AABB ----
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool AABBOverlap(FPAABB2D a, FPAABB2D b)
@@ -49,7 +47,6 @@ namespace CycloneGames.DeterministicMath
                    inner.Min.Y >= outer.Min.Y && inner.Max.Y <= outer.Max.Y;
         }
 
-        // ---- Circle-AABB ----
 
         /// <summary>Tests overlap between a circle and an AABB.</summary>
         public static bool CircleAABBOverlap(FPCircle circle, FPAABB2D aabb)
@@ -61,7 +58,6 @@ namespace CycloneGames.DeterministicMath
                 (ulong)circle.Radius.RawValue);
         }
 
-        // ---- Ray Casting ----
 
         /// <summary>
         /// Tries to intersect a ray with an AABB. A hit parameter satisfies
@@ -137,7 +133,6 @@ namespace CycloneGames.DeterministicMath
             return FPGeometryUtility.TrySolveRayQuadratic(directionSqr, halfB, c, out t);
         }
 
-        // ---- Closest Point ----
 
         /// <summary>Closest point on AABB surface (or inside) to a given point.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

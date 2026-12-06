@@ -1,0 +1,25 @@
+{
+  "name": "com.cyclone-games.animation-runtime-asset-management",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.AnimationRuntime.AssetManagement",
+  "description": "Optional bridge between CycloneGames.AnimationRuntime and CycloneGames.AssetManagement. It owns animation clip leases, exposes a completed-clip resolver, and keeps AssetManagement out of the base AnimationRuntime package.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cysharp.unitask": "2.5.0",
+    "com.cyclone-games.animation-runtime": "1.0.0",
+    "com.cyclone-games.asset-management": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "AnimationRuntime",
+    "AssetManagement",
+    "Integration"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  },
+  "samples": []
+}

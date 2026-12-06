@@ -2,25 +2,13 @@
 
 `CycloneGames.GameplayFramework.Networking` 将 `CycloneGames.Networking` 中与引擎无关的网络基础能力接入 Unity GameplayFramework Runtime。模块提供有界 wire contract、显式消息安全策略、服务端权威伤害校验、面向共享复制规划器的 Actor 采样、Actor 转移快照，以及具备网络连接管理能力的 GameSession adapter。
 
-模块包含两个 assembly 层：
+## 特性
 
-```mermaid
-flowchart LR
-    GFC["GameplayFramework.Core"] --> NC["GameplayFramework.Networking.Core"]
-    N["Networking.Core"] --> NC
-    NC --> NR["GameplayFramework.Networking.Runtime"]
-    GFC --> NR
-    GFR["GameplayFramework.Runtime"] --> NR
-    N --> NR
-
-    classDef core fill:#d8f3dc,stroke:#2d6a4f,color:#081c15
-    classDef unity fill:#dbeafe,stroke:#1d4ed8,color:#172554
-    class GFC,N,NC core
-    class GFR,NR unity
-```
-
-- `CycloneGames.GameplayFramework.Networking.Core` 启用 `noEngineReferences: true`。协议定义、codec、安全策略组合、校验和网络 value type 均不依赖 `UnityEngine`。
-- `CycloneGames.GameplayFramework.Networking.Runtime` 包含 `Actor`、`PlayerController`、`GameSession` 和 Unity `Vector3` adapter。
+- 为 Actor 转移、伤害请求和伤害结果提供有界 protocol manifest。
+- 使用 fail-closed 安全策略，显式声明方向、精确 payload 限制、replay protection、认证与可选加密或签名。
+- 提供服务端权威伤害校验和单调 cooldown accounting。
+- 为共享 Networking replication planner 提供 Actor capture/apply adapter。
+- 提供 network-aware GameSession adapter，管理 staged connection、identity binding、地址封禁与断线协调。
 
 ## 安装
 
@@ -33,6 +21,15 @@ Unity 项目需要安装：
 Integration package 已在 `package.json` 中声明前两个依赖。如果 package 以内嵌方式放在 `Assets/` 下，必须保证对应 asmdef 同时存在，因为 Unity 不会在该位置解析本地 `package.json` 依赖。
 
 模块不要求 Scripting Define Symbol、全局 Service Locator 或隐藏 Editor 偏好。
+
+## 核心概念
+
+| Assembly | 职责 |
+| --- | --- |
+| `CycloneGames.GameplayFramework.Networking.Core` | 与引擎无关的 protocol value、codec、安全策略组合、迁移校验和伤害规则 |
+| `CycloneGames.GameplayFramework.Networking.Runtime` | `Actor`、`PlayerController`、`GameSession`、Transform 和 live replication capture 的 Unity adapter |
+
+Protocol 使用 `11000` 至 `11999` 的消息 ID。Transport callback 必须先 marshal 到 World owner thread，再调用 session adapter 或修改 Actor 状态。本包不持有所选 transport、serializer、replication scheduler 或持久 ban storage。
 
 ## 快速开始
 

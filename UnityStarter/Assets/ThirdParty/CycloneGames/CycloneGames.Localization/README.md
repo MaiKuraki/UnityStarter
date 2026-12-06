@@ -7,6 +7,7 @@ CycloneGames.Localization is a Unity localization module for versioned text and 
 ## Table of Contents
 
 - [Overview](#overview)
+- [Installation and Dependencies](#installation-and-dependencies)
 - [Architecture](#architecture)
 - [Quick Start](#quick-start)
 - [Core Concepts](#core-concepts)
@@ -35,6 +36,17 @@ Use this module for versioned, partitioned, transactional localization through i
 - **Pseudo-localization**: Placeholder- and tag-safe text transformation for layout and content QA.
 - **Editor workspaces**: Multi-language table workspace, incremental CSV exchange (RFC 4180), validation window, partitioned catalog builds.
 - **Pure C# core**: `CycloneGames.Localization.Core` has `noEngineReferences: true`; runtime and components depend on `UniTask` and the package-owned `ILocalizedAssetProvider` contract; `CycloneGames.AssetManagement` is an optional UPM-gated integration, while diagnostic-producing assemblies reference `CycloneGames.Logging.Core` and use the `CycloneGames.Logging` API namespace.
+
+## Installation and Dependencies
+
+The package ID is `com.cyclone-games.localization`, targeting Unity `2022.3`. It depends on
+`com.cysharp.unitask` `2.5.11`, `com.cyclone-games.logging` `1.0.0`, and
+`com.unity.ugui` `1.0.0`. In this repository the package is under
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Localization/`.
+
+`CycloneGames.Localization.Core` is engine-free. Runtime and component assemblies use Unity,
+UniTask, and the package-owned asset-provider contract. TextMeshPro, AssetManagement, and
+YarnSpinner integrations compile only when their assembly constraints are satisfied.
 
 ## Architecture
 
@@ -156,7 +168,7 @@ if (service.TryGetString("inventory", "item.potion.name", out string potionName)
 string countText = service.GetPluralString("inventory", "item_count", count);
 ```
 
-### Format messages
+### Apply message formatting
 
 ```csharp
 string message = service.GetFormattedString("combat", "damage.received", actorName, damage);
@@ -542,7 +554,7 @@ Runtime lookup is event-driven and has no per-frame module loop.
 | Pseudo-localization | O(text) | Creates transformed output; intended for QA |
 | TMP/image refresh | Event-driven | Image loading follows provider allocation behavior |
 
-`LocalizationLimits` supplies per-input conservative defaults for locale counts, fallback depth, catalog table/entry counts, key/value lengths, owner IDs, diagnostics, and reentrant mutations. `LocalizationResidentLimits` supplies service-wide owner, table, retained-entry, retained UTF-16 character, and per-candidate raw-node work ceilings; constructor values are clamped to documented absolute maxima. The legacy four-argument resident-limits constructor keeps its original defaults, while the additive five-argument overload permits a lower `MaxCandidateNodes`. Set lower product-specific values from measured content profiles. The default counts support partitioned large projects but are not a device-memory claim.
+`LocalizationLimits` supplies per-input conservative defaults for locale counts, fallback depth, catalog table/entry counts, key/value lengths, owner IDs, diagnostics, and reentrant mutations. `LocalizationResidentLimits` supplies service-wide owner, table, retained-entry, retained UTF-16 character, and per-candidate raw-node work ceilings; constructor values are clamped to documented absolute maxima. Set lower product-specific values from measured content profiles. The defaults support partitioned large projects but are not a device-memory claim.
 
 ### Threading
 

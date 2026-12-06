@@ -110,7 +110,7 @@ namespace CycloneGames.Choreography.CycloneAudio
         private long _rejectedRequestCount;
         private long _releasedHandleCount;
 
-        /// <summary>Creates a provider with the compatibility default active-handle ceiling.</summary>
+        /// <summary>Creates a provider with the default active-handle ceiling.</summary>
         public CycloneAudioProvider(
             IAudioService audioService,
             GameObject defaultEmitter)

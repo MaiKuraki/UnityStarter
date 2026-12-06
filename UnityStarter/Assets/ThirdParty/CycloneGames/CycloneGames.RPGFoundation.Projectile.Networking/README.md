@@ -13,10 +13,10 @@ works without it.
 
 ## Contents
 
-1. [Scope](#1-scope)
+1. [Features and boundaries](#1-features-and-boundaries)
 2. [Install](#2-install)
-3. [Wire format](#3-wire-format)
-4. [Server: capture and send](#4-server-capture-and-send)
+3. [Core concepts](#3-core-concepts-wire-format-and-validation)
+4. [Quick start and first workflow](#4-quick-start-and-first-workflow-authority-capture-and-send)
 5. [Client: apply](#5-client-apply)
 6. [Validation](#6-validation)
 7. [Reconciliation](#7-reconciliation)
@@ -24,9 +24,7 @@ works without it.
 9. [Budget and scale](#9-budget-and-scale)
 10. [Testing](#10-testing)
 
----
-
-## 1. Scope
+## 1. Features and boundaries
 
 This package owns the projectile protocol: message ids, DTOs, validation, reconciliation, snapshot
 history, and the handlers that apply all of it to a `ProjectileWorld`.
@@ -55,7 +53,7 @@ The package holds no Unity references, backend SDKs, transports, or DI container
 adapter registers the protocol, serializes messages, validates inbound traffic, and forwards what
 passes.
 
-## 3. Wire format
+## 3. Core concepts: wire format and validation
 
 Message ids are `17000` to `17999`, inside the shared module range `1000` to `29999` owned by
 `NetworkMessageRanges.Module`.
@@ -89,7 +87,7 @@ prediction key, lifecycle flags, age, radius, and three vectors (position, previ
 velocity). The vectors are 36 of those bytes, which is the part worth quantizing if bandwidth
 becomes a problem.
 
-## 4. Server: capture and send
+## 4. Quick start and first workflow: authority capture and send
 
 The authority owns the world and broadcasts from it.
 

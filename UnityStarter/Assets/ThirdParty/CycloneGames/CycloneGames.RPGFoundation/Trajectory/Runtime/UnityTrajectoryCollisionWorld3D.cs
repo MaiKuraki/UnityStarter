@@ -1,7 +1,7 @@
 using System;
 using CycloneGames.RPGFoundation.Trajectory.Core;
 using UnityEngine;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.RPGFoundation.Trajectory.Runtime
 {

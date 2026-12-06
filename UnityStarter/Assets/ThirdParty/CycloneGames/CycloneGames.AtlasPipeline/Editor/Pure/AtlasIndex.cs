@@ -24,10 +24,8 @@ namespace CycloneGames.AtlasPipeline.Pure
 
     /// <summary>
     /// One generated atlas: its key, the owning rule, and the set of source assets packed into it.
-    /// The ordered member list and the membership fingerprint are computed lazily and cached until
-    /// the membership actually changes. This is the single largest win over the previous
-    /// implementation, which rebuilt and re-sorted a fresh <see cref="List{T}"/> for every atlas on
-    /// every generation pass even when nothing about that atlas had changed.
+    /// The ordered member list and membership fingerprint are computed lazily and invalidated only
+    /// when membership changes.
     /// </summary>
     public sealed class AtlasBucket
     {

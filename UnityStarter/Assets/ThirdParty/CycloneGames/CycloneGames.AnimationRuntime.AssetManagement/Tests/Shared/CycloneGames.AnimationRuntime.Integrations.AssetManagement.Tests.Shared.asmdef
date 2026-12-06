@@ -1,0 +1,17 @@
+{
+    "name": "CycloneGames.AnimationRuntime.Integrations.AssetManagement.Tests.Shared",
+    "rootNamespace": "CycloneGames.AnimationRuntime.Integrations.AssetManagement.Tests",
+    "references": [
+        "CycloneGames.AssetManagement.Runtime",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

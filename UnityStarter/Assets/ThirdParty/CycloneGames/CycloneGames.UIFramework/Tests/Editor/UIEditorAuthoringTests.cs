@@ -23,7 +23,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
 
         private static string PackageRoot => FindPackageRoot();
         private static string SamplesFolder => PackageRoot + "/Samples";
-        private static string DocumentationFolder => PackageRoot + "/Documents~";
+        private static string DocumentationFolder => PackageRoot + "/Documentation~";
 
         // Derive the package root from this test script's asset path so the tests work
         // in both supported package layouts.

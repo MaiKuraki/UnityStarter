@@ -1,6 +1,6 @@
 namespace CycloneGames.Choreography.CycloneAudio
 {
-    /// <summary>Bridge-only counters. Audio clip bytes, bank memory, and backend voices remain owned by Audio.</summary>
+    /// <summary>Bridge counters. Audio clip bytes, bank memory and backend voices remain owned by Audio.</summary>
     public readonly struct ChoreographyCycloneAudioMemoryStats
     {
         public ChoreographyCycloneAudioMemoryStats(

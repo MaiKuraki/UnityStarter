@@ -29,7 +29,7 @@ namespace CycloneGames.UIFramework.Tests.Editor.Integrations.Localization
         }
 
         [Test]
-        [Timeout(300000)]
+        [Timeout(120_000)]
         public void Soak_OpenCloseWithLocaleChurn_StaysFlat()
         {
             int targetSeconds = ResolveSeconds();
@@ -157,7 +157,7 @@ namespace CycloneGames.UIFramework.Tests.Editor.Integrations.Localization
             string raw = Environment.GetEnvironmentVariable(DurationEnvironmentVariable);
             if (!string.IsNullOrEmpty(raw) && int.TryParse(raw, out int parsed))
             {
-                return Mathf.Clamp(parsed, 5, 1800);
+                return Mathf.Clamp(parsed, 5, 100);
             }
 
             return DefaultSeconds;

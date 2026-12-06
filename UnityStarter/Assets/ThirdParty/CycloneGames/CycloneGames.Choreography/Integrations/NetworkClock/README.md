@@ -1,93 +1,37 @@
 # CycloneGames.Choreography.NetworkClock
 
-[English | 简体中文](README.SCH.md)
+[简体中文](README.SCH.md)
 
 | | |
 | --- | --- |
 | Assemblies | `CycloneGames.Choreography.NetworkClock`, `CycloneGames.Choreography.NetworkClock.Networking` |
-| Dependencies | `CycloneGames.Choreography.Core`; the adapter assembly additionally references `CycloneGames.Networking.Core` |
-| Engine references | none |
-| Adapter gate | `CYCLONEGAMES_HAS_NETWORKING`, emitted by `versionDefines` for `com.cyclone-games.networking` `[1.0.0,2.0.0)` |
+| Dependencies | `CycloneGames.Choreography.Core`; the adapter also references `CycloneGames.Networking.Core` |
+| Engine references | None |
+| Adapter define | `CYCLONEGAMES_HAS_NETWORKING` |
 
-## 1. Scope
+## Features and boundaries
 
-Drives `ChoreographyScheduler` playback from an authority-aligned clock. The core assembly references
-only `CycloneGames.Choreography.Core`: a host supplies clock samples through
-`IChoreographyNetworkTimeProvider`, and the source converts them into section-local time consumed by
-`ExternalSectionClockDriver`. The adapter is a separate assembly, so the core can be used without it.
+This integration drives `ChoreographyScheduler` playback from an authority-aligned clock. The host supplies clock
+samples through `IChoreographyNetworkTimeProvider`; `ChoreographyNetworkClockSource` maps them to section-local time
+for `ExternalSectionClockDriver`.
 
-`CycloneGames.Choreography.NetworkClock` compiles unconditionally. The adapter assembly is gated by
-`CYCLONEGAMES_HAS_NETWORKING` and compiles only when `com.cyclone-games.networking` is installed as a
-package in the `[1.0.0,2.0.0)` range.
+Clock estimation, RTT compensation and smoothing remain host responsibilities. This package maps time only. It does
+not send messages, replicate playheads or stop playback.
 
-Clock estimation, RTT compensation, and smoothing are owned by the provider. This package maps time only;
-it does not send messages, replicate playheads, or stop playback.
+## Installation and dependencies
 
-## 2. Contract
+The core NetworkClock assembly references only `CycloneGames.Choreography.Core` and has no engine references.
 
-```csharp
-public interface IChoreographyNetworkTimeProvider
-{
-    bool TryGetTime(out ChoreographyNetworkTime time);
-}
-```
+The adapter assembly compiles when `com.cyclone-games.networking` is installed in `[1.0.0,2.0.0)`. Unity emits
+`CYCLONEGAMES_HAS_NETWORKING` through `versionDefines`; callers do not set the symbol manually.
 
-`ChoreographyNetworkTime` is a value type carrying `ServerSeconds`, `TickIndex`, and `TickRate`.
-Non-finite seconds and non-positive rates are sanitized at construction. `TickIndex = -1` and
-`TickRate = 0` describe a provider without a tick domain. Returning `false` means the authority clock
-is currently unavailable.
-
-## 3. Time mapping
-
-`ChoreographyNetworkClockSource` is constructed with the authority clock value at which this playback
-starts. For each evaluation:
-
-```text
-elapsed     = max(0, ServerSeconds - StartServerSeconds)
-timeline    = elapsed * ClockState.Speed
-sectionTime = clamp(timeline - ClockState.SectionStart, 0, ClockState.SectionDuration)
-```
-
-The driver resolves `ChoreographyTimelineStep.FromAbsolute(ClockState.SectionStart + sectionTime, ...)`.
-`SourceTime` carries the raw authority seconds; `TickIndex` and `TickRate` are propagated into
-`ChoreographyPlaybackSample` for providers that align against a tick domain.
-
-The source keeps no playhead history; the monotonic reference is `ClockState.SectionLocalTime`. Each
-evaluation is O(1) and allocation-free.
-
-## 4. Configuration
-
-`ChoreographyNetworkClockOptions` is embedded by value.
-
-| Option | Default | Meaning |
-| --- | --- | --- |
-| `RewindPolicy` | `Clamp` | `Clamp` holds the playhead when the authority clock falls behind. `Rewind` passes a rewind through within the active section and replays timeline events. |
-| `RewindToleranceSeconds` | `0` | Rewinds no larger than this value are treated as clock jitter and clamped regardless of `RewindPolicy`. `0` disables tolerance-based classification. |
-| `MaximumAdvanceSecondsPerSample` | `0` | Maximum playhead advance per evaluation in seconds; `0` disables the cap. |
-
-`ChoreographyPlayer` treats a backwards absolute step as a full rewind: cursors reset, active clips stop, and
-timeline events are dispatched again. `Clamp` prevents a clock resynchronization from replaying gameplay
-markers. A `Rewind` beyond the tolerance stays within the active section, because
-`ExternalSectionClockDriver` resolves `SectionStart + LocalTime` with `LocalTime` in
-`[0, SectionDuration]`. To seek across sections, the host stops the instance and starts a new playback
-with a new anchor.
-
-The advance cap applies on every evaluation, so a large forward resynchronization is absorbed gradually
-rather than in one step. It also paces recovery after a `Clamp` hold: without it, the playhead jumps
-straight to the authority position once the clock catches up and dispatches every crossed event in one tick.
-
-Invalid `RewindPolicy` values are rejected with `ArgumentOutOfRangeException` at construction.
-
-`Rebase(double startServerSeconds)` re-anchors playback after clock resynchronization or authority
-migration. It is owner-thread only; the rewind policy determines whether the playhead waits for the new
-anchor to catch up.
-
-## 5. Composition
+## Quick start
 
 ```csharp
 using CycloneGames.Choreography.Core;
 using CycloneGames.Choreography.NetworkClock;
 
+// Runtime composition. networkTimeProvider is owned by the host.
 var source = new ChoreographyNetworkClockSource(
     networkTimeProvider,
     playCommand.StartServerSeconds,
@@ -111,34 +55,65 @@ var request = new ChoreographyPlayRequest(
 int instanceId = scheduler.Play(asset, request);
 ```
 
-One source and one driver belong to one playback instance. `ChoreographyPlayRequest.ClockDriver` binds
-them at `Play`. Instances hold independent anchors and policies.
+Drive the scheduler from the same owner thread that produces or consumes the authority clock.
 
-## 6. Authoring requirements
+## Core concepts
 
-`ExternalSectionClockDriver` queries the source only for sections whose
-`ChoreographySectionClock.Source` is `External`, `Audio`, `Animation`, or `Timeline`. Other sections
-continue with the internal or fixed-frame driver. A timeline driven entirely by the authority clock sets
-every section to `External`.
+`IChoreographyNetworkTimeProvider.TryGetTime()` returns a `ChoreographyNetworkTime` with `ServerSeconds`, `TickIndex`
+and `TickRate`. Non-finite seconds and non-positive rates are sanitized at construction. `TickIndex = -1` and
+`TickRate = 0` describe a provider without a tick domain.
 
-`ChoreographySectionClock.ExternalEndPolicy` governs the unavailable-clock path: `ContinueInternal`
-falls back to the outer step, `Hold` freezes the section, and `CompleteSection` / `CompleteTimeline`
-end playback.
+For each evaluation:
 
-## 7. Runtime behaviour
+```text
+elapsed     = max(0, ServerSeconds - StartServerSeconds)
+timeline    = elapsed * ClockState.Speed
+sectionTime = clamp(timeline - ClockState.SectionStart, 0, ClockState.SectionDuration)
+```
 
-- `TryGetSample` never sets `Completed`. Playback lifecycle is owned by the host through
-  `ChoreographyScheduler.Stop` or by the timeline reaching `TotalDuration`.
-- All steady-state work is value-type arithmetic on the owner thread. There are no locks, delegates,
-  subscriptions, static mutable fields, or pooled buffers.
-- `ChoreographyNetworkClockSource` is not thread-safe for concurrent `Rebase` and `TryGetSample`. Drive
-  both from the thread that ticks the scheduler.
+The driver resolves `ChoreographyTimelineStep.FromAbsolute(ClockState.SectionStart + sectionTime, ...)`.
+`SourceTime` carries raw authority seconds. `TickIndex` and `TickRate` are forwarded to
+`ChoreographyPlaybackSample`.
 
-## 8. Networking adapter
+`ChoreographyNetworkClockOptions` controls rewind and forward advance:
 
-`CycloneGames.Choreography.NetworkClock.Networking` references `CycloneGames.Networking.Core` and is
-gated by `CYCLONEGAMES_HAS_NETWORKING`. It exposes `ChoreographyNetworkTimeProvider`, which adapts an
-`INetworkTimeSource` whose `LocalTimeSeconds` already tracks the authority timeline:
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `RewindPolicy` | `Clamp` | Hold the playhead when authority time falls behind |
+| `RewindToleranceSeconds` | `0` | Treat rewinds at or below this value as jitter |
+| `MaximumAdvanceSecondsPerSample` | `0` | Cap forward advance per evaluation; `0` disables the cap |
+
+`Rewind` replays timeline events when a backward step is accepted. `Clamp` prevents clock resynchronization from
+replaying gameplay markers. A rewind beyond tolerance stays within the current section; cross-section seeks require a
+new playback anchor.
+
+## First workflow
+
+1. Read an authority-aligned `ChoreographyNetworkTime`.
+2. Create `ChoreographyNetworkClockSource` with the playback start time.
+3. Configure rewind and maximum-advance policy.
+4. Wrap the source in `ExternalSectionClockDriver`.
+5. Pass the driver through `ChoreographyPlayRequest.ClockDriver`.
+6. Tick the scheduler on the provider's owner thread.
+
+`ExternalSectionClockDriver` queries the source only for sections whose clock source is `External`, `Audio`,
+`Animation` or `Timeline`. Other sections keep their internal or fixed-frame clock.
+
+## Progressive tutorial
+
+`Rebase(double startServerSeconds)` re-anchors a playback after clock resynchronization or authority migration. It is
+owner-thread only. The rewind policy decides whether the playhead waits for the new anchor.
+
+`ChoreographySectionClock.ExternalEndPolicy` controls the unavailable path:
+
+| Policy | Behavior |
+| --- | --- |
+| `ContinueInternal` | Fall back to the outer step |
+| `Hold` | Freeze the current section |
+| `CompleteSection` | Complete the current section |
+| `CompleteTimeline` | Complete the timeline |
+
+The gated Networking adapter exposes:
 
 ```csharp
 using CycloneGames.Choreography.NetworkClock.Networking;
@@ -146,7 +121,49 @@ using CycloneGames.Choreography.NetworkClock.Networking;
 var provider = new ChoreographyNetworkTimeProvider(networkTimeSource);
 ```
 
-`NetworkTickId` and `NetworkTickRate` are carried through as `TickIndex` and `TickRate`. The adapter does
-not perform clock synchronization; an unaligned `INetworkTimeSource` produces an unaligned playback.
-`versionDefines` emits the gate for installed packages only, so an asset-style source checkout skips this
-assembly while the core assembly remains available.
+`NetworkTickId` and `NetworkTickRate` become `TickIndex` and `TickRate`. The adapter does not align the source; an
+unaligned `INetworkTimeSource` produces unaligned playback.
+
+## Lifecycle and threading
+
+- One source and one driver belong to one playback instance.
+- Both classes are owner-thread-affine.
+- Do not call `Rebase` concurrently with `TryGetSample`.
+- Tick the scheduler from the same thread that evaluates the authority sample.
+- Stop the scheduler before discarding a source, driver or anchor.
+
+`TryGetSample` never completes playback. The scheduler or host owns playback termination.
+
+## Performance and capacity
+
+Steady-state work is value-type arithmetic on the owner thread. The mapping keeps no input history and reads the
+authority clock once per evaluation. The forward cap and rewind tolerance are scalar comparisons.
+
+This integration has no independent frame-time benchmark. Measure it with the complete Choreography scheduler on the
+target authority-clock setup.
+
+## Diagnostics and limits
+
+- Invalid `RewindPolicy` values throw `ArgumentOutOfRangeException` at construction.
+- Non-finite authority time is sanitized by `ChoreographyNetworkTime`.
+- `ContinueInternal` keeps playback moving when an external sample is unavailable.
+- `Hold`, `CompleteSection` and `CompleteTimeline` provide explicit failure policies.
+
+The integration does not report RTT or estimate clock drift. Those diagnostics belong to the host provider.
+
+## Optional integrations
+
+The Networking adapter requires `com.cyclone-games.networking`. The core NetworkClock source still compiles when the
+adapter package is absent, which lets hosts supply a custom `IChoreographyNetworkTimeProvider`.
+
+## Validation
+
+Current project test assembly:
+
+```text
+CycloneGames.Choreography.Tests.Editor
+```
+
+The NetworkClock folders do not contain a separate test assembly. Validate this integration by compiling the active
+adapter and running the Choreography core suite with the host clock composition. Do not report absent integration
+tests as passing.

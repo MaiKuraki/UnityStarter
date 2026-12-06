@@ -2,7 +2,7 @@
 
 [Simplified Chinese](README.SCH.md)
 
-## Overview
+## Features and boundaries
 
 This companion package is the narrow Unity boundary between GameplayFramework Actors and deterministic RPGFoundation Interaction authority data. An Actor supplies Unity lifetime and identity context; an explicit `IInteractionDeterministicPositionProvider` supplies the authoritative fixed-point position.
 
@@ -19,6 +19,15 @@ CycloneGames.RPGFoundation.Interaction.DeterministicMath.GameplayFramework/
     DeterministicGameplayFramework.Tests.Editor.asmdef
     InteractionDeterministicGameplayFrameworkIntegrationTests.cs
 ```
+
+## Core concepts
+
+| Concept | Contract |
+| --- | --- |
+| Actor | Supplies Unity lifetime and object identity. |
+| `IInteractionDeterministicPositionProvider` | Supplies the authoritative fixed-point position from simulation state. |
+| Target snapshot | Copies Actor identity and deterministic position into the Interaction authority model. |
+| Request payload | Carries a deterministic interaction request without reading Transform. |
 
 ## Assemblies and Dependencies
 
@@ -51,7 +60,7 @@ CycloneGames.RPGFoundation.Interaction.DeterministicMath.GameplayFramework/
 
 The integration assembly uses direct asmdef references. The same source compiles in Assets-based projects without PlayerSettings symbols or generated capability files.
 
-## Deterministic Actor Composition
+## Quick start and first workflow
 
 The deterministic simulation owner implements `IInteractionDeterministicPositionProvider`:
 

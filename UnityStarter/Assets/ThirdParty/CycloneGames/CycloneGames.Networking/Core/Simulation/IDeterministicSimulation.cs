@@ -42,7 +42,7 @@ namespace CycloneGames.Networking.Simulation
     }
 
     /// <summary>
-    /// Optional companion used by rollback to guess a peer's input for frames whose real input has not arrived.
+    /// Optional companion used by rollback to predict a peer's input for frames whose real input has not arrived.
     /// When not supplied, rollback repeats the last known input (the conventional default).
     /// </summary>
     public interface IRemoteInputPredictor<TInput>

@@ -21,7 +21,7 @@ namespace CycloneGames.GameplayAbilities.Sample
 
         public static AbilityTask_WaitTargetData_SpawnedActor WaitTargetData(GameplayAbility ability, GameObject prefab)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitTargetData_SpawnedActor>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitTargetData_SpawnedActor>();
             task.targetActorPrefab = prefab;
             return task;
         }

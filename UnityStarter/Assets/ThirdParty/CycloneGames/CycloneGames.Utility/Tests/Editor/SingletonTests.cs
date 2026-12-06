@@ -12,7 +12,7 @@ namespace CycloneGames.Utility.Tests.Editor
     public sealed class SingletonTests
     {
         [Test]
-        public void Instance_SupportsDirectAndInheritedLegacyShapes()
+        public void Instance_ReturnsSameValueForDirectAndInheritedTypes()
         {
             DirectSingleton directFirst = Singleton<DirectSingleton>.Instance;
             DirectSingleton directSecond = Singleton<DirectSingleton>.Instance;
@@ -52,16 +52,21 @@ namespace CycloneGames.Utility.Tests.Editor
         public void Instance_WarmAccess_DoesNotAllocateManagedMemory()
         {
             AllocationSingleton current = AllocationSingleton.Instance;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-
-            for (int i = 0; i < 100_000; i++)
+            bool measurable = AllocationCounterProbe.TryMeasure(() =>
             {
-                current = AllocationSingleton.Instance;
+                for (int i = 0; i < 100_000; i++)
+                {
+                    current = AllocationSingleton.Instance;
+                }
+            }, out long allocationCount);
+
+            GC.KeepAlive(current);
+            if (!measurable)
+            {
+                Assert.Ignore("Unity GC.Alloc did not observe a known allocation on this host.");
             }
 
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            GC.KeepAlive(current);
-            Assert.That(allocated, Is.Zero);
+            Assert.That(allocationCount, Is.Zero);
         }
 
         private sealed class DirectSingleton

@@ -27,10 +27,10 @@ namespace CycloneGames.AnimationRuntime.Core
         /// <summary>Maximum clip markers dispatched per commit.</summary>
         public static readonly int MaxPendingClipEventsPerCommit = 4096;
 
-        /// <summary>First allocation for the clip-event dispatch queue. Zero until the first marker is queued.</summary>
+        /// <summary>
+        /// First allocation and explicit-trim target for the clip-event queue. The array stays empty until the first
+        /// marker or an explicit reservation.
+        /// </summary>
         public static readonly int InitialClipEventQueueCapacity = 32;
-
-        /// <summary>Queue capacity retained after a drain.</summary>
-        public static readonly int SteadyClipEventQueueCapacity = 512;
     }
 }

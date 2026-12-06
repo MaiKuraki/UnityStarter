@@ -30,6 +30,16 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Editor
                 GASNetworkWireCodec.ResyncRequestPayloadBytes,
                 GASNetworkWireCodec.CueExecutedPayloadBytes
             };
+            NetworkChannel[] expectedChannels =
+            {
+                NetworkChannel.Reliable,
+                NetworkChannel.Reliable,
+                NetworkChannel.Reliable,
+                NetworkChannel.ReliableUnordered,
+                NetworkChannel.Reliable,
+                NetworkChannel.Reliable,
+                NetworkChannel.UnreliableSequenced
+            };
 
             Assert.That(manifest.MessageRange.Min, Is.EqualTo(10000));
             Assert.That(manifest.MessageRange.Max, Is.EqualTo(10999));
@@ -41,7 +51,7 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Editor
             {
                 Assert.That(manifest.Messages[i].MessageId, Is.EqualTo(expectedIds[i]));
                 Assert.That(manifest.Messages[i].MaxPayloadSize, Is.EqualTo(expectedSizes[i]));
-                Assert.That(manifest.Messages[i].DefaultChannel, Is.EqualTo(NetworkChannel.Reliable));
+                Assert.That(manifest.Messages[i].DefaultChannel, Is.EqualTo(expectedChannels[i]));
                 Assert.That(GameplayAbilitiesNetworkProtocol.IsGameplayAbilitiesMessageId(expectedIds[i]), Is.True);
             }
         }
@@ -617,20 +627,20 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Editor
             var result = new GASCommandResult(
                 2u, 3u, new GASNetworkEntityId(5UL), new GASNetworkGrantId(7UL),
                 GASAbilityCommandKind.Activate, GASCommandStatus.Accepted, 9UL);
-            Span<byte> commandBytes = stackalloc byte[GASNetworkWireCodec.AbilityCommandHeaderBytes];
-            Span<byte> resultBytes = stackalloc byte[GASNetworkWireCodec.CommandResultPayloadBytes];
+            var commandBytes = new byte[GASNetworkWireCodec.AbilityCommandHeaderBytes];
+            var resultBytes = new byte[GASNetworkWireCodec.CommandResultPayloadBytes];
 
             int checksum = 0;
             for (int i = 0; i < 1_000; i++)
                 checksum += ExerciseFixedCodec(in command, in result, commandBytes, resultBytes);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100_000; i++)
-                checksum += ExerciseFixedCodec(in command, in result, commandBytes, resultBytes);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            NetAllocationProbe.AssertNoAllocation(() =>
+            {
+                for (int i = 0; i < 100_000; i++)
+                    checksum += ExerciseFixedCodec(in command, in result, commandBytes, resultBytes);
+            }, "Steady state must not allocate managed memory.");
 
             Assert.That(checksum, Is.GreaterThan(0));
-            NetAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
         }
 
         private static int ExerciseFixedCodec(

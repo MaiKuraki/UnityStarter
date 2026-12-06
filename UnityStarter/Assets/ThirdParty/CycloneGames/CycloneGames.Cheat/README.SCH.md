@@ -7,8 +7,9 @@ CycloneGames.Cheat 是面向内部调试、QA、GM、自动化和 live-ops 工�
 ## 目录
 
 - [概述](#概述)
+- [安装与依赖](#安装与依赖)
 - [架构](#架构)
-- [快速上手](#快速上手)
+- [快速开始](#快速开始)
 - [核心概念](#核心概念)
 - [使用指南](#使用指南)
 - [进阶主题](#进阶主题)
@@ -33,6 +34,16 @@ Cheat 命令回答一个问题：哪个内部操作应该在哪个 router 上、
 - **`ENABLE_CHEAT` 构建开关**：未定义时 runtime 成为 no-op，派发零开销。
 - **统一日志**：默认使用进程 `ILogWriter`，支持显式 writer 注入，并可通过 `ICheatLogWriterConfigurable` 在线替换。
 - **可选 VContainer installer**：把 `ICheatCommandRuntime`、`ICheatCommandPublisher` 与 `ICheatCommandControl` 注册为单例。
+
+## 安装与依赖
+
+包 ID 为 `com.cyclone-games.cheat`，目标 Unity 版本为 `2022.3`。依赖
+`com.cysharp.unitask` `2.0.0`、`com.cyclone-games.logging` `1.0.0` 与
+`jp.hadashikick.vitalrouter.unity` `2.0.0`。本仓库中的包位于
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Cheat/`。
+
+用户程序集引用 `CycloneGames.Cheat.Runtime`。`CycloneGames.Cheat.Core` 持有包级中性契约。
+VContainer installer 仅在定义 `VCONTAINER_PRESENT` 时参与编译。
 
 ## 架构
 
@@ -67,7 +78,7 @@ flowchart LR
 
 调用方决定哪个 `Router` 接收命令，runtime 用 `(CommandId, Router, CommandTypeHandle, Sequence)` 作为 key 跟踪状态，VitalRouter 派发到 source-generated handler，runtime 记录 metrics 并在 handler 退出时释放状态。
 
-## 快速上手
+## 快速开始
 
 在你的 asmdef 中引用 `CycloneGames.Cheat.Runtime`，然后导入命名空间：
 
@@ -155,7 +166,7 @@ struct 与 class 变体是不同的 VitalRouter command 类型。订阅方映射
 
 每个 runtime 还强制执行构造期指定的 concurrent-command 上限，默认值为 `256`，支持的绝对最大值为 `4096`。一个很窄的 admission 临界区先判定 duplicate，再检查 capacity，最后把 state 注册与 running counter 提交作为同一操作。duplicate 因此不会占用最后一个 slot，也不会退化为 capacity rejection；并发 publisher 同样无法越过配置上限。因容量被拒绝的 publish 会递增 `CapacityRejectedCommandCount`，且不会进入 VitalRouter。handler 派发、异步等待、取消 callback、writer callback 与 token source 释放始终在 admission 临界区之外执行。
 
-历史 `PublishAsync` 契约继续保留；重复或容量 admission 拒绝命令时，它不返回结果并正常完成，也不会为每次 admission 拒绝写日志。必须做确定性产品决策的调用方应请求可选 `ICheatCommandAdmissionPublisher` capability，并检查其 `CheatCommandPublishResult`。容量诊断没有加入 `ICheatCommandRuntime` 或 `ICheatCommandControl`，因此外部已有的这些接口实现仍保持源码兼容。
+`PublishAsync` 在重复或容量 admission 拒绝命令时正常完成，不返回结果，也不会为每次 admission 拒绝写日志。需要确定性产品决策的调用方应请求可选 `ICheatCommandAdmissionPublisher` capability，并检查 `CheatCommandPublishResult`。容量诊断只通过该 admission capability 暴露。
 
 ### 构建开关
 
@@ -242,7 +253,7 @@ var options2 = default(CheatCommandExecutionOptions)
     .WithSource("GMConsole");
 ```
 
-`Router` 为 null 时默认为 `Router.Default`。`Source` 对 runtime 透明——是 owner 产品可用于审计或 UI 分组的 tag。
+`Router` 为 null 时默认为 `Router.Default`。`Source` 对 runtime 透明，是 owner 产品可用于审计或 UI 分组的 tag。
 
 ### 查看与取消运行中命令
 
@@ -315,7 +326,7 @@ Installer 把 `ICheatCommandRuntime`、`ICheatCommandPublisher`、`ICheatCommand
 
 Cheat 日志使用 `CycloneGames.Cheat` category。大多数 host 通过 `LogRuntime` 安装应用级 `ILogWriter`；需要隔离的 service 可以显式注入 writer，并通过具体属性或可选 capability 后续替换：
 
-Runtime 的 channel 构造统一收敛在 internal `Runtime/Diagnostics/CheatRuntimeLog.cs` facade。包内代码使用其 `Channel` 成员获取 ambient 日志，使用 `Create(ILogWriter)` 绑定显式的非 null writer；调用点不再重复 category 字符串，也不直接构造 `LogChannel`。`Create` 会拒绝 `null`；独立命名的兼容 helper 保留 runtime 原有的原子 nullable-writer fallback。该 internal 组织方式不改变 public 注入与替换 API。
+Runtime 的 channel 构造统一收敛在 internal `Runtime/Diagnostics/CheatRuntimeLog.cs` facade。包内代码使用其 `Channel` 成员获取 ambient 日志，使用 `Create(ILogWriter)` 绑定显式的非 null writer；调用点不重复 category 字符串，也不直接构造 `LogChannel`。`Create` 会拒绝 `null`。
 
 可选 sample asmdef 通过 `Samples/Diagnostics/CheatSampleLog.cs` 遵循同一边界。标准 `Category` 与 `Channel` 保留 `CycloneGames.Cheat.Sample`；独立命名的 `BenchmarkCategory`、`BenchmarkChannel` 和 `CreateBenchmark(ILogWriter logWriter)` 保留 `CycloneGames.Cheat.Sample.Benchmark`，避免调用点重复 category 字面量。
 
@@ -328,7 +339,7 @@ ICheatLogWriterConfigurable logging = runtime;
 logging.LogWriter = replacementWriter;
 ```
 
-历史包专用 logger contract、adapter、构造器与属性已不再属于 public API。Integration 只使用 `CycloneGames.Logging.ILogWriter`：可通过 `CheatCommandRuntime(int, ILogWriter)` 注入、设置 `ICheatLogWriterConfigurable.LogWriter`，或向 `CheatVContainerInstaller` 提供 `ILogWriter` factory。`LogWriter` 使用 `Volatile.Read` / `Volatile.Write` 读写，可以从其他线程替换；writer 的所有权和释放责任仍属于 composition root。
+Integration 使用 `CycloneGames.Logging.ILogWriter`：可通过 `CheatCommandRuntime(int, ILogWriter)` 注入、设置 `ICheatLogWriterConfigurable.LogWriter`，或向 `CheatVContainerInstaller` 提供 `ILogWriter` factory。`LogWriter` 使用 `Volatile.Read` / `Volatile.Write` 读写，可以从其他线程替换；writer 的所有权和释放责任仍属于 composition root。
 
 ### Build 与 CI
 

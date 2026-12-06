@@ -6,7 +6,7 @@ English | [Simplified Chinese](./README.SCH.md)
 
 The package currently includes `Interaction`, `Movement`, `Projectile`, and `Trajectory`. Optional networking bridges live in separate packages, and optional third-party or CycloneGames integrations live behind isolated integration assemblies.
 
-## When to Use Each Module
+## Features and module boundaries
 
 | Module | Use it for | Do not use it for |
 | --- | --- | --- |
@@ -16,6 +16,43 @@ The package currently includes `Interaction`, `Movement`, `Projectile`, and `Tra
 | `Trajectory/` | Immediate path solving for rays, sphere/circle sweeps, hitscan weapons, beam previews, ricochet lasers, pierce chains, and server hit validation. | Long-lived visual projectile entities or homing missile lifetime state. |
 
 Use `Projectile` for fireballs, arcane missiles, homing missiles, arrows, bullets with visible travel, and any object that needs lifecycle ownership. Use `Trajectory` for railguns, lasers, shotgun pellet traces, ricochet beams, target previews, and authoritative hitscan validation.
+
+## Core concepts
+
+| Concept | Contract |
+| --- | --- |
+| `Core` | Engine-independent contracts and simulation that can run in headless or EditMode contexts. |
+| `Runtime` | Unity components, ScriptableObjects, physics adapters, and presentation bridges. |
+| `Editor` | Authoring windows, inspectors, and settings that do not enter Player builds. |
+| Integration assembly | Optional adapter isolated by its own asmdef and dependency. |
+| Authority state | Simulation state owned by one explicit composition or simulation thread. |
+
+## Installation and dependencies
+
+The UPM identity is `com.cyclone-games.rpg-foundation`. This checkout stores the package at `Assets/ThirdParty/CycloneGames/CycloneGames.RPGFoundation/`, so consumer asmdefs must reference the required assemblies explicitly. The package declares dependencies on Mathematics, UniTask, R3, VitalRouter, Hash, Logging, Spatial, and Factory.
+
+The optional Interaction, Movement, and Projectile networking packages are separate installs. DeterministicMath, GameplayFramework, and navigation integrations are conditionally compiled through their integration asmdefs.
+
+## Quick start and first workflow
+
+Choose the module that matches the gameplay question, install its dependencies, then follow that module's first workflow. This Core-only Projectile example runs without Unity:
+
+```csharp
+using CycloneGames.RPGFoundation.Projectile.Core;
+
+var space = ProjectileSpaceProfile.Full3D();
+var config = new ProjectileWorldConfig(
+    capacity: 128,
+    eventCapacity: 64,
+    collisionHitCapacity: 8,
+    space: in space,
+    maxCollisionIterations: 4,
+    maxDeltaTime: 1f / 60f,
+    maxSubSteps: 4);
+var world = new ProjectileWorld(in config);
+```
+
+Continue with [Projectile: first projectile](./Projectile/README.md#3-quick-start-and-first-workflow-spawn-step-and-read-state) or [Trajectory: quick start](./Trajectory/README.md#quick-start).
 
 ## Package Layout
 
@@ -40,20 +77,6 @@ Long-lived modules use this layout:
 | `Tests/` | EditMode and PlayMode coverage for module contracts and runtime behavior. |
 | `Runtime/Integrations/` | Optional third-party or CycloneGames module adapters isolated behind their own asmdefs. |
 
-```mermaid
-flowchart LR
-    Core["Unity-free Core assemblies"]
-    Runtime["Unity Runtime adapters"]
-    Integrations["Optional integrations"]
-    Networking["Optional networking packages"]
-    Game["Consuming game code"]
-
-    Game --> Runtime
-    Runtime --> Core
-    Integrations --> Core
-    Networking --> Core
-```
-
 Core assemblies work in Unity, EditMode tests, CLI tools, headless servers, and future non-Unity adapters. Runtime assemblies are the Unity boundary. Integration assemblies depend on the host module and the optional dependency, but host module Core assemblies do not depend on integrations.
 
 ## Module Documentation
@@ -64,6 +87,7 @@ Core assemblies work in Unity, EditMode tests, CLI tools, headless servers, and 
 | `Movement/` | `Movement/Runtime/Movement2D/README.md`, `Movement/Runtime/Movement3D/README.md` | 2D/3D movement components, pathing adapters, animation abstraction, state gates, and ability integration. |
 | `Projectile/` | [README.md](./Projectile/README.md) / [README.SCH.md](./Projectile/README.SCH.md) | Projectile lifecycle simulation, guidance, collision sweep, bounce/pierce behavior, views, pooling bridge, deterministic integration, and tests. |
 | `Trajectory/` | [README.md](./Trajectory/README.md) / [README.SCH.md](./Trajectory/README.SCH.md) | Immediate trajectory solving, swept hit detection, reflection, pierce chains, fixed buffers, Unity physics adapters, and deterministic integration. |
+| Package-wide | [ModuleContracts.md](./Documentation~/ModuleContracts.md) / [ModuleContracts.SCH.md](./Documentation~/ModuleContracts.SCH.md) | Assembly ownership, lifecycle, threading, serialization, optional integrations, diagnostics, and validation contracts. |
 
 ## Assembly Boundary
 

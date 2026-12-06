@@ -4,7 +4,7 @@ namespace CycloneGames.Networking
 {
     /// <summary>
     /// Runtime-facing operations for one immutable message-schema manifest.
-    /// Codec and session-wide compatibility belong to <see cref="NetworkSessionProtocol"/>.
+    /// Codec and session-wide identity are represented by <see cref="NetworkSessionProtocol"/>.
     /// </summary>
     public sealed class NetworkModuleProtocol : INetworkProtocolContract
     {

@@ -37,14 +37,14 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void H14_SetTimeAdvancesTheIdleCounters_SoChildrenAreDisconnected()
+        public void SetTimeAdvancesTheIdleCounters_SoChildrenAreDisconnected()
         {
-            CreateActor("H14Actor", out Animator animator);
+            CreateActor("BlendNodeActor", out Animator animator);
             var clips = new AnimationClip[ChildCount];
             var thresholds = new float[ChildCount];
             for (int i = 0; i < ChildCount; i++)
             {
-                clips[i] = CreateClip("H14Clip" + i, 1f);
+                clips[i] = CreateClip("BlendNodeClip" + i, 1f);
                 thresholds[i] = i;
             }
 
@@ -66,7 +66,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 int connectedAfter = CountConnected(perFrameSetTime);
 
                 NoteEvidence(
-                    "H14",
+                    "blend-node-zero-weight-disconnect",
                     "SetParameter walk -> " + connectedBefore + " connected; after 1000 x SetTime -> "
                     + connectedAfter + " connected, DisconnectCount=" + perFrameSetTime.DisconnectCount);
 
@@ -85,14 +85,14 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void H14b_ConstantDirectionAlsoConvergesToOneConnectedChild()
+        public void ConstantDirectionAlsoConvergesToOneConnectedChild()
         {
-            CreateActor("H14bActor", out Animator animator);
+            CreateActor("RepeatParameterActor", out Animator animator);
             var clips = new AnimationClip[ChildCount];
             var thresholds = new float[ChildCount];
             for (int i = 0; i < ChildCount; i++)
             {
-                clips[i] = CreateClip("H14bClip" + i, 1f);
+                clips[i] = CreateClip("RepeatParameterClip" + i, 1f);
                 thresholds[i] = i;
             }
 
@@ -117,7 +117,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }
 
                 NoteEvidence(
-                    "H14b",
+                    "blend-node-repeat-parameter",
                     "1000 frames of SetTime + SetParameter(same value): SetParameter applied " + applied
                     + " times, connected now " + CountConnected(node) + " (was " + connectedBefore + ")");
 

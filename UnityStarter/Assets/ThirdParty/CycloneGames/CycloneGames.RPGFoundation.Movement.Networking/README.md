@@ -7,22 +7,30 @@ fingerprinted message manifest, epoch-bound input admission, per-entity
 histories, reconciliation and the authority bridge. Transport, serialization,
 prediction loops and presentation smoothing belong to the product.
 
+## Features and boundaries
+
+- Defines nine fingerprinted movement messages and their payload limits.
+- Validates epoch-bound input admission and records bounded per-entity histories.
+- Reconciles authoritative corrections and converts remote snapshots for presentation.
+- Provides teardown targets for session-owned mutable state.
+- Leaves transport, serialization, prediction policy, and presentation smoothing to the product.
+
 ## Contents
 
-1. [Install](#install)
+1. [Installation and dependencies](#installation-and-dependencies)
 2. [Protocol identity](#protocol-identity)
 3. [Messages](#messages)
 4. [Handshake](#handshake)
 5. [Input admission](#input-admission)
 6. [Histories and reconciliation](#histories-and-reconciliation)
-7. [Composition](#composition)
+7. [Quick start and first workflow](#quick-start-and-first-workflow)
 8. [Wire layout rules](#wire-layout-rules)
 9. [Custom validators](#custom-validators)
 10. [Runtime constraints](#runtime-constraints)
 11. [Troubleshooting](#troubleshooting)
 12. [See also](#see-also)
 
-## Install
+## Installation and dependencies
 
 UPM identity: `com.cyclone-games.rpg-foundation-movement-networking`.
 
@@ -34,6 +42,16 @@ UPM identity: `com.cyclone-games.rpg-foundation-movement-networking`.
 The assembly is `CycloneGames.RPGFoundation.Movement.Networking.Core` with
 `noEngineReferences: true`. Add `com.unity.mathematics` only if your own code
 needs it; this package does not.
+
+## Core concepts
+
+| Concept | Contract |
+| --- | --- |
+| Protocol fingerprint | Binds message identities, wire layout, codec policy, and domain state. |
+| Epoch | Identifies one accepted authority timeline and invalidates stale input. |
+| Input history | Stores bounded per-entity command history for acknowledgement and reconciliation. |
+| Correction | Carries a complete `MovementFullState` suitable for spawn, late join, and replay. |
+| Teardown target | Clears session-owned history and dilation state on disconnect. |
 
 ## Protocol identity
 
@@ -130,7 +148,7 @@ jitter buffer.
 `GetTeardownSet()` returns two `INetworkSessionTeardownTarget` instances.
 `TeardownSession()` clears the history and the dilation windows on disconnect.
 
-## Composition
+## Quick start and first workflow
 
 The steps build on each other.
 
@@ -243,6 +261,18 @@ for code that already uses the shared action validator from
 | Prediction history grows | Acks are not applied | Call `ApplyAck` for every `MovementInputAckMessage` |
 | Late join gains extra commands | Dilation window bound to tick zero | Let the auditor bind the first seen tick |
 | State not cleared on disconnect | Teardown set not used | Call `GetTeardownSet().TeardownSession()` |
+
+## Validation
+
+Run the EditMode assemblies:
+
+```text
+CycloneGames.RPGFoundation.Movement.Networking.Tests.Editor
+CycloneGames.RPGFoundation.Movement.Tests.Editor
+CycloneGames.Networking.Tests.Editor
+```
+
+Run the same handshake, authority, correction, and teardown scenarios with the serializer and transport used by the product.
 
 ## See also
 

@@ -53,7 +53,6 @@ namespace CycloneGames.Networking.Interest
             _defaultDetectionRangeSqr = defaultDetectionRange * defaultDetectionRange;
         }
 
-        // --- Configuration API ---
 
         public void SetConnectionTeam(int connectionId, int teamId)
             => _connectionTeams[connectionId] = teamId;
@@ -123,7 +122,6 @@ namespace CycloneGames.Networking.Interest
                 if (_deepRevealZones[i].Id == zoneId) { _deepRevealZones.RemoveAt(i); return; }
         }
 
-        // --- IInterestManager ---
 
         public void PreUpdate(IReadOnlyList<INetworkEntity> allEntities)
         {
@@ -232,7 +230,6 @@ namespace CycloneGames.Networking.Interest
             return false;
         }
 
-        // --- Internal ---
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsInAllyDetection(Vector3 targetPos, List<DetectionSource> sources)

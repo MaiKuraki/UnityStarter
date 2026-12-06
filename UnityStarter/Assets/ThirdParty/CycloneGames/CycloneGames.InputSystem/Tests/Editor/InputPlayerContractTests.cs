@@ -1,8 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Text;
 using CycloneGames.InputSystem.Runtime;
 using NUnit.Framework;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Users;
 using UIS = UnityEngine.InputSystem.InputSystem;
 
 namespace CycloneGames.InputSystem.Tests.Editor
@@ -24,6 +27,18 @@ namespace CycloneGames.InputSystem.Tests.Editor
             if (_pad != null && _pad.added) UIS.RemoveDevice(_pad);
             _pad = null;
             InputManager.ResetGlobalStateForDomainReload();
+        }
+
+        [Test]
+        public void ApiContract_DoesNotExposeImplicitLimitsConstructor()
+        {
+            ConstructorInfo implicitLimits = typeof(InputPlayer).GetConstructor(
+                BindingFlags.Public | BindingFlags.Instance,
+                binder: null,
+                new[] { typeof(int), typeof(InputUser), typeof(PlayerSlotConfig), typeof(InputDevice) },
+                modifiers: null);
+
+            Assert.That(implicitLimits, Is.Null);
         }
 
         [Test]

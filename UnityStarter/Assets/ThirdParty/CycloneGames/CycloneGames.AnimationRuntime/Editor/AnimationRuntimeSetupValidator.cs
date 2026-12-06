@@ -68,7 +68,7 @@ namespace CycloneGames.AnimationRuntime.Editor
                 return count;
             }
 
-            bool fixedUpdateMode = AnimatorUpdateModeCompat.IsFixed(animator);
+            bool fixedUpdateMode = AnimatorUpdateModeAdapter.IsFixed(animator);
             if (commitPhase == AnimationCommitPhase.FixedUpdate && !fixedUpdateMode)
             {
                 Add(findings, ref count, AnimationSetupField.Frame, AnimationSetupSeverity.Warning,

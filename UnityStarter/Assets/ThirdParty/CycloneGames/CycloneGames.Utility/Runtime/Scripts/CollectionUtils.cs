@@ -16,7 +16,6 @@ namespace CycloneGames.Utility.Runtime
 
         private static Random SharedRng => _sharedRng ?? (_sharedRng = new Random());
 
-        // --- List<T> ---
 
         /// <summary>
         /// Attempts to retrieve an element at a specific index from a List<T>.
@@ -171,7 +170,6 @@ namespace CycloneGames.Utility.Runtime
             }
         }
 
-        // --- IsNullOrEmpty ---
 
         /// <summary>Checks if a List is null or empty.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -189,7 +187,6 @@ namespace CycloneGames.Utility.Runtime
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool IsNullOrEmpty<T>(this HashSet<T> set) => set == null || set.Count == 0;
 
-        // --- T[] (Array) ---
 
         /// <summary>
         /// Attempts to retrieve an element at a specific index from a T[] array.
@@ -269,7 +266,6 @@ namespace CycloneGames.Utility.Runtime
             }
         }
 
-        // --- Stack<T> ---
         // NOTE: Stack<T>.TryPeek / TryPop are built-in since .NET Standard 2.1 (Unity 2021+).
         // Extension methods with the same signature would be dead code (instance methods always win).
         // If you need to support Unity 2020 or earlier, uncomment the block below.
@@ -300,7 +296,6 @@ namespace CycloneGames.Utility.Runtime
         }
 #endif
 
-        // --- Queue<T> ---
         // NOTE: Queue<T>.TryPeek / TryDequeue are built-in since .NET Standard 2.1 (Unity 2021+).
 
 #if !NET_STANDARD_2_1 && !NETSTANDARD2_1 && !NET5_0_OR_GREATER
@@ -329,7 +324,6 @@ namespace CycloneGames.Utility.Runtime
         }
 #endif
 
-        // --- LinkedList<T> ---
 
         /// <summary>
         /// Attempts to get the first node of the LinkedList<T>.
@@ -399,7 +393,6 @@ namespace CycloneGames.Utility.Runtime
             return false;
         }
 
-        // --- Dictionary<TKey, TValue> ---
 
         /// <summary>
         /// Returns the value for the given key, or default(TValue) if the key does not exist.
@@ -416,7 +409,6 @@ namespace CycloneGames.Utility.Runtime
             return fallback;
         }
 
-        // --- SortedList<TKey, TValue> ---
 
         /// <summary>
         /// Attempts to retrieve a value at a specific index from a SortedList<TKey, TValue>.
@@ -453,7 +445,6 @@ namespace CycloneGames.Utility.Runtime
             return false;
         }
 
-        // --- Span<T> & ReadOnlySpan<T> ---
 
         /// <summary>
         /// Attempts to retrieve an element at a specific index from a ReadOnlySpan<T>.

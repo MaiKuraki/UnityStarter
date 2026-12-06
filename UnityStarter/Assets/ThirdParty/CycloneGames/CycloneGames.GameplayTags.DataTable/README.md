@@ -8,6 +8,7 @@ CycloneGames.GameplayTags.DataTable bridges typed DataTable rows into the Gamepl
 
 - [Overview](#overview)
 - [Architecture](#architecture)
+- [Installation](#installation)
 - [Quick Start](#quick-start)
 - [Core Concepts](#core-concepts)
 - [Usage Guide](#usage-guide)
@@ -55,6 +56,18 @@ using CycloneGames.DataTable;
 using CycloneGames.GameplayTags.Core;
 using CycloneGames.GameplayTags.Integrations.DataTable;
 ```
+
+## Installation
+
+Install `com.cyclone-games.gameplay-tags.data-table` with Unity Package Manager. The package supports Unity `2022.3` and resolves these dependencies:
+
+| Package | Version |
+| --- | --- |
+| `com.cyclone-games.gameplay-tags` | `1.0.0` |
+| `com.cyclone-games.data-table` | `1.0.0` |
+| `com.cyclone-games.logging` | `1.0.0` |
+
+The runtime assembly is `autoReferenced: false` and uses `noEngineReferences: true`. Consumer asmdefs must reference `CycloneGames.GameplayTags.DataTable` explicitly.
 
 ## Quick Start
 

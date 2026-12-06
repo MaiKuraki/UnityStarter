@@ -15,7 +15,31 @@ namespace CycloneGames.AnimationRuntime
         public readonly long Commits;
         public readonly long Evaluations;
         public readonly long NativeWrites;
+
+        /// <summary>Current retained capacity of the clip-event dispatch queue.</summary>
+        public readonly int ClipEventQueueCapacity;
+
+        /// <summary>Largest number of clip events queued during one commit for this graph instance.</summary>
+        public readonly int ClipEventQueueHighWater;
+
+        /// <summary>Number of successful explicit trim operations.</summary>
+        public readonly long ClipEventBufferTrimCount;
         public readonly AnimationTimePolicy TimePolicy;
+
+        /// <summary>Layers currently using the exact soft-mask job path. Native coarse/generated masks are excluded.</summary>
+        public readonly int SoftMaskLayerCount;
+
+        /// <summary>Exact capture/apply job count. Each exact layer contributes two.</summary>
+        public readonly int SoftMaskJobCount;
+
+        /// <summary>Zero and fractional bones present in compact exact binding arrays.</summary>
+        public readonly int SoftMaskActiveBoneCount;
+
+        /// <summary>Full-weight bones omitted from exact binding arrays across soft-mask layers.</summary>
+        public readonly int SoftMaskOmittedFullWeightBoneCount;
+
+        /// <summary>Bytes held by compact exact binding arrays, excluding graph-owned AvatarMask objects.</summary>
+        public readonly long SoftMaskNativeBytes;
 
         public AnimationRuntimeStats(
             int activePlaybacks,
@@ -28,7 +52,15 @@ namespace CycloneGames.AnimationRuntime
             long commits,
             long evaluations,
             long nativeWrites,
-            AnimationTimePolicy timePolicy)
+            int clipEventQueueCapacity,
+            int clipEventQueueHighWater,
+            long clipEventBufferTrimCount,
+            AnimationTimePolicy timePolicy,
+            int softMaskLayerCount,
+            int softMaskJobCount,
+            int softMaskActiveBoneCount,
+            int softMaskOmittedFullWeightBoneCount,
+            long softMaskNativeBytes)
         {
             ActivePlaybacks = activePlaybacks;
             PeakPlaybacks = peakPlaybacks;
@@ -40,7 +72,15 @@ namespace CycloneGames.AnimationRuntime
             Commits = commits;
             Evaluations = evaluations;
             NativeWrites = nativeWrites;
+            ClipEventQueueCapacity = clipEventQueueCapacity;
+            ClipEventQueueHighWater = clipEventQueueHighWater;
+            ClipEventBufferTrimCount = clipEventBufferTrimCount;
             TimePolicy = timePolicy;
+            SoftMaskLayerCount = softMaskLayerCount;
+            SoftMaskJobCount = softMaskJobCount;
+            SoftMaskActiveBoneCount = softMaskActiveBoneCount;
+            SoftMaskOmittedFullWeightBoneCount = softMaskOmittedFullWeightBoneCount;
+            SoftMaskNativeBytes = softMaskNativeBytes;
         }
     }
 

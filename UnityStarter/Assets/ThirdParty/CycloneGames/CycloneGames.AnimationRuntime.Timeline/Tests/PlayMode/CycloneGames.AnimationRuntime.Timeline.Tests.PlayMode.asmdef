@@ -1,0 +1,30 @@
+{
+    "name": "CycloneGames.AnimationRuntime.Timeline.Tests.PlayMode",
+    "rootNamespace": "CycloneGames.AnimationRuntime.Timeline.Tests",
+    "references": [
+        "Unity.Timeline",
+        "CycloneGames.AnimationRuntime.Timeline",
+        "CycloneGames.AnimationRuntime",
+        "CycloneGames.AnimationRuntime.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CYCLONEGAMES_HAS_TIMELINE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.timeline",
+            "expression": "[1.7.0,2.0.0)",
+            "define": "CYCLONEGAMES_HAS_TIMELINE"
+        }
+    ],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

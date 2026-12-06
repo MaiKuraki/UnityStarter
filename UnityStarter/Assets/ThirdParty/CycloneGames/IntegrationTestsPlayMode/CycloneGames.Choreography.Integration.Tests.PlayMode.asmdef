@@ -1,0 +1,26 @@
+{
+    "name": "CycloneGames.Choreography.Integration.Tests.PlayMode",
+    "rootNamespace": "CycloneGames.Choreography.Integration.Tests",
+    "references": [
+        "CycloneGames.Choreography.AssetManagement",
+        "CycloneGames.Choreography.AnimationRuntime",
+        "CycloneGames.Choreography.Core",
+        "CycloneGames.Choreography.Interaction",
+        "CycloneGames.AnimationRuntime",
+        "CycloneGames.AnimationRuntime.Core",
+        "CycloneGames.AssetManagement.Runtime",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

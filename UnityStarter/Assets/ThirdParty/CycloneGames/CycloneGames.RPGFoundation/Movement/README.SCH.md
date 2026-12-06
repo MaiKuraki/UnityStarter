@@ -4,13 +4,21 @@
 
 Unity 角色移动模块。模块持有权威模拟步，每个步发布一份不可变的动画帧，并把完整状态交给可选的网络扩展包。Core 是纯 C# 程序集，不引用 UnityEngine。
 
+## 功能与边界
+
+- 为 2D 或 3D 角色驱动唯一的权威模拟步。
+- 记录输入意图，并解析移动层、root motion、碰撞、重力与着地状态。
+- 在模拟步发布不可变动画帧与一次性动作事件。
+- 捕获完整状态，用于校正、迟到加入、回滚与重放。
+- 输入绑定、动画资产、网络传输与产品移动策略由调用方负责。
+
 ## 目录
 
 1. [安装](#安装)
 2. [包结构](#包结构)
 3. [架构](#架构)
 4. [生命周期](#生命周期)
-5. [快速上手](#快速上手)
+5. [快速开始](#快速开始)
 6. [核心契约](#核心契约)
 7. [动画表现](#动画表现)
 8. [配置与预设](#配置与预设)
@@ -91,7 +99,7 @@ sequenceDiagram
 
 `BeginReplay()` 与 `EndReplay()` 界定校正窗口。窗口打开期间不发布表现；最外层 `BeginReplay` 保存层状态，配对的 `EndReplay` 恢复层状态。
 
-## 快速上手
+## 快速开始
 
 ### 第 1 步：创建配置资产
 
@@ -209,7 +217,7 @@ movement.BindRootMotion(rootMotionSource);
 | `maxFallSpeed` | 无 | `20f` |
 | `movementType` | 无 | `Platformer` |
 
-重力符号刻意相反：3D 用负值表示沿 Y 向下，2D 用正值表示向下量级。不要把 3D 的重力值填进 2D 配置。
+重力符号相反：3D 用负值表示沿 Y 向下，2D 用正值表示向下量级。不要把 3D 的重力值填进 2D 配置。
 
 外部项目无需改动本包即可定义预设：创建 `MovementConfigPresetAsset`（`Create > CycloneGames > Movement Config Preset`），Inspector 通过 `AssetDatabase.FindAssets` 发现它。
 
@@ -328,7 +336,7 @@ flowchart LR
 
 ## API 速查
 
-两个组件形状一致，向量参数在 3D 为 `Vector3`、2D 为 `Vector2`。
+两个组件的公开接口一致，向量参数在 3D 为 `Vector3`、2D 为 `Vector2`。
 
 | 方法 | 用途 |
 | --- | --- |
@@ -354,6 +362,18 @@ flowchart LR
 | root motion 穿透几何体 | 后端直接写了 transform | 改用 `IRootMotionSource` 与 `BindRootMotion` |
 | 校正时重播跳跃或翻滚 | 没有用重放窗口包住校正 | 应用状态前后调用 `BeginReplay` / `EndReplay` |
 | 预设不显示 | 资产不是 `MovementConfigPresetAsset` | 从 CycloneGames 菜单创建 |
+
+## 验证
+
+运行受影响的 EditMode 程序集：
+
+```text
+CycloneGames.RPGFoundation.Movement.Tests.Editor
+CycloneGames.RPGFoundation.Movement.DeterministicMath.Tests.Editor
+CycloneGames.RPGFoundation.Movement.Networking.Tests.Editor
+```
+
+修改组件生命周期、碰撞、动画绑定或重放行为时，在 PlayMode 中运行 2D 与 3D 样例。
 
 ## 延伸阅读
 

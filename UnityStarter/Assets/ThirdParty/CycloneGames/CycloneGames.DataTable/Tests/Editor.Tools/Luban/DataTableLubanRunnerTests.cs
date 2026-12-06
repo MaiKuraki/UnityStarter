@@ -750,9 +750,21 @@ namespace CycloneGames.DataTable.Tests.Editor.Tools.Luban
             UnityEditor.PackageManager.PackageInfo package =
                 UnityEditor.PackageManager.PackageInfo.FindForAssembly(
                     typeof(DataTableLubanProfile).Assembly);
-            Assert.IsNotNull(package, "The test assembly must belong to the DataTable package.");
+            string packageRoot = package?.resolvedPath;
+            if (string.IsNullOrEmpty(packageRoot))
+            {
+                packageRoot = Path.Combine(
+                    Application.dataPath,
+                    "ThirdParty",
+                    "CycloneGames",
+                    "CycloneGames.DataTable");
+                Assert.IsTrue(
+                    Directory.Exists(packageRoot),
+                    "The DataTable package root was not found in the current asset layout.");
+            }
+
             return Path.Combine(
-                package.resolvedPath,
+                packageRoot,
                 "Tools~", "CodeGen", "CycloneGames.DataTable.CodeGen.csproj");
         }
 

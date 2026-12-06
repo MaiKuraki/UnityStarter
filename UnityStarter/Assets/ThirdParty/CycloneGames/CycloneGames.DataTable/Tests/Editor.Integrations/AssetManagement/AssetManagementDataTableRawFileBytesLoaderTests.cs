@@ -111,10 +111,10 @@ namespace CycloneGames.DataTable.Tests.Editor.Integrations.AssetManagement
             }
         }
 
-        private static Unity.Integrations.AssetManagement.AssetManagementDataTableRawFileBytesLoader CreateLoader(
+        private static CycloneGames.DataTable.Unity.Integrations.AssetManagement.AssetManagementDataTableRawFileBytesLoader CreateLoader(
             IAssetPackage package)
         {
-            return new Unity.Integrations.AssetManagement.AssetManagementDataTableRawFileBytesLoader(
+            return new CycloneGames.DataTable.Unity.Integrations.AssetManagement.AssetManagementDataTableRawFileBytesLoader(
                 package,
                 bucketName: "Tests.DataTable",
                 locationResolver: new DataTableLocationResolver("Tables"),

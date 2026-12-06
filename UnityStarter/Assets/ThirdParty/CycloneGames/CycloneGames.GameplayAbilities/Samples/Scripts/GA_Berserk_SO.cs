@@ -5,13 +5,7 @@ using UnityEngine;
 namespace CycloneGames.GameplayAbilities.Samples
 {
     /// <summary>
-    /// [ADVANCED] Demonstrates GrantedAbility mechanics.
-    /// This ability applies a buff that grants a temporary ability.
-    /// 
-    /// Key Concepts:
-    /// - GameplayEffect.GrantedAbilities
-    /// - Temporary ability granting
-    /// - Effect-linked ability lifetime
+    /// Applies a buff whose granted-ability list supplies the temporary Execute ability.
     /// </summary>
     [CreateAssetMenu(menuName = "CycloneGames/GameplayAbilities/Samples/Ability/Berserk (Grants Execute)")]
     public class GA_Berserk_SO : GameplayAbilitySO

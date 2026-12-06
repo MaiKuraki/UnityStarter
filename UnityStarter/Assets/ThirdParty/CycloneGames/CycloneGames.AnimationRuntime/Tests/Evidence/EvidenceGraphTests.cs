@@ -10,20 +10,25 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
     /// Evidence that needs a real <see cref="UnityEngine.Playables.PlayableGraph"/>. Every assertion is structural
     /// (counters, snapshots, capacities, exception types) so the suite is stable in batch mode; timings are only
     /// published as notes.
-    ///
-    /// These cases encode the post-fix contract. The matching pre-fix numbers are archived in
-    /// <c>deliverables/review/animationruntime-2026-11-09/raw/AnimationRuntimeEvidence.md</c> and the differential
-    /// table lives in <c>before-after.md</c>.
     /// </summary>
     public sealed class EvidenceGraphTests : EvidenceTestBase
     {
-        // ---------------------------------------------------------------- H02 external policy
+        private sealed class ThrowingClipEventSink : IAnimationClipEventSink
+        {
+            public int Calls;
+
+            public void OnClipEvent(in AnimationPlaybackHandle handle, in AnimationClipEvent clipEvent)
+            {
+                Calls++;
+                throw new InvalidOperationException("Injected clip-event handler failure.");
+            }
+        }
 
         [Test]
-        public void H02_ExternalPolicy_TickTimeIsDiagnosticOnly()
+        public void ExternalPolicy_TickTimeIsDiagnosticOnly()
         {
-            CreateActor("H02Actor", out Animator animator);
-            AnimationClip clip = CreateClip("H02Clip", 1f);
+            CreateActor("ExternalTimeActor", out Animator animator);
+            AnimationClip clip = CreateClip("ExternalTimeClip", 1f);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
 
             var buffer = new AnimationPlaybackSnapshot[8];
@@ -47,7 +52,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
                 Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, buffer));
                 NoteEvidence(
-                    "H02",
+                    "external-time-policy",
                     "External policy: after 10 commits with tick time up to 1.0 s the playback time is still "
                     + buffer[0].Time.ToString("0.000") + " s; native writes delta = "
                     + (graph.GetStats().NativeWrites - writesBefore)
@@ -74,13 +79,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H02b tick-driven policy
-
         [Test]
-        public void H02b_TickDrivenPolicy_AdvancesFromTickTime()
+        public void TickDrivenPolicy_AdvancesFromTickTime()
         {
-            CreateActor("H02bActor", out Animator animator);
-            AnimationClip clip = CreateClip("H02bClip", 1f);
+            CreateActor("TickDrivenActor", out Animator animator);
+            AnimationClip clip = CreateClip("TickDrivenClip", 1f);
             var graph = new AnimationRuntimeGraph(
                 animator,
                 new[] { AnimationLayerDescriptor.Default },
@@ -111,7 +114,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 Assert.AreEqual(1.0d, buffer[0].Time, 1e-6, "clamp stops at the clip length");
 
                 NoteEvidence(
-                    "H02b",
+                    "tick-driven-time-policy",
                     "TickDriven: tick 10.5 -> 11.0 -> 11.5 produced playback time 0.000 -> 0.500 -> 1.000 s (clamp)");
 
                 // Loop wraps instead of clamping.
@@ -131,7 +134,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 Assert.AreEqual(0.2d, fastest.Time, 1e-6, "0.1 s at speed 2 wraps to 0.2 s");
 
                 // SeekPlayback re-anchors the clock explicitly; the next commit starts from the seek target.
-                Assert.IsTrue(graph.SeekPlayback(new AnimationPlaybackKey(1, 0, 0, 0), 0.25d));
+                Assert.IsTrue(graph.SeekPlayback(new AnimationPlaybackKey(1, 0, 0, 0), 0.25d).Succeeded());
                 graph.Commit(Tick(8L, 12.3d));
                 AnimationPlaybackSnapshot seeked = FindSnapshot(buffer, 1, graph);
                 Assert.AreEqual(0.25d, seeked.Time, 1e-6, "seek re-anchors at 0.25 s");
@@ -160,14 +163,12 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             return default;
         }
 
-        // ---------------------------------------------------------------- H07
-
         [Test]
-        public void H07_UpdatePlayback_WithADifferentClip_IsRejectedAndWarned()
+        public void DifferentClipUpdate_IsRejectedWithoutChangingState()
         {
-            CreateActor("H07Actor", out Animator animator);
-            AnimationClip shortClip = CreateClip("H07Short", 1f);
-            AnimationClip longClip = CreateClip("H07Long", 3f);
+            CreateActor("ClipUpdateActor", out Animator animator);
+            AnimationClip shortClip = CreateClip("ClipUpdateShort", 1f);
+            AnimationClip longClip = CreateClip("ClipUpdateLong", 3f);
             var diagnostics = new CountingDiagnostics(true);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default }, diagnostics);
             var buffer = new AnimationPlaybackSnapshot[8];
@@ -181,19 +182,22 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
                 long recreatedBefore = graph.GetStats().RecreatedPlayables;
 
-                graph.UpdatePlayback(new AnimationClipRequest(1, 0, 0, longClip, 2d, 1f));
+                AnimationOperationStatus status = graph.UpdatePlayback(
+                    new AnimationClipRequest(1, 0, 0, longClip, 2d, 1f));
                 graph.Commit(Tick(1L, 0.016d));
 
                 Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, buffer));
                 NoteEvidence(
-                    "H07",
-                    "UpdatePlayback with a different clip: length=" + buffer[0].Length.ToString("0.00")
+                    "clip-update",
+                    "different clip status=" + status
+                    + ", length=" + buffer[0].Length.ToString("0.00")
                     + " s, time=" + buffer[0].Time.ToString("0.00")
                     + " s, recreated=" + (graph.GetStats().RecreatedPlayables - recreatedBefore)
                     + ", warnings=" + diagnostics.WarningCount);
 
                 Assert.AreEqual(1f, buffer[0].Length, 1e-3f, "the playback still samples the first clip");
-                Assert.AreEqual(1d, buffer[0].Time, 1e-3d, "time is clamped by the live clip");
+                Assert.AreEqual(0.5d, buffer[0].Time, 1e-3d, "a rejected clip update changes no playback state");
+                Assert.AreEqual(AnimationOperationStatus.InvalidClip, status);
                 Assert.AreEqual(1, diagnostics.WarningCount,
                     "the ignored clip change is reported once instead of silently swallowed");
 
@@ -209,31 +213,34 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H08
-
         [Test]
-        public void H08_PerLayerRootMotionFields_AreGone()
+        public void LayerRootMotion_IsOnePolicyResolvedAtTheBinding()
         {
-            FieldInfo[] fields = typeof(AnimationLayerDescriptor).GetFields(BindingFlags.Public | BindingFlags.Instance);
-            for (int i = 0; i < fields.Length; i++)
-            {
-                Assert.AreNotEqual("RootMotion", fields[i].Name);
-                Assert.AreNotEqual("RootMotionScale", fields[i].Name);
-            }
+            var policy = new AnimationRootMotionPolicy(
+                AnimationRootMotionMode.Provide,
+                RootMotionAxis.Horizontal | RootMotionAxis.Rotation,
+                0.5f,
+                0.25f);
+            var descriptor = new AnimationLayerDescriptor(
+                null,
+                false,
+                1f,
+                1,
+                rootMotionPolicy: policy);
 
             NoteEvidence(
-                "H08",
-                "AnimationLayerDescriptor public fields: " + fields.Length
-                + ", none named RootMotion/RootMotionScale; root motion is a binding-level concern");
+                "root-motion-layer-policy",
+                "AnimationLayerDescriptor carries RootMotionPolicy=" + descriptor.RootMotionPolicy.Mode
+                + "; the single AnimationPlayableOutput still produces the binding delta");
+
+            Assert.AreEqual(policy, descriptor.RootMotionPolicy);
         }
 
-        // ---------------------------------------------------------------- H12
-
         [Test]
-        public void H12_UnchangedCommits_DoNotRewriteTime()
+        public void UnchangedCommits_DoNotRewriteTime()
         {
-            CreateActor("H12Actor", out Animator animator);
-            AnimationClip clip = CreateClip("H12Clip", 1f);
+            CreateActor("UnchangedCommitActor", out Animator animator);
+            AnimationClip clip = CreateClip("UnchangedCommitClip", 1f);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
 
             try
@@ -249,7 +256,9 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }
 
                 long delta = graph.GetStats().NativeWrites - writesBefore;
-                NoteEvidence("H12", commits + " unchanged commits produced " + delta + " native writes");
+                NoteEvidence(
+                    "unchanged-commit-writes",
+                    commits + " unchanged commits produced " + delta + " native writes");
 
                 Assert.AreEqual(0L, delta, "the dirty gate skips both the write and the evaluation");
 
@@ -264,14 +273,12 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H15
-
         [Test]
-        public void H15_AlternatingClips_ReuseTheCachedPlayable()
+        public void AlternatingClips_ReuseTheCachedPlayable()
         {
-            CreateActor("H15Actor", out Animator animator);
-            AnimationClip a = CreateClip("H15A", 1f);
-            AnimationClip b = CreateClip("H15B", 2f);
+            CreateActor("CachedPlayableActor", out Animator animator);
+            AnimationClip a = CreateClip("CachedPlayableA", 1f);
+            AnimationClip b = CreateClip("CachedPlayableB", 2f);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
 
             try
@@ -293,7 +300,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 long reused = graph.GetStats().ReusedPlayables;
 
                 NoteEvidence(
-                    "H15",
+                    "cached-playable-reuse",
                     switches + " alternating switches in " + ms.ToString("0.0") + " ms, recreated=" + recreated
                     + ", reused=" + reused + ", playables=" + graph.GetStats().PlayableCount);
 
@@ -307,13 +314,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H16
-
         [Test]
-        public void H16_StopAll_KeepsPlayablesAlive_SoThePoolSurvives()
+        public void StopAll_KeepsPlayablesAlive_SoThePoolSurvives()
         {
-            CreateActor("H16Actor", out Animator animator);
-            AnimationClip clip = CreateClip("H16Clip", 1f);
+            CreateActor("StopAllActor", out Animator animator);
+            AnimationClip clip = CreateClip("StopAllClip", 1f);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
 
             try
@@ -325,13 +330,16 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 graph.StopAll();
                 int after = graph.PlayableCount;
 
-                NoteEvidence("H16", "PlayableCount before StopAll = " + before + ", after = " + after);
+                NoteEvidence(
+                    "stop-all-cache-retention",
+                    "PlayableCount before StopAll = " + before + ", after = " + after);
 
                 Assert.AreEqual(0, graph.GetStats().ActivePlaybacks);
                 Assert.AreEqual(before, after,
                     "StopAll releases with destroy:false, so the clip playable stays in the graph for reuse");
 
-                AnimationPlaybackHandle again = graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                AnimationPlaybackHandle again = graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f)).Handle;
                 graph.Commit(Tick(1L, 0.016d));
 
                 Assert.IsTrue(again.IsValid, "the pooled slot is reusable");
@@ -344,13 +352,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H18
-
         [Test]
-        public void H18_RebindToAnOwnedAnimator_IsRejectedWithoutChangingState()
+        public void RebindToAnOwnedAnimator_IsRejectedWithoutChangingState()
         {
-            CreateActor("H18First", out Animator first);
-            CreateActor("H18Second", out Animator second);
+            CreateActor("RebindFirst", out Animator first);
+            CreateActor("RebindSecond", out Animator second);
 
             var moving = new AnimationRuntimeGraph(first, new[] { AnimationLayerDescriptor.Default });
             var owner = new AnimationRuntimeGraph(second, new[] { AnimationLayerDescriptor.Default });
@@ -361,7 +367,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
                 bool moved = moving.TryRebind(second);
                 NoteEvidence(
-                    "H18",
+                    "rebind-owned-animator",
                     "TryRebind to an owned Animator returned " + moved
                     + ", IsInitialized=" + moving.IsInitialized
                     + ", TargetAnimator=" + moving.TargetAnimator.name
@@ -382,12 +388,10 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H19
-
         [Test]
-        public void H19_ThrowingDependencyDuringConstruction_RollsBackTheClaim()
+        public void ThrowingDependencyDuringConstruction_RollsBackTheClaim()
         {
-            CreateActor("H19Actor", out Animator animator);
+            CreateActor("ConstructionRollback", out Animator animator);
             int graphsBefore = AnimationRuntimeRegistry.LiveGraphCount;
 
             Assert.Throws<InvalidOperationException>(() =>
@@ -397,7 +401,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                     new ThrowingDiagnostics()));
 
             NoteEvidence(
-                "H19",
+                "construction-rollback",
                 "construction threw; IsAnimatorOwned=" + AnimationRuntimeRegistry.IsAnimatorOwned(animator)
                 + ", LiveGraphCount delta=" + (AnimationRuntimeRegistry.LiveGraphCount - graphsBefore));
 
@@ -418,27 +422,27 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void H19b_ConstructingAgainstADestroyedAnimator_ThrowsArgumentNull_NotAnOwnershipError()
+        public void ConstructingAgainstADestroyedAnimator_ThrowsArgumentNull_NotAnOwnershipError()
         {
-            GameObject go = CreateActor("H19bActor", out Animator animator);
+            GameObject go = CreateActor("DestroyedAnimator", out Animator animator);
             UnityEngine.Object.DestroyImmediate(go);
 
             var exception = Assert.Throws<ArgumentNullException>(() =>
                 new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default }));
 
-            NoteEvidence("H19b", "message: " + exception.Message.Replace('\n', ' '));
+            NoteEvidence(
+                "destroyed-animator-validation",
+                "message: " + exception.Message.Replace('\n', ' '));
 
             Assert.AreEqual("animator", exception.ParamName);
         }
 
-        // ---------------------------------------------------------------- H20
-
         [Test]
-        public void H20b_ForgottenDispose_LeavesTheLiveGraphCounterIncremented()
+        public void ForgottenDispose_LeavesTheLiveGraphCounterIncremented()
         {
             int graphsBefore = AnimationRuntimeRegistry.LiveGraphCount;
-            CreateActor("H20Actor", out Animator animator);
-            AnimationClip clip = CreateClip("H20Clip", 1f);
+            CreateActor("UndisposedGraph", out Animator animator);
+            AnimationClip clip = CreateClip("UndisposedGraphClip", 1f);
 
             var abandoned = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
             abandoned.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
@@ -449,7 +453,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             GC.Collect();
 
             NoteEvidence(
-                "H20",
+                "undisposed-graph-counter",
                 "an undisposed graph keeps LiveGraphCount at " + AnimationRuntimeRegistry.LiveGraphCount
                 + " (baseline " + graphsBefore + ") with no exception, warning or assertion");
 
@@ -459,13 +463,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             Assert.AreEqual(graphsBefore, AnimationRuntimeRegistry.LiveGraphCount);
         }
 
-        // ---------------------------------------------------------------- H22
-
         [Test]
-        public void H22_OutOfRangeLayerIndex_IsClampedAndWarnedOnce()
+        public void OutOfRangeLayerIndex_IsRejectedWithStatus()
         {
-            CreateActor("H22Actor", out Animator animator);
-            AnimationClip clip = CreateClip("H22Clip", 1f);
+            CreateActor("LayerRangeActor", out Animator animator);
+            AnimationClip clip = CreateClip("LayerRangeClip", 1f);
             var diagnostics = new CountingDiagnostics(true);
             var graph = new AnimationRuntimeGraph(animator, new[]
             {
@@ -476,17 +478,18 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
             try
             {
-                AnimationPlaybackHandle tooHigh = graph.BeginPlayback(new AnimationClipRequest(1, 0, 5, clip, 0d, 1f));
-                AnimationPlaybackHandle tooLow = graph.BeginPlayback(new AnimationClipRequest(2, 0, -7, clip, 0d, 1f));
+                AnimationPlaybackResult tooHigh = graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 5, clip, 0d, 1f));
+                AnimationPlaybackResult tooLow = graph.BeginPlayback(
+                    new AnimationClipRequest(2, 0, -7, clip, 0d, 1f));
 
                 NoteEvidence(
-                    "H22",
-                    "3 layers: requested 5 -> " + tooHigh.Layer + ", requested -7 -> " + tooLow.Layer
-                    + ", warnings=" + diagnostics.WarningCount);
+                    "layer-range",
+                    "3 layers: layer 5 status=" + tooHigh.Status + ", layer -7 status=" + tooLow.Status);
 
-                Assert.AreEqual(2, tooHigh.Layer);
-                Assert.AreEqual(0, tooLow.Layer);
-                Assert.AreEqual(1, diagnostics.WarningCount, "the clamp is reported once per graph");
+                Assert.AreEqual(AnimationOperationStatus.LayerOutOfRange, tooHigh.Status);
+                Assert.AreEqual(AnimationOperationStatus.LayerOutOfRange, tooLow.Status);
+                Assert.AreEqual(0, diagnostics.WarningCount, "validation results do not format diagnostics");
             }
             finally
             {
@@ -495,10 +498,10 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void H27_TickDrivenPause_RebasePreventsAJump()
+        public void TickDrivenPause_RebasePreventsAJump()
         {
-            CreateActor("H27Actor", out Animator animator);
-            AnimationClip clip = CreateClip("H27Clip", 1f);
+            CreateActor("PauseRebaseActor", out Animator animator);
+            AnimationClip clip = CreateClip("PauseRebaseClip", 1f);
             var graph = new AnimationRuntimeGraph(
                 animator,
                 new[] { AnimationLayerDescriptor.Default },
@@ -524,7 +527,9 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 graph.Commit(new AnimationTick(10.1d, 3L, AnimationTimeSource.Update));
                 Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, buffer));
 
-                NoteEvidence("H27", "pause 9.5 s: 0.5 -> rebase -> 0.5 -> " + buffer[0].Time.ToString("0.000"));
+                NoteEvidence(
+                    "pause-rebase",
+                    "pause 9.5 s: 0.5 -> rebase -> 0.5 -> " + buffer[0].Time.ToString("0.000"));
             }
             finally
             {
@@ -532,26 +537,24 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- ClipChannel
-
         [Test]
-        public void H23_TwoClipChannels_CoexistOnTheSameInstanceAndLayer()
+        public void TwoClipChannels_CoexistOnTheSameInstanceAndLayer()
         {
-            CreateActor("H23Actor", out Animator animator);
-            AnimationClip a = CreateClip("H23A", 1f);
-            AnimationClip b = CreateClip("H23B", 1f);
+            CreateActor("ClipChannelActor", out Animator animator);
+            AnimationClip a = CreateClip("ClipChannelA", 1f);
+            AnimationClip b = CreateClip("ClipChannelB", 1f);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
 
             try
             {
                 AnimationPlaybackHandle first = graph.BeginPlayback(
-                    new AnimationClipRequest(1, 0, 0, a, 0d, 0.5f, false, 0));
+                    new AnimationClipRequest(1, 0, 0, a, 0d, 0.5f, false, 0)).Handle;
                 AnimationPlaybackHandle second = graph.BeginPlayback(
-                    new AnimationClipRequest(1, 0, 0, b, 0d, 0.5f, false, 1));
+                    new AnimationClipRequest(1, 0, 0, b, 0d, 0.5f, false, 1)).Handle;
                 graph.Commit(Tick(0L, 0d));
 
                 NoteEvidence(
-                    "H23",
+                    "clip-channel-overlap",
                     "same instance/channel/layer with clip channels 0 and 1 -> active playbacks "
                     + graph.GetStats().ActivePlaybacks + ", handles valid=" + first.IsValid + "/" + second.IsValid);
 
@@ -571,14 +574,12 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- external source
-
         [Test]
-        public void H24_ExternalSource_ForcesEvaluationEveryCommit()
+        public void ExternalSource_ForcesEvaluationEveryCommit()
         {
-            CreateActor("H24Actor", out Animator animator);
-            AnimationClip a = CreateClip("H24A", 1f);
-            AnimationClip b = CreateClip("H24B", 1f);
+            CreateActor("ExternalSourceActor", out Animator animator);
+            AnimationClip a = CreateClip("ExternalSourceA", 1f);
+            AnimationClip b = CreateClip("ExternalSourceB", 1f);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
 
             LinearBlendNode node = LinearBlendNode.Create(
@@ -588,7 +589,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
             try
             {
-                Assert.IsTrue(graph.SetLayerSource(0, node.Playable));
+                Assert.IsTrue(graph.SetLayerSource(0, node.Playable).Succeeded());
                 graph.Commit(Tick(0L, 0d));
 
                 long before = graph.GetStats().Evaluations;
@@ -600,7 +601,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
                 long forced = graph.GetStats().Evaluations - before;
                 NoteEvidence(
-                    "H24",
+                    "external-source-evaluation",
                     "50 commits with a host-owned blend node produced " + forced + " evaluations");
 
                 Assert.AreEqual(50L, forced,
@@ -615,6 +616,162 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             finally
             {
                 node.Dispose();
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void HotPathBaseline_RecordsCountersAndAllocationTrend()
+        {
+            CreateActor("BaselineActor", out Animator animator);
+            AnimationClip clip = CreateClip("BaselineClip", 10f);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+
+            try
+            {
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                graph.Commit(new AnimationTick(0d, 0d, 0L, AnimationTimeSource.Update));
+
+                long step = 1L;
+                long evaluationsBefore = graph.GetStats().Evaluations;
+                long writesBefore = graph.GetStats().NativeWrites;
+                long stableAllocation = MeasureAllocationDeltaExact(
+                    100,
+                    1000,
+                    () => graph.Commit(new AnimationTick(0d, 0d, step++, AnimationTimeSource.Update)),
+                    out bool stableExact);
+
+                long stableEvaluations = graph.GetStats().Evaluations - evaluationsBefore;
+                long stableWrites = graph.GetStats().NativeWrites - writesBefore;
+
+                graph.FadePlayback(
+                    new AnimationPlaybackKey(1, 0, 0, 0),
+                    new AnimationFade(1000f, 0f, 0d, AnimationFadeEasing.Linear));
+                graph.Commit(new AnimationTick(0d, 0.01d, step++, AnimationTimeSource.Update));
+
+                double transitionClock = 0.01d;
+                evaluationsBefore = graph.GetStats().Evaluations;
+                writesBefore = graph.GetStats().NativeWrites;
+                long rampAllocation = MeasureAllocationDeltaExact(
+                    100,
+                    1000,
+                    () =>
+                    {
+                        transitionClock += 0.01d;
+                        graph.Commit(new AnimationTick(
+                            0d,
+                            transitionClock,
+                            step++,
+                            AnimationTimeSource.Update));
+                    },
+                    out bool rampExact);
+
+                long rampEvaluations = graph.GetStats().Evaluations - evaluationsBefore;
+                long rampWrites = graph.GetStats().NativeWrites - writesBefore;
+
+                NoteEvidence(
+                    "HotPath-Baseline",
+                    "stable 1000 commits: evaluations=" + stableEvaluations + ", nativeWrites=" + stableWrites
+                    + ", allocation=" + FormatBytes(stableAllocation) + " (exactCounter=" + stableExact + "); "
+                    + "active-ramp 1000 commits: evaluations=" + rampEvaluations + ", nativeWrites=" + rampWrites
+                    + ", allocation=" + FormatBytes(rampAllocation) + " (exactCounter=" + rampExact + ")");
+
+                Assert.AreEqual(0L, stableEvaluations);
+                Assert.AreEqual(0L, stableWrites);
+                Assert.Less(stableAllocation, 64L * 1024L,
+                    "the stable commit baseline should show no material managed-allocation trend");
+                Assert.Less(rampAllocation, 64L * 1024L,
+                    "the active ramp baseline should show no material managed-allocation trend");
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void RebindBuildFailure_RestoresOldBinding()
+        {
+            CreateActor("RebindSource", out Animator sourceAnimator);
+            CreateActor("RebindTarget", out Animator targetAnimator);
+            targetAnimator.fireEvents = true;
+
+            AnimationClip clip = CreateClip("RebindClip", 1f);
+            var diagnostics = new SwitchableThrowingDiagnostics();
+            var graph = new AnimationRuntimeGraph(
+                sourceAnimator,
+                new[] { AnimationLayerDescriptor.Default },
+                diagnostics);
+
+            try
+            {
+                AnimationPlaybackHandle handle = graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f)).Handle;
+                graph.Commit(Tick(0L, 0d));
+                int graphIdBefore = graph.GraphId;
+
+                diagnostics.Throw = true;
+                Assert.Throws<InvalidOperationException>(() => graph.TryRebind(targetAnimator));
+
+                NoteEvidence(
+                    "Rebind-Failure",
+                    "injected BuildGraph failure left IsInitialized=" + graph.IsInitialized
+                    + ", GraphId delta=" + (graph.GraphId - graphIdBefore)
+                    + ", source owned=" + AnimationRuntimeRegistry.IsAnimatorOwned(sourceAnimator)
+                    + ", target owned=" + AnimationRuntimeRegistry.IsAnimatorOwned(targetAnimator)
+                    + ", active playbacks=" + graph.GetStats().ActivePlaybacks);
+
+                Assert.IsTrue(graph.IsInitialized, "a failed rebind must leave a usable graph");
+                Assert.AreSame(sourceAnimator, graph.TargetAnimator);
+                Assert.AreEqual(graphIdBefore, graph.GraphId);
+                Assert.IsTrue(AnimationRuntimeRegistry.IsAnimatorOwned(sourceAnimator));
+                Assert.IsFalse(AnimationRuntimeRegistry.IsAnimatorOwned(targetAnimator));
+                Assert.IsTrue(graph.IsPlaybackAlive(handle));
+                Assert.AreEqual(1, graph.GetStats().ActivePlaybacks);
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void CommitFailure_SameStepCanBeRetried()
+        {
+            CreateActor("CommitRetryActor", out Animator animator);
+            AnimationClip clip = CreateClip("CommitRetryClip", 1f);
+            clip.AddEvent(new AnimationEvent { time = 0.5f, functionName = "Marker" });
+            var diagnostics = new SwitchableThrowingDiagnostics();
+            var sink = new ThrowingClipEventSink();
+            var graph = new AnimationRuntimeGraph(
+                animator,
+                new[] { AnimationLayerDescriptor.Default },
+                diagnostics);
+
+            try
+            {
+                graph.SetClipEventSink(sink);
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                graph.Commit(Tick(0L, 0d));
+
+                graph.UpdatePlayback(new AnimationClipRequest(1, 0, 0, clip, 1d, 1f));
+                var failingTick = Tick(1L, 1d);
+                diagnostics.Throw = true;
+                Assert.Throws<InvalidOperationException>(() => graph.Commit(failingTick));
+                Assert.AreEqual(1, sink.Calls);
+
+                diagnostics.Throw = false;
+                long commitsAfterFailure = graph.GetStats().Commits;
+                graph.Commit(failingTick);
+
+                Assert.AreEqual(commitsAfterFailure + 1L, graph.GetStats().Commits,
+                    "the failed StepIndex must be retryable instead of being treated as already committed");
+                Assert.IsTrue(graph.IsInitialized);
+                Assert.AreEqual(1, graph.GetStats().ActivePlaybacks);
+            }
+            finally
+            {
+                diagnostics.Throw = false;
                 graph.Dispose();
             }
         }

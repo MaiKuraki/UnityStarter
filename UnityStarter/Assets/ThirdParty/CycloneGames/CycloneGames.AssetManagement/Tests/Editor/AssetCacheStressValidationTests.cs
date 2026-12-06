@@ -18,7 +18,6 @@ namespace CycloneGames.AssetManagement.Tests.Editor
     /// </summary>
     public sealed class AssetCacheStressValidationTests
     {
-        // ------------------------------------------------------------------ capacity grid
 
         [Test]
         public void CapacityGrid_EntryCeilingIsNeverExceeded(
@@ -65,7 +64,6 @@ namespace CycloneGames.AssetManagement.Tests.Editor
             Assert.That(CountingHandle.LiveCount, Is.EqualTo(0), "Every provider handle must be disposed exactly once.");
         }
 
-        // ------------------------------------------------------------------ pulse resistance
 
         [Test]
         public void PulseBursts_LeaveNoResidueAndNoStuckHandles(
@@ -106,7 +104,6 @@ namespace CycloneGames.AssetManagement.Tests.Editor
             Assert.That(CountingHandle.LiveCount, Is.EqualTo(0), "Provider handles leaked across bursts.");
         }
 
-        // ------------------------------------------------------------------ SLRU segmentation
 
         [Test]
         public void SegmentedLru_ReusedEntryIsPromotedToProtectedSegment()
@@ -179,7 +176,6 @@ namespace CycloneGames.AssetManagement.Tests.Editor
             }
         }
 
-        // ------------------------------------------------------------------ bucket mass eviction
 
         [Test]
         public void BucketEviction_RemovesOnlyMatchingBucketAndIsIdempotent()
@@ -209,7 +205,6 @@ namespace CycloneGames.AssetManagement.Tests.Editor
             }
         }
 
-        // ------------------------------------------------------------------ long-run stability
 
         [Test]
         public void LongRunCycles_ShowBoundedHeapGrowth()
@@ -253,7 +248,6 @@ namespace CycloneGames.AssetManagement.Tests.Editor
             Assert.That(CountingHandle.LiveCount, Is.EqualTo(0), "Long run leaked provider handles.");
         }
 
-        // ------------------------------------------------------------------ diagnostics consistency
 
         [Test]
         public void Diagnostics_StayConsistentWithLiveCounters(
@@ -328,7 +322,6 @@ namespace CycloneGames.AssetManagement.Tests.Editor
             }
         }
 
-        // ------------------------------------------------------------------ hot-path allocation
 
         [Test]
         public void HotPathCacheHitAndRelease_StayWithinHeapNoiseFloor()
@@ -418,7 +411,6 @@ namespace CycloneGames.AssetManagement.Tests.Editor
             cache.OnHandleReleased(key, handle);
         }
 
-        // ------------------------------------------------------------------ helpers
 
 
         /// <summary>

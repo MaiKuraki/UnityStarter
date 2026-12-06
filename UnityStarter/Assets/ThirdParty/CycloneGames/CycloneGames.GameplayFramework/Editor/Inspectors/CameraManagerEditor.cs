@@ -1,7 +1,7 @@
 using UnityEditor;
 using UnityEngine;
 using CycloneGames.GameplayFramework.Runtime;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.GameplayFramework.Runtime.Editor
 {

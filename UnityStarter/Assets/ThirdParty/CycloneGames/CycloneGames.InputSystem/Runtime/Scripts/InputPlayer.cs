@@ -354,14 +354,6 @@ namespace CycloneGames.InputSystem.Runtime
         private InputDeviceKind _pendingDeviceKind;
         private bool _hasPendingDeviceKind;
 
-        /// <summary>
-        /// Compatibility constructor. Ownership of a valid InputUser transfers to this instance.
-        /// </summary>
-        public InputPlayer(int playerId, InputUser user, PlayerSlotConfig config, InputDevice initialDevice = null)
-            : this(playerId, user, PreparePlayerConfiguration(user, config, InputConfigurationLimits.Default), initialDevice)
-        {
-        }
-
         public InputPlayer(
             int playerId,
             InputUser user,

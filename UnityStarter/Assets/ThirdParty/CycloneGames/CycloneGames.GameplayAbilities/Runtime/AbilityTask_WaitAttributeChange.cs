@@ -36,7 +36,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// <param name="triggerOnce">If true, the task ends after one change. If false, keeps listening.</param>
         public static AbilityTask_WaitAttributeChange WaitAttributeChange(GameplayAbility ability, string attributeName, bool triggerOnce = true)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitAttributeChange>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitAttributeChange>();
             task.watchedAttribute = ability.AbilitySystemComponent?.GetAttribute(attributeName);
             task.onlyTriggerOnce = triggerOnce;
             return task;

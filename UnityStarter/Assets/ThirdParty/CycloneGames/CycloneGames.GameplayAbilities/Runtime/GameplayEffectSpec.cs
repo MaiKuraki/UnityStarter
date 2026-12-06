@@ -462,7 +462,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         private GameplayTagContainer dynamicGrantedTags;
         private GameplayTagContainer dynamicAssetTags;
 
-        // SetByCaller magnitude storage --null-lazy to avoid Dictionary allocation on specs that never use SetByCaller.
+        // SetByCaller storage is created lazily so specs that never use it avoid a Dictionary allocation.
         // The vast majority of effect specs (damage, buffs, cooldowns) do not use this API.
         private Dictionary<GameplayTag, long> setByCallerMagnitudes;
         private Dictionary<string, long> setByCallerMagnitudesByName;

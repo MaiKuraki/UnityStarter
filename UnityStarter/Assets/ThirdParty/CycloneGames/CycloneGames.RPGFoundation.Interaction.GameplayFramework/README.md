@@ -2,7 +2,7 @@
 
 [Simplified Chinese](README.SCH.md)
 
-## Overview
+## Features and boundaries
 
 This companion package connects `CycloneGames.GameplayFramework.Runtime.Actor` to RPGFoundation Interaction without adding GameplayFramework types to the Interaction host package. It provides focused extension methods for position conversion, instigator composition, and authority target snapshots.
 
@@ -19,6 +19,15 @@ CycloneGames.RPGFoundation.Interaction.GameplayFramework/
     CycloneGames.RPGFoundation.Interaction.GameplayFramework.Tests.Editor.asmdef
     GameplayFrameworkInteractionExtensionsTests.cs
 ```
+
+## Core concepts
+
+| Concept | Contract |
+| --- | --- |
+| Actor | Supplies the Unity lifetime and GameObject used for interaction identity. |
+| `InteractionVector3` | Engine-independent position passed to Interaction Core. |
+| `GameObjectInstigator` | Observes an Actor GameObject without taking ownership of it. |
+| Target snapshot | Copies a bounded action list and current Actor position into Interaction data. |
 
 ## Assemblies and Dependencies
 
@@ -47,7 +56,7 @@ CycloneGames.RPGFoundation.Interaction.GameplayFramework/
 
 The integration assembly uses direct asmdef references, so the same source compiles in an Assets-based project without PlayerSettings symbols or generated capability files.
 
-## Actor Adapters
+## Quick start and first workflow
 
 Convert an Actor location into the Interaction core vector:
 

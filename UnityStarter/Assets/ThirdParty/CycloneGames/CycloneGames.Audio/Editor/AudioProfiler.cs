@@ -428,7 +428,7 @@ namespace CycloneGames.Audio.Editor
             Vector3 endTangent = endPosition + (Vector3.left * 50);
             
             Color originalColor = Handles.color;
-            Handles.color = new Color(0f, 1f, 0f, 1f); // Green
+            Handles.color = new Color(0f, 1f, 0f, 1f);
             Handles.DrawBezier(startPosition, endPosition, startTangent, endTangent, Handles.color, null, 6);
             Handles.color = originalColor;
             

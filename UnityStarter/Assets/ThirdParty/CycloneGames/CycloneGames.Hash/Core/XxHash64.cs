@@ -22,10 +22,10 @@ namespace CycloneGames.Hash.Core
         private const ulong PRIME64_4 = 0x85EBCA77C2B2AE63UL;
         private const ulong PRIME64_5 = 0x27D4EB2F165667C5UL;
 
-        private ulong _v1;
-        private ulong _v2;
-        private ulong _v3;
-        private ulong _v4;
+        private ulong _lane1;
+        private ulong _lane2;
+        private ulong _lane3;
+        private ulong _lane4;
         private ulong _totalLength;
         private int _memorySize;
         private byte _initialized;
@@ -50,10 +50,10 @@ namespace CycloneGames.Hash.Core
         {
             unchecked
             {
-                _v1 = seed + PRIME64_1 + PRIME64_2;
-                _v2 = seed + PRIME64_2;
-                _v3 = seed;
-                _v4 = seed - PRIME64_1;
+                _lane1 = seed + PRIME64_1 + PRIME64_2;
+                _lane2 = seed + PRIME64_2;
+                _lane3 = seed;
+                _lane4 = seed - PRIME64_1;
             }
 
             _totalLength = 0UL;
@@ -103,10 +103,10 @@ namespace CycloneGames.Hash.Core
                 int limit = length - 32;
                 do
                 {
-                    _v1 = Round(_v1, BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(offset)));
-                    _v2 = Round(_v2, BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(offset + 8)));
-                    _v3 = Round(_v3, BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(offset + 16)));
-                    _v4 = Round(_v4, BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(offset + 24)));
+                    _lane1 = Round(_lane1, BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(offset)));
+                    _lane2 = Round(_lane2, BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(offset + 8)));
+                    _lane3 = Round(_lane3, BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(offset + 16)));
+                    _lane4 = Round(_lane4, BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(offset + 24)));
                     offset += 32;
                 }
                 while (offset <= limit);
@@ -133,15 +133,15 @@ namespace CycloneGames.Hash.Core
 
                 if (_totalLength >= 32)
                 {
-                    h64 = RotateLeft(_v1, 1) + RotateLeft(_v2, 7) + RotateLeft(_v3, 12) + RotateLeft(_v4, 18);
-                    h64 = MergeRound(h64, _v1);
-                    h64 = MergeRound(h64, _v2);
-                    h64 = MergeRound(h64, _v3);
-                    h64 = MergeRound(h64, _v4);
+                    h64 = RotateLeft(_lane1, 1) + RotateLeft(_lane2, 7) + RotateLeft(_lane3, 12) + RotateLeft(_lane4, 18);
+                    h64 = MergeRound(h64, _lane1);
+                    h64 = MergeRound(h64, _lane2);
+                    h64 = MergeRound(h64, _lane3);
+                    h64 = MergeRound(h64, _lane4);
                 }
                 else
                 {
-                    h64 = _v3 + PRIME64_5;
+                    h64 = _lane3 + PRIME64_5;
                 }
 
                 h64 += _totalLength;
@@ -220,12 +220,6 @@ namespace CycloneGames.Hash.Core
             return state.GetDigest();
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static ulong HashToUInt64(ReadOnlySpan<byte> data, ulong seed = 0UL)
-        {
-            return Compute(data, seed);
-        }
-
         private Span<byte> BufferSpan
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -244,10 +238,10 @@ namespace CycloneGames.Hash.Core
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void ProcessStripe(ReadOnlySpan<byte> stripe)
         {
-            _v1 = Round(_v1, BinaryPrimitives.ReadUInt64LittleEndian(stripe));
-            _v2 = Round(_v2, BinaryPrimitives.ReadUInt64LittleEndian(stripe.Slice(8)));
-            _v3 = Round(_v3, BinaryPrimitives.ReadUInt64LittleEndian(stripe.Slice(16)));
-            _v4 = Round(_v4, BinaryPrimitives.ReadUInt64LittleEndian(stripe.Slice(24)));
+            _lane1 = Round(_lane1, BinaryPrimitives.ReadUInt64LittleEndian(stripe));
+            _lane2 = Round(_lane2, BinaryPrimitives.ReadUInt64LittleEndian(stripe.Slice(8)));
+            _lane3 = Round(_lane3, BinaryPrimitives.ReadUInt64LittleEndian(stripe.Slice(16)));
+            _lane4 = Round(_lane4, BinaryPrimitives.ReadUInt64LittleEndian(stripe.Slice(24)));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using CycloneGames.Networking.Transports;
 using NUnit.Framework;
 
@@ -6,6 +7,16 @@ namespace CycloneGames.Networking.Tests.Editor
 {
     public sealed class BurstResistanceTests
     {
+        [Test]
+        public void ApiContract_DoesNotExposeLegacyCapabilityProbeOverload()
+        {
+            MethodInfo removedApi = typeof(NetworkCapabilityProbe).GetMethod(
+                "MeasureThroughputMBps",
+                BindingFlags.Public | BindingFlags.Static);
+
+            Assert.IsNull(removedApi);
+        }
+
         [Test]
         public void RejectNewPolicy_RejectsOverflow_WithoutDroppingQueued()
         {
@@ -237,21 +248,37 @@ namespace CycloneGames.Networking.Tests.Editor
         [Test]
         public void CapabilityProbe_ProducesPositiveScore_WithinBudget()
         {
-            double score = NetworkCapabilityProbe.MeasureThroughputMBps(rounds: 3, roundBudgetMilliseconds: 4, warmupMilliseconds: 2);
-            Assert.Greater(score, 0, "Probe must measure a positive throughput on any supported platform.");
+            NetworkCapabilityScore score = NetworkCapabilityProbe.Measure(CreateProbeParameters());
+            Assert.IsTrue(score.IsUsable, "Probe must produce a usable score on a supported platform.");
         }
 
         [Test]
         public void CapabilityProbe_RepeatedRuns_AreSameOrderOfMagnitude()
         {
-            double first = NetworkCapabilityProbe.MeasureThroughputMBps(rounds: 3, roundBudgetMilliseconds: 4, warmupMilliseconds: 2);
-            double second = NetworkCapabilityProbe.MeasureThroughputMBps(rounds: 3, roundBudgetMilliseconds: 4, warmupMilliseconds: 2);
+            NetworkProbeParameters parameters = CreateProbeParameters();
+            NetworkCapabilityScore first = NetworkCapabilityProbe.Measure(parameters);
+            NetworkCapabilityScore second = NetworkCapabilityProbe.Measure(parameters);
 
-            Assert.Greater(first, 0);
-            Assert.Greater(second, 0);
-            double ratio = first > second ? first / second : second / first;
+            Assert.IsTrue(first.IsUsable);
+            Assert.IsTrue(second.IsUsable);
+            Assert.AreEqual(parameters.ParametersId, first.ParametersId);
+            Assert.AreEqual(parameters.ParametersId, second.ParametersId);
+            double ratio = first.ThroughputMBps > second.ThroughputMBps
+                ? first.ThroughputMBps / second.ThroughputMBps
+                : second.ThroughputMBps / first.ThroughputMBps;
             Assert.Less(ratio, 4.0,
                 "Median-of-rounds scoring must be stable against transient jitter; a >4x spread indicates a broken timer environment.");
+        }
+
+        private static NetworkProbeParameters CreateProbeParameters()
+        {
+            return new NetworkProbeParameters(
+                rounds: 3,
+                roundBudgetMilliseconds: 4,
+                warmupMilliseconds: 2,
+                minIterationsPerWindow: 64,
+                smallPayloadSize: NetworkConstants.DefaultMTU,
+                largePayloadSize: 64 * 1024);
         }
 
         [Test]

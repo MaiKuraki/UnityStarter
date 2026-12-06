@@ -79,14 +79,20 @@ namespace CycloneGames.DeterministicMath.Tests.Performance
         {
             CoreHotPathBatch();
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < ALLOCATION_ITERATIONS; i++)
+            bool measurable = AllocationCounterProbe.TryMeasure(() =>
             {
-                CoreHotPathBatch();
+                for (int i = 0; i < ALLOCATION_ITERATIONS; i++)
+                {
+                    CoreHotPathBatch();
+                }
+            }, out long allocationCount);
+
+            if (!measurable)
+            {
+                Assert.Ignore("Unity GC.Alloc did not observe a known allocation on this host.");
             }
 
-            long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.That(allocatedBytes, Is.EqualTo(0));
+            Assert.That(allocationCount, Is.EqualTo(0));
         }
 
         private static void CoreHotPathBatch()

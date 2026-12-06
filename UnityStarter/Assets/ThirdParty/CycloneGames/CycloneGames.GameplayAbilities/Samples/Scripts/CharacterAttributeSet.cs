@@ -9,7 +9,6 @@ namespace CycloneGames.GameplayAbilities.Sample
     {
         private static readonly LogChannel Log = GameplayAbilitiesSampleLog.Channel;
 
-        // --- Primary Attributes ---
         public GameplayAttribute Level { get; } = new GameplayAttribute(GASSampleTags.Attribute_Primary_Level);
 
         public GameplayAttribute Experience { get; } = new GameplayAttribute(GASSampleTags.Attribute_Meta_Experience);
@@ -17,25 +16,17 @@ namespace CycloneGames.GameplayAbilities.Sample
         public GameplayAttribute Defense { get; } = new GameplayAttribute(GASSampleTags.Attribute_Primary_Defense);
         public GameplayAttribute Speed { get; } = new GameplayAttribute(GASSampleTags.Attribute_Secondary_Speed);
 
-        // --- Secondary Attributes ---
         public GameplayAttribute Health { get; } = new GameplayAttribute(GASSampleTags.Attribute_Secondary_Health);
         public GameplayAttribute MaxHealth { get; } = new GameplayAttribute(GASSampleTags.Attribute_Secondary_MaxHealth);
         public GameplayAttribute Mana { get; } = new GameplayAttribute(GASSampleTags.Attribute_Secondary_Mana);
         public GameplayAttribute MaxMana { get; } = new GameplayAttribute(GASSampleTags.Attribute_Secondary_MaxMana);
 
-        // --- Meta Attributes (temporary values for calculations) ---
         public GameplayAttribute BonusDamageMultiplier { get; } = new GameplayAttribute(GASSampleTags.Data_DamageMultiplier);
         public GameplayAttribute Damage { get; } = new GameplayAttribute(GASSampleTags.Attribute_Meta_Damage);
 
         private static readonly GameplayTag Tag_DamageMultiplier = GameplayTagManager.Request(GASSampleTags.Data_DamageMultiplier);
         private static readonly GameplayTag Tag_State_Dead = GameplayTagManager.Request(GASSampleTags.State_Dead);
         private static readonly GameplayTag Tag_Event_ExpGain = GameplayTagManager.Request(GASSampleTags.Event_Experience_Gain);
-
-        public CharacterAttributeSet()
-        {
-            // This is where you would initialize default values if needed,
-            // but we'll do it via a GameplayEffect for better data-driven design.
-        }
 
         protected override void RegisterAttributes()
         {
@@ -52,9 +43,7 @@ namespace CycloneGames.GameplayAbilities.Sample
             RegisterAttribute(Damage);
         }
 
-        /// <summary>
-        /// Called before a change is made to an attribute's CurrentValue. Perfect for clamping.
-        /// </summary>
+        /// <summary>Clamps current health and mana to their matching maximum values.</summary>
         public override void PreAttributeChange(GameplayAttribute attribute, ref GASFixedValue newValue)
         {
             base.PreAttributeChange(attribute, ref newValue);
@@ -69,22 +58,15 @@ namespace CycloneGames.GameplayAbilities.Sample
             }
         }
 
-        /// <summary>
-        /// This hook handles the 'Damage' meta attribute, completely overriding the default logic.
-        /// </summary>
+        /// <summary>Handles the Damage meta attribute and emits the sample death transition.</summary>
         protected override bool PreProcessInstantEffect(GameplayEffectModCallbackData data)
         {
-            //  Do not call base.PreProcessInstantEffect(data) here,
-
             var attribute = GetAttribute(data.Modifier.AttributeName);
             if (attribute == Damage)
             {
-                // --- Damage Mitigation Logic ---
                 float incomingDamage = data.EvaluatedMagnitude;
                 if (incomingDamage <= 0) return true;
 
-                // Get the multiplier from the incoming Spec's SetByCaller data.
-                // If the tag doesn't exist in the Spec, default to 1.0f.
                 float damageMultiplier = data.EffectSpec.GetSetByCallerMagnitude(
                     Tag_DamageMultiplier,
                     warnIfNotFound: false,
@@ -107,7 +89,6 @@ namespace CycloneGames.GameplayAbilities.Sample
                 SetBaseValue(Health, newHealth);
                 SetCurrentValue(Health, newHealth);
 
-                // --- Death and Bounty Logic ---
                 if (newHealth <= 0 && currentHealth > 0)
                 {
                     var targetASC = data.Target;
@@ -124,16 +105,13 @@ namespace CycloneGames.GameplayAbilities.Sample
                     }
                 }
 
-                return true; // Handled, no further processing needed.
+                return true;
             }
 
-            return false; // For any other attribute, return false to allow the default logic to run.
+            return false;
         }
 
-        /// <summary>
-        /// Called after a GameplayEffect has been executed on this AttributeSet.
-        /// This is the ideal place for complex calculations like damage mitigation.
-        /// </summary>
+        /// <summary>Updates level progression after an experience-granting effect executes.</summary>
         protected override void PostProcessInstantEffect(GameplayEffectModCallbackData data)
         {
             base.PostProcessInstantEffect(data);
@@ -148,10 +126,7 @@ namespace CycloneGames.GameplayAbilities.Sample
             }
         }
 
-        /// <summary>
-        /// Called after a GameplayEffect has been executed on this AttributeSet.
-        /// This is the ideal place for complex calculations like damage mitigation.
-        /// </summary>
+        /// <summary>Clamps resource values and finalizes experience progression after an effect executes.</summary>
         public override void PostGameplayEffectExecute(GameplayEffectModCallbackData data)
         {
             base.PostGameplayEffectExecute(data);

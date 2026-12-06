@@ -17,7 +17,7 @@ namespace CycloneGames.Audio.Tests
     /// </summary>
     /// <remarks>
     /// Gated by the <c>CYCLONE_AUDIO_SOAK_SECONDS</c> environment variable so the default suite stays
-    /// fast. Run with e.g. <c>CYCLONE_AUDIO_SOAK_SECONDS=300</c>. The heap floor is sampled with a
+    /// fast. Run with e.g. <c>CYCLONE_AUDIO_SOAK_SECONDS=60</c>. The heap floor is sampled with a
     /// forced collection; the editor's per-thread allocation counter is not usable here.
     /// </remarks>
     public sealed class AudioSoakTests
@@ -25,6 +25,7 @@ namespace CycloneGames.Audio.Tests
         private const int BankCount = 3;
         private const int EventsPerBank = 6;
         private const int ParametersPerBank = 4;
+        private const float SettleSeconds = 16f;
         private const float SampleIntervalSeconds = 15f;
         private const long MaximumHeapDriftBytes = 2L * 1024L * 1024L;
 
@@ -81,7 +82,7 @@ namespace CycloneGames.Audio.Tests
         }
 
         [Test]
-        [Timeout(900000)]
+        [Timeout(120_000)]
         public void Soak_RegistryIdentityAndPool_StayFlat()
         {
             int seconds = ResolveSoakSeconds();
@@ -96,6 +97,15 @@ namespace CycloneGames.Audio.Tests
                 RunCycle(i);
             }
 
+            int cycles = 0;
+            float settleStart = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - settleStart < SettleSeconds)
+            {
+                RunCycle(cycles);
+                cycles++;
+            }
+
+            // Capture the heap after lazy initialization and the first steady sample interval.
             long baseline = SampleHeapFloor();
             long minimum = baseline;
             long maximum = baseline;
@@ -105,7 +115,6 @@ namespace CycloneGames.Audio.Tests
 
             float start = Time.realtimeSinceStartup;
             float nextSample = start + SampleIntervalSeconds;
-            int cycles = 0;
 
             while (Time.realtimeSinceStartup - start < seconds)
             {
@@ -277,7 +286,9 @@ namespace CycloneGames.Audio.Tests
         private static int ResolveSoakSeconds()
         {
             string raw = Environment.GetEnvironmentVariable("CYCLONE_AUDIO_SOAK_SECONDS");
-            return int.TryParse(raw, out int seconds) && seconds > 0 ? seconds : 0;
+            return int.TryParse(raw, out int seconds) && seconds > 0
+                ? Math.Min(seconds, 100)
+                : 0;
         }
     }
 }

@@ -1554,9 +1554,8 @@ namespace CycloneGames.AssetManagement.Runtime.Cache
             }
         }
 
-        // --- Runtime-visible diagnostics ---
-        // Lightweight, allocation-free counters usable in any build (not Editor-only). Intended for retention
-        // schedulers, in-game memory HUDs, or telemetry. Per-entry enumeration stays Editor-only (see below).
+        // These counters are available in Player builds for retention schedulers and telemetry.
+        // Per-entry enumeration remains Editor-only.
 
         /// <summary>Approximate aggregate footprint (bytes) of all idle (RefCount == 0) handles. Thread-safe.</summary>
         public long IdleBytesApprox { get { lock (_gate) { return _idleBytes; } } }

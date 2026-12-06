@@ -170,7 +170,7 @@ namespace CycloneGames.EventBus.Tests
             var seen = new HashSet<object>(AllocProbe.ReferenceComparer.Instance);
             int novelHandles = 0;
 
-            // Warm every path AND populate `seen` from the same loop, so the measured phase counts only
+            // Warm every path and populate `seen` from the same loop, so the measured phase counts only
             // instances that are genuinely new: a pre-warmed handle first rented inside the measured
             // phase must not be mistaken for a fresh construction.
             const int cycles = 20000;
@@ -211,10 +211,9 @@ namespace CycloneGames.EventBus.Tests
 
             if (measurable)
             {
-                // Proxy assertion: managed allocation on this thread only. Device proof still requires
-                // a target Player + Profiler pass under the shipping backend.
+                // This counts managed allocations on the current thread through Unity's GC.Alloc counter.
                 Assert.AreEqual(0, allocated,
-                    $"Sustained mixed-path load allocated {allocated} bytes after warm-up (probe reading {allocated}).");
+                    $"Sustained mixed-path load produced {allocated} managed allocations after warm-up.");
             }
             else
             {

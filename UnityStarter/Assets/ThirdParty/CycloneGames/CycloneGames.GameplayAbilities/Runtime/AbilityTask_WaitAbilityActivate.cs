@@ -23,7 +23,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         public static AbilityTask_WaitAbilityActivate WaitAbilityActivate(GameplayAbility ability, bool triggerOnce = true)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitAbilityActivate>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitAbilityActivate>();
             task.triggerOnce = triggerOnce;
             return task;
         }
@@ -43,7 +43,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         private void OnAbilityActivatedCallback(GameplayAbility activatedAbility)
         {
-            // Don't trigger for the ability that owns this task
+            // Exclude the ability that owns this task.
             if (activatedAbility == Ability) return;
 
             if (triggerOnce)
@@ -120,7 +120,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         public static AbilityTask_WaitAbilityEnd WaitAbilityEnd(GameplayAbility ability, bool triggerOnce = true)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitAbilityEnd>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitAbilityEnd>();
             task.triggerOnce = triggerOnce;
             return task;
         }

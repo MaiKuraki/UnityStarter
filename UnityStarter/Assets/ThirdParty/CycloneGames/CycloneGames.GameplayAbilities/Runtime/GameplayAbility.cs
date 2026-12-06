@@ -697,7 +697,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// <summary>
         /// Creates a new AbilityTask runtime instance, initializes it, and adds it to the active tasks list.
         /// </summary>
-        public T NewAbilityTask<T>() where T : AbilityTask, new()
+        public T CreateAbilityTask<T>() where T : AbilityTask, new()
         {
             if (isEnding)
             {
@@ -982,7 +982,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 }
             }
 
-            // Check if any active ability is blocking us via BlockAbilitiesWithTag
+            // Blocking abilities contribute their BlockAbilitiesWithTag containers to this check.
             if (AbilityTags != null && !AbilityTags.IsEmpty && spec.Owner.AreAbilitiesBlockedByTag(AbilityTags))
             {
                 if (GASTrace.Enabled)

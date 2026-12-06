@@ -13,6 +13,12 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
     {
         private double _transitionClock;
 
+        [SetUp]
+        public void ResetTransitionClock()
+        {
+            _transitionClock = 0d;
+        }
+
         private AnimationTick TickWithDelta(long step, float delta)
         {
             if (step == 0L) _transitionClock = 0d;
@@ -21,7 +27,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void F1_LinearFade_FollowsTheReferenceTrajectory()
+        public void LinearFade_FollowsTheReferenceTrajectory()
         {
             CreateActor("F1Actor", out Animator animator);
             AnimationClip clip = CreateClip("F1Clip", 10f);
@@ -56,7 +62,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void F2_EasingCurves_AreNormalisedAndMonotonic()
+        public void EasingCurves_AreNormalisedAndMonotonic()
         {
             AnimationFadeEasing[] curves =
             {
@@ -85,7 +91,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void F3_ReplacementInheritsTheCurrentWeight()
+        public void ReplacementInheritsTheCurrentWeight()
         {
             CreateActor("F3Actor", out Animator animator);
             AnimationClip clip = CreateClip("F3Clip", 10f);
@@ -121,7 +127,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void F4_CompletionEvent_FiresExactlyOnce()
+        public void CompletionEvent_FiresExactlyOnce()
         {
             CreateActor("F4Actor", out Animator animator);
             AnimationClip clip = CreateClip("F4Clip", 10f);
@@ -156,7 +162,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void F5_InstantFade_AppliesImmediatelyWithoutAnEvent()
+        public void InstantFade_AppliesImmediatelyWithoutAnEvent()
         {
             CreateActor("F5Actor", out Animator animator);
             AnimationClip clip = CreateClip("F5Clip", 10f);
@@ -184,7 +190,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void F6_EndPlaybackWithFade_ReleasesOnlyAfterTheRamp()
+        public void EndPlaybackWithFade_ReleasesOnlyAfterTheRamp()
         {
             CreateActor("F6Actor", out Animator animator);
             AnimationClip clip = CreateClip("F6Clip", 10f);
@@ -224,7 +230,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void F7_StopAllAndDispose_DoNotRaiseCompletionEvents()
+        public void StopAllAndDispose_DoNotRaiseCompletionEvents()
         {
             CreateActor("F7Actor", out Animator animator);
             AnimationClip clip = CreateClip("F7Clip", 10f);
@@ -253,7 +259,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void F8_FadePath_DoesNotAllocate()
+        public void FadePath_DoesNotAllocate()
         {
             CreateActor("F8Actor", out Animator animator);
             AnimationClip clip = CreateClip("F8Clip", 10f);
@@ -282,7 +288,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void F9_FadeMatrix_DurationEasingDelta_AlwaysReachesTheTarget()
+        public void FadeMatrix_DurationEasingDelta_AlwaysReachesTheTarget()
         {
             CreateActor("F9Actor", out Animator animator);
             AnimationClip clip = CreateClip("F9Clip", 10f);
@@ -341,7 +347,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void F10_UpdatePlaybackWeight_IsIgnoredWhileAFadeIsActive()
+        public void UpdatePlaybackWeight_IsIgnoredWhileAFadeIsActive()
         {
             CreateActor("F10Actor", out Animator animator);
             AnimationClip clip = CreateClip("F10Clip", 10f);
@@ -368,6 +374,194 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
                 NoteEvidence("F10", "weight conflict warnings=" + diagnostics.WarningCount
                     + ", weight=" + buffer[0].Weight.ToString("0.000"));
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void CompletedFade_AllowsDirectWeightUpdate()
+        {
+            CreateActor("FadeWeightActor", out Animator animator);
+            AnimationClip clip = CreateClip("FadeWeightClip", 10f);
+            var diagnostics = new CountingDiagnostics(true);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default }, diagnostics);
+            var buffer = new AnimationPlaybackSnapshot[4];
+
+            try
+            {
+                graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f),
+                    new AnimationFade(0.1f, 0.8f, 0d, AnimationFadeEasing.Linear));
+                graph.Commit(TickWithDelta(0L, 0.1f));
+
+                Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, buffer));
+                Assert.AreEqual(0.8f, buffer[0].Weight, 1e-4f);
+
+                graph.UpdatePlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 0.25f));
+                graph.Commit(TickWithDelta(1L, 0.1f));
+
+                Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, buffer));
+                NoteEvidence(
+                    "Fade-Weight",
+                    "completed fade then direct weight 0.25 produced weight " + buffer[0].Weight.ToString("0.000")
+                    + " and " + diagnostics.WarningCount + " weight-conflict warning(s)");
+                Assert.AreEqual(0.25f, buffer[0].Weight, 1e-4f,
+                    "a completed, rewindable fade must not continue to own the playback weight");
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void CompletedFade_DoesNotEvaluateOnStaticExternalClockAdvance()
+        {
+            CreateActor("StaticFadeActor", out Animator animator);
+            AnimationClip clip = CreateClip("StaticFadeClip", 10f);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+
+            try
+            {
+                var key = new AnimationPlaybackKey(1, 0, 0, 0);
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                graph.Commit(new AnimationTick(0d, 0d, 0L, AnimationTimeSource.Update));
+                graph.FadePlayback(key, new AnimationFade(0.1f, 1f, 0d, AnimationFadeEasing.Linear));
+                graph.Commit(new AnimationTick(0d, 0.1d, 1L, AnimationTimeSource.Update));
+
+                long evaluationsBefore = graph.GetStats().Evaluations;
+                long writesBefore = graph.GetStats().NativeWrites;
+                const int commits = 100;
+
+                for (int i = 0; i < commits; i++)
+                {
+                    double transitionTime = 0.1d + ((i + 1) * 0.01d);
+                    graph.Commit(new AnimationTick(0d, transitionTime, i + 2L, AnimationTimeSource.Update));
+                }
+
+                long evaluationDelta = graph.GetStats().Evaluations - evaluationsBefore;
+                long writeDelta = graph.GetStats().NativeWrites - writesBefore;
+                NoteEvidence(
+                    "Fade-Static",
+                    commits + " post-completion transition-clock commits with a static external clip produced "
+                    + evaluationDelta + " evaluations and " + writeDelta + " native writes");
+
+                Assert.AreEqual(0L, evaluationDelta,
+                    "a completed fade must not make a static external playback look dirty");
+                Assert.AreEqual(0L, writeDelta,
+                    "a completed fade must not rewrite unchanged clip time or weight");
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void TransitionRewind_RecrossesCompletionExactlyOnce()
+        {
+            CreateActor("FadeRewindActor", out Animator animator);
+            AnimationClip clip = CreateClip("FadeRewindClip", 10f);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+            var buffer = new AnimationPlaybackSnapshot[4];
+            int completionEvents = 0;
+
+            try
+            {
+                graph.TransitionCompleted += (handle, reason) =>
+                {
+                    if (reason == AnimationTransitionReason.FadeCompleted)
+                    {
+                        completionEvents++;
+                    }
+                };
+
+                graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f),
+                    new AnimationFade(1f, 1f, 0d, AnimationFadeEasing.Linear));
+
+                graph.Commit(new AnimationTick(0d, 0.5d, 0L, AnimationTimeSource.Update));
+                Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, buffer));
+                Assert.AreEqual(0.5f, buffer[0].Weight, 1e-4f);
+
+                graph.Commit(new AnimationTick(0d, 1d, 1L, AnimationTimeSource.Update));
+                graph.Commit(new AnimationTick(0d, 1.5d, 2L, AnimationTimeSource.Update));
+                Assert.AreEqual(1, completionEvents);
+
+                graph.Commit(new AnimationTick(0d, 0.5d, 3L, AnimationTimeSource.Update));
+                Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, buffer));
+                Assert.AreEqual(0.5f, buffer[0].Weight, 1e-4f, "rewinding must recompute the ramp");
+                Assert.AreEqual(1, completionEvents, "rewinding alone is not a new completion crossing");
+
+                graph.Commit(new AnimationTick(0d, 1d, 4L, AnimationTimeSource.Update));
+                Assert.AreEqual(2, completionEvents, "re-crossing completion emits one new event");
+                graph.Commit(new AnimationTick(0d, 1.5d, 5L, AnimationTimeSource.Update));
+                Assert.AreEqual(2, completionEvents, "further forward commits do not duplicate completion");
+
+                NoteEvidence(
+                    "Fade-Rewind",
+                    "completion fired once, rewind restored weight 0.500, recross produced event count "
+                    + completionEvents);
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void LayerFadeRewind_RestoresIntermediateWeight()
+        {
+            CreateActor("LayerFadeRewindActor", out Animator animator);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+
+            try
+            {
+                graph.SetLayerWeight(0, 1f);
+                graph.Commit(new AnimationTick(0d, 0d, 0L, AnimationTimeSource.Update));
+                graph.SetLayerWeight(0, 0f, new AnimationFade(1f, 0f, 0d, AnimationFadeEasing.Linear));
+
+                graph.Commit(new AnimationTick(0d, 0.5d, 1L, AnimationTimeSource.Update));
+                Assert.AreEqual(0.5f, graph.GetLayerWeight(0), 1e-4f);
+
+                graph.Commit(new AnimationTick(0d, 1d, 2L, AnimationTimeSource.Update));
+                Assert.AreEqual(0f, graph.GetLayerWeight(0), 1e-4f);
+
+                graph.Commit(new AnimationTick(0d, 0.5d, 3L, AnimationTimeSource.Update));
+                Assert.AreEqual(0.5f, graph.GetLayerWeight(0), 1e-4f,
+                    "rewinding a completed layer fade must restore the ramp result");
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void DirectWeightAfterFadeCompletion_CancelsRewind()
+        {
+            CreateActor("FadeSupersededActor", out Animator animator);
+            AnimationClip clip = CreateClip("FadeSupersededClip", 10f);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+            var snapshots = new AnimationPlaybackSnapshot[1];
+
+            try
+            {
+                graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f),
+                    new AnimationFade(1f, 1f, 0d, AnimationFadeEasing.Linear));
+                graph.Commit(new AnimationTick(0d, 1d, 0L, AnimationTimeSource.Update));
+
+                graph.UpdatePlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 0.2f));
+                graph.Commit(new AnimationTick(0d, 1.1d, 1L, AnimationTimeSource.Update));
+
+                graph.Commit(new AnimationTick(0d, 0.5d, 2L, AnimationTimeSource.Update));
+                Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, snapshots));
+                Assert.AreEqual(0.2f, snapshots[0].Weight, 1e-4f,
+                    "a direct weight update must supersede the completed fade");
             }
             finally
             {

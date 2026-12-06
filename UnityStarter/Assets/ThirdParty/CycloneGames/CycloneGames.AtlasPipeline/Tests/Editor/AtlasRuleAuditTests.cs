@@ -59,8 +59,7 @@ namespace CycloneGames.AtlasPipeline.Tests
         }
 
         /// <summary>
-        /// Registration order is resolution order, so the FIRST slot wins and later duplicates are
-        /// the finding. Reporting the winner would point the fix at the wrong slot.
+        /// Registration order is resolution order: later duplicate slots are reported.
         /// </summary>
         [Test]
         public void Audit_DuplicateReportsLaterSlotsNotTheWinner()
@@ -80,8 +79,7 @@ namespace CycloneGames.AtlasPipeline.Tests
         }
 
         /// <summary>
-        /// An orphan is reported with its path and never with a slot: the fix is a human decision
-        /// (register it again, or delete the file), not something the pipeline should do itself.
+        /// An orphan is reported with its path and no slot because the pipeline does not mutate it.
         /// </summary>
         [Test]
         public void Audit_OrphanIsReportedWithoutASlot()
@@ -152,12 +150,11 @@ namespace CycloneGames.AtlasPipeline.Tests
         }
 
         /// <summary>
-        /// The text is the only thing most people see, so it has to carry the fix as well as the
-        /// fault — and for an orphan it has to say the file was KEPT, or the reader assumes the
-        /// pipeline deleted it.
+        /// Diagnostic text names the problem and the available resolution. Orphan reports state that
+        /// the file was kept.
         /// </summary>
         [Test]
-        public void Describe_NamesTheFaultAndTheFix()
+        public void Describe_IncludesResolutionAndPreservesOrphanState()
         {
             var findings = new List<AtlasRuleAuditEntry>
             {

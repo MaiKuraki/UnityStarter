@@ -147,7 +147,7 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
 
             Measure.Method(() =>
                 {
-                    BenchmarkImmediateTask task = ability.NewAbilityTask<BenchmarkImmediateTask>();
+                    BenchmarkImmediateTask task = ability.CreateAbilityTask<BenchmarkImmediateTask>();
                     task.Activate();
                 })
                 .WarmupCount(5)
@@ -183,14 +183,15 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
                     asc.Tick(1f / 60f, isServer: true);
                 }
 
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < AllocationProbeIterations; i++)
-                {
-                    asc.Tick(1f / 60f, isServer: true);
-                }
-                long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-
-                GASAllocationProbe.AssertNoMeasuredAllocation(allocatedBytes, "Steady state must not allocate managed memory.");
+                GASAllocationProbe.AssertNoAllocation(
+                    () =>
+                    {
+                        for (int i = 0; i < AllocationProbeIterations; i++)
+                        {
+                            asc.Tick(1f / 60f, isServer: true);
+                        }
+                    },
+                    "Steady state must not allocate managed memory.");
             }
             finally
             {

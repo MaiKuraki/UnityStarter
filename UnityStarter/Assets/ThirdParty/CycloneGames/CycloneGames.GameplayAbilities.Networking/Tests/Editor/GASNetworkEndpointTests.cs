@@ -250,7 +250,7 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Editor
         }
 
         [Test]
-        public void FixedRoleMessages_UseCanonicalDirectionAndExactBytes()
+        public void RoleMessages_UseDeclaredChannelsDirectionAndExactBytes()
         {
             var clientWire = new FakeMessageEndpoint();
             var clientSink = new ClientSink();
@@ -471,7 +471,8 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Editor
                 authority,
                 GameplayAbilitiesNetworkProtocol.StateBatchChunkMessageId,
                 payload,
-                NetworkMessageDirection.ServerToClient), Is.True);
+                NetworkMessageDirection.ServerToClient,
+                NetworkChannel.ReliableUnordered), Is.True);
             Assert.That(sink.StateChunkCount, Is.EqualTo(1));
             Assert.That(sink.LastStateVersion, Is.EqualTo(header.StateVersion));
             Assert.That(sink.LastAttributeCount, Is.EqualTo(1));
@@ -481,7 +482,8 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Editor
                 authority,
                 GameplayAbilitiesNetworkProtocol.StateBatchChunkMessageId,
                 payload.AsSpan(0, payload.Length - 1),
-                NetworkMessageDirection.ServerToClient), Is.True);
+                NetworkMessageDirection.ServerToClient,
+                NetworkChannel.ReliableUnordered), Is.True);
             Assert.That(sink.StateChunkCount, Is.EqualTo(1));
             Assert.That(failures.Last.Kind, Is.EqualTo(GASNetworkEndpointFailureKind.MalformedPayload));
             Assert.That(failures.Last.CodecResult, Is.EqualTo(GASNetworkWireCodecResult.InvalidPayloadLength));
@@ -700,20 +702,20 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Editor
                     NetworkMessageDirection.ClientToServer);
             }
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100_000; i++)
+            NetAllocationProbe.AssertNoAllocation(() =>
             {
-                wire.Dispatch(
-                    client,
-                    GameplayAbilitiesNetworkProtocol.AbilityCommandMessageId,
-                    bytes,
-                    NetworkMessageDirection.ClientToServer);
-            }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                for (int i = 0; i < 100_000; i++)
+                {
+                    wire.Dispatch(
+                        client,
+                        GameplayAbilitiesNetworkProtocol.AbilityCommandMessageId,
+                        bytes,
+                        NetworkMessageDirection.ClientToServer);
+                }
+            }, "Steady state must not allocate managed memory.");
 
             Assert.That(sink.CommandCount, Is.EqualTo(101_000));
             Assert.That(failures.Count, Is.Zero);
-            NetAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
         }
 
         private static void EstablishClient(
@@ -880,7 +882,7 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Editor
         {
             Assert.That(wire.LastRoute, Is.EqualTo(route));
             Assert.That(wire.LastMessageId, Is.EqualTo(messageId));
-            Assert.That(wire.LastChannel, Is.EqualTo(NetworkChannel.Reliable));
+            Assert.That(wire.LastChannel, Is.EqualTo(GameplayAbilitiesNetworkProtocol.ChannelFor(messageId)));
             CollectionAssert.AreEqual(expected, wire.LastPayload);
         }
 

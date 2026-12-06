@@ -74,7 +74,7 @@ namespace CycloneGames.Factory.OOPBullet
             {
                 var bullet = _activeBullets[i];
 
-                // If bullet returned itself to the pool, remove it from our active list
+                // Remove bullets that returned themselves to the pool.
                 if (!bullet.IsActive)
                 {
                     // Swap-back removal (O(1))

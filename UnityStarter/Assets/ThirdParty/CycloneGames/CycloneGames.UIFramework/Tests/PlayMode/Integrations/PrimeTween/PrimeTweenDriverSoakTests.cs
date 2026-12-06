@@ -23,14 +23,14 @@ namespace CycloneGames.UIFramework.Tests.PlayMode
     ///   2. gen2 collections stay bounded (allocation pressure gate),
     ///   3. per-bucket throughput does not drift (hang / degradation gate).
     ///
-    /// Duration is controlled by UIFW_ANIM_SOAK_SECONDS (default 60, clamped 10..600).
+    /// Duration is controlled by UIFW_ANIM_SOAK_SECONDS (default 60, clamped 10..100).
     /// </summary>
     public sealed class PrimeTweenDriverSoakTests
     {
         private const string DurationEnvironmentVariable = "UIFW_ANIM_SOAK_SECONDS";
         private const int DefaultDurationSeconds = 60;
         private const int MinimumDurationSeconds = 10;
-        private const int MaximumDurationSeconds = 600;
+        private const int MaximumDurationSeconds = 100;
         private const int PairsPerSample = 500;
         private const long MaximumLiveGrowthBytes = 2L * 1024L * 1024L;
 
@@ -71,6 +71,7 @@ namespace CycloneGames.UIFramework.Tests.PlayMode
         }
 
         [UnityTest]
+        [Timeout(120_000)]
         public IEnumerator Soak_TransitionDriver_LeakAndThroughputGate()
         {
             int durationSeconds = ResolveDurationSeconds();

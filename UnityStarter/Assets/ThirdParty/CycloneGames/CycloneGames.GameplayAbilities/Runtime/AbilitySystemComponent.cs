@@ -80,10 +80,8 @@ namespace CycloneGames.GameplayAbilities.Runtime
         public GASAbilitySystemLimits CoreLimits { get; }
     }
 
-    // Delegate for gameplay event delivery
     public delegate void GameplayEventDelegate(GameplayEventData eventData);
 
-    // Delegate for effect lifecycle events
     public delegate void ActiveEffectDelegate(ActiveGameplayEffect effect);
 
     public struct GASRuntimeListPoolStatistics
@@ -277,7 +275,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
             }
         }
 
-        //  O(1) stacking index --avoids linear search per ApplyGameplayEffectSpecToSelf
+        // O(1) stacking index avoids a linear search for every ApplyGameplayEffectSpecToSelf call.
         // Key: GameplayEffect def ->first matching ActiveGameplayEffect (for AggregateByTarget)
         private readonly Dictionary<GameplayEffect, ActiveGameplayEffect> stackingIndexByTarget;
         // Key: (GameplayEffect def, source entity) ->ActiveGameplayEffect (for AggregateBySource)
@@ -448,7 +446,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             public long CurrentValueRaw { get; }
         }
 
-        // --- Prediction ---
         private const int DefaultPredictionTransactionRecordCapacity = 64;
         private GASPredictionKey currentPredictionKey { get => PredictionManager.CurrentPredictionKey; set => PredictionManager.CurrentPredictionKey = value; }
         private int predictionWindowTimeoutFrames = 180;
@@ -897,9 +894,8 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         //  Attribute snapshot for rolling back instant-effect attribute changes on prediction failure.
         // Populated in ApplyModifier when currentPredictionKey.IsValid; cleared on commit or rollback.
-        private readonly List<(GASPredictionKey key, GameplayAttribute attr, long oldBaseValueRaw)> predictedAttributeSnapshots = new List<(GASPredictionKey, GameplayAttribute, long)>(8);
+        private readonly List<(GASPredictionKey key, GameplayAttribute attr, long previousBaseValueRaw)> predictedAttributeSnapshots = new List<(GASPredictionKey, GameplayAttribute, long)>(8);
 
-        // --- Process-local reconciliation ---
         // The ASC owns monotonically assigned active-effect reconciliation IDs.
         private int reconciliationApplyScopeDepth;
         private const int MaxAttributeSettleDepth = 32;
@@ -982,10 +978,8 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         public IGameplayEffectContextFactory EffectContextFactory { get; }
 
-        // Cached ActorInfo to avoid repeated struct construction
         private GameplayAbilityActorInfo cachedActorInfo;
 
-        // --- Events ---
         private readonly GASCallbackList<ActiveEffectDelegate> effectAppliedObservers = new GASCallbackList<ActiveEffectDelegate>(4);
         private readonly GASCallbackList<ActiveEffectDelegate> effectRemovedObservers = new GASCallbackList<ActiveEffectDelegate>(4);
         private readonly GASCallbackList<GameplayCueCommittedDelegate> gameplayCueCommittedObservers =
@@ -1035,7 +1029,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             }
         }
 
-        // --- Ability Lifecycle Events ---
         private readonly GASCallbackList<Action<GameplayAbility>> abilityActivatedObservers = new GASCallbackList<Action<GameplayAbility>>(4);
         private readonly GASCallbackList<Action<GameplayAbility>> abilityEndedObservers = new GASCallbackList<Action<GameplayAbility>>(4);
         private readonly GASCallbackList<Action<GameplayAbility>> abilityCommittedObservers = new GASCallbackList<Action<GameplayAbility>>(4);
@@ -1095,7 +1088,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
         }
         public bool StateDeltaResyncRequired => stateDeltaResyncRequired;
 
-        // --- Gameplay Event System ---
         private readonly Dictionary<GameplayTag, GASCallbackList<GameplayEventDelegate>> eventDelegates =
             new Dictionary<GameplayTag, GASCallbackList<GameplayEventDelegate>>(8);
         private readonly Dictionary<GameplayTag, GASCallbackList<OnTagCountChangedDelegate>> tagNewOrRemovedObservers =
@@ -1103,7 +1095,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
         private readonly Dictionary<GameplayTag, GASCallbackList<OnTagCountChangedDelegate>> tagAnyCountObservers =
             new Dictionary<GameplayTag, GASCallbackList<OnTagCountChangedDelegate>>(8);
 
-        // --- Ability Trigger System ---
         // Maps trigger tags to the specs whose abilities should be activated when the trigger fires.
         private readonly Dictionary<GameplayTag, List<GameplayAbilitySpec>> triggerEventAbilities = new Dictionary<GameplayTag, List<GameplayAbilitySpec>>(8);
         private readonly Dictionary<GameplayTag, List<GameplayAbilitySpec>> triggerTagAddedAbilities = new Dictionary<GameplayTag, List<GameplayAbilitySpec>>(8);
@@ -1912,7 +1903,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
                 foreach (GameplayAttribute attr in setAttributes)
                 {
-                    // Only remove if this set actually owns the attribute in our dictionary
+                    // Remove only when this set owns the registered attribute entry.
                     if (attributes.TryGetValue(attr.Name, out var registered) && registered == attr)
                     {
                         attributes.Remove(attr.Name);
@@ -2088,11 +2079,9 @@ namespace CycloneGames.GameplayAbilities.Runtime
                     }
                     RegisterGrantedAbilityInCore(spec, ability, level);
 
-                    // Register ability triggers
                     RegisterAbilityTriggers(spec);
                     MarkGrantedAbilitiesDirty();
 
-                    // Auto-activate passive abilities when configured to activate on grant
                     if (ability.ActivateAbilityOnGranted && reconciliationApplyScopeDepth == 0)
                     {
                         RequestTriggerActivation(spec);
@@ -2169,7 +2158,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             {
                 int removedSpecHandle = spec.Handle;
 
-                // Unregister ability triggers before removal
                 UnregisterAbilityTriggers(spec);
                 UnregisterAbilityGrantedByEffect(spec);
 
@@ -2199,7 +2187,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             }
         }
 
-        // --- Ability Activation Flow ---
         public bool TryActivateAbility(GameplayAbilitySpec spec, ReadOnlyGameplayTagContainer sourceTags = null)
         {
             AssertRuntimeThread();
@@ -3817,7 +3804,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
                 if (restore && snapshot.attr != null)
                 {
-                    snapshot.attr.SetBaseValueRaw(snapshot.oldBaseValueRaw);
+                    snapshot.attr.SetBaseValueRaw(snapshot.previousBaseValueRaw);
                     MarkAttributeDirty(snapshot.attr);
                 }
 
@@ -4271,7 +4258,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             }
         }
 
-        // --- Gameplay Effect Application ---
         public GameplayEffectContext MakeEffectContext()
         {
             AssertRuntimeThread();
@@ -4373,7 +4359,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 GASTrace.Record(GASTraceEventType.EffectApplyAttempt, this, effect: spec.Def, source: spec.Source, level: spec.Level);
             }
 
-            // If we are in a prediction scope, tag the spec's context
+            // Attach the active prediction key while a prediction scope is open.
             if (currentPredictionKey.IsValid)
             {
                 spec.SetPredictionKeyFromOwner(currentPredictionKey);
@@ -4795,7 +4781,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         private GameplayEffectApplicationResultCode ValidateGameplayEffectSpec(GameplayEffectSpec spec)
         {
-            // Check immunity - block effects whose tags match any immunity tag
             if (!immunityTags.IsEmpty)
             {
                 if (spec.Def.AssetTagsSnapshot.HasAny(immunityTags) || spec.Def.GrantedTagsSnapshot.HasAny(immunityTags))
@@ -4832,7 +4817,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 return GameplayEffectApplicationResultCode.BlockedByForbiddenTags;
             }
 
-            //  Custom Application Requirements
             var requirements = spec.Def.CustomApplicationRequirements;
             for (int i = 0; i < requirements.Count; i++)
             {
@@ -5186,7 +5170,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             snapshots.Add(new InstantAttributeSnapshot(attribute));
         }
 
-        // --- Tick and State Management ---
         public void Tick(float deltaTime, bool isServer)
         {
             AssertRuntimeThread();
@@ -5340,7 +5323,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 {
                     case EGameplayEffectStackingExpirationPolicy.RemoveSingleStackAndRefreshDuration:
                     case EGameplayEffectStackingExpirationPolicy.RefreshDuration:
-                        // Remove one stack and refresh duration
                         effect.RemoveStack();
                         effect.RefreshDuration();
                         effect.ClearExpired();
@@ -5354,7 +5336,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 }
             }
 
-            // Full removal
             RemoveActiveEffectAtIndex(index);
             RemoveFromStackingIndex(effect);
             OnEffectRemoved(effect, true);
@@ -5558,7 +5539,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         private void OnEffectApplied(ActiveGameplayEffect effect)
         {
-            // Update the attribute's internal effect list directly
             var modifiers = effect.Spec.Def.Modifiers;
             for (int i = 0; i < modifiers.Count; i++)
             {
@@ -5571,7 +5551,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 }
             }
 
-            // Grant abilities via GrantingEffect back-reference (0 GC, no buffer needed)
+            // The granting-effect back-reference avoids a temporary collection.
             if (reconciliationApplyScopeDepth == 0 && effect.Spec.Def.GrantedAbilities.Count > 0)
             {
                 var grantedAbilities = effect.Spec.Def.GrantedAbilities;
@@ -6010,7 +5990,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             Array.Resize(ref buffer, next);
         }
 
-        // --- Tag Management ---
         // Incremental tag updates avoid a full rebuild of the combined tag state.
         public void AddLooseGameplayTag(GameplayTag tag)
         {
@@ -6556,7 +6535,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
         {
             if (newCount > 0)
             {
-                // Tag was added
                 if (triggerTagAddedAbilities.TryGetValue(tag, out var addedSpecs))
                 {
                     for (int i = 0; i < addedSpecs.Count; i++)
@@ -6570,7 +6548,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
             }
             else
             {
-                // Tag was removed
                 if (triggerTagRemovedAbilities.TryGetValue(tag, out var removedSpecs))
                 {
                     for (int i = 0; i < removedSpecs.Count; i++)
@@ -6972,13 +6949,11 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 return false;
             }
 
-            // Found a stackable effect.
             // Predicted applications that would stack onto an existing effect are rejected
             // (PredictionUnsupported) before reaching this point, so every stacking duration
             // mutation here is authoritative.
             if (existingEffect.StackCount >= spec.Def.Stacking.ResolveStackLimit())
             {
-                // Apply overflow effects when the stack limit is reached.
                 if (spec.Def.OverflowEffects.Count > 0)
                 {
 #if UNITY_EDITOR
@@ -7176,15 +7151,12 @@ namespace CycloneGames.GameplayAbilities.Runtime
                 AddPredictedAttributeSnapshot(currentPredictionKey, attribute);
             }
 
-            // Otherwise, this is a permanent modification.
-            // The AttributeSet is SOLELY responsible for handling it via PostGameplayEffectExecute.
-            // The ASC's job is just to deliver the data.
+            // Permanent modifications are delivered to AttributeSet.PostGameplayEffectExecute.
             var callbackData = new GameplayEffectModCallbackData(spec, mod, magnitudeRaw, this, attribute);
             targetAttributeSet.PostGameplayEffectExecute(callbackData);
         }
         private void MarkAttributesDirtyFromEffect(ActiveGameplayEffect activeEffect)
         {
-            // Ensure the effect and its definition are valid.
             if (activeEffect?.Spec?.Def?.Modifiers == null) return;
 
             var targetAttributes = activeEffect.Spec.TargetAttributes;
@@ -8283,8 +8255,6 @@ namespace CycloneGames.GameplayAbilities.Runtime
                     MarkAttributesDirtyFromEffect(effect);
             }
         }
-
-        // ---- Authoritative State Apply ----
 
         /// <summary>
         /// Forces attribute <see cref="GameplayAttribute.BaseValue"/> and

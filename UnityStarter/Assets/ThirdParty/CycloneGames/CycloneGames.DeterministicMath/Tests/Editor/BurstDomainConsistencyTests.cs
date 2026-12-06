@@ -12,8 +12,8 @@ namespace CycloneGames.DeterministicMath.Tests.Editor
     /// Verifies that the fixed-point arithmetic used by lockstep consumers produces bit-identical results when
     /// executed inside a Burst-compiled job. With Burst enabled this runs the compiled path; without Burst it runs
     /// the managed fallback, so equality is still asserted either way and the Burst domain is covered on
-    /// Burst-enabled CI/Player configurations. FPMath trigonometric helpers are intentionally excluded until their
-    /// static CORDIC table initialization is audited for Burst compatibility.
+    /// Burst-enabled CI/Player configurations. FPMath trigonometric helpers are excluded because their
+    /// static CORDIC table initialization is not covered by these Burst tests.
     /// </summary>
     public sealed class BurstDomainConsistencyTests
     {

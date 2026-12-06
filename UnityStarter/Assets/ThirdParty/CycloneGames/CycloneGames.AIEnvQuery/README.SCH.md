@@ -2,14 +2,25 @@
 
 [English](README.md)
 
-- [设计目的](#purpose)
-- [程序集与依赖](#assemblies)
-- [设计模型](#model)
-- [使用步骤](#usage)
+- [特性](#features)
+- [安装与依赖](#assemblies)
+- [快速开始](#usage)
+- [核心概念](#model)
+- [第一个工作流](#first-workflow)
 - [语义约定](#semantics)
-- [复杂度与内存](#cost)
+- [性能与容量](#cost)
 - [API](#api)
 - [已知边界](#limits)
+- [验证](#validation)
+
+## <a id="features"></a>特性
+
+- 通过小型 Runtime 接口组合候选生成、过滤和加权评分。
+- 在一次原地处理中为多个候选评分，同分顺序确定。
+- 构造后缓冲区容量固定，同一个运行器可跨查询复用。
+- 由宿主提供视线检测，包本身不依赖物理系统。
+
+本包不实现寻路、导航投影、可达性校验或编辑资产。
 
 ## <a id="purpose"></a>设计目的
 
@@ -19,7 +30,7 @@
 
 四类职责刻意排除在外：寻路、投影到导航表面、可达性校验与编辑器资产。候选点可能不可达，排除它属于调用方提供的测试。
 
-## <a id="assemblies"></a>程序集与依赖
+## <a id="assemblies"></a>安装与依赖
 
 | Assembly | 作用 | 使用方引用方式 |
 | --- | --- | --- |
@@ -28,7 +39,7 @@
 
 Core 程序集没有任何依赖，也不引用引擎。视线检测是一个委托，因此包本身不引用物理，只要调用方能提供检测方法即可使用。
 
-## <a id="model"></a>设计模型
+## <a id="model"></a>核心概念
 
 一次查询分三个阶段，存储量固定。
 
@@ -70,11 +81,14 @@ Core 程序集没有任何依赖，也不引用引擎。视线检测是一个委
 
 更便宜的做法优先：降低 `maxCandidates`，或让每个 agent 每 N 帧查询一次并复用上次结果。分帧查询用"失去排序保证与额外代码"换取"单帧成本有上界"。
 
-## <a id="usage"></a>使用步骤
+## <a id="usage"></a>快速开始
 
-### 1. 最小查询
+创建一个 `EnvQueryRunner`，提供生成器与测试数组，然后在 owner 线程调用 `Run`。
+
+## <a id="first-workflow"></a>第一个工作流
 
 ```csharp
+// Runtime：创建一次，在后续帧中复用。
 var runner = new EnvQueryRunner(maxCandidates: 128);
 var generator = new GridAroundQuerierGenerator(spacing: 1f, radius: 6f);
 var tests = new IEnvQueryTest[] { new DistanceTest(range: 10f) };
@@ -86,7 +100,7 @@ int count = runner.Run(generator, tests, in context, results);
 
 `results[0]` 是距查询者最近的候选，`count` 是实际写入的数量，不会超过 `results.Length`。
 
-### 2. 追加规则与权重
+### 追加规则与权重
 
 ```csharp
 context.SetForward(0f, 0f, 1f);
@@ -100,7 +114,7 @@ var tests = new IEnvQueryTest[]
 
 `FacingTest` 对正前方的候选返回 1，对正后方返回 0。权重 3 表示其影响是距离测试的三倍。调整影响范围不需要改动运行器。
 
-### 3. 使用自定义候选来源
+### 使用自定义候选来源
 
 ```csharp
 var points = new EnvQueryPoint[] { new EnvQueryPoint(4f, 0f, 2f), new EnvQueryPoint(-3f, 0f, 8f) };
@@ -109,7 +123,7 @@ var generator = new PointListGenerator(points, maximumDistance: 20f);
 
 距离过滤发生在生成阶段，半径之外的候选不会进入评分循环。
 
-### 4. 引入目标与可见性条件
+### 引入目标与可见性条件
 
 ```csharp
 var context = new EnvQueryContext
@@ -133,7 +147,7 @@ static bool HasLineOfSight(float fromX, float fromY, float fromZ, float toX, flo
 
 `HasTarget` 为 false 时，依赖目标的测试不贡献分数，而不是以原点作为目标位置参与计算。
 
-### 5. 读取多个结果
+### 读取多个结果
 
 ```csharp
 var results = new EnvQueryPoint[4];
@@ -155,7 +169,7 @@ for (int i = 0; i < count; i++)
 - 一个运行器属于一个线程；两次运行之间保留缓冲区，不支持并发调用。
 - 单次查询不分配，生成器与内置测试同样不分配。
 
-## <a id="cost"></a>复杂度与内存
+## <a id="cost"></a>性能与容量
 
 | 阶段 | 复杂度 |
 | --- | --- |
@@ -189,3 +203,7 @@ LineOfSightTest(EnvQueryLineOfSight trace, float weight = 1f, float eyeHeight = 
 - 不提供编辑器资产。一次查询由代码构造的实例组成，与执行它的逻辑放在一起。
 - 不做异步或分帧执行。一次运行在调用帧内完成，`maxCandidates` 是控制该边界的参数。
 - 不做结果缓存。每次调用都重新生成与评分；需要复用结果的调用方应在运行器之外自行保存。
+
+## <a id="validation"></a>验证
+
+运行 EditMode 程序集 `CycloneGames.AIEnvQuery.Tests.Editor`。测试覆盖候选生成、过滤、评分顺序、确定性、容量与稳态分配。

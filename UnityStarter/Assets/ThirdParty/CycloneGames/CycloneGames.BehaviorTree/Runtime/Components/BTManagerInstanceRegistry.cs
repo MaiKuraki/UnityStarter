@@ -2,7 +2,7 @@ using CycloneGames.BehaviorTree.Core;
 using CycloneGames.Logging;
 using System.Collections.Generic;
 using UnityEngine;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.BehaviorTree.Runtime.Components
 {

@@ -5,7 +5,6 @@
         "CycloneGames.RPGFoundation.Interaction.Core",
         "CycloneGames.RPGFoundation.Interaction.Runtime",
         "CycloneGames.RPGFoundation.Interaction.Editor",
-        "CycloneGames.RPGFoundation.Interaction.Networking.Core",
         "CycloneGames.Spatial.Core",
         "UniTask"
     ],

@@ -282,18 +282,6 @@ namespace CycloneGames.Networking.Lockstep
         }
 
         /// <summary>
-        /// Validate a remote peer's hash for a given frame. This compatibility API returns
-        /// <c>false</c> only for an explicit hash mismatch. Unavailable and expired frames
-        /// return <c>true</c>; use <see cref="EvaluateRemoteHash"/> when that distinction
-        /// affects protocol policy.
-        /// </summary>
-        public bool ValidateRemoteHash(int frame, ulong remoteHash)
-        {
-            return EvaluateRemoteHash(frame, remoteHash).Verdict !=
-                   DesyncValidationVerdict.HashMismatch;
-        }
-
-        /// <summary>
         /// Tries to get the retained hash for an exact frame stamp.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -81,7 +81,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E1_ClipEvent_FiresWhenTimeCrossesIt()
+        public void ClipEvent_FiresWhenTimeCrossesIt()
         {
             CreateActor("E1Actor", out Animator animator);
             AnimationClip clip = CreateEventClip("E1Clip", 1f, 0.5f);
@@ -113,7 +113,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E2_ClipEvent_FiresOncePerLoopCrossing()
+        public void ClipEvent_FiresOncePerLoopCrossing()
         {
             CreateActor("E2Actor", out Animator animator);
             AnimationClip clip = CreateEventClip("E2Clip", 1f, 0.5f);
@@ -145,7 +145,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E3_BackwardSeek_SuppressesEvents()
+        public void BackwardSeek_SuppressesEvents()
         {
             CreateActor("E3Actor", out Animator animator);
             AnimationClip clip = CreateEventClip("E3Clip", 1f, 0.5f);
@@ -174,7 +174,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E4_ClipEventAtZero_FiresOnTheFirstCommit()
+        public void ClipEventAtZero_FiresOnTheFirstCommit()
         {
             CreateActor("E4Actor", out Animator animator);
             AnimationClip clip = CreateEventClip("E4Clip", 1f, 0f);
@@ -196,7 +196,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E5_ExitTimeOnce_FiresExactlyOnce()
+        public void ExitTimeOnce_FiresExactlyOnce()
         {
             CreateActor("E5Actor", out Animator animator);
             AnimationClip clip = CreateClip("E5Clip", 1f);
@@ -234,7 +234,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E6_ExitTimeEveryCrossing_FiresOncePerLoop()
+        public void ExitTimeEveryCrossing_FiresOncePerLoop()
         {
             CreateActor("E6Actor", out Animator animator);
             AnimationClip clip = CreateClip("E6Clip", 1f);
@@ -276,7 +276,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E7_ClipEventAndExitTime_AreOrderedClipThenExit()
+        public void ClipEventAndExitTime_AreOrderedClipThenExit()
         {
             CreateActor("E7Actor", out Animator animator);
             AnimationClip clip = CreateEventClip("E7Clip", 1f, 0.5f);
@@ -306,7 +306,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E8_TwoPlaybacksOnTheSameClip_EachReceiveTheirEvent()
+        public void TwoPlaybacksOnTheSameClip_EachReceiveTheirEvent()
         {
             CreateActor("E8Actor", out Animator animator);
             AnimationClip clip = CreateEventClip("E8Clip", 1f, 0.5f);
@@ -333,7 +333,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E9_DispatchSwitch_DisablesClipEvents()
+        public void DispatchSwitch_DisablesClipEvents()
         {
             CreateActor("E9Actor", out Animator animator);
             AnimationClip clip = CreateEventClip("E9Clip", 1f, 0.5f);
@@ -363,7 +363,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E11_NativeFireEventsWithDispatchEnabled_IsReported()
+        public void NativeFireEventsWithDispatchEnabled_IsReported()
         {
             CreateActor("E11Actor", out Animator animator);
             animator.fireEvents = true;
@@ -386,7 +386,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E10_EventDispatch_DoesNotAllocate()
+        public void EventDispatch_DoesNotAllocate()
         {
             CreateActor("E10Actor", out Animator animator);
             AnimationClip clip = CreateEventClip("E10Clip", 1f, 0.5f);
@@ -418,7 +418,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E12_ZeroDurationFadeMidPlayback_DoesNotReplayMarkers()
+        public void ZeroDurationFadeMidPlayback_DoesNotReplayMarkers()
         {
             CreateActor("E12Actor", out Animator animator);
             AnimationClip clip = CreateEventClipAt("E12Clip", 1f, 0.2f, 0.5f, 0.8f);
@@ -441,7 +441,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 int before = sink.Count;
                 Assert.AreEqual(3, before, "all three markers have been crossed");
 
-                Assert.IsTrue(graph.FadePlayback(key, new AnimationFade(0f, 0.5f, 0d)));
+                Assert.IsTrue(graph.FadePlayback(key, new AnimationFade(0f, 0.5f, 0d)).Succeeded());
                 graph.Commit(TickWithDelta(3L, 0.016f));
 
                 NoteEvidence("E12", "markers before the zero-duration fade = " + before
@@ -458,7 +458,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E13_ZeroDurationFadeOnSpawn_StillFiresTheMarkerAtZero()
+        public void ZeroDurationFadeOnSpawn_StillFiresTheMarkerAtZero()
         {
             CreateActor("E13Actor", out Animator animator);
             AnimationClip clip = CreateEventClip("E13Clip", 1f, 0f);
@@ -483,7 +483,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E14_LoopedBackwardSeek_SuppressesEvents()
+        public void LoopedBackwardSeek_SuppressesEvents()
         {
             CreateActor("E14Actor", out Animator animator);
             AnimationClip clip = CreateEventClipAt("E14Clip", 1f, 0.05f, 0.5f, 0.95f);
@@ -519,7 +519,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E14b_LoopedSeekBack_DoesNotReplayTheExitPoint()
+        public void LoopedSeekBack_DoesNotReplayTheExitPoint()
         {
             CreateActor("E14bActor", out Animator animator);
             AnimationClip clip = CreateClip("E14bClip", 1f);
@@ -561,7 +561,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void E15_HitchLargerThanTheClip_DoesNotReplayPassedMarkers()
+        public void HitchLargerThanTheClip_DoesNotReplayPassedMarkers()
         {
             CreateActor("E15Actor", out Animator animator);
             AnimationClip clip = CreateEventClipAt("E15Clip", 1f, 0.2f, 0.5f, 0.8f);

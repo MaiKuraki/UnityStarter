@@ -27,7 +27,7 @@ Assets/ThirdParty/CycloneGames/CycloneGames.AtlasPipeline
 `com.cyclone-games.logging`。也支持把源码放在 `Assets/` 下；不要在 `Assets/` 和
 `Packages/` 同时保留两份，否则程序集重名。
 
-## 快速上手
+## 快速开始
 
 本管线为显式启用。未配置的项目不应用导入规则、不生成图集、跳过构建步骤，包不会在
 `Assets/` 下写入任何文件。
@@ -48,6 +48,16 @@ Assets/ThirdParty/CycloneGames/CycloneGames.AtlasPipeline
 图集输出目录由设置资产中的 `Output Atlas Folder` 指定。
 
 删除设置资产即可停用管线。
+
+## 核心概念
+
+`AtlasPipelineSettings` 持有项目级生成策略和有序的 `AtlasRuleAsset` 引用。
+`AtlasImportRule` 把源目录映射为 Sprite 导入设置与图集策略。源目录同时保存 GUID 和项目
+相对路径。
+
+规则解析顺序固定：最长匹配目录优先，然后是关键字秩和配置顺序。生成图集的 key 会校验
+唯一性。Runtime Extraction 规则要求矩形、未旋转、未压缩的源页，使运行时图集可以直接复制
+Sprite 区域。
 
 ## 项目路径
 
@@ -71,9 +81,17 @@ Manifest 与目录路径通过 Inspector 选择。路径同时保存 GUID 和项
 | Manifest | 设置资产中的 `Manifest Path`；默认 `Assets/Editor/AtlasPipeline/AtlasPipelineManifest.txt` |
 | 规则资产 | `Assets/` 下任意位置；`Default Rule Folder` 只用于新建规则和旧规则迁移 |
 
+## 工作流
+
+1. 创建一个 `AtlasPipelineSettings` 资产。
+2. 添加 `AtlasRuleAsset`，并指定源目录。
+3. 应用导入设置、重建索引，然后重新生成图集。
+4. 只对还需要被 `DynamicAtlas` 消费的规则启用 Runtime Extraction。
+5. 生成 Player 或内容包前执行构建校验。
+
 ## 运行时提取（DynamicAtlas）
 
-大多数图集是纯静态内容，应保留渲染最优的默认配置：开启 rotation、开启 tight packing、使用分平台压缩格式。少数图集需要把 Sprite 交给运行时 `DynamicAtlas` 消费（见 [CycloneGames.DynamicAtlas 包文档](../CycloneGames.DynamicAtlas/Documents~/DynamicAtlas.SCH.md)），后者要求矩形、未旋转、未压缩的源几何。在规则上启用 **Runtime Extraction (DynamicAtlas)** 可以把这组要求作为一键预设应用，无需手动调整三个字段。
+大多数图集是纯静态内容，应保留渲染最优的默认配置：开启 rotation、开启 tight packing、使用分平台压缩格式。少数图集需要把 Sprite 交给运行时 `DynamicAtlas` 消费（见 [CycloneGames.DynamicAtlas 包文档](../CycloneGames.DynamicAtlas/Documentation~/DynamicAtlas.SCH.md)），后者要求矩形、未旋转、未压缩的源几何。在规则上启用 **Runtime Extraction (DynamicAtlas)** 可以把这组要求作为一键预设应用，无需手动调整三个字段。
 
 ### 选择图集策略
 
@@ -93,13 +111,13 @@ Manifest 与目录路径通过 Inspector 选择。路径同时保存 GUID 和项
 
 ### 构建期校验
 
-`RunForBuild` 会校验所有启用 Runtime Extraction 的规则所生成图集的「rotation 关闭 / tight packing 关闭 / `RGBA32`」三元组，任何违规都会使构建失败——配置错误的图集在构建期暴露，而不是等到第一次运行时获取。
+`RunForBuild` 会校验所有启用 Runtime Extraction 的规则所生成图集的「rotation 关闭 / tight packing 关闭 / `RGBA32`」三元组。任何违规都会使构建失败，让配置错误的图集在构建期暴露。
 
 ## 构建集成
 
 包本身不依赖项目的 Build 模块。薄薄的 `IBuildStep` 适配器位于：
 
-```
+```text
 Assets/Build/Editor/BuildPipeline/Integrations/AtlasPipeline/
 ```
 

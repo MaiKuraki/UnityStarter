@@ -4,7 +4,7 @@ using CycloneGames.Hash.Core;
 namespace CycloneGames.Networking.Serialization
 {
     /// <summary>
-    /// Stable wire compatibility identity for one serializer configuration.
+    /// Stable wire contract identity for one serializer configuration.
     /// </summary>
     /// <remarks>
     /// This value participates in the session protocol fingerprint. It detects accidental

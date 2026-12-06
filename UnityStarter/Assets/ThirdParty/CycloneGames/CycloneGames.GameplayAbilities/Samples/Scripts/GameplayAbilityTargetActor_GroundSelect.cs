@@ -39,9 +39,7 @@ namespace CycloneGames.GameplayAbilities.Sample
         
         private Camera m_CachedCamera;
 
-        // Camera.main is a tagged-object search, so the reference is cached and only re-acquired when it
-        // dies (scene change, camera destroyed). The acquisition lives in a property getter rather than
-        // Update, which keeps the per-frame method free of the call entirely.
+        // Camera.main performs a tagged search; cache it and reacquire only after Unity reports it missing.
         private Camera TargetCamera
         {
             get
@@ -61,7 +59,6 @@ namespace CycloneGames.GameplayAbilities.Sample
             if (targetingCamera == null)
                 return;
 
-            // Trace from camera to mouse position
             Ray ray = targetingCamera.ScreenPointToRay(Input.mousePosition);
             if (Physics.Raycast(ray, out RaycastHit hit, 100f, GroundLayerMask))
             {
@@ -102,7 +99,6 @@ namespace CycloneGames.GameplayAbilities.Sample
             onTargetDataReadyCallback = null;
             onCancelledCallback = null;
             owningAbility = null;
-            // This is now a MonoBehaviour, so we destroy the GameObject.
             Destroy(this.gameObject);
         }
     }

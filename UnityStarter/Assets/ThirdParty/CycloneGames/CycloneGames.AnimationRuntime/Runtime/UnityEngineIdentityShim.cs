@@ -4,7 +4,7 @@
 // version branches: a second copy of this internal type collides as CS0436.
 using UnityEngine;
 
-namespace CycloneGames.Compat
+namespace CycloneGames.UnityObjectIdentity
 {
     /// <summary>
     /// Maps a Unity object to a 64-bit identity token for dictionaries, comparisons and contracts that

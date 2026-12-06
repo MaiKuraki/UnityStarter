@@ -8,7 +8,7 @@ Editor pipeline for data-driven sprite import and `SpriteAtlas` (V2) generation 
 
 - **Data-driven rules** — `AtlasImportRule` maps a source folder to sprite import settings (per-platform formats, compression, mipmaps, pixel art) and an atlas strategy (`PerSourceFolder` / `PerChildFolder` / `PerSprite` / `None`). Rules live in a project-owned `AtlasPipelineSettings` asset, not in code.
 - **Single-pass import** — settings are applied in `OnPreprocessTexture`; the postprocessor never force-reimports, so there is no import loop.
-- **GUID-tracked folders** — rule source folders are stored by GUID; renaming a folder in the Project window keeps every rule pointed at it. Legacy path-only configs are healed automatically.
+- **GUID-tracked folders** — rule source folders are stored by GUID; renaming a folder in the Project window keeps every rule pointed at it. Path-only configurations are healed automatically.
 - **Deterministic output** — rule resolution order is stable (longest folder first, keyword rank, configuration-index tiebreak); atlas keys are validated for uniqueness; packable identity is compared by `assetPath + spriteName`.
 - **Incremental index** — postprocessor events update only affected atlases; full scans run only on explicit rebuilds. Editor auto-processing is time-budgeted (8 ms/frame) instead of count-based.
 - **Batch-friendly** — bulk import and atlas generation run inside `AssetDatabase.StartAssetEditing`; self-triggered `projectChanged` events are suppressed to avoid full-rescan feedback loops; all dialogs degrade to `LogWarning` in batch mode.
@@ -47,6 +47,17 @@ Atlases are written below `Output Atlas Folder` in the settings asset.
 
 Delete the settings asset to disable the pipeline.
 
+## Core Concepts
+
+`AtlasPipelineSettings` owns project-wide generation policy and the ordered list of
+`AtlasRuleAsset` references. Each `AtlasImportRule` maps a source folder to sprite import settings
+and an atlas strategy. Source folders are stored by GUID with a project-relative fallback path.
+
+Rule resolution is deterministic: the longest matching source folder wins, followed by keyword
+rank and configuration order. Generated atlas identity is validated for uniqueness. Runtime
+Extraction rules require rectangular, unrotated, uncompressed source pages so a runtime atlas can
+copy sprite regions without repacking.
+
 ## Project Paths
 
 The project must contain exactly one `AtlasPipelineSettings` asset. The package finds it by type
@@ -68,11 +79,19 @@ fresh CI workspace does not require committed empty folders.
 | --- | --- |
 | Settings asset | Any path under `Assets/`; default `Assets/Editor/AtlasPipeline/AtlasPipelineSettings.asset` |
 | Manifest | `Manifest Path` in the settings asset; default `Assets/Editor/AtlasPipeline/AtlasPipelineManifest.txt` |
-| Rule assets | Any path under `Assets/`; `Default Rule Folder` only controls new-rule creation and legacy migration |
+| Rule assets | Any path under `Assets/`; `Default Rule Folder` only controls new-rule creation and inline-rule migration |
+
+## Workflow
+
+1. Create one `AtlasPipelineSettings` asset.
+2. Add `AtlasRuleAsset` entries and assign their source folders.
+3. Apply import settings, rebuild the index, then regenerate atlases.
+4. Enable Runtime Extraction only on rules whose sprites must also be consumed by `DynamicAtlas`.
+5. Run build validation before producing a player or content package.
 
 ## Runtime Extraction (DynamicAtlas)
 
-Most atlases are purely static content and should keep the render-optimal defaults: rotation on, tight packing on, and a compressed per-platform format. A small number of atlases need their sprites consumed by a runtime `DynamicAtlas` (see the [CycloneGames.DynamicAtlas package documentation](../CycloneGames.DynamicAtlas/Documents~/DynamicAtlas.md)), which requires rectangular, unrotated, uncompressed source geometry. Enabling **Runtime Extraction (DynamicAtlas)** on a rule applies that requirement as a one-click preset instead of hand-tuning three separate fields.
+Most atlases are purely static content and should keep the render-optimal defaults: rotation on, tight packing on, and a compressed per-platform format. A small number of atlases need their sprites consumed by a runtime `DynamicAtlas` (see the [CycloneGames.DynamicAtlas package documentation](../CycloneGames.DynamicAtlas/Documentation~/DynamicAtlas.md)), which requires rectangular, unrotated, uncompressed source geometry. Enabling **Runtime Extraction (DynamicAtlas)** on a rule applies that requirement as a one-click preset instead of hand-tuning three separate fields.
 
 ### Choosing an atlas strategy
 
@@ -98,7 +117,7 @@ The global **Atlas Readable** setting (Packing panel, *Runtime Access* section) 
 
 The package itself has no dependency on the project's Build module. A thin `IBuildStep` adapter lives at:
 
-```
+```text
 Assets/Build/Editor/BuildPipeline/Integrations/AtlasPipeline/
 ```
 

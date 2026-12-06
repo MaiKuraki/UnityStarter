@@ -1,7 +1,7 @@
 using System;
 using CycloneGames.RPGFoundation.Projectile.Core;
 using UnityEngine;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.RPGFoundation.Projectile.Runtime
 {
