@@ -10,9 +10,9 @@ What it does not do: play VFX, own inventory or quest state, or manage your inpu
 
 ## Table of contents
 
-- [1. Overview](#1-overview)
+- [1. Features, boundaries, and core concepts](#1-features-boundaries-and-core-concepts)
 - [2. Install and dependencies](#2-install-and-dependencies)
-- [3. First interaction](#3-first-interaction)
+- [3. Quick start and first workflow](#3-quick-start-and-first-workflow)
 - [4. How detection works](#4-detection)
 - [5. Building interaction logic](#5-building-interaction-logic)
 - [6. Choosing between several targets](#6-target-selection)
@@ -23,7 +23,7 @@ What it does not do: play VFX, own inventory or quest state, or manage your inpu
 - [11. Troubleshooting](#11-troubleshooting)
 - [12. Validation](#12-validation)
 
-## 1. Overview
+## 1. Features, boundaries, and core concepts
 
 An interaction has four parts, and the module splits them so each can change independently:
 
@@ -63,7 +63,7 @@ The dashed edge is optional. Single-player builds never touch it.
 | Interaction.DeterministicMath | Optional | Fixed-point authority for lockstep or replay |
 | Interaction.DeterministicMath.GF | Optional | `Actor` to fixed-point adapter |
 
-Each optional package is a separate assembly. You reference only the ones you use; no scripting define symbol is involved.
+Each optional package is a separate assembly. You reference only the ones you use. Integration asmdefs may consume package-derived capability symbols, but the product does not need to add them to PlayerSettings.
 
 ```text
 CycloneGames.RPGFoundation/Interaction/
@@ -73,7 +73,7 @@ CycloneGames.RPGFoundation/Interaction/
   Tests/      EditMode suites
 ```
 
-## 3. First interaction
+## 3. Quick start and first workflow
 
 By the end of this section you will have a player that walks up to a chest and presses a key to open it. Five steps, no scripting.
 
@@ -200,7 +200,7 @@ sequenceDiagram
 
 ### Score formula
 
-```
+```text
 score = Priority * priorityWeight
       + Dot(forward, direction) * angleWeight
       - (distance / detectionRadius) * distanceWeight
@@ -365,7 +365,7 @@ The detector collects at most `Max Interactables` candidates per cycle. If a cro
 
 `Priority` is projected onto the grid's 32 layer bits at registration. The detector walks tiers from high to low and only spends the remaining budget on lower tiers.
 
-```
+```text
 tier 31  highest priority, collected first
   ...
 tier 0   lowest priority, collected last

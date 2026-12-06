@@ -2,15 +2,16 @@
 
 [English](README.md) | 简体中文
 
-CycloneGames.Audio 管理 `AudioBank` 资产与经过校验的 `AudioEvent` 图，提供有界 `AudioSource` 池、Voice Policy、按分类的 Voice Stealing、Mixer Snapshot 和参数驱动播放——通过主线程专用的 `IAudioService` 契约与静态 `AudioManager` Facade 实现。
+CycloneGames.Audio 管理 `AudioBank` 资产与经过校验的 `AudioEvent` 图，提供有界 `AudioSource` 池、Voice Policy、按分类的 Voice Stealing、Mixer Snapshot 和参数驱动播放，并通过主线程专用的 `IAudioService` 契约与静态 `AudioManager` Facade 实现。
 
 模块衍生自微软 [Audio-Manager-for-Unity](https://github.com/microsoft/Audio-Manager-for-Unity)，所有权显式可见：Bank 拥有 Event 图，调用方拥有 Bank 资产 Handle 和 Clip 驻留 Lease，Audio Manager 拥有运行时播放状态。
 
 ## 目录
 
 - [概述](#概述)
+- [安装与依赖](#安装与依赖)
 - [架构](#架构)
-- [快速上手](#快速上手)
+- [快速开始](#快速开始)
 - [核心概念](#核心概念)
 - [使用指南](#使用指南)
 - [语音本地化](#语音本地化)
@@ -35,6 +36,15 @@ Runtime 程序集有两个直接依赖：UniTask 与不含引擎 API 的 `Cyclon
 - **确定性 Bank Clip 驻留**：通过 `IAudioBankClipLease` 预加载 Bank 引用的所有外部 Clip。
 - **DSP 调度播放**：`PlayEventScheduled` 按 `AudioSettings.dspTime` 调度。
 - **独立稳定的语音 Locale**：通过规范化 `VoiceLocaleId`、有序回退 Snapshot 和精确 Voice Locale 选择工作，不要求依赖 CycloneGames.Localization。
+
+## 安装与依赖
+
+包 ID 为 `com.cyclone-games.audio`，目标 Unity 版本为 `2022.3`。依赖
+`com.cysharp.unitask` `2.0.0` 与 `com.cyclone-games.logging` `1.0.0`。本仓库中的包位于
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Audio/`。
+
+运行时代码位于 `CycloneGames.Audio.Runtime`，编辑器工具位于 `CycloneGames.Audio.Editor`，
+测试位于 `CycloneGames.Audio.Tests.Editor`。
 
 ## 架构
 
@@ -77,11 +87,11 @@ flowchart LR
 | `IAudioVoiceLocaleControl` / `AudioVoiceLocaleControl` | 可选、可显式构造的语音 Locale 状态与变更通知 |
 | `AudioPoolConfig`、`AudioPlatformProfile`、`AudioVoicePolicyProfile`、`AudioDuckingProfile` | 池、平台、Voice Policy 和 Ducking 的配置资产 |
 
-## 快速上手
+## 快速开始
 
 ### 1. 设置 Manager
 
-在运行时场景中添加 `AudioManager` 组件，按需分配 Mixer 或 Profile 资产。管理器按以下顺序解析权威 `AudioListener`：组件上序列化的 `AudioListener` 引用、主相机上已有的监听器、在主相机上新建的监听器、最后是在管理器自身上创建。当监听器位于其他对象上时，请通过 `AudioManager.SetAudioListener(listener)` 显式注册——运行时不执行任何全场景扫描。
+在运行时场景中添加 `AudioManager` 组件，按需分配 Mixer 或 Profile 资产。管理器按以下顺序解析权威 `AudioListener`：组件上序列化的 `AudioListener` 引用、主相机上已有的监听器、在主相机上新建的监听器、最后是在管理器自身上创建。监听器位于其他对象上时，请通过 `AudioManager.SetAudioListener(listener)` 显式注册。运行时不执行全场景扫描。
 
 ```csharp
 using CycloneGames.Audio.Runtime;
@@ -94,7 +104,7 @@ AudioManager.SetInstance(audioManagerComponent);
 
 静态音频 API 在首次调用时自动创建管理器。场景中摆放的管理器通过自身的 `Awake` 完成接纳，并同时销毁重复实例；由于组件 `Awake` 顺序不确定，请在 `Start` 或更晚时机调用音频 API，或通过 `AudioManager.SetInstance` 显式注册。
 
-产品持有配置位置时，应在 `AudioManager` 上分配四种可选配置 override。自动发现是主线程同步执行的、仅限 Editor 的兼容 fallback：Editor 中按类型调用 `AssetDatabase.FindAssets`（取第一个命中结果，存在多个资产时给出警告）；Player 构建不执行任何扫描和加载——发现直接返回 null，负缓存持续生效，直到 `ClearCache`、subsystem registration 或缓存的 Unity Object 被销毁后才允许新的搜索。发现过程抛出异常时不会发布缓存 miss，因此下一次请求可以重试。生产构建必须显式接线：使用 serialized override，或先通过资源管理系统（例如 CycloneGames.AssetManagement）加载资产，并在首次配置请求之前调用对应的 `SetConfig` 方法。
+产品持有配置位置时，应在 `AudioManager` 上分配四种可选配置 override。自动发现是主线程同步执行的 Editor fallback：按类型调用 `AssetDatabase.FindAssets`，取第一个命中结果，存在多个资产时给出警告。Player 构建不执行扫描和加载，发现直接返回 null。生产构建必须使用 serialized override，或先通过产品资源层加载资产，并在首次配置请求之前调用对应的 `SetConfig` 方法。
 
 ### 2. 创作 Bank
 
@@ -131,7 +141,7 @@ public sealed class AudioExample : MonoBehaviour
 }
 ```
 
-`AudioHandle` 存储 Manager 槽位和生成号，池化 Event 结束或槽位复用时自动失效——不会意外控制后续播放。
+`AudioHandle` 存储 Manager 槽位和生成号。池化 Event 结束或槽位复用时，Handle 会自动失效，不会控制后续播放。
 
 ### 4. 注册 Bank 名称查找
 
@@ -142,13 +152,13 @@ AudioManager.PlayEvent("Jump_SFX", gameObject);
 AudioManager.UnloadBank(sfxBank);
 ```
 
-直接资产播放无需名称注册。字符串查找需要。加载 Bank 注册元数据并准备图数据，但不会加载外部 Clip——使用 `IAudioBankClipLease` 实现。
+直接资产播放无需名称注册，字符串查找需要注册。加载 Bank 会注册元数据并准备图数据，但不会加载外部 Clip。需要预先驻留 Clip 时，使用 `IAudioBankClipLease`。
 
 ## 核心概念
 
 ### AudioBank 与 AudioEvent
 
-`AudioBank` 拥有 Event、Parameter、Switch、State Group 和 State-Mix Profile。`AudioEvent` 拥有有向图——File、Blend、Voice、Random、Sequence 和 Switch 节点汇聚到一个输出节点决定播放参数。
+`AudioBank` 拥有 Event、Parameter、Switch、State Group 和 State-Mix Profile。`AudioEvent` 拥有有向图，File、Blend、Voice、Random、Sequence 和 Switch 节点汇聚到一个输出节点决定播放参数。
 
 Editor 校验拒绝缺失输出、环路、重复所有权、外部连接和超大图。运行时限制：
 
@@ -166,25 +176,25 @@ Editor 校验拒绝缺失输出、环路、重复所有权、外部连接和超�
 
 内嵌 Clip 的 Event 同步准备。有外部引用的 Event 进入 `Preparing`，异步加载 Clip，全部 Source 就绪后转为 `Played`。加载失败则停止 Event。在 Preparing 期间调用 `Stop` 取消 Event 并释放延迟结果。
 
-每次异步操作携带启动时的 `ActiveEvent` 生成号——过期完成无法将 Clip 附加到已回收的池化 Event。`AudioHandle.IsPlaying` 表示槽位/生成号仍然有效，在 `Preparing` 期间也可是 `true`。需要区分时检查 `ActiveEvent.status`。
+每次异步操作携带启动时的 `ActiveEvent` 生成号，因此过期完成无法将 Clip 附加到已回收的池化 Event。`AudioHandle.IsPlaying` 表示槽位/生成号仍然有效，在 `Preparing` 期间也可是 `true`。需要区分时检查 `ActiveEvent.status`。
 
-不要在播放停止后保留原始 `ActiveEvent`——同一对象可能被回收用于另一播放。任何超出现播放寿命的引用使用 `AudioHandle`。
+不要在播放停止后保留原始 `ActiveEvent`，因为同一对象可能被回收用于另一播放。任何超出当前播放寿命的引用应使用 `AudioHandle`。
 
 ### 延迟 Action Event 的所有权
 
-`AudioEventAction.Execute`、`AudioActionEvent.Execute` 与 `AudioManager.ExecuteActionEvent` 提供接受调用方所有 `CancellationToken` 的 additive overload。应传入 scene、feature、interaction 或其他显式产品生命周期：
+`AudioEventAction.Execute`、`AudioActionEvent.Execute` 与 `AudioManager.ExecuteActionEvent` 要求传入调用方持有的 `CancellationToken`。应传入 scene、feature、interaction 或其他显式产品生命周期：
 
 ```csharp
 actionEvent.Execute(gameObject, featureLifetimeToken);
 ```
 
-Cancellation 会阻止尚未开始的 delayed action 执行，但不会回滚已执行的 action。Token 不会存入共享 `ScriptableObject`，因此一个调用方不会取消另一调用方的执行。Legacy overload 保持源码兼容并使用 `CancellationToken.None`；它们是有意 detached 的，因此除非产品明确接受该生命周期，否则不能用于无限重复调度。`.Forget()` 负责观察 delayed worker 的终态异常，并不是 cancellation 机制。Worker 会显式把自身 token 的取消视为正常终态，因此行为不依赖 `UniTaskScheduler.PropagateOperationCanceledException`；默认的 PlayerLoop polling cancellation 会让 continuation 与 Unity API 访问继续停留在 main owner thread。
+Cancellation 会阻止尚未开始的 delayed action 执行，但不会回滚已执行的 action。Token 不会存入共享 `ScriptableObject`，因此一个调用方不会取消另一调用方的执行。`.Forget()` 负责观察 delayed worker 的终态异常，并不是 cancellation 机制。Worker 会把自身 token 的取消视为正常终态，因此行为不依赖 `UniTaskScheduler.PropagateOperationCanceledException`；默认的 PlayerLoop polling cancellation 会让 continuation 与 Unity API 访问继续停留在 main owner thread。
 
 ### 暂停模型
 
 暂停状态基于原因。手动逐 Event 暂停、`PauseAll`（`Global`）、应用暂停、焦点丢失和生命周期保持可以共存。`ResumeAll` 只清除 `Global` 原因。
 
-使用 `AudioFocusMode.AutoPauseOnly` 时，恢复焦点将自动暂停移入 `LifecycleHold`——游戏准备好恢复时调用 `AudioManager.ResumeLifecyclePausedEvents()`（或使用 `IAudioLifecyclePauseControl`）。
+使用 `AudioFocusMode.AutoPauseOnly` 时，恢复焦点会把自动暂停移入 `LifecycleHold`。游戏准备好恢复时调用 `AudioManager.ResumeLifecyclePausedEvents()`，或使用 `IAudioLifecyclePauseControl`。
 
 ### 发射器范围参数
 
@@ -211,8 +221,8 @@ int removed = AudioManager.ClearScopedParameterValues(vehicle);
 
 ### 对象身份
 
-注册表键——活动实例计数、已准备的 Event 数据、Bank 所有权、发射器范围参数覆盖、Resolver Lease
-——统一使用 `RuntimeId`，不使用 Unity 的 Instance ID。
+活动实例计数、已准备的 Event 数据、Bank 所有权、发射器范围参数覆盖和 Resolver Lease
+等注册表键统一使用 `RuntimeId`，不使用 Unity 的 Instance ID。
 
 | 对象类型 | 解析方式 | 开销 |
 | --- | --- | --- |
@@ -246,7 +256,7 @@ int removed = AudioManager.ClearScopedParameterValues(vehicle);
 | `Url` | 绝对 HTTP/HTTPS URI |
 | `AssetAddress` | 供应用 Provider 使用的逻辑 Key |
 
-所有位置拒绝空值/null 字符和超过 4,096 字符的字符串。`FilePath` 和 `AssetAddress` 是信任边界——模块不做沙箱或认证。
+所有位置拒绝空值、null 字符和超过 4,096 字符的字符串。`FilePath` 和 `AssetAddress` 是信任边界，模块不做沙箱或认证。
 
 创作的 `AudioClipReference` 资产在运行时不可变。运行时分配位置则创建调用方自有的引用：
 
@@ -277,7 +287,7 @@ IDisposable registration = AudioClipResolver.RegisterManagedLocationKindLoaderSc
 registration.Dispose();
 ```
 
-Lease 只移除自己的 Loader——释放旧 Lease 不影响新替换。
+Lease 只移除自己的 Loader，释放旧 Lease 不影响新替换。
 
 ### 桥接 AssetManagement
 
@@ -412,7 +422,7 @@ else
 
 ### 持久化
 
-语音偏好归应用管理。CycloneGames.Audio 不向 `PlayerPrefs`、`EditorPrefs`、`SessionState` 或隐藏文件写入语音偏好。静态语音 Locale 状态在 Unity subsystem registration 时重置。序列化的 `VoiceLocaleCode` 与显式 fallback 引用存在创作的 AudioBank 资产中，应纳入版本控制。应用拥有玩家选择的语音 Locale——通过显式、带版本的设置/存档服务保存，启动时根据已安装内容校验，准备所需语音包，然后提交给 Audio。
+语音偏好归应用管理。CycloneGames.Audio 不向 `PlayerPrefs`、`EditorPrefs`、`SessionState` 或隐藏文件写入语音偏好。静态语音 Locale 状态在 Unity subsystem registration 时重置。序列化的 `VoiceLocaleCode` 与显式 fallback 引用存在创作的 AudioBank 资产中，应纳入版本控制。应用通过显式、带版本的设置或存档服务保存玩家选择的语音 Locale，启动时根据已安装内容校验，准备所需语音包，然后提交给 Audio。
 
 ## 进阶主题
 
@@ -446,7 +456,7 @@ lease?.Dispose(); // 主线程
 | `ExternalClipRequestTimeoutSeconds` | 30 s | `UnityWebRequest` 超时 |
 | `ExternalClipIdleTTL` | 30 s | 启用保留时未用条目 TTL |
 
-通过 `AudioManager.ExternalClipMemoryBudgetBytes` 等设置。Entry 上限会被约束到内部安全 ceiling；降低上限不会使 active lease 失效。容量拒绝通过 `ExternalAudioClipCacheStats.AdmissionRejectionCount` 暴露。解码大小估算为 `采样数 × 声道数 × sizeof(float)`——不包含原生解码器或平台音频内存开销。
+通过 `AudioManager.ExternalClipMemoryBudgetBytes` 等设置。Entry 上限会被约束到内部安全 ceiling；降低上限不会使 active lease 失效。容量拒绝通过 `ExternalAudioClipCacheStats.AdmissionRejectionCount` 暴露。解码大小估算为 `采样数 × 声道数 × sizeof(float)`，不包含原生解码器或平台音频内存开销。
 
 ### Bank 名称冲突规则
 
@@ -462,13 +472,13 @@ lease?.Dispose(); // 主线程
 AudioManager.PlayEventScheduled(musicEvent, gameObject, targetDspTime);
 ```
 
-Source 遵循 Unity DSP 调度器。Snapshot 过渡从第一个 `dspTime` 达到请求时间的 `Update` 开始——Source 是 DSP 调度的，Snapshot 是帧对齐的。
+Source 遵循 Unity DSP 调度器。Snapshot 过渡从第一个 `dspTime` 达到请求时间的 `Update` 开始。Source 由 DSP 调度，Snapshot 则按帧对齐。
 
 ## 常见场景
 
 ### 随机变化的脚步声
 
-创建一个带 `RandomSelector` 节点和多个 `AudioFile` 子节点的 `AudioEvent`。从脚步系统调用 `PlayEvent`——Selector 每次选不同 Clip。
+创建一个带 `RandomSelector` 节点和多个 `AudioFile` 子节点的 `AudioEvent`。从脚步系统调用 `PlayEvent`，Selector 每次选择不同 Clip。
 
 ### 引擎 RPM 通过发射器范围参数
 
@@ -510,13 +520,13 @@ IAudioBankClipLease lease = await residencyProvider
 
 `AudioEventRouter` 对每个 trigger index 最多接纳一个活动 looping task。同一 index 且同一 trigger 对象的重复 `StartLoopingTrigger` 调用在该 loop 退出或 Router 取消 loop 前保持幂等；确实需要重叠 loop 的调用方必须使用不同 trigger index。在某个 index 替换 trigger 对象并启动时，会立即取消该槽位原有的 worker。Disable 或销毁会使完整 loop generation 失效。Trigger 数组长度改变后，下一次启动请求会使旧 generation 失效；如果没有新的启动请求，已运行的 loop 会在下一次 delay 后的 index/reference 检查中退出。迟到完成不能清除新启动的 loop。Trigger 接线通过 `AudioEventRouter.Triggers` 属性访问（序列化字段名 `triggers` 保持不变）；由于数组与序列化器共享，允许对元素进行修改。
 
-每次 delayed action execution 都会持有一个 UniTask timer/state machine，直到执行或取消。可能重复触发的系统必须自行施加 admission/rate policy，并传入有界 lifetime token；legacy detached overload 不是 zero-allocation 或防泄漏的调度原语。
+每次 delayed action execution 都会持有一个 UniTask timer/state machine，直到执行或取消。可能重复触发的系统必须自行施加 admission/rate policy，并传入有界 lifetime token。
 
 `AudioManager.GetMemoryStats()` 为治理 adapter 提供 additive 主线程 snapshot。external cache 的生命周期计数、引用总数与解码字节估算均采用增量记账，因此采样成本相对 cache 大小为 O(1)。`TrimIdleMemory(maximumItems)` 只释放零引用 external clip 与超过 initial pool 的 idle source；active playback 和 bank clip lease 会受到保护。其参数是 external cache 条目扫描与 source slot 扫描共同使用的一份 work budget，受 `MaximumIdleTrimItemsPerCall`（1,024）hard ceiling 约束，不代表保证释放的数量。
 
-有界 external cache 维护使用持久 round-robin cursor，扫描量不超过传入 work budget。自动 TTL/预算维护使用这条路径，每次最多扫描 256 个条目。内部 legacy 双参数 `EvictExpiredEntries` 调用保持源码兼容，并有意保留原行为：扫描完整 cache、对 eligible victim 做全局 score 排序；使用正数 memory budget 时，在一次驱逐恢复预算后停止。它只应作为兼容冷路径，不能用于 update loop 或治理 responder。显式三参数 overload 与 `TrimIdleMemory` 是有界路径，请求 work 会被 clamp 或校验到 1,024 条目的 ceiling 内。
+有界 external cache 维护使用持久 round-robin cursor，扫描量不超过传入 work budget。自动 TTL 与 memory budget 维护使用这条路径，每次最多扫描 256 个条目。`ExternalAudioClipHandle.EvictExpiredEntries` 要求传入最大条目数，`TrimIdleMemory` 使用相同的有界工作模型。请求的 work 会被 clamp 或校验到 1,024 条目的 ceiling 内。
 
-Runtime asmdef 无平台排除，不要求 unsafe 代码、动态代码生成或运行时反射。每个发布平台需要做目标后端验证——编解码器支持、StreamingAssets 行为、焦点/暂停过渡、池限制、延迟和内存。
+Runtime asmdef 无平台排除，不要求 unsafe 代码、动态代码生成或运行时反射。每个发布平台需要验证编解码器支持、StreamingAssets 行为、焦点/暂停过渡、池限制、延迟和内存。
 
 ## 故障排查
 
@@ -549,7 +559,7 @@ Editor 测试：
 
 手动检查：
 1. 创建 Bank，添加/移动/连接/删除/Undo/Redo 节点。确认环路被拒绝。
-2. 预览一个 Event，切换 Bank——确认前一个预览停止。
+2. 预览一个 Event，再切换 Bank，确认前一个预览停止。
 3. 播放/停止内嵌和外部 Event，包括加载中停止场景。
 4. 两种覆写策略加载重叠 Bank，校验回退行为。
 5. 对 Voice Locale Selector，验证精确主 Locale、每个有序回退、显式 fallback、无效图 fail-closed 和 no-play。

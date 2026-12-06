@@ -29,6 +29,34 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
+        private sealed class CountingSink : IAnimationClipEventSink
+        {
+            public int Total;
+
+            public void OnClipEvent(in AnimationPlaybackHandle handle, in AnimationClipEvent clipEvent)
+            {
+                Total++;
+            }
+        }
+
+        private sealed class MarkerNameSink : IAnimationClipEventSink
+        {
+            public int Original;
+            public int Late;
+
+            public void OnClipEvent(in AnimationPlaybackHandle handle, in AnimationClipEvent clipEvent)
+            {
+                if (clipEvent.FunctionName == "Original")
+                {
+                    Original++;
+                }
+                else if (clipEvent.FunctionName == "Late")
+                {
+                    Late++;
+                }
+            }
+        }
+
         private static AnimationTick Tick(long step)
         {
             return new AnimationTick(step * 0.016d, step, AnimationTimeSource.Update);
@@ -158,7 +186,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                         keys[i].InstanceId, keys[i].PlaybackChannel, keys[i].Layer, clip, 1d, 1f));
                 }
 
-                graph.Commit(Tick(1L)); // grows the array to 512 once
+                graph.Commit(Tick(1L)); // grows and retains the observed capacity
 
                 long step = 2;
                 long heapDelta = MeasureAllocationDelta(100, 2000, () =>
@@ -274,6 +302,301 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 {
                     Assert.AreEqual(1, pair.Value);
                 }
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void ClipEventQueueStats_TrackReservationAndExplicitTrim()
+        {
+            CreateActor("QueueStatsActor", out Animator animator);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+
+            try
+            {
+                AnimationRuntimeStats initial = graph.GetStats();
+                Assert.AreEqual(0, initial.ClipEventQueueCapacity);
+                Assert.AreEqual(0, initial.ClipEventQueueHighWater);
+                Assert.AreEqual(0L, initial.ClipEventBufferTrimCount);
+
+                graph.EnsureClipEventCapacity(1024);
+                Assert.AreEqual(1024, graph.GetStats().ClipEventQueueCapacity);
+
+                Assert.IsTrue(graph.TrimEventBuffers());
+                AnimationRuntimeStats trimmed = graph.GetStats();
+                Assert.AreEqual(AnimationRuntimeLimits.InitialClipEventQueueCapacity, trimmed.ClipEventQueueCapacity);
+                Assert.AreEqual(1L, trimmed.ClipEventBufferTrimCount);
+                Assert.IsFalse(graph.TrimEventBuffers(), "repeated trim at the retained capacity is a no-op");
+
+                graph.EnsureClipEventCapacity(AnimationRuntimeLimits.MaxPendingClipEventsPerCommit + 1000);
+                Assert.AreEqual(
+                    AnimationRuntimeLimits.MaxPendingClipEventsPerCommit,
+                    graph.GetStats().ClipEventQueueCapacity);
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void ClipEventQueue_4096PeakRetainsCapacityWithoutSteadyAllocation()
+        {
+            CreateActor("QueueHighWaterActor", out Animator animator);
+            AnimationClip peakClip = ClipWithMarkers(AnimationRuntimeLimits.MaxPendingClipEventsPerCommit);
+            AnimationClip steadyClip = ClipWithMarkers(64);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+            var sink = new CountingSink();
+
+            try
+            {
+                graph.SetClipEventSink(sink);
+                graph.EnsureClipEventCapacity(AnimationRuntimeLimits.MaxPendingClipEventsPerCommit);
+                Assert.IsTrue(graph.PrewarmClipEvents(peakClip));
+                Assert.IsTrue(graph.PrewarmClipEvents(steadyClip));
+
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, peakClip, 0d, 1f));
+                graph.Commit(Tick(0L));
+                graph.UpdatePlayback(new AnimationClipRequest(1, 0, 0, peakClip, 1d, 1f));
+                graph.Commit(Tick(1L));
+
+                AnimationRuntimeStats peak = graph.GetStats();
+                Assert.AreEqual(AnimationRuntimeLimits.MaxPendingClipEventsPerCommit, sink.Total);
+                Assert.AreEqual(AnimationRuntimeLimits.MaxPendingClipEventsPerCommit, peak.ClipEventQueueCapacity);
+                Assert.AreEqual(AnimationRuntimeLimits.MaxPendingClipEventsPerCommit, peak.ClipEventQueueHighWater);
+
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, steadyClip, 0d, 1f));
+                graph.Commit(Tick(2L));
+
+                long step = 3L;
+                long allocation = MeasureAllocationDeltaExact(
+                    10,
+                    5000,
+                    () =>
+                    {
+                        graph.UpdatePlayback(new AnimationClipRequest(1, 0, 0, steadyClip, 0d, 1f));
+                        graph.Commit(new AnimationTick(0d, step++, AnimationTimeSource.Update));
+                        graph.UpdatePlayback(new AnimationClipRequest(1, 0, 0, steadyClip, 1d, 1f));
+                        graph.Commit(new AnimationTick(0d, step++, AnimationTimeSource.Update));
+                    },
+                    out bool exact);
+
+                NoteEvidence(
+                    "queue-high-water",
+                    "4096 peak: capacity=" + graph.GetStats().ClipEventQueueCapacity
+                    + ", highWater=" + graph.GetStats().ClipEventQueueHighWater
+                    + ", 10000 steady commits allocation=" + FormatBytes(allocation)
+                    + ", exactCounter=" + exact);
+
+                Assert.AreEqual(AnimationRuntimeLimits.MaxPendingClipEventsPerCommit,
+                    graph.GetStats().ClipEventQueueCapacity,
+                    "draining events must not shrink a reserved queue");
+                Assert.Less(allocation, 64L * 1024L,
+                    "the retained high-water buffer must be reusable without managed allocation");
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void ClipEventQueue_OverflowIsBoundedAndObservable()
+        {
+            CreateActor("QueueOverflowActor", out Animator animator);
+            int markerCount = AnimationRuntimeLimits.MaxPendingClipEventsPerCommit + 4;
+            AnimationClip clip = ClipWithMarkers(markerCount);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+            var sink = new CountingSink();
+
+            try
+            {
+                graph.SetClipEventSink(sink);
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                graph.Commit(Tick(0L));
+                graph.UpdatePlayback(new AnimationClipRequest(1, 0, 0, clip, 1d, 1f));
+                graph.Commit(Tick(1L));
+
+                AnimationRuntimeStats stats = graph.GetStats();
+                NoteEvidence(
+                    "queue-overflow",
+                    "capacity=" + stats.ClipEventQueueCapacity + ", delivered=" + sink.Total
+                    + ", dropped=" + graph.DroppedClipEvents);
+
+                Assert.AreEqual(AnimationRuntimeLimits.MaxPendingClipEventsPerCommit, sink.Total);
+                Assert.AreEqual(4L, graph.DroppedClipEvents);
+                Assert.AreEqual(AnimationRuntimeLimits.MaxPendingClipEventsPerCommit, stats.ClipEventQueueCapacity);
+                Assert.AreEqual(AnimationRuntimeLimits.MaxPendingClipEventsPerCommit, stats.ClipEventQueueHighWater);
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void PrewarmClipEvents_UsesTheWarmedSnapshot()
+        {
+            CreateActor("PrewarmEventsActor", out Animator animator);
+            AnimationClip clip = CreateClip("PrewarmEventsClip", 1f);
+            clip.AddEvent(new AnimationEvent { time = 0.5f, functionName = "Original" });
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+            var sink = new MarkerNameSink();
+
+            try
+            {
+                Assert.IsTrue(graph.PrewarmClipEvents(clip));
+                clip.AddEvent(new AnimationEvent { time = 0.25f, functionName = "Late" });
+                graph.SetClipEventSink(sink);
+
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                graph.Commit(Tick(0L));
+                graph.UpdatePlayback(new AnimationClipRequest(1, 0, 0, clip, 1d, 1f));
+                graph.Commit(Tick(1L));
+
+                Assert.AreEqual(1, sink.Original);
+                Assert.AreEqual(0, sink.Late, "prewarmed playback must use the cached event snapshot");
+                NoteEvidence(
+                    "prewarm-events",
+                    "cached original=" + sink.Original + ", post-prewarm event delivered=" + sink.Late);
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void PrewarmClipEvents_InvalidClipDoesNotChangePlaybackState()
+        {
+            CreateActor("PrewarmInvalidEventActor", out Animator animator);
+            AnimationClip clip = CreateClip("PrewarmInvalidEventClip", 1f);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+
+            try
+            {
+                AnimationPlaybackHandle handle = graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f)).Handle;
+                graph.Commit(Tick(0L));
+
+                Assert.IsFalse(graph.PrewarmClipEvents(null));
+                Assert.IsTrue(graph.IsPlaybackAlive(handle));
+                Assert.AreEqual(1, graph.GetStats().ActivePlaybacks);
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void PrewarmPlayables_ReusesNativeNodeOnFirstPlayback()
+        {
+            CreateActor("PrewarmPlayableActor", out Animator animator);
+            AnimationClip clip = CreateClip("PrewarmPlayableClip", 1f);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+
+            try
+            {
+                int playablesBefore = graph.PlayableCount;
+                int prepared = graph.PrewarmPlayables(clip, 0, 1);
+                int playablesAfter = graph.PlayableCount;
+                long recreatedBefore = graph.GetStats().RecreatedPlayables;
+
+                Assert.AreEqual(1, prepared);
+                Assert.Greater(playablesAfter, playablesBefore);
+                Assert.AreEqual(0, graph.GetStats().ActivePlaybacks);
+
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                graph.Commit(Tick(0L));
+
+                Assert.AreEqual(playablesAfter, graph.PlayableCount);
+                Assert.AreEqual(recreatedBefore, graph.GetStats().RecreatedPlayables,
+                    "the first playback should reuse the warmed native Playable");
+                Assert.GreaterOrEqual(graph.GetStats().ReusedPlayables, 1L);
+                NoteEvidence(
+                    "prewarm-playable",
+                    "prepared=" + prepared + ", playables=" + graph.PlayableCount
+                    + ", recreated delta=" + (graph.GetStats().RecreatedPlayables - recreatedBefore)
+                    + ", reused=" + graph.GetStats().ReusedPlayables);
+
+                Assert.AreEqual(0, graph.PrewarmPlayables(null, 0, 1));
+                Assert.AreEqual(0, graph.PrewarmPlayables(clip, -1, 1));
+                Assert.AreEqual(0, graph.PrewarmPlayables(clip, 0, 0));
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void ClearCachedPlayables_ReleasesStopAllCacheAndAllowsReplay()
+        {
+            CreateActor("ClearCacheActor", out Animator animator);
+            AnimationClip clip = CreateClip("ClearCacheClip", 1f);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+
+            try
+            {
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                graph.Commit(Tick(0L));
+                int playableCount = graph.PlayableCount;
+
+                graph.StopAll();
+                Assert.AreEqual(playableCount, graph.PlayableCount,
+                    "StopAll retains native clip cache by design");
+
+                int cleared = graph.ClearCachedPlayables();
+                Assert.Greater(cleared, 0);
+                Assert.AreEqual(playableCount - cleared, graph.PlayableCount);
+                Assert.AreEqual(0, graph.ClearCachedPlayables());
+
+                long recreatedBefore = graph.GetStats().RecreatedPlayables;
+                Assert.IsTrue(graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f)).Succeeded);
+                graph.Commit(Tick(1L));
+                Assert.Greater(graph.GetStats().RecreatedPlayables, recreatedBefore,
+                    "playback after cache clear recreates the native clip node");
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void ClearCachedPlayables_PreservesActivePlayback()
+        {
+            CreateActor("ClearCacheActiveActor", out Animator animator);
+            AnimationClip firstClip = CreateClip("ClearCacheFirst", 1f);
+            AnimationClip secondClip = CreateClip("ClearCacheSecond", 2f);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+            var snapshots = new AnimationPlaybackSnapshot[1];
+
+            try
+            {
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, firstClip, 0d, 1f));
+                graph.Commit(Tick(0L));
+                AnimationPlaybackHandle live = graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, secondClip, 0d, 1f)).Handle;
+                graph.Commit(Tick(1L));
+
+                int before = graph.PlayableCount;
+                int cleared = graph.ClearCachedPlayables();
+
+                Assert.Greater(cleared, 0);
+                Assert.AreEqual(before - cleared, graph.PlayableCount);
+                Assert.IsTrue(graph.IsPlaybackAlive(live));
+                Assert.AreEqual(1, graph.GetStats().ActivePlaybacks);
+                Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, snapshots));
+                Assert.AreEqual(2f, snapshots[0].Length, 1e-3f);
+
+                graph.Commit(Tick(2L));
+                Assert.IsTrue(graph.IsPlaybackAlive(live));
             }
             finally
             {

@@ -8,7 +8,7 @@ using UnityEngine;
 namespace CycloneGames.AnimationRuntime.Tests.Evidence
 {
     /// <summary>
-    /// Measurement-only suite for the performance/data-layout audit. It asserts only loose guards; the numbers
+    /// Measurement-only suite for performance and data layout. It asserts only loose guards; the numbers
     /// are published to the evidence file so an optimisation decision can be based on them.
     /// </summary>
     public sealed class EvidencePerformanceDeepTests : EvidenceTestBase
@@ -113,7 +113,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void D1_StructFootprint()
+        public void StructFootprint()
         {
             bool unsafeUsed;
             int handle = UnsafeSizeOf(typeof(AnimationPlaybackHandle), out unsafeUsed);
@@ -134,7 +134,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             int playback = AnimationRuntimeGraph.PlaybackStructSize;
             int perSlot = playback + clock + transition + 4 + 16 + 8; // playback, clock, transition, generation, cached playable, cached clip
             NoteEvidence(
-                "D1",
+                "struct-footprint",
                 "sizes: handle=" + handle + " tick=" + tick + " request=" + request + " fade=" + fade
                 + " exit=" + exit + " clipEvent=" + clipEvent + " transitionEvent=" + transitionEvent
                 + " playback=" + playback + " clock=" + clock + " transition=" + transition
@@ -147,34 +147,36 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void D2_CommitCost_ExternalScaling()
+        public void CommitCost_ExternalScaling()
         {
-            AnimationClip clip = CreateClip("D2Clip", 10f);
+            AnimationClip clip = CreateClip("ExternalCommitClip", 10f);
             double one = MeasureCommitCost(1, 1, 1, clip, AnimationTimePolicy.External);
             double four = MeasureCommitCost(2, 2, 4, clip, AnimationTimePolicy.External);
             double full = MeasureCommitCost(8, 8, 64, clip, AnimationTimePolicy.External);
 
-            NoteEvidence("D2", "external commit us/frame: 1 playback=" + one.ToString("0.000")
+            NoteEvidence("external-commit-scaling", "external commit us/frame: 1 playback=" + one.ToString("0.000")
                 + ", 4 playbacks=" + four.ToString("0.000") + ", 64 playbacks=" + full.ToString("0.000"));
             Assert.Less(full, 500.0);
         }
 
         [Test]
-        public void D3_CommitCost_TickDriven()
+        public void CommitCost_TickDriven()
         {
-            AnimationClip clip = CreateClip("D3Clip", 10f);
+            AnimationClip clip = CreateClip("TimePolicyCommitClip", 10f);
             double external = MeasureCommitCost(8, 8, 64, clip, AnimationTimePolicy.External);
             double tickDriven = MeasureCommitCost(8, 8, 64, clip, AnimationTimePolicy.TickDriven);
 
-            NoteEvidence("D3", "64 playbacks us/frame: external=" + external.ToString("0.000")
+            NoteEvidence(
+                "time-policy-commit-cost",
+                "64 playbacks us/frame: external=" + external.ToString("0.000")
                 + ", tickDriven=" + tickDriven.ToString("0.000"));
             Assert.Less(tickDriven, 600.0);
         }
 
         [Test]
-        public void D4_EventDispatchOverhead()
+        public void EventDispatchOverhead()
         {
-            AnimationClip none = CreateClip("D4None", 10f);
+            AnimationClip none = CreateClip("EventDispatchNone", 10f);
             AnimationClip one = CreateEventClip(1);
             AnimationClip eight = CreateEventClip(8);
 
@@ -182,16 +184,18 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             double oneUs = MeasureCommitCost(8, 8, 64, one, AnimationTimePolicy.TickDriven, new CountingSink());
             double eightUs = MeasureCommitCost(8, 8, 64, eight, AnimationTimePolicy.TickDriven, new CountingSink());
 
-            NoteEvidence("D4", "64 playbacks tick-driven us/frame: no events=" + noneUs.ToString("0.000")
+            NoteEvidence(
+                "event-dispatch-overhead",
+                "64 playbacks tick-driven us/frame: no events=" + noneUs.ToString("0.000")
                 + ", 1 event/loop=" + oneUs.ToString("0.000")
                 + ", 8 events/loop=" + eightUs.ToString("0.000"));
             Assert.Less(eightUs, 800.0);
         }
 
         [Test]
-        public void D5_FadeAndExitOverhead()
+        public void FadeAndExitOverhead()
         {
-            AnimationClip clip = CreateClip("D5Clip", 10f);
+            AnimationClip clip = CreateClip("FadeExitClip", 10f);
             double baseline = MeasureCommitCost(8, 8, 64, clip, AnimationTimePolicy.External);
             double fading = MeasureCommitCost(8, 8, 64, clip, AnimationTimePolicy.External, null, graph =>
             {
@@ -216,16 +220,18 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }
             });
 
-            NoteEvidence("D5", "64 playbacks us/frame: baseline=" + baseline.ToString("0.000")
+            NoteEvidence(
+                "fade-exit-overhead",
+                "64 playbacks us/frame: baseline=" + baseline.ToString("0.000")
                 + ", all fading=" + fading.ToString("0.000") + ", exit armed=" + exitArmed.ToString("0.000"));
             Assert.Less(fading, 1500.0);
         }
 
         [Test]
-        public void D6_UpdatePlaybackCost()
+        public void UpdatePlaybackCost()
         {
-            AnimationClip clip = CreateClip("D6Clip", 10f);
-            CreateActor("D6Actor", out Animator animator);
+            AnimationClip clip = CreateClip("UpdatePlaybackClip", 10f);
+            CreateActor("UpdatePlaybackActor", out Animator animator);
             var descriptors = new AnimationLayerDescriptor[8];
             for (int i = 0; i < 8; i++)
             {
@@ -258,7 +264,9 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
             try
             {
-                NoteEvidence("D6", "64 UpdatePlayback + 1 Commit: " + us.ToString("0.000") + " us/frame");
+                NoteEvidence(
+                    "update-playback-cost",
+                    "64 UpdatePlayback + 1 Commit: " + us.ToString("0.000") + " us/frame");
                 Assert.Less(us, 500.0);
             }
             finally
@@ -268,11 +276,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void D7_CombinedAllocation()
+        public void CombinedAllocation()
         {
             AnimationClip clip = CreateEventClip(4);
             var sink = new CountingSink();
-            CreateActor("D7Actor", out Animator animator);
+            CreateActor("CombinedAllocationActor", out Animator animator);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
             graph.SetClipEventSink(sink);
 
@@ -292,7 +300,9 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
             try
             {
-                NoteEvidence("D7", "50000 commits with fade+exit+events: heap delta " + FormatBytes(heapDelta));
+                NoteEvidence(
+                    "combined-allocation",
+                    "50000 commits with fade+exit+events: heap delta " + FormatBytes(heapDelta));
                 Assert.Less(heapDelta, 128L * 1024L);
             }
             finally
@@ -302,11 +312,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void D8_LayerSourceSwitchCost()
+        public void LayerSourceSwitchCost()
         {
-            AnimationClip a = CreateClip("D8A", 1f);
-            AnimationClip b = CreateClip("D8B", 1f);
-            CreateActor("D8Actor", out Animator animator);
+            AnimationClip a = CreateClip("LayerSourceSwitchA", 1f);
+            AnimationClip b = CreateClip("LayerSourceSwitchB", 1f);
+            CreateActor("LayerSourceSwitchActor", out Animator animator);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
             LinearBlendNode node = LinearBlendNode.Create(graph.PlayableGraph, new[] { a, b }, new[] { 0f, 1f });
 
@@ -318,7 +328,9 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                     graph.ClearLayerSource(0);
                 });
 
-                NoteEvidence("D8", "SetLayerSource+Clear: " + us.ToString("0.000") + " us/cycle");
+                NoteEvidence(
+                    "layer-source-switch-cost",
+                    "SetLayerSource+Clear: " + us.ToString("0.000") + " us/cycle");
                 Assert.Less(us, 100.0);
             }
             finally

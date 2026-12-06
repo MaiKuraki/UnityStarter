@@ -81,7 +81,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
             Gamepad device = UIS.AddDevice<Gamepad>("ProjectionPad" + (++_deviceSerial));
             _devices.Add(device);
             InputUser user = InputUser.PerformPairingWithDevice(device);
-            var player = new InputPlayer(0, user, slot, device);
+            var player = new InputPlayer(0, user, slot, InputConfigurationLimits.Default, device);
             _players.Add(player);
 
             contexts = new InputContext[contextCount];

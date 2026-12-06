@@ -8,7 +8,7 @@ using VitalRouter;
 using Cysharp.Threading.Tasks;
 using CycloneGames.Logging;
 using CycloneGames.RPGFoundation.Interaction.Core;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.RPGFoundation.Interaction.Runtime
 {

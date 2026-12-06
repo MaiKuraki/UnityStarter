@@ -8,7 +8,7 @@ namespace CycloneGames.Spatial.Tests.Editor
 {
     /// <summary>
     /// Evidence tests rather than behaviour tests: they assert properties that a reviewer would otherwise have to take
-    /// on faith — dependency surface, static state, combinatorial query coverage, and long-run stability.
+    /// on faith: dependency surface, static state, combinatorial query coverage, and long-run stability.
     /// </summary>
     public sealed class SpatialEvidenceTests
     {
@@ -337,7 +337,7 @@ namespace CycloneGames.Spatial.Tests.Editor
             var sequence = 0;
             int peakCount = 0;
 
-            // Phase 1: reach the working set. Growth here is capacity, not a leak.
+            // Capacity growth while filling the working set is expected.
             for (int round = 0; round < RampRounds; round++)
             {
                 for (int i = 0; i < InsertsPerRound; i++)
@@ -359,7 +359,7 @@ namespace CycloneGames.Spatial.Tests.Editor
             int baselineSlots = grid.Capacity;
             int baselineBuckets = grid.BucketCapacity;
 
-            // Phase 2: one insert for one remove. Any growth from here is a leak.
+            // Steady-state growth after one insert per remove indicates a leak.
             for (int round = 0; round < SteadyRounds; round++)
             {
                 for (int i = 0; i < InsertsPerRound; i++)

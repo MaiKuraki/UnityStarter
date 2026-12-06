@@ -1,14 +1,8 @@
-// Package-local copy of the Unity compatibility shims. The instance id is 32-bit on 2022 LTS and an
-// EntityId from 6.6 onward, and scene queries gain sort-free overloads on the same boundary. A package
-// carries this file so that no cross-package assembly reference is introduced;
-// it only contains the shims that package actually uses (runtime packages must not ship scene-wide
-// queries, which the CG0011 analyzer rejects). CompatShimConsistencyTests fails when the version
-// boundaries drift between copies. An assembly that has InternalsVisibleTo into another assembly
-// carrying this shim must use inline version branches instead of a second copy (duplicate internal
-// types collide as CS0436).
+// Package-local Unity object identity and query adapter. Unity 6.6 exposes EntityId and sort-free
+// scene query overloads; earlier editors use the signed 32-bit instance ID and explicit sort mode.
 using UnityEngine;
 
-namespace CycloneGames.Compat
+namespace CycloneGames.UnityObjectIdentity
 {
     /// <summary>
     /// Maps a Unity object to a 64-bit identity token for dictionaries, comparisons and contracts that

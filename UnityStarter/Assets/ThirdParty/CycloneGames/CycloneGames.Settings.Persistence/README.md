@@ -2,178 +2,98 @@
 
 [English | 简体中文](README.SCH.md)
 
-`CycloneGames.Settings.Persistence` connects validated settings state to one persistence store. `PersistentSettings<T>` loads a record, validates the decoded value, and commits it through a revision check. Saving writes an isolated state snapshot. The integration owns neither dependency.
+`CycloneGames.Settings.Persistence` connects `SettingsState<T>` to one `PersistenceStore<T>`. It loads a record, validates the decoded value, commits it through a revision check, and saves an isolated state snapshot.
 
-## Contents
+## Features
 
-- [Overview](#overview)
-- [Assembly](#assembly)
-- [Getting started](#getting-started)
-- [Load workflow](#load-workflow)
-- [Public API](#public-api)
-- [Concurrency and cancellation](#concurrency-and-cancellation)
-- [Diagnostics](#diagnostics)
-- [Tests](#tests)
-- [Troubleshooting](#troubleshooting)
+- Startup load into validated settings state.
+- Revision-conflict protection during asynchronous reads.
+- Schema validation before commit.
+- Isolated snapshots for save operations.
+- One active load, save, or delete per `PersistentSettings<T>` instance.
+- Explicit persistence, state-commit, cancellation, and observer-warning results.
+- Owner-local operation and record-size counters.
 
-## Overview
+## Installation and dependencies
 
-`PersistentSettings<T>` takes two dependencies:
+| Item | Value |
+| --- | --- |
+| Package | `com.cyclone-games.settings.persistence` `1.0.0` |
+| Unity | `2022.3` |
+| Runtime dependencies | Settings `1.0.0`, Persistence `1.0.0` |
+| Assembly | `CycloneGames.Settings.Persistence` |
 
-- `SettingsState<T>` holds the authoritative in-memory value.
-- `PersistenceStore<T>` reads and writes one bounded record.
+The application still selects the codec, storage provider, and settings schema.
 
-The caller constructs and retains all three objects. A record written by another format token is rejected by the store with `RecordFormatMismatch`.
+## Quick start
 
-## Assembly
-
-| Assembly | References | `autoReferenced` | `noEngineReferences` |
-| --- | --- | --- | --- |
-| `CycloneGames.Settings.Persistence` | `CycloneGames.Settings.Core`, `CycloneGames.Persistence.Core` | `false` | `true` |
-| `CycloneGames.Settings.Persistence.Tests.Core` | integration, Settings.Core, Persistence.Core | `false` | `true` |
-
-Settings Core never references Persistence, and Persistence Core never references Settings. Codec and storage provider types do not appear in this integration's public API.
-
-```mermaid
-flowchart LR
-    App["Application composition root"] --> Bridge["Settings.Persistence"]
-    Bridge --> State["Settings.Core"]
-    Bridge --> Store["Persistence.Core"]
-    Store --> Providers["Selected codec and storage providers"]
-    App --> Providers
-```
-
-## Getting started
-
-### Step 1: compose the dependencies
+Runtime composition context. `ProductSettings` and `ProductSettingsSchema` are product-owned implementations of the Settings contracts:
 
 ```csharp
-var schema = new GameSettingsSchema();
-var state = new SettingsState<GameSettings>(schema);
+var schema = new ProductSettingsSchema();
+var state = new SettingsState<ProductSettings>(schema);
 
-IPersistenceCodec<GameSettings> codec =
-    new VYamlPersistenceCodec<GameSettings>(GeneratedResolver.Instance);
+IPersistenceCodec<ProductSettings> codec =
+    new VYamlPersistenceCodec<ProductSettings>(GeneratedResolver.Instance);
 
 IPersistenceStorage storage =
-    UnityPersistentStorage.Create("Settings/game-settings.cgp");
+    UnityPersistentStorage.Create("Settings/product.cgp");
 
-var store = new PersistenceStore<GameSettings>(
+var store = new PersistenceStore<ProductSettings>(
     storage,
-    new PersistenceProfile<GameSettings>(codec));
+    new PersistenceProfile<ProductSettings>(codec));
 
-var settings = new PersistentSettings<GameSettings>(state, store);
+var settings = new PersistentSettings<ProductSettings>(state, store);
 ```
 
-Retain `state` for updates and snapshots, and `settings` for storage operations. The VYaml resolver must explicitly support the settings model for IL2CPP; this integration performs no resolver discovery.
+The integration owns neither `state` nor `store`. Retain both in the application composition root.
 
-### Step 2: load at startup
+## Core concepts
 
-```csharp
-PersistentSettingsLoadResult load = await settings.LoadAsync(ct);
+`PersistentSettings<T>` captures `SettingsState<T>.Revision` before reading. The record is committed only if the revision is unchanged and schema validation succeeds. A newer in-memory state wins over a stale loaded record.
 
-if (load.IsMissing)
-{
-    // State already holds validated defaults. Write them explicitly.
-    await settings.SaveAsync(ct);
-}
-else if (!load.Completed)
-{
-    ReportLoadFailure(
-        load.Error,
-        load.PersistenceError,
-        load.StateError,
-        load.Message,
-        load.Exception);
-}
-```
+Observer failures occur after commit. They are returned as warnings and do not roll back the authoritative settings state.
 
-### Step 3: save after a user-triggered change
+## First workflow
+
+Load at startup and save after a user-triggered change:
 
 ```csharp
+PersistentSettingsLoadResult loaded = await settings.LoadAsync(cancellationToken);
+
+if (loaded.IsMissing)
+{
+    await settings.SaveAsync(cancellationToken);
+}
+
 SettingsUpdateResult update = state.Update(
-    (ref GameSettings candidate) => candidate.Language = selectedLanguage);
+    (ref ProductSettings candidate) => candidate.Language = selectedLanguage);
 
 if (update.Succeeded)
 {
-    PersistenceOperationResult saved = await settings.SaveAsync(ct);
+    PersistenceOperationResult saved =
+        await settings.SaveAsync(cancellationToken);
 }
 ```
 
-## Load workflow
-
-```mermaid
-flowchart TD
-    Revision["Capture SettingsState.Revision"] --> Read["PersistenceStore.LoadAsync"]
-    Read --> Missing{"Record missing?"}
-    Missing -->|yes| Miss["Missing result; state unchanged"]
-    Missing -->|no| Failed{"Load failed or cancelled?"}
-    Failed -->|yes| PersistFail["Persistence failure with original error code"]
-    Failed -->|no| Compare["TryApplyLoaded with expected revision"]
-    Compare --> Conflict{"Revision unchanged?"}
-    Conflict -->|no| Stale["StateCommitFailed; newer state stays authoritative"]
-    Conflict -->|yes| Validate["Schema validation and clone"]
-    Validate --> Valid{"Validation passed?"}
-    Valid -->|no| Invalid["StateCommitFailed; state unchanged"]
-    Valid -->|yes| Commit["Commit and notify observers"]
-```
-
-| Status | State effect | Notes |
-| --- | --- | --- |
-| `Missing` | No change | Validated defaults remain in state |
-| `Loaded` | Validated clone committed | Observers run after commit |
-| Persistence failure or cancellation | No change | Original `PersistenceErrorCode` is preserved |
-| Validation failure | No change | `StateError` reports `ValidationFailed` |
-| State changed while load was pending | No change | `StateCommitFailed` with `RevisionConflict` |
-
-Observer failures are returned as `ObserverFailureCount` and `FirstObserverException` on a successful loaded result. They do not become persistence failures and do not roll back the commit.
-
-## Public API
-
-| Member | Description |
-| --- | --- |
-| `PersistentSettings(SettingsState<T>, PersistenceStore<T>)` | Null arguments throw `ArgumentNullException`. |
-| `LoadAsync(CancellationToken = default)` | Reads, validates, and commits through a revision check. |
-| `SaveAsync(CancellationToken = default)` | Captures an isolated snapshot and writes one record. |
-| `DeleteStoredValueAsync(CancellationToken = default)` | Deletes the stored record only; in-memory state is unchanged. |
-| `GetMemorySnapshot()` | Owner-local operation counters and the underlying store's limits. |
-
-| Result member | Meaning |
-| --- | --- |
-| `Status` | `Uninitialized`, `Failed`, `Missing`, `Loaded` |
-| `Completed` | True for `Missing` and `Loaded` |
-| `IsLoaded`, `IsMissing` | Status shortcuts |
-| `Error` | `None`, `PersistenceFailed`, `StateCommitFailed` |
-| `PersistenceError` | Original `PersistenceErrorCode` from the store |
-| `StateError` | Original `SettingsUpdateError` from the state commit |
-| `Message`, `Exception` | Diagnostics from the failing stage |
-| `ObserverFailureCount`, `FirstObserverException`, `HasObserverWarnings` | Post-commit observer diagnostics |
-
-A default result struct is `Uninitialized` with an empty `Message`.
+Do not reset runtime state when `DeleteStoredValueAsync` removes the stored record.
 
 ## Concurrency and cancellation
 
-One `PersistentSettings<T>` instance permits one active load, save, or delete. Overlap throws `InvalidOperationException` synchronously; operations are not queued. `SettingsState<T>` and `PersistenceStore<T>` keep their own guards, so a shared instance is still protected by its own overlap policy.
+- An overlapping operation throws `InvalidOperationException` synchronously.
+- Cancellation before commit leaves state unchanged.
+- A completed state commit is not reclassified as cancelled.
+- Continuations may run on a worker thread. A Unity observer must dispatch its value to the main thread.
 
-Cancellation is checked before the load, before the state compare-and-commit, and before a save snapshots the state. Cancellation before commit leaves state unchanged. A completed state commit is never reclassified as cancelled.
+## Validation
 
-The integration uses `Task` and `CancellationToken`; internal awaits use `ConfigureAwait(false)`. State commit and loaded-state notification may run on a worker continuation. An observer that touches Unity APIs must enqueue its snapshot to a main-thread dispatcher.
+`CycloneGames.Settings.Persistence.Tests.Core` is the EditMode assembly.
 
-## Diagnostics
+```powershell
+& '.scratch/cyclonegames-quality-review/scripts/run-unity-tests.ps1' -Platform EditMode -AssemblyName 'CycloneGames.Settings.Persistence.Tests.Core' -WaveDirectory '.scratch/cyclonegames-quality-review/validation/wave-02/settings-persistence-editmode'
+```
 
-`GetMemorySnapshot()` returns a `PersistentSettingsMemorySnapshot` with `IsOperationActive`, `StateRevision`, `PersistenceOperationActive`, configured payload and record limits, monotonic load/save/delete counts, overlap rejections, and last/peak record bytes. The snapshot reads counters only; it does not clone or inspect the settings value and does not expose storage content.
+## Deep references
 
-## Tests
-
-`CycloneGames.Settings.Persistence.Tests.Core` is an EditMode assembly gated by `UNITY_INCLUDE_TESTS`. `PersistentSettingsTests.cs` uses an in-memory storage and a test codec. It covers missing and loaded results, corrupted and unknown-format records, validation failure, revision conflicts, observer warnings, explicit save and delete, pre-cancelled operations, overlap rejection, and memory snapshots.
-
-## Troubleshooting
-
-| Symptom | Cause | Action |
-| --- | --- | --- |
-| Load returns `Missing` | The location has no record | State already holds validated defaults; save explicitly if needed. |
-| Load returns `RecordFormatMismatch` | The record was written by another format token | Bind the codec that wrote it, or write the record again with the current profile. |
-| Load returns `IntegrityCheckFailed` | The record was edited or damaged | Restore from a known-good copy; do not bypass the checksum. |
-| Load returns `StateCommitFailed` with `ValidationFailed` | The decoded value violates the schema | Inspect the record and the schema; state remains unchanged. |
-| Load returns `RevisionConflict` | Another commit won during the async read | Keep the newer state. |
-| Overlap throws | Two lifecycle operations on one integration instance | Serialize calls in the composition owner. |
-| Observer warning appears | A registered observer threw a recoverable exception | Fix the observer independently; the commit is already authoritative. |
+- [Integration reference](Documentation~/IntegrationReference.md)
+- [完整中文 Integration 参考](Documentation~/IntegrationReference.SCH.md)

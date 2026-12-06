@@ -10,8 +10,7 @@ namespace CycloneGames.Utility.Runtime
         private const int MaxDecimalPlaces = 5;
         private const double MaxDurationSecondsExclusive = 9223372036854775808d;
 
-        // These labels intentionally preserve the existing public output contract (base-1024 values
-        // with legacy KB/MB labels). A future unit-label correction requires an explicit migration.
+        // The public output format uses base-1024 values with established KB/MB labels.
         private static readonly string[] SizeSuffixes = { "B", "KB", "MB", "GB", "TB" };
         private static readonly string[] NumberSuffixes = { "", "K", "M", "B", "T" };
         private static readonly string[] DecimalFormats = { "F0", "F1", "F2", "F3", "F4", "F5" };
@@ -191,7 +190,7 @@ namespace CycloneGames.Utility.Runtime
         }
 
         /// <summary>
-        /// Formats finite seconds as an invariant duration. Negative values are clamped to zero for compatibility.
+        /// Formats finite seconds as an invariant duration. Negative values are clamped to zero.
         /// </summary>
         public static string FormatDuration(double totalSeconds, bool showMilliseconds = false)
         {

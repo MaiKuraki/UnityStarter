@@ -41,7 +41,7 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor
                 if (s_evidenceDirectory != null) return s_evidenceDirectory;
 
                 string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
-                string directory = Path.Combine(projectRoot, "deliverables", "review", "evidence", "interaction");
+                string directory = Path.Combine(projectRoot, "deliverables", "evidence", "interaction");
                 Directory.CreateDirectory(directory);
                 s_evidenceDirectory = directory;
                 return directory;

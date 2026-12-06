@@ -30,10 +30,7 @@ namespace CycloneGames.AtlasPipeline.Tests
                 excludedFolderPaths: excludedFolderPaths,
                 excludedNameKeywords: excludedNameKeywords);
         }
-
-        // ----------------------------------------------------------------
         // EffectiveFilterMode: PixelArt implies Point for the atlas
-        // ----------------------------------------------------------------
 
         /// <summary>
         /// The atlas texture is what renders at runtime — a source set to Point means nothing once
@@ -88,10 +85,7 @@ namespace CycloneGames.AtlasPipeline.Tests
 
             Assert.AreEqual(FilterMode.Point, rule.EffectiveFilterMode);
         }
-
-        // ----------------------------------------------------------------
         // MatchesPath prefix boundaries
-        // ----------------------------------------------------------------
 
         [TestCase("Assets/UI/a.png", ExpectedResult = true)]
         [TestCase("Assets/UI", ExpectedResult = true, Description = "The folder path itself")]
@@ -114,10 +108,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.IsFalse(CreateRule("").MatchesPath("Assets/UI/a.png"));
             Assert.IsFalse(CreateRule(null).MatchesPath("Assets/UI/a.png"));
         }
-
-        // ----------------------------------------------------------------
         // Keyword semantics
-        // ----------------------------------------------------------------
 
         [Test]
         public void MatchesPath_NoKeywordsMatchesEverythingUnderFolder()
@@ -141,9 +132,7 @@ namespace CycloneGames.AtlasPipeline.Tests
         [Test]
         public void MatchesPath_KeywordIsSubstringAnywhere()
         {
-            // Locks the current behavior: IndexOf full-path substring matching over-matches — the
-            // keyword "icon" hits "fantastic_iconic_x.png". Whether to tighten this to per-segment
-            // matching is a pending decision; this test goes red before that changes.
+            // Keywords match anywhere in the full path, not only at segment boundaries.
             AtlasImportRule rule = CreateRule(
                 "Assets/UI",
                 pathKeywords: new[] { "icon" });
@@ -161,11 +150,6 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.IsFalse(rule.MatchesPath("Assets/UI/a.png"),
                 "All-blank keywords should not be treated as a hit");
         }
-
-        // ----------------------------------------------------------------
-        // IsPathExcluded
-        // ----------------------------------------------------------------
-
         [Test]
         public void IsPathExcluded_FolderExclusion()
         {
@@ -203,9 +187,7 @@ namespace CycloneGames.AtlasPipeline.Tests
         }
 
         /// <summary>
-        /// The boundary the allocation-free rewrite must preserve. The old form built
-        /// <c>excludedFolder + "/"</c> and used StartsWith, which also had to be checked against the
-        /// equality case separately; this pins the segment-boundary behaviour that replaces it.
+        /// Folder exclusions match the folder or a complete child-path segment.
         /// </summary>
         [TestCase("Assets/UI/Raw/a.png", ExpectedResult = true)]
         [TestCase("Assets/UI/Raw", ExpectedResult = true, Description = "The folder itself")]
@@ -219,15 +201,8 @@ namespace CycloneGames.AtlasPipeline.Tests
                 "Assets/UI",
                 excludedFolderPaths: new[] { "Assets/UI/Raw" }).IsPathExcluded(assetPath);
         }
-
-        // ----------------------------------------------------------------
-        // OwnsPath
-        // ----------------------------------------------------------------
-
         /// <summary>
-        /// OwnsPath is the combined predicate every pipeline call site wants. It exists because the
-        /// callers used to run the folder and keyword match twice per asset per rule — once directly
-        /// and once inside the exclusion check's own guard.
+        /// <see cref="AtlasImportRule.OwnsPath"/> combines path matching and exclusion.
         /// </summary>
         [Test]
         public void OwnsPath_CombinesMatchAndExclusion()
@@ -269,9 +244,7 @@ namespace CycloneGames.AtlasPipeline.Tests
         }
 
         /// <summary>
-        /// Regression guard for the measured cost: the exclusion check used to concatenate
-        /// <c>excludedFolder + "/"</c> per asset per rule per entry, which accounted for the entire
-        /// 152 bytes-per-asset allocation on a full rescan. Matching must now allocate nothing.
+        /// Path matching must not allocate per asset.
         /// </summary>
         [Test]
         public void OwnsPath_AllocatesNothingPerAsset()
@@ -315,10 +288,7 @@ namespace CycloneGames.AtlasPipeline.Tests
                 $"rule matching allocated {allocated} bytes over 8192 assets "
                 + $"({allocated / 8192.0} per asset)");
         }
-
-        // ----------------------------------------------------------------
         // Normalization
-        // ----------------------------------------------------------------
 
         [TestCase("Assets\\UI\\", ExpectedResult = "Assets/UI")]
         [TestCase(" Assets/UI ", ExpectedResult = "Assets/UI")]
@@ -340,10 +310,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.AreSame(first, second,
                 "Memoized: stable input should return the same instance (zero allocation)");
         }
-
-        // ----------------------------------------------------------------
         // Rotation and creation
-        // ----------------------------------------------------------------
 
         [Test]
         public void ResolveAtlasRotation_ThreeModes()

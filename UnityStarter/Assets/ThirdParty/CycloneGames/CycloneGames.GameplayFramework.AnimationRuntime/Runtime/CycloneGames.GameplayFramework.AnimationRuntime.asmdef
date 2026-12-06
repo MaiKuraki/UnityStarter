@@ -1,0 +1,20 @@
+{
+    "name": "CycloneGames.GameplayFramework.AnimationRuntime",
+    "rootNamespace": "CycloneGames.GameplayFramework.AnimationRuntime",
+    "references": [
+        "CycloneGames.AnimationRuntime",
+        "CycloneGames.AnimationRuntime.Core",
+        "CycloneGames.GameplayFramework.Core",
+        "CycloneGames.GameplayFramework.Runtime",
+        "CycloneGames.Logging.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

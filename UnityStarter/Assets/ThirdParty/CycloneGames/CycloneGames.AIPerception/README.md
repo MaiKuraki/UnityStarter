@@ -1,17 +1,19 @@
 # CycloneGames.AIPerception
 
-Perception for Unity agents: register what can be noticed, evaluate it for many observers at once in Burst jobs, and read the result without allocating.
+Perception for Unity agents: register targets once, evaluate them for many observers in Burst jobs, and reuse preallocated result storage.
 
-- [What it is for](#what-it-is-for)
-- [What it provides](#what-it-provides)
+- [Features](#what-it-provides)
+- [Installation and dependencies](#installation)
 - [Why this design](#why-this-design)
-- [How it works](#how-it-works)
+- [Core concepts](#how-it-works)
 - [Getting started](#getting-started)
+- [First workflow](#first-workflow)
 - [Tutorials](#tutorials)
 - [Parameters and their cost](#parameters)
-- [Performance and memory](#performance)
+- [Performance and capacity](#performance)
 - [Debugging](#debugging)
 - [API reference](#api)
+- [Validation](#validation)
 
 ## <a id="what-it-is-for"></a>What it is for
 
@@ -23,9 +25,9 @@ Three questions, answered without touching your gameplay code:
 | What did it just notice, and when? | results with distance, position, timestamp and memory flag |
 | What did it get hit by? | one-shot stimuli delivered to every interested listener once |
 
-It does not model stealth modifiers, threat scoring, cover, or behaviour selection. Those consume perception; keeping them outside is what lets the data model stay small.
+It does not model stealth modifiers, threat scoring, cover, or behaviour selection. Those systems consume perception and remain in gameplay code.
 
-## <a id="what-it-provides"></a>What it provides
+## <a id="what-it-provides"></a>Features
 
 - Sight, hearing, proximity and damage sensors, all evaluating the same registered target set.
 - Results ordered by distance, with position, timestamp and an `IsFromMemory` flag.
@@ -36,6 +38,16 @@ It does not model stealth modifiers, threat scoring, cover, or behaviour selecti
 - A manual clock, so perception can run on a server tick instead of `Update`.
 
 It does not provide pathfinding, threat scoring, cover selection or behaviour decisions. Those read perception and live in gameplay code.
+
+## <a id="installation"></a>Installation and dependencies
+
+Install `com.cyclone-games.ai-perception` in a Unity `2022.3` project. The package depends on `com.cyclone-games.logging`, `com.unity.burst`, `com.unity.collections`, and `com.unity.mathematics`.
+
+| Assembly | Context | Boundary |
+| --- | --- | --- |
+| `CycloneGames.AIPerception` | Runtime and Editor | Unity runtime sensors, manager components, jobs, and diagnostics |
+| `CycloneGames.AIPerception.Editor` | Editor only | Inspectors, Scene gizmos, and the team-matrix window |
+| `CycloneGames.AIPerception.Tests.Editor` | Test Runner | Runtime contracts and evidence tests |
 
 ## <a id="why-this-design"></a>Why this design
 
@@ -49,7 +61,7 @@ Perception can be built in several ways. The choice starts to matter once agent 
 
 This package takes the third path. Registration is explicit, the snapshot is read-only while jobs run, and results commit once per frame. That is what makes the cost predictable and the output repeatable for a given snapshot.
 
-The trade is real: perception cannot be queried from arbitrary threads, and every perceptible must register. In exchange, the frame cost is one snapshot plus one job per sensor, no matter how many agents read the result.
+Perception cannot be queried from arbitrary threads, and every perceptible must register. This keeps frame work to one snapshot plus one job per sensor, independent of the number of agents that read the result.
 
 ### Why the registry keeps its own grid
 
@@ -67,7 +79,7 @@ The grid is internal to the registry. It is not a public API and not a second br
 
 If the shared index ever gains a job-compatible path, this decision should be revisited with measurements of both layouts, not by symmetry.
 
-## <a id="how-it-works"></a>How it works
+## <a id="how-it-works"></a>Core concepts
 
 ```mermaid
 flowchart LR
@@ -84,6 +96,10 @@ Two invariants make the Burst path possible:
 2. Results and memory are only updated on the owner thread, after job completion.
 
 ## <a id="getting-started"></a>Getting started
+
+The first workflow uses a manager component, a `PerceptibleComponent`, and an `AIPerceptionComponent`.
+
+## <a id="first-workflow"></a>First workflow
 
 ### 1. Add a manager
 
@@ -277,7 +293,7 @@ Dispose in reverse order: sensors, then manager, then registry.
 | Maximum Results | preallocated per sensor; overflow drops the farthest results |
 | Spatial Cell Size | too small multiplies cells, too large degrades to a linear scan |
 
-## <a id="performance"></a>Performance and memory
+## <a id="performance"></a>Performance and capacity
 
 - One snapshot per frame regardless of sensor count; cost scales with registered perceptibles.
 - Each sensor runs one job over its candidates. Below `InlineExecutionThreshold` candidates the query runs inline, which is cheaper than scheduling.
@@ -331,3 +347,7 @@ int Perception.SightDetectedCount;
 IPerceptible Perception.GetClosestSightTarget();
 void Perception.GetAllSightDetections(ref NativeList<DetectionResult> results);
 ```
+
+## Validation
+
+Open `Window > General > Test Runner`, select EditMode, and run `CycloneGames.AIPerception.Tests.Editor`. The suite covers the registry, sensor rules, affiliation, snapshot determinism, lifecycle, allocation evidence, and Editor diagnostics. Measure frame cost and memory on the target Player build before setting production budgets.

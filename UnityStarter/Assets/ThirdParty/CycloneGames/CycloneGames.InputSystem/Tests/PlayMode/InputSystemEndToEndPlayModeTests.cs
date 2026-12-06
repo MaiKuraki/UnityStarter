@@ -85,7 +85,6 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
             _reservations.Clear();
         }
 
-        // ------------------------------------------------------------------ harness
 
         /// <summary>
         /// Pairs every device that already exists into a throwaway user so the module cannot select it. This is what
@@ -116,7 +115,7 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
             return device;
         }
 
-        private InputManager NewManager(string yaml)
+        private InputManager CreateManager(string yaml)
         {
             var manager = new InputManager();
             _managers.Add(manager);
@@ -159,13 +158,12 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
             for (int i = 0; i < count; i++) yield return null;
         }
 
-        // ------------------------------------------------------------------ 1. event-driven dispatch
 
         [UnityTest]
         public IEnumerator EndToEnd_EventDrivenButtonReachesSubscriber()
         {
             Gamepad pad = Inject<Gamepad>("E2E_EventPad");
-            InputManager manager = NewManager(GamepadSlotsYaml(1));
+            InputManager manager = CreateManager(GamepadSlotsYaml(1));
             InputPlayer player = Join(manager, 0, "Map0");
 
             Assert.That(OwnsDevice(player, pad), Is.True,
@@ -189,13 +187,12 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
             Assert.That(fired, Is.EqualTo(1), "Releasing the button must not emit another press.");
         }
 
-        // ------------------------------------------------------------------ 1b. buffered press edges
 
         [UnityTest]
         public IEnumerator EndToEnd_BufferedPressIsDeliveredOnceAndClearedByContextChange()
         {
             Gamepad pad = Inject<Gamepad>("E2E_BufferPad");
-            InputManager manager = NewManager(GamepadSlotsYaml(1));
+            InputManager manager = CreateManager(GamepadSlotsYaml(1));
             InputPlayer player = Join(manager, 0, "Map0");
             int actionId = InputHashUtility.GetActionId("Gameplay", "Map0", "Confirm");
 
@@ -223,13 +220,12 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
             yield return Frames(2);
         }
 
-        // ------------------------------------------------------------------ 1c. rebind capture
 
         [UnityTest]
         public IEnumerator EndToEnd_RebindCapturesThePressedControlAndAppliesIt()
         {
             Gamepad pad = Inject<Gamepad>("E2E_RebindPad");
-            InputManager manager = NewManager(GamepadSlotsYaml(1));
+            InputManager manager = CreateManager(GamepadSlotsYaml(1));
             InputPlayer player = Join(manager, 0, "Map0");
             var operation = new InputRebindOperation(player, "Gameplay", "Map0", "Confirm", "<Gamepad>/buttonSouth");
 
@@ -249,13 +245,12 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
             UIS.QueueStateEvent(pad, new GamepadState());
         }
 
-        // ------------------------------------------------------------------ 2. frame pump
 
         [UnityTest]
         public IEnumerator EndToEnd_PollingVector2TracksStickAcrossFrames()
         {
             Gamepad pad = Inject<Gamepad>("E2E_PollPad");
-            InputManager manager = NewManager(GamepadSlotsYaml(1));
+            InputManager manager = CreateManager(GamepadSlotsYaml(1));
             InputPlayer player = Join(manager, 0, "Map0");
 
             Vector2 last = new Vector2(float.NaN, float.NaN);
@@ -285,14 +280,13 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
                 injected.normalized + ".");
         }
 
-        // ------------------------------------------------------------------ 3. isolation
 
         [UnityTest]
         public IEnumerator EndToEnd_TwoPlayersReceiveOnlyTheirOwnDevices()
         {
             Gamepad padA = Inject<Gamepad>("E2E_PadA");
             Gamepad padB = Inject<Gamepad>("E2E_PadB");
-            InputManager manager = NewManager(GamepadSlotsYaml(2));
+            InputManager manager = CreateManager(GamepadSlotsYaml(2));
 
             InputPlayer playerA = Join(manager, 0, "Map0");
             InputPlayer playerB = Join(manager, 1, "Map1");
@@ -327,7 +321,6 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
             Assert.That(firedB, Is.EqualTo(1), "Player 1 did not receive its own device press.");
         }
 
-        // ------------------------------------------------------------------ 5. debounce across real frames
 
         [UnityTest]
         public IEnumerator EndToEnd_DeviceKindDebounceSuppressesRapidAlternation()
@@ -335,7 +328,7 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
             const int debounceMs = 200;
             Keyboard keyboard = Inject<Keyboard>("E2E_DebounceKeyboard");
             Gamepad pad = Inject<Gamepad>("E2E_DebouncePad");
-            InputManager manager = NewManager(MixedSlotYaml(deviceSwitchDebounceMs: debounceMs));
+            InputManager manager = CreateManager(MixedSlotYaml(deviceSwitchDebounceMs: debounceMs));
             InputPlayer player = Join(manager, 0, "Map0");
 
             Assert.That(OwnsDevice(player, keyboard), Is.True);
@@ -392,13 +385,12 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
                 "The pending device kind never flushed back to " + settled + " after the debounce window elapsed.");
         }
 
-        // ------------------------------------------------------------------ 6. device loss and reassignment
 
         [UnityTest]
         public IEnumerator EndToEnd_DeviceLossThenReassignRestoresDispatch()
         {
             Gamepad first = Inject<Gamepad>("E2E_LossPad");
-            InputManager manager = NewManager(GamepadSlotsYaml(1));
+            InputManager manager = CreateManager(GamepadSlotsYaml(1));
             InputPlayer player = Join(manager, 0, "Map0");
 
             int fired = 0;
@@ -440,7 +432,6 @@ namespace CycloneGames.InputSystem.Tests.PlayMode
                 ", meaning the player is registered but permanently deaf.");
         }
 
-        // ------------------------------------------------------------------ configuration fixtures
 
         private static string ControlScheme(string name, params string[] requiredPaths)
         {

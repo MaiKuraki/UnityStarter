@@ -2,7 +2,7 @@
 
 [Simplified Chinese](README.SCH.md)
 
-## Overview
+## Features
 
 This package connects GameplayFramework Actors to CycloneGames GameplayTags without adding GameplayTags types to the GameplayFramework Runtime assembly. It provides focused helpers for locating a `GameObjectGameplayTagContainer` on an Actor and operating on its `GameplayTagCountContainer`.
 
@@ -17,6 +17,10 @@ The integration does not create or own the tag container. Add and configure the 
 
 The package declares direct UPM dependencies on GameplayFramework and GameplayTags. The Runtime assembly is `autoReferenced: false`; a project assembly that calls the extensions must reference it explicitly.
 
+## Core Concepts
+
+The Actor owns its GameObject hierarchy, while `GameObjectGameplayTagContainer` owns the runtime tag-count container. The integration resolves that existing component and forwards operations to its container. It neither creates the container nor synchronizes the separate Actor string-tag store.
+
 ## Installation
 
 ### UPM
@@ -27,16 +31,16 @@ Install `com.cyclone-games.gameplay-framework-gameplay-tags`. Package Manager re
 
 Place this package, `CycloneGames.GameplayFramework`, and `CycloneGames.GameplayTags` under the project's Assets tree. Direct asmdef references activate the integration when those package roots are present. No PlayerSettings symbol or generated capability file is used.
 
-## Actor Setup
+## Quick Start
 
 Attach `GameObjectGameplayTagContainer` to the same GameObject as the Actor. The integration searches that GameObject only; it does not search parent or child objects.
 
-~~~csharp
+```csharp
 if (actor.TryGetGameplayTagContainer(out GameplayTagCountContainer tags))
 {
     bool hasState = tags.HasTag(stateTag);
 }
-~~~
+```
 
 The convenience methods are:
 

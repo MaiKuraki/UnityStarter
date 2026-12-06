@@ -329,7 +329,7 @@ namespace CycloneGames.Audio.Runtime
 
             // Use a visible color for the connection line and restore it afterward.
             Color originalColor = Handles.color;
-            Handles.color = new Color(0f, 1f, 0f, 1f); // Bright green
+            Handles.color = new Color(0f, 1f, 0f, 1f);
             Handles.DrawBezier(startPosition, endPosition, startTangent, endTangent, Handles.color, null, 6);
             Handles.color = originalColor;
 

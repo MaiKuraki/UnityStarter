@@ -11,6 +11,7 @@ The package is a standalone runtime capability. `CycloneGames.UIFramework` does 
 - [CycloneGames.DynamicAtlas](#cyclonegamesdynamicatlas)
   - [Table of Contents](#table-of-contents)
   - [Overview](#overview)
+  - [Installation and Dependencies](#installation-and-dependencies)
   - [Architecture](#architecture)
     - [Assembly layout](#assembly-layout)
   - [Quick Start](#quick-start)
@@ -18,6 +19,7 @@ The package is a standalone runtime capability. `CycloneGames.UIFramework` does 
     - [Leases](#leases)
     - [Pages and copy paths](#pages-and-copy-paths)
     - [Capacity model](#capacity-model)
+  - [First Workflow](#first-workflow)
   - [Relationship to Build-Time Atlases](#relationship-to-build-time-atlases)
   - [Performance and Memory](#performance-and-memory)
   - [Threading, AOT, and Stripping](#threading-aot-and-stripping)
@@ -42,7 +44,16 @@ Key properties:
 - **Retention policies** — `RemoveWhenUnused` or `RetainUntilCapacityPressure` with `TrimUnused`.
 - **Platform profiles** — Desktop High, Mobile High, Mobile Low, and WebGL starting profiles via `CreateForCurrentPlatform`.
 
-The complete usage guide, copy-path analysis, platform profile table, and troubleshooting live in [Dynamic Atlas Guide](Documents~/DynamicAtlas.md).
+The complete usage guide, copy-path analysis, platform profile table, and troubleshooting live in [Dynamic Atlas Guide](Documentation~/DynamicAtlas.md).
+
+## Installation and Dependencies
+
+The package ID is `com.cyclone-games.dynamic-atlas`, targeting Unity `2022.3`. It depends on
+`com.cysharp.unitask` `2.5.11` and `com.cyclone-games.logging` `1.0.0`. In this repository the
+package is under `UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DynamicAtlas/`.
+
+Runtime code is in `CycloneGames.DynamicAtlas.Runtime`; Editor diagnostics are in
+`CycloneGames.DynamicAtlas.Editor`; the opt-in sample is `CycloneGames.DynamicAtlas.Samples`.
 
 ## Architecture
 
@@ -71,6 +82,8 @@ The runtime assembly references `UniTask` (main-thread detection) and the backen
 Diagnostics use the stable `CycloneGames.DynamicAtlas` `LogChannel` category. Writer lifecycle belongs to the host; without a backend, `NullLogWriter` discards messages.
 
 ## Quick Start
+
+Runtime context:
 
 ```csharp
 using CycloneGames.DynamicAtlas;
@@ -141,6 +154,14 @@ Each page commits to one copy mode at creation, so a CPU upload can never overwr
 ### Capacity model
 
 Admission is rejected, never truncated, when any ceiling is reached: `maxPages`, `maxEntries`, `maxEntriesPerPage`, `memoryBudgetBytes`, or the per-frame miss budget. Every rejection carries a `DynamicAtlasInsertStatus` value; `DynamicAtlasStats` counters separate cache hits, misses, insertions, evictions, and rejections.
+
+## First Workflow
+
+1. Construct `DynamicAtlasService` from `DynamicAtlasConfig.CreateForCurrentPlatform()` or an explicit bounded configuration.
+2. Acquire a sprite with a stable, namespaced key and retain the returned `DynamicAtlasSpriteLease`.
+3. Assign `lease.Sprite` only after `Success` or `CacheHit`.
+4. Dispose the lease when the scene or feature releases the sprite.
+5. Dispose the service when its host scope ends.
 
 ## Relationship to Build-Time Atlases
 

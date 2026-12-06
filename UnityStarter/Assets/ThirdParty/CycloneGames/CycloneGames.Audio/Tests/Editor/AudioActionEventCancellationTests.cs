@@ -88,19 +88,38 @@ namespace CycloneGames.Audio.Tests.Editor
         }
 
         [Test]
-        public void Execute_LegacyOverload_PreservesImmediateBehavior()
+        public void PublicActionApis_RequireCallerLifetimeToken()
         {
-            AudioStateGroup stateGroup = CreateStateGroup();
-            var action = CreateSetStateAction(stateGroup, delaySeconds: 0f, stateValue: 1);
+            Type[] apiTypes =
+            {
+                typeof(AudioEventAction),
+                typeof(AudioActionEvent),
+                typeof(AudioManager),
+                typeof(IAudioService),
+            };
 
-            try
+            foreach (Type apiType in apiTypes)
             {
-                action.Execute((GameObject)null);
-                Assert.AreEqual(1, stateGroup.CurrentValue);
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(stateGroup);
+                MethodInfo[] methods = apiType.GetMethods(
+                    BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static);
+                foreach (MethodInfo method in methods)
+                {
+                    if (method.Name != nameof(AudioActionEvent.Execute) &&
+                        method.Name != nameof(AudioManager.ExecuteActionEvent))
+                    {
+                        continue;
+                    }
+
+                    ParameterInfo[] parameters = method.GetParameters();
+                    Assert.That(
+                        parameters.Length,
+                        Is.GreaterThan(0),
+                        apiType.FullName + "." + method.Name + " must accept a lifetime token.");
+                    Assert.That(
+                        parameters[parameters.Length - 1].ParameterType,
+                        Is.EqualTo(typeof(CancellationToken)),
+                        apiType.FullName + "." + method.Name + " must require a lifetime token.");
+                }
             }
         }
 

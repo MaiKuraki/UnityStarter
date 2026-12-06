@@ -77,7 +77,6 @@ namespace CycloneGames.DeterministicMath
                 FPInt64.LerpUnclamped(a.X, b.X, t),
                 FPInt64.LerpUnclamped(a.Y, b.Y, t));
 
-        // ---- Operators ----
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static FPVector2 operator +(FPVector2 a, FPVector2 b) => new FPVector2(a.X + b.X, a.Y + b.Y);
@@ -96,14 +95,12 @@ namespace CycloneGames.DeterministicMath
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool operator !=(FPVector2 a, FPVector2 b) => !a.Equals(b);
 
-        // ---- Constants ----
 
         public static readonly FPVector2 Zero = default;
         public static readonly FPVector2 One = new FPVector2(FPInt64.One, FPInt64.One);
         public static readonly FPVector2 Right = new FPVector2(FPInt64.One, FPInt64.Zero);
         public static readonly FPVector2 Up = new FPVector2(FPInt64.Zero, FPInt64.One);
 
-        // ---- Projection / Reflection ----
 
         /// <summary>Reflect a vector off a surface with the given normal.</summary>
         public static FPVector2 Reflect(FPVector2 v, FPVector2 normal)
@@ -162,7 +159,6 @@ namespace CycloneGames.DeterministicMath
             return true;
         }
 
-        // ---- Equality ----
 
         public bool Equals(FPVector2 other) => X == other.X && Y == other.Y;
         public override bool Equals(object obj) => obj is FPVector2 v && Equals(v);

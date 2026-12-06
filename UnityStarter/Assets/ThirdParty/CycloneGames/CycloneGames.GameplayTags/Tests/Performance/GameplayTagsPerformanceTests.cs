@@ -119,10 +119,8 @@ namespace CycloneGames.GameplayTags.Tests.Performance
             containers[i] = container;
          }
 
-         long before = GC.GetAllocatedBytesForCurrentThread();
-         MutateSingleTagAcrossContainers(containers, tag);
-         long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-         TagsAllocationProbe.AssertNoMeasuredAllocation(allocatedBytes,
+         TagsAllocationProbe.AssertNoAllocations(
+            () => MutateSingleTagAcrossContainers(containers, tag),
             "Ten-thousand-container single-tag churn allocated after per-owner warm-up.");
 
          Measure.Method(() => MutateSingleTagAcrossContainers(containers, tag))
@@ -136,7 +134,6 @@ namespace CycloneGames.GameplayTags.Tests.Performance
       [Test, Performance]
       public void Container_ContainsRuntimeIndex_TenThousandTagRegistry()
       {
-         TagsAllocationProbe.SkipIfCounterIsUnreliable();
          GameplayTagManager.ResetForTests();
          List<string> names = new(HIGH_SCALE_TAG_COUNT);
          for (int i = 0; i < HIGH_SCALE_TAG_COUNT; i++)
@@ -149,12 +146,12 @@ namespace CycloneGames.GameplayTags.Tests.Performance
 
          int hitIndex = GameplayTagManager.Request(names[HIGH_SCALE_SUBJECT_TAG_COUNT - 1]).RuntimeIndex;
          int missIndex = GameplayTagManager.Request(names[HIGH_SCALE_TAG_COUNT - 1]).RuntimeIndex;
-         Assert.That(MeasureAllocatedBytes(() =>
+         TagsAllocationProbe.AssertNoAllocations(() =>
          {
             bool result = subject.ContainsRuntimeIndex(hitIndex, explicitOnly: false);
             result ^= subject.ContainsRuntimeIndex(missIndex, explicitOnly: false);
             s_BooleanSink = result;
-         }), Is.Zero, "Ten-thousand-tag registry lookup allocated after warm-up.");
+         }, "Ten-thousand-tag registry lookup allocated after warm-up.");
 
          Measure.Method(() =>
             {
@@ -172,35 +169,34 @@ namespace CycloneGames.GameplayTags.Tests.Performance
       [Test]
       public void HotPaths_AllocateZeroBytesAfterWarmup()
       {
-         TagsAllocationProbe.SkipIfCounterIsUnreliable();
-
          GameplayTag hit = _allTags[SUBJECT_TAG_COUNT - 1];
          int hitIndex = hit.RuntimeIndex;
          int missIndex = _allTags[TAG_COUNT - 1].RuntimeIndex;
 
-         Assert.That(MeasureAllocatedBytes(() =>
-            _subjectContainer.ContainsRuntimeIndex(hitIndex, explicitOnly: false)), Is.Zero,
+         TagsAllocationProbe.AssertNoAllocations(
+            () => _ = _subjectContainer.ContainsRuntimeIndex(hitIndex, explicitOnly: false),
             "Container hit lookup allocated after warm-up.");
 
-         Assert.That(MeasureAllocatedBytes(() =>
-            _subjectContainer.ContainsRuntimeIndex(missIndex, explicitOnly: false)), Is.Zero,
+         TagsAllocationProbe.AssertNoAllocations(
+            () => _ = _subjectContainer.ContainsRuntimeIndex(missIndex, explicitOnly: false),
             "Container miss lookup allocated after warm-up.");
 
-         Assert.That(MeasureAllocatedBytes(() => _wideQuery.Matches(_subjectContainer)), Is.Zero,
+         TagsAllocationProbe.AssertNoAllocations(
+            () => _ = _wideQuery.Matches(_subjectContainer),
             "Compiled query match allocated after warm-up.");
 
          GameplayTag countTag = _allTags[SUBJECT_TAG_COUNT - 1];
-         Assert.That(MeasureAllocatedBytes(() =>
+         TagsAllocationProbe.AssertNoAllocations(() =>
          {
             _countContainer.AddTag(countTag);
             _countContainer.RemoveTag(countTag);
-         }), Is.Zero, "Sparse count mutation allocated after warm-up.");
+         }, "Sparse count mutation allocated after warm-up.");
 
-         Assert.That(MeasureAllocatedBytes(() =>
+         TagsAllocationProbe.AssertNoAllocations(() =>
          {
             _countContainer.AddTags(_subjectContainer);
             _countContainer.RemoveTags(_subjectContainer);
-         }), Is.Zero, "Owned batch scratch allocated after warm-up.");
+         }, "Owned batch scratch allocated after warm-up.");
       }
 
       private static void MutateSingleTagAcrossContainers(
@@ -212,17 +208,6 @@ namespace CycloneGames.GameplayTags.Tests.Performance
             containers[i].AddTag(tag);
             containers[i].RemoveTag(tag);
          }
-      }
-
-      private static long MeasureAllocatedBytes(Action operation)
-      {
-         for (int i = 0; i < 32; i++)
-            operation();
-
-         long before = GC.GetAllocatedBytesForCurrentThread();
-         for (int i = 0; i < ITERATIONS_PER_MEASUREMENT; i++)
-            operation();
-         return GC.GetAllocatedBytesForCurrentThread() - before;
       }
 
       private static void RegisterBenchmarkTags()

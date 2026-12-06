@@ -28,7 +28,6 @@ namespace CycloneGames.DeterministicMath
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private FPInt64(long rawValue) => RawValue = rawValue;
 
-        // ---- Conversion ----
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static FPInt64 FromInt(int value) => new FPInt64((long)value << FractionalBits);
@@ -208,7 +207,6 @@ namespace CycloneGames.DeterministicMath
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double ToDouble() => (double)RawValue / RAW_ONE;
 
-        // ---- Arithmetic ----
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static FPInt64 operator +(FPInt64 a, FPInt64 b) =>
@@ -395,7 +393,6 @@ namespace CycloneGames.DeterministicMath
             return true;
         }
 
-        // ---- Comparison ----
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)] public static bool operator ==(FPInt64 a, FPInt64 b) => a.RawValue == b.RawValue;
         [MethodImpl(MethodImplOptions.AggressiveInlining)] public static bool operator !=(FPInt64 a, FPInt64 b) => a.RawValue != b.RawValue;
@@ -407,7 +404,6 @@ namespace CycloneGames.DeterministicMath
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static implicit operator FPInt64(int value) => FromInt(value);
 
-        // ---- Math ----
 
         /// <summary>Returns the absolute value.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -605,7 +601,6 @@ namespace CycloneGames.DeterministicMath
             return true;
         }
 
-        // ---- Constants ----
 
         public static readonly FPInt64 Zero = default;
         public static readonly FPInt64 One = FromRaw(RAW_ONE);
@@ -619,7 +614,6 @@ namespace CycloneGames.DeterministicMath
         public static readonly FPInt64 Deg2Rad = FromRaw(74961321L);
         public static readonly FPInt64 Rad2Deg = FromRaw(246083499208L);
 
-        // ---- Internal ----
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Multiply128By10AndAdd(ref ulong high, ref ulong low, uint digit)
@@ -833,7 +827,6 @@ namespace CycloneGames.DeterministicMath
             }
         }
 
-        // ---- IEquatable / IComparable ----
 
         public bool Equals(FPInt64 other) => RawValue == other.RawValue;
         public override bool Equals(object obj) => obj is FPInt64 fp && fp.RawValue == RawValue;

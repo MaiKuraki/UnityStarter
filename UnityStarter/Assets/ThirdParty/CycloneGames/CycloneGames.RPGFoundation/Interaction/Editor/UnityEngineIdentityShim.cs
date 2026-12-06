@@ -1,13 +1,8 @@
-// Package-local Unity compatibility shims. Each package keeps its own copy so no cross-package
-// assembly reference is introduced, and includes only the shims it uses.
-//
-// Call sites branch on UNITY_6000_0_OR_NEWER: Unity 6 replaced the 32-bit instance id with EntityId
-// and moved scene queries to sort-free overloads. A package with InternalsVisibleTo into another
-// copy must use inline branches instead of a second copy, since duplicate internal types collide
-// as CS0436.
+// Package-local Unity object query adapter. Unity 6.6 provides a sort-free FindObjectsByType overload;
+// earlier editors require the explicit FindObjectsSortMode.
 using UnityEngine;
 
-namespace CycloneGames.Compat
+namespace CycloneGames.UnityObjectIdentity
 {
     /// <summary>
     /// Returns every loaded object of a type, optionally including inactive ones. Results are unordered.

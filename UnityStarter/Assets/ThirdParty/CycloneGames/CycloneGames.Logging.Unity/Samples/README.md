@@ -6,6 +6,10 @@ The scripts compile into `CycloneGames.Logging.Unity.Samples`. This optional ass
 
 Sample timings, allocations, queue peaks, and file behavior depend on the Editor or Player, backend, hardware, Console state, storage, active sinks, and settings. They are local diagnostic observations. Shipping targets and platform certification need separate validation.
 
+## Features
+
+The sample assembly demonstrates producer usage, deferred hot-path formatting, bounded load generation, queue and pool monitoring, an explicit comparison harness, and a custom sink contract.
+
 ## Contents
 
 | File | Demonstrates | Ownership or side effect |
@@ -19,7 +23,7 @@ Sample timings, allocations, queue peaks, and file behavior depend on the Editor
 
 `LoggingPoolMonitor` is not present in the scene. Add it to a temporary GameObject when that exercise is needed.
 
-## Before running
+## Installation and prerequisites
 
 1. Open:
 
@@ -31,6 +35,10 @@ Sample timings, allocations, queue peaks, and file behavior depend on the Editor
 5. Enter Play Mode, observe the selected output and statistics, then leave Play Mode and check for shutdown or disposal diagnostics.
 
 The default active `Benchmark` case forces full garbage collections and performs file and Console I/O. Disable it before collecting unrelated application performance data.
+
+## Quick start
+
+Start with `LoggingSample` and the project-owned bootstrap. Use the benchmark and monitor scenarios only after the basic producer path works.
 
 ## Tutorial 1: minimal producer
 
@@ -175,7 +183,7 @@ public sealed class ExampleSink : ILogSink
 
 Do not retain `LogEvent`. A UI, network, upload, or platform-SDK handoff needs its own copied payload, count and character/byte limits, overflow policy, drop statistics, thread affinity, flush behavior, and shutdown owner.
 
-## Ownership checklist
+## Core concepts and ownership checklist
 
 - `LoggingBootstrap` owns the ambient Unity pipeline it creates.
 - `LoggingSample` only produces records.

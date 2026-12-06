@@ -22,12 +22,6 @@ namespace CycloneGames.Networking
     /// </summary>
     public static class NetworkCapabilityProbe
     {
-        public const int DefaultRoundCount = 5;
-        public const int DefaultRoundBudgetMilliseconds = 8;
-        public const int DefaultWarmupMilliseconds = 3;
-
-        private const int DefaultMinIterationsPerWindow = 64;
-
         // Warm both payload classes past tiered-JIT promotion, then score a
         // fixed number of iterations per window so the result does not depend on
         // the caller's time budget.
@@ -37,26 +31,6 @@ namespace CycloneGames.Networking
         private const int LargeWindowIterationMultiplier = 4;
         private const int ProbeWarmupRounds = 2;
         private const int MinScoredRounds = 5;
-
-        /// <summary>
-        /// Compatibility overload. Prefer <see cref="Measure(in NetworkProbeParameters)"/>,
-        /// which returns a score carrying its parameter identity.
-        /// </summary>
-        public static double MeasureThroughputMBps(
-            int rounds = DefaultRoundCount,
-            int roundBudgetMilliseconds = DefaultRoundBudgetMilliseconds,
-            int warmupMilliseconds = DefaultWarmupMilliseconds)
-        {
-            NetworkProbeParameters parameters = new NetworkProbeParameters(
-                rounds,
-                roundBudgetMilliseconds,
-                warmupMilliseconds,
-                DefaultMinIterationsPerWindow,
-                NetworkConstants.DefaultMTU,
-                64 * 1024);
-
-            return Measure(parameters).ThroughputMBps;
-        }
 
         public static NetworkCapabilityScore Measure(in NetworkProbeParameters parameters)
         {

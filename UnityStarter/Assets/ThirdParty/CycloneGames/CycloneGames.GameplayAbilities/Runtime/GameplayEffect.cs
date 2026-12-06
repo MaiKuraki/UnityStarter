@@ -223,7 +223,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// Optional declarative duration source.
         /// When set, each created spec evaluates this magnitude (level-scalable constant,
         /// captured attribute, or SetByCaller key) as its duration instead of <see cref="Duration"/>.
-        /// Only valid with <see cref="EDurationPolicy.HasDuration"/>. Null preserves legacy behavior.
+        /// Only valid with <see cref="EDurationPolicy.HasDuration"/>. A null value uses <see cref="Duration"/>.
         /// </summary>
         public DurationMagnitudeInfo DurationMagnitude { get; }
 

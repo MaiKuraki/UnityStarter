@@ -72,7 +72,8 @@ namespace CycloneGames.AnimationRuntime.Tests
                 Assert.IsTrue(graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, first, 0d, 1f)).IsValid);
                 graph.Commit(Tick(0));
 
-                AnimationPlaybackHandle replaced = graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, second, 0d, 1f));
+                AnimationPlaybackHandle replaced = graph.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, second, 0d, 1f)).Handle;
 
                 Assert.IsTrue(replaced.IsValid, "re-begin of the same key must reuse its slot, not be dropped");
                 graph.Commit(Tick(1));
@@ -95,13 +96,13 @@ namespace CycloneGames.AnimationRuntime.Tests
             try
             {
                 var request = new AnimationClipRequest(7, 0, 0, clip, 0d, 1f);
-                AnimationPlaybackHandle first = graph.BeginPlayback(request);
+                AnimationPlaybackHandle first = graph.BeginPlayback(request).Handle;
                 graph.Commit(Tick(0));
 
                 graph.EndPlayback(request.Key);
                 graph.Commit(Tick(1));
 
-                AnimationPlaybackHandle second = graph.BeginPlayback(request);
+                AnimationPlaybackHandle second = graph.BeginPlayback(request).Handle;
                 graph.Commit(Tick(2));
 
                 Assert.IsTrue(second.IsValid);
@@ -129,7 +130,7 @@ namespace CycloneGames.AnimationRuntime.Tests
 
             try
             {
-                Assert.IsTrue(graph.SetLayerSource(0, node.Playable));
+                Assert.IsTrue(graph.SetLayerSource(0, node.Playable).Succeeded());
                 Assert.IsFalse(graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, a, 0d, 1f)).IsValid,
                     "a layer driven by an external node must reject clip playbacks");
 
@@ -160,7 +161,7 @@ namespace CycloneGames.AnimationRuntime.Tests
 
             try
             {
-                Assert.IsFalse(first.SetLayerSource(0, foreign.Playable),
+                Assert.IsFalse(first.SetLayerSource(0, foreign.Playable).Succeeded(),
                     "a source created in another PlayableGraph must be rejected");
                 Assert.IsFalse(first.IsLayerExternallySourced(0));
             }
@@ -181,8 +182,10 @@ namespace CycloneGames.AnimationRuntime.Tests
 
             try
             {
-                AnimationPlaybackHandle a = first.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
-                AnimationPlaybackHandle b = second.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                AnimationPlaybackHandle a = first.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f)).Handle;
+                AnimationPlaybackHandle b = second.BeginPlayback(
+                    new AnimationClipRequest(1, 0, 0, clip, 0d, 1f)).Handle;
                 first.Commit(Tick(0));
                 second.Commit(Tick(0));
 
@@ -255,7 +258,8 @@ namespace CycloneGames.AnimationRuntime.Tests
                 graph.Commit(Tick(1));
                 Assert.AreEqual(0, graph.GetStats().ActivePlaybacks);
 
-                AnimationPlaybackHandle replay = graph.BeginPlayback(new AnimationClipRequest(2, 0, 0, clip, 0d, 1f));
+                AnimationPlaybackHandle replay = graph.BeginPlayback(
+                    new AnimationClipRequest(2, 0, 0, clip, 0d, 1f)).Handle;
                 graph.Commit(Tick(2));
 
                 Assert.IsTrue(replay.IsValid);

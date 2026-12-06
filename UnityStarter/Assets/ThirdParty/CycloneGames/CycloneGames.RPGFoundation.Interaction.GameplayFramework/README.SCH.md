@@ -2,9 +2,9 @@
 
 [English](README.md) | 简体中文
 
-## 概述
+## 功能与边界
 
-此 companion package 将 `CycloneGames.GameplayFramework.Runtime.Actor` 连接到 RPGFoundation Interaction，同时避免在 Interaction 宿主包中暴露 GameplayFramework 类型。它提供位置转换、instigator 组合和 authority target snapshot 等聚焦的扩展方法。
+该配套包将 `CycloneGames.GameplayFramework.Runtime.Actor` 连接到 RPGFoundation Interaction，同时避免在 Interaction 宿主包中暴露 GameplayFramework 类型。它提供位置转换、instigator 组合和 authority target snapshot 等扩展方法。
 
 仅当 GameplayFramework Actor 需要参与 Interaction runtime 时安装此包。不使用 GameplayFramework 的项目不会引入这些程序集和依赖。
 
@@ -20,6 +20,15 @@ CycloneGames.RPGFoundation.Interaction.GameplayFramework/
     GameplayFrameworkInteractionExtensionsTests.cs
 ```
 
+## 核心概念
+
+| 概念 | 契约 |
+| --- | --- |
+| Actor | 提供交互身份所需的 Unity 生命周期与 GameObject。 |
+| `InteractionVector3` | 传给 Interaction Core 的引擎无关位置值。 |
+| `GameObjectInstigator` | 观察 Actor GameObject，但不接管其所有权。 |
+| Target snapshot | 将有界 action 列表与当前 Actor 位置复制到 Interaction 数据。 |
+
 ## 程序集与依赖
 
 | 程序集 | 职责 | Unity 依赖 | 使用方引用方式 |
@@ -27,7 +36,7 @@ CycloneGames.RPGFoundation.Interaction.GameplayFramework/
 | `CycloneGames.RPGFoundation.Interaction.Integrations.GameplayFramework` | Actor 到 Interaction 的 adapter。 | 有 | 显式引用 |
 | `CycloneGames.RPGFoundation.Interaction.GameplayFramework.Tests.Editor` | EditMode 行为测试。 | 有 | 仅 Test Runner |
 
-package.json 显式依赖 `com.cyclone-games.rpg-foundation` 和 `com.cyclone-games.gameplay-framework`。Runtime assembly 设置为 `autoReferenced: false`；调用扩展方法的程序集必须显式引用它。本包不使用 scripting define symbol，也不依赖 DI 容器。
+`package.json` 显式依赖 `com.cyclone-games.rpg-foundation` 和 `com.cyclone-games.gameplay-framework`。Runtime 程序集设置为 `autoReferenced: false`；调用扩展方法的程序集必须显式引用它。本包不使用 scripting define symbol，也不依赖 DI 容器。
 
 ## 安装
 
@@ -47,7 +56,7 @@ CycloneGames.RPGFoundation.Interaction.GameplayFramework/
 
 integration assembly 使用直接 asmdef reference，因此同一套源码可在 Assets 项目中编译，不需要 PlayerSettings 宏或生成的 capability 文件。
 
-## Actor Adapter
+## 快速开始与首个工作流
 
 将 Actor 位置转换为 Interaction core vector：
 

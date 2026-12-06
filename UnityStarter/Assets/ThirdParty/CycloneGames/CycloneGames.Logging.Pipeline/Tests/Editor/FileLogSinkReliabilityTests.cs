@@ -53,12 +53,12 @@ namespace CycloneGames.Logging.Pipeline.Tests.Editor
             string ownedOld = Path.Combine(_tempDirectory, "game.cyclone-v2-0000000000000000001.log");
             string ownedNewer = Path.Combine(_tempDirectory, "game.cyclone-v2-0000000000000000002.log");
             string markerButInvalid = Path.Combine(_tempDirectory, "game.cyclone-v2-not-owned.log");
-            string legacyName = Path.Combine(_tempDirectory, "game_20200101_000000.log");
+            string unrelatedConventionalName = Path.Combine(_tempDirectory, "game_20200101_000000.log");
 
             File.WriteAllText(ownedOld, "old");
             File.WriteAllText(ownedNewer, "newer");
             File.WriteAllText(markerButInvalid, "keep");
-            File.WriteAllText(legacyName, "keep");
+            File.WriteAllText(unrelatedConventionalName, "keep");
             File.WriteAllText(logPath, new string('x', 512));
             File.SetLastWriteTimeUtc(ownedOld, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
             File.SetLastWriteTimeUtc(ownedNewer, new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Utc));
@@ -75,7 +75,7 @@ namespace CycloneGames.Logging.Pipeline.Tests.Editor
             }
 
             Assert.That(File.Exists(markerButInvalid), Is.True);
-            Assert.That(File.Exists(legacyName), Is.True);
+            Assert.That(File.Exists(unrelatedConventionalName), Is.True);
             Assert.That(File.Exists(ownedOld), Is.False);
             Assert.That(File.Exists(ownedNewer), Is.False);
             Assert.That(CountStrictOwnedArchives("game.cyclone-v2-", ".log"), Is.EqualTo(1));

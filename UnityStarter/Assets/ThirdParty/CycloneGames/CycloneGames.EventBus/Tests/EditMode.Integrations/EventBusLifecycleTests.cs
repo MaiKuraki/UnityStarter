@@ -14,7 +14,7 @@ namespace CycloneGames.EventBus.Tests.Integrations
     /// MPSC / global-holder shutdown edges.
     ///
     /// Concurrency cases are made deterministic with <see cref="Barrier"/> and
-    /// <see cref="ManualResetEventSlim"/> — never <c>Thread.Sleep</c> — and every worker is joined
+    /// <see cref="ManualResetEventSlim"/>, never <c>Thread.Sleep</c>, and every worker is joined
     /// with an explicit timeout so a regression fails the test instead of hanging the suite.
     /// </summary>
     [TestFixture]
@@ -32,7 +32,6 @@ namespace CycloneGames.EventBus.Tests.Integrations
             return new EventBus<Tick>(new EventBusConfiguration(publishErrorPolicy: PublishErrorPolicy.Swallow));
         }
 
-        // ---------------------------------------------------------------- P0: close protocol
 
         [Test]
         public void ScheduleRemoval_AfterDisposeCompleted_ReleasesWithoutStrandingTheHandle()
@@ -133,7 +132,6 @@ namespace CycloneGames.EventBus.Tests.Integrations
             Assert.AreEqual(0, bus.PendingRemovalCount);
         }
 
-        // ---------------------------------------------------------------- P1: pump semantics
 
         [Test]
         public void PumpClearThenAdd_KeepsTheAddAndRunsItNextTick()
@@ -207,7 +205,6 @@ namespace CycloneGames.EventBus.Tests.Integrations
             Assert.AreEqual(0, EventBusPumpMonoBehaviour.ClampBudget(int.MinValue));
         }
 
-        // ---------------------------------------------------------------- P1: context ownership
 
         [Test]
         public void ContextDispose_DoesNotReleaseCallerOwnedBus()
@@ -270,7 +267,6 @@ namespace CycloneGames.EventBus.Tests.Integrations
             Assert.IsTrue(adopted.IsDisposed);
         }
 
-        // ---------------------------------------------------------------- P2: shutdown edges
 
         [Test]
         public void MpscQueue_CloseStopsIngressButKeepsQueuedEventsDrainable()

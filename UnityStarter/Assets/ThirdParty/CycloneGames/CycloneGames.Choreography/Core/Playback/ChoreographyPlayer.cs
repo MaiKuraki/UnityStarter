@@ -268,7 +268,8 @@ namespace CycloneGames.Choreography.Core
                 ? step.TargetTime
                 : _time + step.DeltaTime * _context.Speed;
 
-            if (targetTime < _time)
+            bool rewound = targetTime < _time;
+            if (rewound)
             {
                 StopAllActiveEventStates(true);
                 StopAllActive(false);
@@ -285,7 +286,10 @@ namespace CycloneGames.Choreography.Core
             double sampleTime = reachedEnd ? TotalDuration : _time;
 
             UpdateCurrentSection(sampleTime);
-            DispatchEvents(previousTime, sampleTime);
+            if (!rewound)
+            {
+                DispatchEvents(previousTime, sampleTime);
+            }
             int activeStateCountBeforeActivate = _activeEventStates.Count;
             ActivateEventStates(sampleTime);
             UpdateActiveEventStates(sampleTime, activeStateCountBeforeActivate);

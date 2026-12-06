@@ -28,16 +28,14 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         private static readonly double[] StartTicks = { 0d, 10d, 1000d };
         private static readonly double[] Deltas = { 0d, 0.016d, 0.25d, 1d, 10d };
 
-        // ---------------------------------------------------------------- M1: tick-driven math matrix
-
         [Test]
-        public void M1_TickDriven_MathMatrix_MatchesAnIndependentReference()
+        public void TickDriven_MathMatrix_MatchesAnIndependentReference()
         {
-            CreateActor("M1Actor", out Animator animator);
+            CreateActor("TickDrivenMatrixActor", out Animator animator);
             var clips = new AnimationClip[ClipLengths.Length];
             for (int i = 0; i < clips.Length; i++)
             {
-                clips[i] = CreateClip("M1Clip" + i, ClipLengths[i]);
+                clips[i] = CreateClip("TickDrivenMatrixClip" + i, ClipLengths[i]);
             }
 
             var graph = new AnimationRuntimeGraph(
@@ -94,7 +92,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }
 
                 NoteEvidence(
-                    "M1",
+                    "tick-driven-matrix",
                     "tick-driven matrix: " + combinations + " combinations, worst absolute error "
                     + worstError.ToString("0.000000000") + " s");
             }
@@ -138,10 +136,8 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- M2: layer x capacity matrix
-
         [Test]
-        public void M2_LayerCapacityMatrix_EnforcesEveryBudget()
+        public void LayerCapacityMatrix_EnforcesEveryBudget()
         {
             int[] layerCounts = { 1, 2, 4, 8 };
             int[] capacities = { 1, 2, 4, 8 };
@@ -153,8 +149,9 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 {
                     int layers = layerCounts[layerIndex];
                     int capacity = capacities[capacityIndex];
-                    CreateActor("M2Actor_" + layers + "_" + capacity, out Animator animator);
-                    AnimationClip clip = CreateClip("M2Clip_" + layers + "_" + capacity, 1f);
+                    CreateActor("LayerCapacityActor_" + layers + "_" + capacity, out Animator animator);
+                    AnimationClip clip = CreateClip(
+                        "LayerCapacityClip_" + layers + "_" + capacity, 1f);
 
                     var descriptors = new AnimationLayerDescriptor[layers];
                     for (int i = 0; i < layers; i++)
@@ -207,16 +204,16 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }
             }
 
-            NoteEvidence("M2", "layer x capacity matrix: " + configurations + " configurations verified");
+            NoteEvidence(
+                "layer-capacity-matrix",
+                configurations + " configuration(s) verified");
         }
 
-        // ---------------------------------------------------------------- M3: playback identity matrix
-
         [Test]
-        public void M3_PlaybackIdentityMatrix_ClipChannelSeparatesOtherwiseEqualKeys()
+        public void PlaybackIdentityMatrix_ClipChannelSeparatesOtherwiseEqualKeys()
         {
-            CreateActor("M3Actor", out Animator animator);
-            AnimationClip clip = CreateClip("M3Clip", 1f);
+            CreateActor("PlaybackIdentityActor", out Animator animator);
+            AnimationClip clip = CreateClip("PlaybackIdentityClip", 1f);
             int[] clipChannels = { 0, 1, 2 };
             int combinations = 0;
 
@@ -259,13 +256,13 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }
             }
 
-            NoteEvidence("M3", "playback identity matrix: " + combinations + " combinations verified");
+            NoteEvidence(
+                "playback-identity-matrix",
+                combinations + " combination(s) verified");
         }
 
-        // ---------------------------------------------------------------- M4: multi-seed fuzz
-
         [Test]
-        public void M4_ExternalPolicy_MultiSeedFuzz_KeepsInvariants()
+        public void ExternalPolicy_MultiSeedFuzz_KeepsInvariants()
         {
             int[,] configs = { { 1, 1 }, { 2, 4 }, { 4, 2 }, { 8, 8 } };
             int seeds = 4;
@@ -279,8 +276,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
                 for (int seed = 1; seed <= seeds; seed++)
                 {
-                    CreateActor("M4Actor_" + layers + "_" + capacity + "_" + seed, out Animator animator);
-                    AnimationClip clip = CreateClip("M4Clip_" + layers + "_" + capacity + "_" + seed, 1f);
+                    CreateActor(
+                        "FuzzMatrixActor_" + layers + "_" + capacity + "_" + seed,
+                        out Animator animator);
+                    AnimationClip clip = CreateClip(
+                        "FuzzMatrixClip_" + layers + "_" + capacity + "_" + seed, 1f);
 
                     var descriptors = new AnimationLayerDescriptor[layers];
                     for (int i = 0; i < layers; i++)
@@ -346,7 +346,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
 
             NoteEvidence(
-                "M4",
+                "multi-seed-fuzz",
                 "external fuzz: " + configs.GetLength(0) + " configs x " + seeds + " seeds x "
                 + operationsPerSeed + " ops = " + totalOperations + " operations");
         }
@@ -385,10 +385,8 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- M5: soak across durations
-
         [Test]
-        public void M5_SoakAcrossDurationsAndPlaybackCounts_DoesNotGrowTheHeap()
+        public void SoakAcrossDurationsAndPlaybackCounts_DoesNotGrowTheHeap()
         {
             int[] playbackCounts = { 1, 4, 64 };
             int[] commitCounts = { 5000, 20000, 50000 };
@@ -403,8 +401,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                     int layers = (playbacks + 7) / 8;
                     int capacity = Math.Min(8, playbacks);
 
-                    CreateActor("M5Actor_" + playbacks + "_" + commits, out Animator animator);
-                    AnimationClip clip = CreateClip("M5Clip_" + playbacks + "_" + commits, 1f);
+                    CreateActor(
+                        "SoakMatrixActor_" + playbacks + "_" + commits,
+                        out Animator animator);
+                    AnimationClip clip = CreateClip(
+                        "SoakMatrixClip_" + playbacks + "_" + commits, 1f);
 
                     var descriptors = new AnimationLayerDescriptor[layers];
                     for (int i = 0; i < layers; i++)
@@ -445,7 +446,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                             "heap must not grow across " + commits + " commits with " + playbacks + " playbacks");
 
                         NoteEvidence(
-                            "M5",
+                            "soak-matrix",
                             playbacks + " playbacks x " + commits + " commits: heap delta " + delta + " B");
                         runs++;
                     }
@@ -456,16 +457,14 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }
             }
 
-            NoteEvidence("M5", "soak matrix: " + runs + " runs");
+            NoteEvidence("soak-matrix", runs + " run(s)");
         }
 
-        // ---------------------------------------------------------------- M6: long run and rewind
-
         [Test]
-        public void M6_TenMinuteTickDrivenRun_DoesNotDrift_AndRewindReanchors()
+        public void TenMinuteTickDrivenRun_DoesNotDrift_AndRewindReanchors()
         {
-            CreateActor("M6Actor", out Animator animator);
-            AnimationClip clip = CreateClip("M6Clip", 3f);
+            CreateActor("LongRunMatrixActor", out Animator animator);
+            AnimationClip clip = CreateClip("LongRunMatrixClip", 3f);
             var graph = new AnimationRuntimeGraph(
                 animator,
                 new[] { AnimationLayerDescriptor.Default },
@@ -490,7 +489,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 Assert.AreEqual(1, graph.CopyPlaybackSnapshots(0, buffer));
                 double expected = ReferenceTime(clip.length, 1f, AnimationLoopMode.Loop, commits * delta);
                 NoteEvidence(
-                    "M6",
+                    "long-run-rewind",
                     commits + " commits (" + (commits * delta).ToString("0.0") + " s simulated): time="
                     + buffer[0].Time.ToString("0.000000") + " expected=" + expected.ToString("0.000000"));
 
@@ -521,12 +520,10 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- M7: topology change cost
-
         [Test]
-        public void M7_DynamicTopologyChange_HasAMeasurablePerChangeCost()
+        public void DynamicTopologyChange_HasAMeasurablePerChangeCost()
         {
-            CreateActor("M7Actor", out Animator animator);
+            CreateActor("TopologyCostActor", out Animator animator);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
 
             try
@@ -547,7 +544,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 double microsecondsPerChange = totalMs * 1000.0 / (changes * 2);
 
                 NoteEvidence(
-                    "M7",
+                    "topology-change-cost",
                     (changes * 2) + " SetInputCount transitions in " + totalMs.ToString("0.0")
                     + " ms = " + microsecondsPerChange.ToString("0.000") + " us/change; "
                     + "a fixed-topology graph performs zero of these per frame");

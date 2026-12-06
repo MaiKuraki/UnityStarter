@@ -6,10 +6,10 @@
 
 ## 目录
 
-- [概述](#概述)
-- [Assembly](#assembly)
-- [快速上手](#快速上手)
-- [写入与恢复流程](#写入与恢复流程)
+- [特性](#特性)
+- [安装与依赖](#安装与依赖)
+- [快速开始](#快速开始)
+- [核心概念与恢复工作流](#核心概念与恢复工作流)
 - [公共 API](#公共-api)
 - [策略值](#策略值)
 - [平台与线程](#平台与线程)
@@ -17,7 +17,7 @@
 - [测试](#测试)
 - [问题排查](#问题排查)
 
-## 概述
+## 特性
 
 | 关注点 | 组件 | 行为 |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
 | 写入中断 | `PendingMarkerLog` + 备份 | pending marker 在写入前记录目标长度与 digest；恢复时比对并从备份还原 |
 | 长时间运行 | `InMemoryEventSink` | 固定容量环形缓冲，事件存储不增长 |
 
-## Assembly
+## 安装与依赖
 
 | Assembly | 引用 | `autoReferenced` | `noEngineReferences` |
 | --- | --- | --- | --- |
@@ -34,7 +34,7 @@
 
 在 consumer asmdef 中添加 `CycloneGames.Persistence.Resilience`。该 assembly 属于 `com.cyclone-games.persistence` package，可选引用。
 
-## 快速上手
+## 快速开始
 
 所有上界与超时都由 composition root 提供，没有隐含默认值。
 
@@ -81,7 +81,7 @@ if (report.RestoredCount > 0 || report.CorruptCount > 0)
 }
 ```
 
-## 写入与恢复流程
+## 核心概念与恢复工作流
 
 ```mermaid
 flowchart TD

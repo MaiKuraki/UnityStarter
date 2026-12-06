@@ -1,22 +1,10 @@
 # CycloneGames.Hash
 
-[English | 简体中文](README.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 CycloneGames.Hash 为 Unity 项目、构建管线和纯 C# 服务提供确定性的非加密哈希原语。它在无 `UnityEngine` 依赖的纯 C# 核心中封装了 FNV-1a（32/64 位）、XXH64、稳定的非零标识符以及显式字节序辅助方法，使同一套哈希契约在 Runtime、Editor、CLI、headless 和服务端环境中产生完全相同的摘要。
 
-## 目录
-
-- [概述](#概述)
-- [架构](#架构)
-- [快速上手](#快速上手)
-- [核心概念](#核心概念)
-- [使用指南](#使用指南)
-- [进阶主题](#进阶主题)
-- [常见场景](#常见场景)
-- [性能与内存](#性能与内存)
-- [故障排查](#故障排查)
-
-## 概述
+## 特性（Features）
 
 哈希函数回答一个问题：给定相同算法和相同输入字节，每个生产者应该计算出什么固定宽度的摘要？CycloneGames.Hash 用一组聚焦的算法回答这个问题，每条 API 在调用处显式暴露契约（算法、种子、字节序）。
 
@@ -30,7 +18,7 @@ CycloneGames.Hash 为 Unity 项目、构建管线和纯 C# 服务提供确定性
 
 不要用于加密认证、防篡改、密码存储或保证唯一的标识符。这些职责属于带签名或 MAC 的加密摘要层。
 
-### 主要特性
+### 内置算法
 
 - **FNV-1a 32 位与 64 位**：适合有序组合少量字段与字节。
 - **XXH64**：一次性与流式两种用法，适合较大负载的快速摘要。
@@ -38,7 +26,7 @@ CycloneGames.Hash 为 Unity 项目、构建管线和纯 C# 服务提供确定性
 - **HashByteOrder**：显式小端和大端的读写辅助方法。
 - **纯 C# 核心**：`noEngineReferences: true`，基于 span 的 API，热路径零模块级堆分配。
 
-## 架构
+## 安装（Installation）
 
 本模块由一个程序集及其测试组成：
 
@@ -67,9 +55,10 @@ flowchart LR
 
 所有者把有意义的数据转换成规范字节，本模块把这些字节转换成摘要，所有者再决定如何使用结果。算法选择、种子、字段顺序、编码和字节序都在调用处可见，绝不隐藏在隐式配置背后。
 
-## 快速上手
+## 快速开始（Quick start）
 
-在 asmdef 中添加对 `CycloneGames.Hash.Core` 的引用，然后导入命名空间：
+在消费包的 `package.json` 中加入 `com.cyclone-games.hash`，在调用 API 的
+asmdef 中引用 `CycloneGames.Hash.Core`，然后在 Runtime、Editor 或测试代码中导入命名空间：
 
 ```csharp
 using CycloneGames.Hash.Core;
@@ -115,7 +104,7 @@ public static ulong ComputePacketHash(
 
 依次追加 `A`、`B`、`C`，与哈希拼接后的字节序列 `A || B || C` 产生相同的摘要。
 
-## 核心概念
+## 核心概念（Core concepts）
 
 ### 算法选择
 
@@ -177,7 +166,7 @@ public static ulong ComputeManifestHash(
 
 FNV 运行状态不是密钥，对恶意输入没有防护能力。
 
-## 使用指南
+## 工作流：定义规范化输入（Workflow）
 
 ### 哈希文本
 
@@ -377,7 +366,7 @@ public static ulong RegisterAbilityId(
 
 在创作、加载或组合阶段完成注册与校验，不要放在逐帧热路径上。
 
-## 进阶主题
+## 进阶工作流
 
 ### 合并独立分区的摘要
 
@@ -401,7 +390,7 @@ public static ulong RegisterAbilityId(
 
 FNV-1a 与 XXH64 检测意外差异，不证明来源、不防篡改、不抗刻意碰撞构造。
 
-## 常见场景
+## 渐进教程
 
 ### 内容缓存失效
 
@@ -459,7 +448,7 @@ public static ulong ComputeTagId(string canonicalName)
 
 所有者保留规范名称，并在创作阶段拒绝碰撞。
 
-## 性能与内存
+## 性能与分配
 
 | 路径 | 时间复杂度 | 模块级分配 | 工作状态 |
 | --- | --- | --- | --- |
@@ -485,7 +474,7 @@ public static ulong ComputeTagId(string canonicalName)
 
 Runtime 程序集在所有 Unity 平台启用，不引用 `UnityEngine` 或平台 SDK，使用可移植整数运算、span 与 `BinaryPrimitives`，使用显式字节序，不使用 unsafe 代码、原生插件、反射或动态代码生成，不持有线程、文件、socket、句柄或原生容器。发布验证应在目标脚本后端下运行相同的已知向量与分块边界测试，再做目标相关的性能与分配测量。
 
-## 故障排查
+## 诊断与限制
 
 | 现象 | 可能原因 | 解决方法 |
 | --- | --- | --- |
@@ -497,7 +486,7 @@ Runtime 程序集在所有 Unity 平台启用，不引用 `UnityEngine` 或平�
 | 不同平台状态哈希不同 | 哈希之前的规范序列化或模拟不同 | 在检查哈希之前先比对字段边界处的序列化字节 |
 | 摘要被当作信任证明 | 非加密哈希跨越了安全边界 | 在安全所有者中使用带签名或 MAC 的加密摘要 |
 
-## 验证
+## 验证（Validation）
 
 通过 Unity Test Runner 运行聚焦测试：
 
@@ -512,6 +501,6 @@ Runtime 程序集在所有 Unity 平台启用，不引用 `UnityEngine` 或平�
 - [xxHash 参考实现](https://github.com/Cyan4973/xxHash)
 - [IETF FNV 草案](https://datatracker.ietf.org/doc/draft-eastlake-fnv/)
 
-## 内存所有权
+## 所有权与生命周期
 
 Hash 消费 caller-owned input、不保留 payload，并把 streaming state 内联保存在 caller-owned value 中。因此本包不拥有 process-global metric source 或 pressure responder。未来若引入 process-global mutable reference state，必须重新审查 ownership 与容量。

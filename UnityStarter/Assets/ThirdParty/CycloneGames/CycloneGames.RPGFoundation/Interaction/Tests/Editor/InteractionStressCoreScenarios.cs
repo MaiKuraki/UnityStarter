@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using CycloneGames.RPGFoundation.Interaction.Core;
-using CycloneGames.RPGFoundation.Interaction.Networking;
 using NUnit.Framework;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
@@ -112,10 +111,8 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor
                 sum += count;
             }
 
-            // Per-failure counters are cumulative for the whole fixture body (warm-up + measured loop +
-            // latency loop + allocation probe), so the identity is checked against the cumulative
-            // TotalRequests rather than the measured-window delta. This is the strongest form of the
-            // accounting gate: it proves no rejection is unattributed and none is double counted.
+            // Per-failure counters are cumulative for the whole fixture body. This invariant proves
+            // that no rejection is unattributed and none is double counted.
             Assert.That(metrics.AcceptedRequests + sum, Is.EqualTo(metrics.TotalRequests),
                 scenario + " seed=" + seed + ": accepted + per-failure rejection counts must equal "
                 + "TotalRequests (cumulative). accepted=" + metrics.AcceptedRequests
@@ -137,10 +134,8 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor
             Func<(long accepted, long rejected, long retained)> snapshot,
             string note)
         {
-            // Instrumentation discipline: warm-up is untimed AND uncounted, the accepted/rejected delta
-            // spans exactly one measured loop, and the latency loop plus the allocation probe run outside
-            // that window. An earlier version opened the metric window before warm-up and closed it after
-            // the probe, which reported accepted+rejected = 3 x iterations plus warm-up.
+            // Warm-up is untimed. The accepted/rejected delta spans one throughput loop; latency and
+            // allocation probes run outside that accounting window.
             const int WarmupIterations = 1_000;
             for (int i = 0; i < WarmupIterations; i++)
             {
@@ -226,9 +221,7 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor
                 enabledActionIds: new[] { actionId });
         }
 
-        // ------------------------------------------------------------------
         // Authority admission + validation
-        // ------------------------------------------------------------------
 
         [Test]
         [Timeout(900_000)]
@@ -412,36 +405,9 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor
                 Assert.That(limiter.GetMemorySnapshot().WindowCount, Is.EqualTo(entries));
             }
 
-            // Replay windows: one class plus one linked-list node per tracked instigator.
-            {
-                var window = new InteractionRequestReplayWindow();
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
-                long before = GC.GetTotalMemory(true);
-                int entries = 0;
-                for (int i = 0; i < InteractionRequestReplayWindow.MaxTrackedInstigators; i++)
-                {
-                    if (window.TryAccept((ulong)(i + 1), 1))
-                    {
-                        entries++;
-                    }
-                }
-
-                long delta = GC.GetTotalMemory(true) - before;
-                csv.Row("replay_window_instigators", StressCsvWriter.Int(entries),
-                    StressCsvWriter.Int(InteractionRequestReplayWindow.MaxTrackedInstigators),
-                    StressCsvWriter.Int(delta), StressCsvWriter.Num(delta / (double)entries, 2),
-                    "InstigatorWindow class plus LinkedListNode per instigator");
-                Assert.That(window.TrackedInstigatorCount, Is.EqualTo(entries));
-            }
         }
 
-        /// <summary>
-        /// Accept path for the queueing entry point. The earlier matrix contained no row that reached
-        /// the successful enqueue exit, so the throughput and allocation of the accepted branch, the
-        /// QueuePosition assignment and the matching dequeue were never measured.
-        /// </summary>
+        /// <summary>Measures the queueing accept path, including position assignment and matching dequeue.</summary>
         [Test]
         [Timeout(900_000)]
         public void Authority_QueueAcceptPath()
@@ -616,9 +582,7 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor
             }
         }
 
-        // ------------------------------------------------------------------
         // Rate limiter
-        // ------------------------------------------------------------------
 
         [Test]
         [Timeout(900_000)]
@@ -714,9 +678,7 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor
             Assert.That(afterExpiry.WindowCount, Is.LessThanOrEqualTo(Cap));
         }
 
-        // ------------------------------------------------------------------
         // Interaction queue
-        // ------------------------------------------------------------------
 
         [Test]
         [Timeout(900_000)]
@@ -799,82 +761,5 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor
             }
         }
 
-        // ------------------------------------------------------------------
-        // Network replay window
-        // ------------------------------------------------------------------
-
-        [Test]
-        [Timeout(600_000)]
-        public void ReplayWindow_AdmissionCostAndBound()
-        {
-            using var csv = new StressCsvWriter("core_scenarios.csv", StressPaths.CoreHeader);
-
-            foreach (ulong seed in Seeds)
-            {
-                // Fresh instigator per call: exercises window creation, the most allocation-heavy path.
-                var replayWindow = new InteractionRequestReplayWindow();
-                int counter = 0;
-
-                void NewInstigatorOperation()
-                {
-                    counter++;
-                    ulong instigator = (ulong)(counter % InteractionRequestReplayWindow.MaxTrackedInstigators) + 1UL;
-                    replayWindow.TryAccept(instigator, 1 + (counter / InteractionRequestReplayWindow.MaxTrackedInstigators));
-                }
-
-                RunOpBody(
-                    csv,
-                    "replaywindow_new_instigator",
-                    seed,
-                    InteractionRequestReplayWindow.MaxTrackedInstigators,
-                    100_000,
-                    NewInstigatorOperation,
-                    () => (0L, 0L, replayWindow.TrackedInstigatorCount),
-                    "rotating distinct instigators, exercises window allocation and eviction");
-
-                Assert.That(replayWindow.TrackedInstigatorCount,
-                    Is.LessThanOrEqualTo(InteractionRequestReplayWindow.MaxTrackedInstigators),
-                    "Replay window must stay bounded under instigator pressure.");
-
-                // Steady state: one instigator, monotonic request ids.
-                var steadyWindow = new InteractionRequestReplayWindow();
-                int steadyCounter = 0;
-
-                void SteadyOperation()
-                {
-                    steadyCounter++;
-                    steadyWindow.TryAccept(1UL, steadyCounter);
-                }
-
-                RunOpBody(
-                    csv,
-                    "replaywindow_monotonic_single_instigator",
-                    seed,
-                    1,
-                    200_000,
-                    SteadyOperation,
-                    () => (0L, 0L, steadyWindow.TrackedInstigatorCount),
-                    "monotonic request ids, single instigator");
-
-                // Duplicate storm: same request id repeatedly.
-                var duplicateWindow = new InteractionRequestReplayWindow();
-                duplicateWindow.TryAccept(1UL, 10);
-
-                void DuplicateOperation()
-                {
-                    duplicateWindow.TryAccept(1UL, 10);
-                }
-
-                RunOpBody(
-                    csv,
-                    "replaywindow_duplicate_reject",
-                    seed,
-                    1,
-                    200_000,
-                    DuplicateOperation,
-                    () => (0L, 0L, duplicateWindow.TrackedInstigatorCount),
-                    "identical request id, duplicate reject path");
-            }
-        }
     }
 }

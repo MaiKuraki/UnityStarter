@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 using CycloneGames.Hash.Core;
 
@@ -29,7 +30,7 @@ namespace CycloneGames.Hash.Tests.Editor
         }
 
         [Test]
-        public void Fnv1a64_Utf16OrdinalMatchesLegacyStableIdSemantics()
+        public void Fnv1a64_Utf16OrdinalHashesCodeUnitsInOrder()
         {
             ulong expected;
             unchecked
@@ -71,6 +72,23 @@ namespace CycloneGames.Hash.Tests.Editor
             Assert.That(StableHash32.EnsureNonZero(7U), Is.EqualTo(7U));
             Assert.That(StableHash64.EnsureNonZero(0UL), Is.EqualTo(StableHash64.NonZeroFallback));
             Assert.That(StableHash64.EnsureNonZero(7UL), Is.EqualTo(7UL));
+        }
+
+        [Test]
+        public void PublicApi_ExposesSingleOneShotXxHashEntryPoint()
+        {
+            string[] oneShotNames = typeof(XxHash64)
+                .GetMethods()
+                .Where(method => method.IsPublic && method.IsStatic)
+                .Where(method => method.ReturnType == typeof(ulong))
+                .Where(method => method.GetParameters().Length > 0)
+                .Where(method => method.GetParameters()[0].ParameterType == typeof(ReadOnlySpan<byte>))
+                .Select(method => method.Name)
+                .Distinct()
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+
+            Assert.That(oneShotNames, Is.EqualTo(new[] { nameof(XxHash64.Compute) }));
         }
 
         [Test]

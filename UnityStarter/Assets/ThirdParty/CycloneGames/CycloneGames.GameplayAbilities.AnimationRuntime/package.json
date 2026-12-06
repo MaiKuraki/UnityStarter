@@ -1,0 +1,25 @@
+{
+  "name": "com.cyclone-games.gameplay-abilities-animation-runtime",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.GameplayAbilities.AnimationRuntime",
+  "description": "Optional prediction-aware GameplayAbilities tasks and presenters for CycloneGames.AnimationRuntime.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.animation-runtime": "1.0.0",
+    "com.cyclone-games.gameplay-abilities": "1.0.0",
+    "com.cyclone-games.gameplay-tags": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "GameplayAbilities",
+    "AnimationRuntime",
+    "Prediction"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  },
+  "samples": []
+}

@@ -1,0 +1,25 @@
+{
+  "name": "com.cyclone-games.gameplay-abilities-animation-runtime-networking",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.GameplayAbilities.AnimationRuntime.Networking",
+  "description": "Prediction-correlated animation network intent bridge for GameplayAbilities, AnimationRuntime and GAS networking.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.animation-runtime-networking": "1.0.0",
+    "com.cyclone-games.gameplay-abilities-networking": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "GameplayAbilities",
+    "AnimationRuntime",
+    "Networking",
+    "Prediction"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  },
+  "samples": []
+}

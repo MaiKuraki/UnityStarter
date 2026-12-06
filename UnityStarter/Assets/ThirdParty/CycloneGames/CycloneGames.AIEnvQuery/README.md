@@ -2,14 +2,25 @@
 
 [简体中文](README.SCH.md)
 
-- [Design purpose](#purpose)
-- [Assemblies and dependencies](#assemblies)
-- [Model](#model)
-- [Usage](#usage)
+- [Features](#features)
+- [Installation and dependencies](#assemblies)
+- [Quick start](#usage)
+- [Core concepts](#model)
+- [First workflow](#first-workflow)
 - [Semantics](#semantics)
-- [Cost](#cost)
+- [Performance and capacity](#cost)
 - [API](#api)
 - [Limits](#limits)
+- [Validation](#validation)
+
+## Features
+
+- Compose candidate generation, filters, and weighted scoring through small Runtime interfaces.
+- Score several candidates in one in-place pass with deterministic ties.
+- Keep buffers fixed after construction and reuse one runner across queries.
+- Supply line-of-sight checks from the host without adding a physics dependency.
+
+The package does not implement pathfinding, navigation projection, reachability, or authoring assets.
 
 ## <a id="purpose"></a>Design purpose
 
@@ -19,7 +30,7 @@ Each rule is a separate object, so a query can be read, reordered, reweighted an
 
 Four concerns are excluded deliberately: pathfinding, projection onto a navigation surface, reachability validation and authoring assets. A candidate can be unreachable; rejecting it is the job of a test supplied by the caller.
 
-## <a id="assemblies"></a>Assemblies and dependencies
+## <a id="assemblies"></a>Installation and dependencies
 
 | Assembly | Purpose | Consumer reference |
 | --- | --- | --- |
@@ -28,7 +39,7 @@ Four concerns are excluded deliberately: pathfinding, projection onto a navigati
 
 The core assembly has no dependencies and no engine references. Line of sight is a delegate, so the package does not reference physics and works wherever the caller can supply a probe.
 
-## <a id="model"></a>Model
+## <a id="model"></a>Core concepts
 
 A run has three stages and a fixed amount of storage.
 
@@ -70,11 +81,14 @@ Time slicing is a work item. `CycloneGames.Scheduling` steps an `IWorkItem` unde
 
 Cheaper options come first: lower `maxCandidates`, or run the query every N frames per agent and reuse the last result. A sliced query trades ordering guarantees and extra code for a bounded per-frame cost.
 
-## <a id="usage"></a>Usage
+## <a id="usage"></a>Quick start
 
-### 1. Minimal query
+Create one `EnvQueryRunner`, supply a generator and tests, then call `Run` from the owner thread.
+
+## <a id="first-workflow"></a>First workflow
 
 ```csharp
+// Runtime: create these objects once and reuse them across frames.
 var runner = new EnvQueryRunner(maxCandidates: 128);
 var generator = new GridAroundQuerierGenerator(spacing: 1f, radius: 6f);
 var tests = new IEnvQueryTest[] { new DistanceTest(range: 10f) };
@@ -86,7 +100,7 @@ int count = runner.Run(generator, tests, in context, results);
 
 `results[0]` holds the candidate closest to the querier. `count` reports how many results were written and never exceeds `results.Length`.
 
-### 2. Add a second rule
+### Add a second rule
 
 ```csharp
 context.SetForward(0f, 0f, 1f);
@@ -100,7 +114,7 @@ var tests = new IEnvQueryTest[]
 
 `FacingTest` returns 1 for a candidate straight ahead and 0 for one directly behind. With weight 3 its influence is three times that of the distance test. Adjusting influence requires no change in the runner.
 
-### 3. Supply candidates from data
+### Supply candidates from data
 
 ```csharp
 var points = new EnvQueryPoint[] { new EnvQueryPoint(4f, 0f, 2f), new EnvQueryPoint(-3f, 0f, 8f) };
@@ -109,7 +123,7 @@ var generator = new PointListGenerator(points, maximumDistance: 20f);
 
 The distance filter runs during generation, so candidates outside the radius never reach the scoring loop.
 
-### 4. Score against a target and against visibility
+### Score against a target and visibility
 
 ```csharp
 var context = new EnvQueryContext
@@ -133,7 +147,7 @@ static bool HasLineOfSight(float fromX, float fromY, float fromZ, float toX, flo
 
 When `HasTarget` is false, a target-dependent test contributes nothing instead of measuring against the origin.
 
-### 5. Read more than the best result
+### Read more than the best result
 
 ```csharp
 var results = new EnvQueryPoint[4];
@@ -155,7 +169,7 @@ Returning several results lets the caller apply a further tie-break, such as pat
 - One runner belongs to one thread. It keeps its buffers between runs and is not safe for concurrent use.
 - A run allocates nothing. Generators and the built-in tests allocate nothing either.
 
-## <a id="cost"></a>Cost
+## <a id="cost"></a>Performance and capacity
 
 | Stage | Cost |
 | --- | --- |
@@ -189,3 +203,7 @@ LineOfSightTest(EnvQueryLineOfSight trace, float weight = 1f, float eyeHeight = 
 - No authoring asset. A query is a set of instances constructed in code, next to the logic that runs it.
 - No asynchronous or time-sliced execution. A run completes inside the calling frame; `maxCandidates` is the knob that keeps it there.
 - No caching between runs. Every call regenerates and rescores; a caller that reuses a result set must hold it outside the runner.
+
+## Validation
+
+Run the EditMode assembly `CycloneGames.AIEnvQuery.Tests.Editor`. It covers generator coverage, filtering, score ordering, determinism, capacity, and steady-state allocation.

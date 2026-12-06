@@ -32,17 +32,10 @@ namespace CycloneGames.AtlasPipeline.Tests
                 Directory.Delete(_tempDirectory, true);
             }
         }
-
-        // --------------------------------------------------------------------
-        // BUG-001 regression
-        // --------------------------------------------------------------------
-
         [Test]
         public void TryReadSize_Jpeg_ReadsWidthAndHeightFromCorrectOffsets()
         {
-            // Regression for BUG-001: the SOF segment offsets were shifted by 2 bytes, so height
-            // read Width and width read (Nf<<8)|componentId. Before the fix this 100x3000 image
-            // returned (769, 100).
+            // The SOF offsets keep width and height independent of the component count.
             string path = WriteTempFile(
                 "baseline_100x3000.jpg",
                 BuildJpeg(width: 100, height: 3000, componentCount: 3));
@@ -59,10 +52,8 @@ namespace CycloneGames.AtlasPipeline.Tests
         [TestCase(4, 1025)]
         public void TryReadSize_Jpeg_WidthIsNotPollutedByComponentCount(
             int componentCount,
-            int buggyWidth)
+            int componentEncodedWidth)
         {
-            // Before the fix, width read (Nf<<8)|first component id, degenerating into a constant
-            // determined only by component count: grayscale 257 / YCbCr 769 / CMYK 1025.
             string path = WriteTempFile(
                 $"nf_{componentCount}.jpg",
                 BuildJpeg(width: 512, height: 256, componentCount: componentCount));
@@ -72,7 +63,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.AreEqual(512, width);
             Assert.AreEqual(256, height);
             Assert.AreNotEqual(
-                buggyWidth,
+                componentEncodedWidth,
                 width,
                 "Width must not be polluted by the component count.");
         }
@@ -91,10 +82,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.AreEqual(300, width);
             Assert.AreEqual(4096, height);
         }
-
-        // --------------------------------------------------------------------
         // PNG control group (the PNG branch was already correct; lock it so it stays that way)
-        // --------------------------------------------------------------------
 
         [Test]
         public void TryReadSize_Png_ReadsDimensions()
@@ -117,10 +105,7 @@ namespace CycloneGames.AtlasPipeline.Tests
             Assert.AreEqual(4096, width);
             Assert.AreEqual(4096, height);
         }
-
-        // --------------------------------------------------------------------
         // Negative paths
-        // --------------------------------------------------------------------
 
         [Test]
         public void TryReadSize_FileShorterThanHeader_ReturnsFalse()
@@ -172,10 +157,7 @@ namespace CycloneGames.AtlasPipeline.Tests
                 out _,
                 out _));
         }
-
-        // --------------------------------------------------------------------
         // Synthetic file builders
-        // --------------------------------------------------------------------
 
         private string WriteTempFile(string fileName, byte[] bytes)
         {

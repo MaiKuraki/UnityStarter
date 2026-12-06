@@ -2,14 +2,25 @@
 
 [English](README.md)
 
-- [设计目的](#purpose)
-- [程序集与依赖](#assemblies)
-- [设计模型](#model)
-- [使用步骤](#usage)
+- [特性](#features)
+- [安装与依赖](#assemblies)
+- [快速开始](#usage)
+- [核心概念](#model)
+- [第一个工作流](#first-workflow)
 - [语义约定](#semantics)
-- [复杂度与内存](#cost)
+- [性能与容量](#cost)
 - [API](#api)
 - [已知边界](#limits)
+- [验证](#validation)
+
+## <a id="features"></a>特性
+
+- 运行 `EnvQueryRunner` 并保留排名靠前的候选。
+- 把是否找到、分数、位置、Payload 与数量发布为普通黑板键。
+- 在评分前应用过滤器，并跨更新复用固定缓冲区。
+- 行为树读取查询结果时不需要持有查询对象。
+
+桥接器不选择玩法目标，也不实现寻路。
 
 ## <a id="purpose"></a>设计目的
 
@@ -17,7 +28,7 @@
 
 适配器不决定"什么位置算好"。候选生成与评分属于查询本身，由调用方配置一次并长期持有。
 
-## <a id="assemblies"></a>程序集与依赖
+## <a id="assemblies"></a>安装与依赖
 
 | Assembly | 作用 | 使用方引用方式 |
 | --- | --- | --- |
@@ -26,7 +37,7 @@
 
 两个程序集均为 `noEngineReferences: true`。查询核心与黑板都不依赖引擎，因此同一份适配器既可跑在客户端，也可跑在无头进程。
 
-## <a id="model"></a>设计模型
+## <a id="model"></a>核心概念
 
 适配器持三样东西：查询运行器、结果数组，以及构造时传入的生成器与测试。
 
@@ -39,11 +50,14 @@
 
 顺序由查询决定：按分数降序，同分按候选下标。固定的生成器、测试与上下文每次得到相同输出，这也是回放与服务端重算能与客户端一致的前提。
 
-## <a id="usage"></a>使用步骤
+## <a id="usage"></a>快速开始
 
-### 1. 构造一次
+在写线程创建一次桥接器，运行查询，然后只发布行为树实际读取的槽位。
+
+## <a id="first-workflow"></a>第一个工作流
 
 ```csharp
+// Runtime：每个写线程创建一次。
 var generator = new GridAroundQuerierGenerator(spacing: 1.5f, radius: 8f);
 var tests = new IEnvQueryTest[]
 {
@@ -63,7 +77,7 @@ var filters = new IEnvQueryFilter[] { new ReachableFilter(navigation) };
 var bridge = new EnvQueryBlackboardBridge(generator, tests, 64, 4, filters);
 ```
 
-### 2. 每帧组装上下文
+### 每帧组装上下文
 
 ```csharp
 var context = new EnvQueryContext
@@ -81,7 +95,7 @@ context.SetForward(transform.forward.x, transform.forward.y, transform.forward.z
 
 `SetForward` 会归一化输入，因此非单位向量不会让 `FacingTest` 失真。
 
-### 3. 执行并发布
+### 执行并发布
 
 ```csharp
 bridge.Run(in context);
@@ -92,7 +106,7 @@ bridge.PublishCount(blackboard, countKey);
 
 调用点必须在创建适配器的线程上。运行器在两次调用之间保留缓冲区，不支持共享。
 
-### 4. 在树里读这些槽位
+### 在树里读这些槽位
 
 ```csharp
 builder.Condition(bb => bb.GetBool(foundKey));
@@ -111,7 +125,7 @@ builder.Action(bb => bb.GetFloat(scoreKey) > 0.5f
 - `Run` 覆盖上一次结果。需要历史时，调用方应在下一次调用前把候选复制出去。
 - `Dispose` 释放运行器缓冲区并清空结果数组；生成器与测试仍由调用方持有。
 
-## <a id="cost"></a>复杂度与内存
+## <a id="cost"></a>性能与容量
 
 | 环节 | 复杂度 |
 | --- | --- |
@@ -149,3 +163,7 @@ ReadOnlySpan<EnvQueryPoint> Results { get; }
 - 一个适配器对应一个线程。不支持多个 agent 共享；要么每个 agent 各自持有，要么统一执行一次再写入共享黑板。
 - 不保留历史结果。数组每次运行都会被覆盖。
 - 成本随 `maxCandidates` 增长。逐帧路径上的大候选预算，应当由它换来的查询质量来证明，而不是为了方便。
+
+## <a id="validation"></a>验证
+
+运行 `CycloneGames.BehaviorTree.Integrations.EnvQuery.Tests.Editor`。默认套件覆盖构造、排序、过滤、发布、确定性、owner 线程检查与稳态分配；需要更长证据时可运行显式的 60 秒 soak。

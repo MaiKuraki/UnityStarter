@@ -6,11 +6,11 @@ namespace CycloneGames.AnimationRuntime
     /// <summary>
     /// One clip request handed to the runtime.
     ///
-    /// Under <see cref="AnimationTimePolicy.External"/> <see cref="LocalTime"/> is the absolute local clip time
-    /// and the runtime never advances it. Under <see cref="AnimationTimePolicy.TickDriven"/> the runtime derives
-    /// time from commit ticks; <see cref="LocalTime"/> is the initial offset, <see cref="Speed"/> and
-    /// <see cref="Loop"/> describe how that clock advances, and a later <c>SeekPlayback</c> is the explicit way to
-    /// jump. Produced by a timeline adapter (Choreography) or by gameplay code.
+    /// <see cref="TimeMode"/> selects the effective clock. <see cref="AnimationPlaybackTimeMode.Inherit"/> uses the
+    /// graph policy; otherwise the request overrides it for the lifetime of the slot. External playbacks read
+    /// <see cref="LocalTime"/> directly. TickDriven playbacks use <see cref="LocalTime"/> as their initial offset,
+    /// then advance by commit time, <see cref="Speed"/> and <see cref="Loop"/>. Produced by a timeline adapter
+    /// (Choreography) or by gameplay code.
     /// </summary>
     public readonly struct AnimationClipRequest
     {
@@ -28,13 +28,22 @@ namespace CycloneGames.AnimationRuntime
         public readonly double LocalTime;
         public readonly float Weight;
 
-        /// <summary>Playback rate used by <see cref="AnimationTimePolicy.TickDriven"/>. Ignored in external mode.</summary>
+        /// <summary>Playback rate used by <see cref="AnimationPlaybackTimeMode.TickDriven"/>. Ignored in external mode.</summary>
         public readonly float Speed;
 
-        /// <summary>Wrap behaviour used by <see cref="AnimationTimePolicy.TickDriven"/>. Ignored in external mode.</summary>
+        /// <summary>Wrap behaviour used by <see cref="AnimationPlaybackTimeMode.TickDriven"/> and event-window decoding.</summary>
         public readonly AnimationLoopMode Loop;
 
+        /// <summary>Per-playback clock override. The default inherits the graph-level policy.</summary>
+        public readonly AnimationPlaybackTimeMode TimeMode;
+
         public readonly bool HoldLastFrame;
+
+        /// <summary>Optional per-playback root-motion contribution; the layer policy is the default.</summary>
+        public readonly AnimationRootMotionPolicy RootMotionPolicy;
+
+        /// <summary>Normalized source window sampled by this playback. The default is the full clip.</summary>
+        public readonly AnimationClipRange Range;
 
         public AnimationClipRequest(
             int instanceId,
@@ -46,7 +55,10 @@ namespace CycloneGames.AnimationRuntime
             bool holdLastFrame = false,
             int clipChannel = 0,
             float speed = 1f,
-            AnimationLoopMode loop = AnimationLoopMode.Clamp)
+            AnimationLoopMode loop = AnimationLoopMode.Clamp,
+            AnimationRootMotionPolicy rootMotionPolicy = default,
+            AnimationPlaybackTimeMode timeMode = AnimationPlaybackTimeMode.Inherit,
+            AnimationClipRange range = default)
         {
             InstanceId = instanceId;
             PlaybackChannel = playbackChannel;
@@ -54,10 +66,16 @@ namespace CycloneGames.AnimationRuntime
             Layer = layer;
             Clip = clip;
             LocalTime = double.IsNaN(localTime) || double.IsInfinity(localTime) || localTime < 0d ? 0d : localTime;
-            Weight = weight <= 0f ? 0f : (weight >= 1f ? 1f : weight);
+            Weight = AnimationWeightMath.SanitizeWeight01(weight);
             Speed = float.IsNaN(speed) || float.IsInfinity(speed) ? 1f : speed;
             Loop = loop == AnimationLoopMode.Loop || loop == AnimationLoopMode.PingPong ? loop : AnimationLoopMode.Clamp;
+            TimeMode = timeMode == AnimationPlaybackTimeMode.External
+                || timeMode == AnimationPlaybackTimeMode.TickDriven
+                ? timeMode
+                : AnimationPlaybackTimeMode.Inherit;
             HoldLastFrame = holdLastFrame;
+            RootMotionPolicy = rootMotionPolicy;
+            Range = range;
         }
 
         public AnimationPlaybackKey Key => new AnimationPlaybackKey(InstanceId, PlaybackChannel, Layer, ClipChannel);

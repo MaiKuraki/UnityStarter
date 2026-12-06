@@ -7,6 +7,7 @@ CycloneGames.UIFramework owns and coordinates UGUI windows in Unity. It validate
 ## Table of Contents
 
 - [Overview](#overview)
+- [Installation and Dependencies](#installation-and-dependencies)
 - [Architecture](#architecture)
 - [Quick Start](#quick-start)
 - [Core Concepts](#core-concepts)
@@ -33,6 +34,16 @@ Optional capabilities stay at assembly boundaries. MVP and navigation types live
 - **Lifecycle state machine**: `UIWindowState` owned solely by `UIService`; rollback, cleanup, and aggregated failure reporting.
 - **Optional runtime atlas**: runtime sprite packing lives in the separate [CycloneGames.DynamicAtlas](../CycloneGames.DynamicAtlas/README.md) package; this package does not reference it.
 - **Localized layouts**: locale-specific geometry and typography overrides, provided by the optional [CycloneGames.UIFramework.Localization](../CycloneGames.UIFramework.Localization/README.md) companion module.
+
+## Installation and Dependencies
+
+The package ID is `com.cyclone-games.ui-framework`, targeting Unity `2022.3`. Its package
+dependencies are `com.cysharp.unitask` `2.5.11`, `com.cyclone-games.io` `1.0.0`,
+`com.cyclone-games.logging` `1.0.0`, and `com.unity.ugui` `1.0.0`. In this repository the package
+is under `UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.UIFramework/`.
+
+The core runtime assembly references UniTask, `CycloneGames.Logging.Core`, and UGUI. Asset loading,
+DI, motion, and localization integrations remain in optional assemblies.
 
 ## Architecture
 
@@ -92,7 +103,7 @@ Localization binding is not part of this package. It lives in the optional compa
 
 Delete the module folder to remove the integration. Do not add `CYCLONEGAMES_HAS_LOCALIZATION` to Player Settings.
 
-TextMeshPro is a separate optional capability layered on top of that module. `CYCLONEGAMES_HAS_TEXTMESHPRO` is derived per assembly by two `versionDefines` rules and consumed by `defineConstraints`; it covers both Unity branches where TextMeshPro exists. See [TextMeshPro compatibility](Documents~/TextMeshProCompatibility.md).
+TextMeshPro is a separate optional capability layered on top of that module. `CYCLONEGAMES_HAS_TEXTMESHPRO` is derived per assembly by two `versionDefines` rules and consumed by `defineConstraints`; it covers both Unity branches where TextMeshPro exists. See [TextMeshPro compatibility](Documentation~/TextMeshProCompatibility.md).
 
 Runtime and sample diagnostics use the stable `CycloneGames.UIFramework` `LogChannel` category; general Editor tooling uses `CycloneGames.UIFramework.Editor`. The package depends only on the backend-neutral `com.cyclone-games.logging` contract and leaves writer lifecycle to the host. Without a backend, `NullLogWriter` discards messages. The composition root may install `com.cyclone-games.logging.pipeline`, add `com.cyclone-games.logging.unity`, or provide another `ILogWriter`; file path, rotation, retention, redaction, flush, and disposal policy belong to that host.
 

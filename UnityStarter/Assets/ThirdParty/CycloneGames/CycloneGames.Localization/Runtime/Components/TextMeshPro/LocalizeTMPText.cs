@@ -1,5 +1,4 @@
 // TextMeshPro availability across Unity versions
-// ------------------------------------------------------------------------------------------------
 // Unity 2022 LTS and earlier:
 //   TextMeshPro ships as the standalone UPM package "com.unity.textmeshpro". It is optional, it is
 //   listed in Packages/manifest.json, and Package Manager can remove it. The managed assembly it
@@ -16,7 +15,6 @@
 //   versionDefines rules, one per Unity branch, and consumes it through "defineConstraints". The
 //   TMP-free CycloneGames.Localization.Components assembly keeps compiling when TMP is absent.
 //   Never add the capability symbol to Player Settings; versionDefines owns it per assembly.
-// ------------------------------------------------------------------------------------------------
 
 using System;
 using CycloneGames.Localization.Core;

@@ -18,7 +18,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization
     [DisallowMultipleComponent]
     public sealed class UILocaleLayout : MonoBehaviour, ILocalizationBindingTarget
     {
-        // Field names and types are retained for serialized compatibility.
+        // Field names and types define the serialized layout.
         [SerializeField] internal string _baseLocale = "en";
         [SerializeField] internal TrackedElement[] _elements = Array.Empty<TrackedElement>();
         [SerializeField] internal LocaleSnapshot[] _snapshots = Array.Empty<LocaleSnapshot>();
@@ -146,7 +146,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization
 
             ElementSnapshot[] elements = localeSnapshot.Elements;
             int count = _elements != null ? _elements.Length : 0;
-            bool legacy = localeSnapshot.UsesLegacySchema;
+            bool schema0 = localeSnapshot.UsesSchema0;
 
             for (int i = 0; i < count; i++)
             {
@@ -158,11 +158,11 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization
                     continue;
                 }
 
-                if (legacy)
+                if (schema0)
                 {
                     if (elements[i].IsRuntimeValid(in trackedElement, true))
                     {
-                        elements[i].ApplyLegacyTo(trackedElement);
+                        elements[i].ApplySchema0To(trackedElement);
                     }
                 }
                 else if (elements[i].HasValue &&

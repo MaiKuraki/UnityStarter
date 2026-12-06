@@ -16,13 +16,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         private const int WarmupIterations = 2000;
         private const int MeasuredIterations = 200000;
 
-        // ---------------------------------------------------------------- H05
-
         [Test]
-        public void H05_RejectedBeginPlayback_DoesNotAllocate_WhenDiagnosticsAreDisabled()
+        public void RejectedBeginPlayback_DoesNotAllocate_WhenDiagnosticsAreDisabled()
         {
-            CreateActor("H05Actor", out Animator animator);
-            AnimationClip clip = CreateClip("H05Clip", 1f);
+            CreateActor("RejectedBeginActor", out Animator animator);
+            AnimationClip clip = CreateClip("RejectedBeginClip", 1f);
 
             var nullGraph = new AnimationRuntimeGraph(
                 animator,
@@ -44,7 +42,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 });
 
                 NoteEvidence(
-                    "H05",
+                    "rejected-begin-no-allocation",
                     MeasuredIterations + " rejected BeginPlayback calls with NullAnimationDiagnostics: heap delta "
                     + FormatBytes(delta) + ", dropped counter=" + nullGraph.GetStats().DroppedPlaybacks);
 
@@ -62,10 +60,10 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void H05b_RejectedBeginPlayback_ReportsOnlyWhenTheChannelIsEnabled()
+        public void RejectedBeginPlayback_ReportsOnlyWhenTheChannelIsEnabled()
         {
-            CreateActor("H05bActor", out Animator animator);
-            AnimationClip clip = CreateClip("H05bClip", 1f);
+            CreateActor("DisabledDiagnosticsActor", out Animator animator);
+            AnimationClip clip = CreateClip("DisabledDiagnosticsClip", 1f);
 
             var disabled = new CountingDiagnostics(false);
             var enabled = new CountingDiagnostics(true);
@@ -87,7 +85,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }
 
                 NoteEvidence(
-                    "H05b",
+                    "disabled-diagnostics-no-reports",
                     drops + " drops with IsEnabled=false: Report called " + disabled.WarningCount + " times");
 
                 Assert.AreEqual(0, disabled.WarningCount,
@@ -98,7 +96,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 quietGraph.Dispose();
             }
 
-            CreateActor("H05bActor2", out Animator animator2);
+            CreateActor("EnabledDiagnosticsActor", out Animator animator2);
             var loudGraph = new AnimationRuntimeGraph(
                 animator2,
                 new[] { new AnimationLayerDescriptor(null, false, 1f, 1) },
@@ -115,7 +113,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 });
 
                 NoteEvidence(
-                    "H05b",
+                    "enabled-diagnostics-allocation",
                     "10000 drops with IsEnabled=true: " + enabled.WarningCount
                     + " reports, heap delta " + FormatBytes(delta)
                     + " (this is the cost of formatting a message that is actually emitted)");
@@ -129,13 +127,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H11
-
         [Test]
-        public void H11_PausedActor_SkipsEvaluationWhileDirtyCommitsPayForIt()
+        public void PausedActor_SkipsEvaluationWhileDirtyCommitsPayForIt()
         {
-            CreateActor("H11Static", out Animator staticAnimator);
-            AnimationClip clip = CreateClip("H11Clip", 1f);
+            CreateActor("PausedCommitActor", out Animator staticAnimator);
+            AnimationClip clip = CreateClip("PausedCommitClip", 1f);
             var graph = new AnimationRuntimeGraph(staticAnimator, new[] { AnimationLayerDescriptor.Default });
 
             try
@@ -171,7 +167,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 long dirtyWrites = graph.GetStats().NativeWrites - writesBefore - pausedWrites;
 
                 NoteEvidence(
-                    "H11",
+                    "paused-commit-cost",
                     commits + " paused commits: " + pausedMs.ToString("0.0") + " ms ("
                     + (pausedMs * 1000.0 / commits).ToString("0.000") + " us/commit, evaluations=" + pausedEvaluations
                     + ", writes=" + pausedWrites + "); " + commits + " dirty commits: "
@@ -193,16 +189,16 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H13
-
         [Test]
-        public void H13_FindPlaybackIsALinearScan_MeasuredAtMaximumLayerAndSlotCount()
+        public void FindPlaybackIsALinearScan_MeasuredAtMaximumLayerAndSlotCount()
         {
-            double fullFrameUs = MeasurePlaybackFrame(8, 8, 20000, "H13Full", out AnimationRuntimeStats fullStats);
-            double singlePlaybackUs = MeasurePlaybackFrame(1, 1, 20000, "H13Single", out AnimationRuntimeStats singleStats);
+            double fullFrameUs = MeasurePlaybackFrame(
+                8, 8, 20000, "LinearScanFull", out AnimationRuntimeStats fullStats);
+            double singlePlaybackUs = MeasurePlaybackFrame(
+                1, 1, 20000, "LinearScanSingle", out AnimationRuntimeStats singleStats);
 
             NoteEvidence(
-                "H13",
+                "linear-playback-scan",
                 "8 layers x 8 slots: " + fullFrameUs.ToString("0.000") + " us/frame (playbacks "
                 + fullStats.ActivePlaybacks + ", writes " + fullStats.NativeWrites + "); "
                 + "1 layer x 1 slot: " + singlePlaybackUs.ToString("0.000") + " us/frame (playbacks "
@@ -269,14 +265,12 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             }
         }
 
-        // ---------------------------------------------------------------- H17
-
         [Test]
-        public void H17a_CommitEarlyReturnPath_DoesNotAllocate()
+        public void CommitEarlyReturnPath_DoesNotAllocate()
         {
             // Nothing is dirty, so Commit returns before ApplyLayer/Evaluate.
-            CreateActor("H17Actor", out Animator animator);
-            AnimationClip clip = CreateClip("H17Clip", 1f);
+            CreateActor("EarlyReturnActor", out Animator animator);
+            AnimationClip clip = CreateClip("EarlyReturnClip", 1f);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
 
             try
@@ -291,7 +285,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }, out bool exact);
 
                 NoteEvidence(
-                    "H17a",
+                    "commit-early-return-allocation",
                     MeasuredIterations + " early-return commits: heap delta " + FormatBytes(delta)
                     + " (" + (delta / (double)MeasuredIterations).ToString("0.000") + " B/commit, exact="
                     + exact + ")");
@@ -306,12 +300,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void H17b_CommitFullApplyPath_AllocationBudget()
+        public void CommitFullApplyPath_AllocationBudget()
         {
-            // Every commit moves clip time through UpdatePlayback, so ApplyLayer and Evaluate really run.
-            // This is the path H17a never reaches; it must stay within the same budget.
-            CreateActor("H17bActor", out Animator animator);
-            AnimationClip clip = CreateClip("H17bClip", 1f);
+            // Every commit moves clip time through UpdatePlayback, so ApplyLayer and Evaluate run.
+            CreateActor("FullApplyCommit", out Animator animator);
+            AnimationClip clip = CreateClip("FullApplyCommitClip", 1f);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
 
             try
@@ -330,7 +323,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
 
                 AnimationRuntimeStats stats = graph.GetStats();
                 NoteEvidence(
-                    "H17b",
+                    "commit-full-apply-allocation",
                     MeasuredIterations + " full-apply commits: heap delta " + FormatBytes(delta)
                     + " (" + (delta / (double)MeasuredIterations).ToString("0.000") + " B/commit, exact="
                     + exact + ", evaluations=" + stats.Evaluations + ", writes=" + stats.NativeWrites + ")");
@@ -346,12 +339,11 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void H18_EnabledDiagnostics_AllocatePerReport()
+        public void EnabledDiagnostics_AllocatePerReport()
         {
-            // Documents the budgeted path: an enabled diagnostics channel formats a string per report.
-            // The README performance contract must not claim this path is allocation-free.
-            CreateActor("H18Actor", out Animator animator);
-            AnimationClip clip = CreateClip("H18Clip", 1f);
+            // An enabled diagnostics channel formats a string for every emitted report.
+            CreateActor("CapacityDropActor", out Animator animator);
+            AnimationClip clip = CreateClip("CapacityDropClip", 1f);
             var diagnostics = new FormattingDiagnostics();
             var graph = new AnimationRuntimeGraph(
                 animator,
@@ -369,7 +361,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }, out bool exact);
 
                 NoteEvidence(
-                    "H18",
+                    "capacity-drop-diagnostic-allocation",
                     "20000 capacity drops with a formatting diagnostics channel: " + FormatBytes(delta)
                     + " (exact=" + exact + ", reports=" + diagnostics.Reports + ")");
 
@@ -383,12 +375,12 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
         }
 
         [Test]
-        public void H19_ClipEventQueue_StaysEmptyUntilTheFirstMarker()
+        public void ClipEventQueue_StaysEmptyUntilTheFirstMarker()
         {
-            // The README says the dispatch queue is empty until the first marker. Verify the array itself,
-            // not just the dispatch count, because the array is the allocation that matters.
-            CreateActor("H19Actor", out Animator animator);
-            AnimationClip clip = CreateClip("H19Clip", 1f);
+            // The dispatch queue remains empty until the first marker. Check the backing array, not only
+            // the dispatch count, because allocation occurs when that array grows.
+            CreateActor("QueueEmptyActor", out Animator animator);
+            AnimationClip clip = CreateClip("QueueEmptyClip", 1f);
             var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
 
             try
@@ -398,7 +390,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 FieldInfo queueField = typeof(AnimationRuntimeGraph).GetField(
                     "_pendingClipEvents",
                     BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.IsNotNull(queueField, "the dispatch queue field moved; update H19");
+                Assert.IsNotNull(queueField, "the dispatch queue field moved; update this test");
 
                 var before = (Array)queueField.GetValue(graph);
                 Assert.AreEqual(0, before.Length, "the queue must not allocate before the first marker");
@@ -409,7 +401,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 }
 
                 var after = (Array)queueField.GetValue(graph);
-                NoteEvidence("H19", "100000 marker-less commits: queue length " + after.Length);
+                NoteEvidence("queue-empty", "100000 marker-less commits: queue length " + after.Length);
                 Assert.AreEqual(0, after.Length, "no clip markers means no dispatch queue allocation");
             }
             finally
@@ -430,6 +422,106 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             public void Report(AnimationDiagnosticLevel level, string message)
             {
                 Reports++;
+            }
+        }
+
+        [Test]
+        public void WeightOnlyFade_DoesNotRewriteUnchangedClipTime()
+        {
+            CreateActor("AppliedTimeFadeActor", out Animator animator);
+            AnimationClip clip = CreateClip("AppliedTimeFadeClip", 10f);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+
+            try
+            {
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                graph.Commit(new AnimationTick(0d, 0d, 0L, AnimationTimeSource.Update));
+                graph.FadePlayback(
+                    new AnimationPlaybackKey(1, 0, 0, 0),
+                    new AnimationFade(100f, 0f, 0d, AnimationFadeEasing.Linear));
+
+                long writesBefore = graph.GetStats().NativeWrites;
+                const int commits = 100;
+                for (int i = 1; i <= commits; i++)
+                {
+                    graph.Commit(new AnimationTick(
+                        0d,
+                        i * 0.01d,
+                        i,
+                        AnimationTimeSource.Update));
+                }
+
+                long writes = graph.GetStats().NativeWrites - writesBefore;
+                NoteEvidence(
+                    "applied-time-weight",
+                    commits + " weight-only fade commits produced " + writes + " native writes");
+
+                Assert.AreEqual(commits, writes,
+                    "each fade commit may write weight, but unchanged clip time must not call SetTime");
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void SeekWritesRequiredTimeAndIdleCommitDoesNot()
+        {
+            CreateActor("AppliedTimeSeekActor", out Animator animator);
+            AnimationClip clip = CreateClip("AppliedTimeSeekClip", 10f);
+            var graph = new AnimationRuntimeGraph(animator, new[] { AnimationLayerDescriptor.Default });
+
+            try
+            {
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                graph.Commit(Tick(0L, 0d));
+                long writesBefore = graph.GetStats().NativeWrites;
+
+                graph.SeekPlayback(new AnimationPlaybackKey(1, 0, 0), 0.5d);
+                graph.Commit(Tick(1L, 0d));
+                Assert.AreEqual(1L, graph.GetStats().NativeWrites - writesBefore,
+                    "seek changes clip time exactly once");
+
+                graph.Commit(Tick(2L, 0d));
+                Assert.AreEqual(1L, graph.GetStats().NativeWrites - writesBefore,
+                    "an unchanged idle commit performs no native writes");
+                NoteEvidence("applied-time-seek", "seek plus idle writes="
+                    + (graph.GetStats().NativeWrites - writesBefore));
+            }
+            finally
+            {
+                graph.Dispose();
+            }
+        }
+
+        [Test]
+        public void TickDrivenAdvanceStillWritesEachChangedTime()
+        {
+            CreateActor("AppliedTimeTickActor", out Animator animator);
+            AnimationClip clip = CreateClip("AppliedTimeTickClip", 10f);
+            var graph = new AnimationRuntimeGraph(
+                animator,
+                new[] { AnimationLayerDescriptor.Default },
+                null,
+                AnimationTimePolicy.TickDriven);
+
+            try
+            {
+                graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f));
+                graph.Commit(Tick(0L, 0d));
+                long writesBefore = graph.GetStats().NativeWrites;
+
+                graph.Commit(Tick(1L, 1d));
+                Assert.AreEqual(1L, graph.GetStats().NativeWrites - writesBefore);
+                graph.Commit(Tick(2L, 2d));
+                Assert.AreEqual(2L, graph.GetStats().NativeWrites - writesBefore);
+                NoteEvidence("applied-time-tick", "two advancing ticks writes="
+                    + (graph.GetStats().NativeWrites - writesBefore));
+            }
+            finally
+            {
+                graph.Dispose();
             }
         }
     }

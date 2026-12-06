@@ -30,8 +30,6 @@ namespace CycloneGames.AtlasPipeline
         /// </summary>
         internal static readonly int[] SizeValues = { 256, 512, 1024, 2048, 4096 };
 
-        // ── General panel ───────────────────────────────────────────────────────
-
         public static readonly GUIContent AutoImport = new GUIContent("Auto Import Sprites");
         public static readonly GUIContent AutoGenerateAtlases =
             new GUIContent("Auto Generate Atlases");
@@ -75,15 +73,15 @@ namespace CycloneGames.AtlasPipeline
 
         public static readonly GUIContent RuleAssetFolder = new GUIContent(
             "Default Rule Folder",
-            "Project-relative folder used for new rule assets and legacy rule migration. "
+            "Project-relative folder used for new rule assets and path-only rule migration. "
             + "Existing rule assets may live anywhere under Assets.");
 
         public static readonly GUIContent RuleAssets = new GUIContent(
             "Rule Assets",
             "Ordered AtlasRuleAsset references used by this project.");
 
-        public static readonly GUIContent LegacyInlineRules = new GUIContent(
-            "Legacy Inline Rules",
+        public static readonly GUIContent InlineRuleConfiguration = new GUIContent(
+            "Inline Import Rules",
             "Fallback rules kept active while migration to AtlasRuleAsset files is incomplete.");
 
         public static readonly GUIContent GlobalExcludedFolderPaths = new GUIContent(
@@ -93,8 +91,6 @@ namespace CycloneGames.AtlasPipeline
         public static readonly GUIContent SchemaVersion = new GUIContent(
             "Schema Version",
             "Serialized configuration schema version.");
-
-        // ── Packing panel ───────────────────────────────────────────────────────
 
         public static readonly GUIContent Padding = new GUIContent(
             "Padding",
@@ -127,8 +123,6 @@ namespace CycloneGames.AtlasPipeline
             "Include In Build",
             "Global default for whether atlases are baked into the player build. "
             + "Per-rule overrides live on each rule's Include In Build.");
-
-        // ── Rule editor: identity and direct settings ──────────────────────────
 
         public static readonly GUIContent RuleName = new GUIContent("Rule Name");
         public static readonly GUIContent AtlasGroup = new GUIContent("Atlas Group");
@@ -212,8 +206,6 @@ namespace CycloneGames.AtlasPipeline
             "Atlas Max",
             "Maximum generated SpriteAtlas texture size.");
 
-        // ── Per-platform labels ─────────────────────────────────────────────────
-
         public static readonly GUIContent Android = new GUIContent("Android");
         public static readonly GUIContent Iphone = new GUIContent("iPhone");
         public static readonly GUIContent Webgl = new GUIContent("WebGL");
@@ -227,8 +219,6 @@ namespace CycloneGames.AtlasPipeline
             Webgl,
             Standalone,
         };
-
-        // ── Popup option sets ───────────────────────────────────────────────────
 
         /// <summary>The three states of a per-rule override popup.</summary>
         public static readonly GUIContent[] ToggleOptions =
@@ -283,8 +273,6 @@ namespace CycloneGames.AtlasPipeline
             return options;
         }
 
-        // ── Per-rule override popups (rule editor) ─────────────────────────────
-
         public static readonly GUIContent IncludeInBuildOverride = new GUIContent(
             "In Build",
             "Inherit uses the global Include In Build. Force Off for atlases that ship in "
@@ -298,8 +286,6 @@ namespace CycloneGames.AtlasPipeline
             + "sprite with its own edge colour, which prevents filter and compression seams; "
             + "it never modifies the sprite's own pixels. Turn off for point-filtered pixel "
             + "art, where nothing samples the padding anyway.");
-
-        // ── Per-platform format popup labels (rule editor) ─────────────────────
 
         public static readonly GUIContent FormatAndroid = new GUIContent(
             "Android", "Texture format used by the Android player.");
@@ -341,8 +327,6 @@ namespace CycloneGames.AtlasPipeline
 
             return all;
         }
-
-        // ── Packing guidance blocks ─────────────────────────────────────────────
 
         /// <summary>
         /// The four guidance blocks are constant per toggle, so they are rendered from pre-built
@@ -419,8 +403,6 @@ namespace CycloneGames.AtlasPipeline
 
             return new GUIContent(sb.ToString());
         }
-
-        // ── Styles and layout options ───────────────────────────────────────────
 
         private static GUIStyle s_richHelpBox;
 

@@ -8,8 +8,8 @@ CycloneGames.Audio.Localization 是 [CycloneGames.Localization](../CycloneGames.
 
 - [概述](#概述)
 - [程序集与安装](#程序集与安装)
-- [所有权边界](#所有权边界)
-- [快速上手](#快速上手)
+- [核心概念与所有权](#核心概念与所有权)
+- [快速开始](#快速开始)
 - [Locale 映射](#locale-映射)
 - [Bind 与 Dispose 生命周期](#bind-与-dispose-生命周期)
 - [先 Prepare，再 Commit](#先-prepare再-commit)
@@ -67,7 +67,7 @@ Runtime 与 Editor 诊断分别集中通过各程序集 `Diagnostics/` 目录中
 
 这些模块位于 `Assets/` 下，其 `package.json` 不会让 Unity 自动按本地依赖做条件包含。必须一起安装全部必需模块。如果不需要 integration，或任一必需模块不存在，应移除此 integration 包，而不是在任一核心 Runtime assembly 中加入 PlayerSettings scripting symbol 或条件代码。
 
-## 所有权边界
+## 核心概念与所有权
 
 | 关注点 | Owner |
 | --- | --- |
@@ -82,7 +82,7 @@ Runtime 与 Editor 诊断分别集中通过各程序集 `Diagnostics/` 目录中
 
 Bridge 拥有自身订阅和同步状态。注入的服务、Mapper 资产、AudioBank Handle、Clip Handle 和驻留 Lease 属于各自 Provider。
 
-## 快速上手
+## 快速开始
 
 两个服务就绪后，在应用 Composition Root 中创建 Bridge；在这些服务销毁前释放 Bridge：
 

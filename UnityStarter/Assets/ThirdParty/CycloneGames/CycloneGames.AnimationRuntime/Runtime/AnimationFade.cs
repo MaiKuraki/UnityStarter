@@ -1,4 +1,5 @@
 using System;
+using CycloneGames.AnimationRuntime.Core;
 
 namespace CycloneGames.AnimationRuntime
 {
@@ -30,7 +31,7 @@ namespace CycloneGames.AnimationRuntime
             AnimationFadeEasing easing = AnimationFadeEasing.Linear)
         {
             Duration = float.IsNaN(duration) || float.IsInfinity(duration) || duration < 0f ? 0f : duration;
-            TargetWeight = float.IsNaN(targetWeight) || targetWeight <= 0f ? 0f : (targetWeight >= 1f ? 1f : targetWeight);
+            TargetWeight = AnimationWeightMath.SanitizeWeight01(targetWeight);
             Easing = easing <= AnimationFadeEasing.EaseOut ? easing : AnimationFadeEasing.Linear;
             AbsoluteStartTime = double.IsNaN(absoluteStartTime) || double.IsInfinity(absoluteStartTime)
                 ? 0d

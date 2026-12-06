@@ -20,7 +20,6 @@ namespace CycloneGames.GameplayAbilities.Sample
 
         public override bool CanActivate(GameplayAbilityActorInfo actorInfo, GameplayAbilitySpec spec, ReadOnlyGameplayTagContainer sourceTags)
         {
-            // Add any specific checks here, e.g., if a weapon is equipped.
             return base.CanActivate(actorInfo, spec, sourceTags);
         }
 
@@ -42,10 +41,9 @@ namespace CycloneGames.GameplayAbilities.Sample
                 var targetASC = holder.AbilitySystemComponent;
                 Log.Info($"{caster.name} casts {Name} on {target.name}");
 
-                // Apply Instant Damage
                 var damageSpec = GameplayEffectSpec.Create(fireballDamageEffect, AbilitySystemComponent, spec.Level);
 
-                //  Check Damage Multiplier (may player has some skills enhanced the damage)
+                // Capture the caster's damage multiplier before the target accepts the spec.
                 if (actorInfo.OwnerActor is Character casterCharacter)
                 {
                     float bonusDamageMultiplier = casterCharacter.AttributeSet.GetCurrentValue(casterCharacter.AttributeSet.BonusDamageMultiplier);
@@ -55,7 +53,6 @@ namespace CycloneGames.GameplayAbilities.Sample
 
                 targetASC.ApplyGameplayEffectSpecToSelf(damageSpec);
 
-                // Apply Burn Debuff
                 if (burnEffect != null)
                 {
                     var burnSpec = GameplayEffectSpec.Create(burnEffect, AbilitySystemComponent, spec.Level);
@@ -72,9 +69,7 @@ namespace CycloneGames.GameplayAbilities.Sample
 
         private GameObject FindTarget(GameObject caster)
         {
-            // Sample-scene placeholder: the target is resolved by name for this demo only.
-            // CG0010 (GameObject.Find in production code) is suppressed for exactly this
-            // statement; production abilities must inject a project targeting service.
+            // The sample scene resolves its enemy by name; production code injects a targeting service.
 #pragma warning disable CG0010
             GameObject enemy = GameObject.Find("Enemy");
 #pragma warning restore CG0010
@@ -88,14 +83,7 @@ namespace CycloneGames.GameplayAbilities.Sample
     }
 
     /// <summary>
-    /// [BASIC] The recommended starting point. A single-target projectile with instant damage,
-    /// a burn follow-up, cost/cooldown commit, and a gameplay cue.
-    ///
-    /// Key Concepts:
-    /// - CommitAbility with cost and cooldown
-    /// - Instant damage via GameplayEffectSpec
-    /// - SetByCaller magnitudes (damage multiplier snapshot)
-    /// - GameplayCues for impact VFX/SFX
+    /// Single-target sample ability with instant damage, a burn follow-up and a SetByCaller multiplier.
     /// </summary>
     [CreateAssetMenu(fileName = "GA_Fireball", menuName = "CycloneGames/GameplayAbilities/Samples/Ability/Fireball")]
     public class GA_Fireball_SO : GameplayAbilitySO

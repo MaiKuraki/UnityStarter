@@ -119,6 +119,17 @@ namespace CycloneGames.GameplayFramework.Tests.Editor
             Assert.IsTrue(CameraPoseMath.IsInsideAngularDeadZone(referenceRotation, float3.zero, 10f, 10f));
         }
 
+        [Test]
+        public void CameraManager_SetterParametersNameTheAssignedValue()
+        {
+            Assert.AreEqual(
+                "fov",
+                typeof(CameraManager).GetMethod("SetFOV").GetParameters()[0].Name);
+            Assert.AreEqual(
+                "target",
+                typeof(CameraManager).GetMethod("SetViewTarget").GetParameters()[0].Name);
+        }
+
         private static void AssertPoseEqual(in CameraPose expected, in CameraPose actual)
         {
             Assert.AreEqual(expected.Position, actual.Position);

@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Threading;
 using CycloneGames.Networking.Lockstep;
 using NUnit.Framework;
@@ -7,6 +8,16 @@ namespace CycloneGames.Networking.Tests.Editor
 {
     public sealed class LockstepManagerTests
     {
+        [Test]
+        public void ApiContract_DoesNotExposeBooleanDesyncValidation()
+        {
+            MethodInfo removedApi = typeof(DesyncDetector<>).GetMethod(
+                "ValidateRemoteHash",
+                BindingFlags.Public | BindingFlags.Instance);
+
+            Assert.IsNull(removedApi);
+        }
+
         [Test]
         public void ReceiveRemoteInput_Rejects_Frame_At_Buffer_Distance()
         {
@@ -150,7 +161,6 @@ namespace CycloneGames.Networking.Tests.Editor
             Assert.AreEqual(3, result.Frame);
             Assert.AreEqual(localHash, result.LocalHash);
             Assert.AreEqual(localHash, result.RemoteHash);
-            Assert.IsTrue(detector.ValidateRemoteHash(3, localHash));
         }
 
         [Test]
@@ -167,7 +177,9 @@ namespace CycloneGames.Networking.Tests.Editor
                 Assert.AreEqual(localHash + 1UL, reportedRemote);
             };
 
-            Assert.IsFalse(detector.ValidateRemoteHash(2, localHash + 1UL));
+            Assert.AreEqual(
+                DesyncValidationVerdict.HashMismatch,
+                detector.EvaluateRemoteHash(2, localHash + 1UL).Verdict);
             Assert.AreEqual(1, eventCount);
         }
 
@@ -183,7 +195,6 @@ namespace CycloneGames.Networking.Tests.Editor
 
             Assert.AreEqual(DesyncValidationVerdict.FrameUnavailable, result.Verdict);
             Assert.IsFalse(result.HasLocalHash);
-            Assert.IsTrue(detector.ValidateRemoteHash(3, 123UL));
             Assert.AreEqual(0, eventCount);
         }
 
@@ -200,7 +211,6 @@ namespace CycloneGames.Networking.Tests.Editor
             Assert.AreEqual(DesyncValidationVerdict.FrameUnavailable, result.Verdict);
             Assert.IsFalse(detector.TryGetFrameHash(1, out ulong missingHash));
             Assert.AreEqual(0UL, missingHash);
-            Assert.IsTrue(detector.ValidateRemoteHash(1, 123UL));
             Assert.AreEqual(0, eventCount);
         }
 
@@ -218,7 +228,6 @@ namespace CycloneGames.Networking.Tests.Editor
             DesyncValidationResult result = detector.EvaluateRemoteHash(0, frameZeroHash);
 
             Assert.AreEqual(DesyncValidationVerdict.Expired, result.Verdict);
-            Assert.IsTrue(detector.ValidateRemoteHash(0, frameZeroHash));
             Assert.AreEqual(0, eventCount);
         }
 
@@ -354,7 +363,7 @@ namespace CycloneGames.Networking.Tests.Editor
                     var detector = new DesyncDetector<Fnv1aHasher>(historySize: 4);
                     RecordFrame(detector, 0, 7);
                     detector.TryGetFrameHash(0, out ulong hash);
-                    detector.ValidateRemoteHash(0, hash);
+                    detector.EvaluateRemoteHash(0, hash);
                 }
                 catch (Exception exception)
                 {

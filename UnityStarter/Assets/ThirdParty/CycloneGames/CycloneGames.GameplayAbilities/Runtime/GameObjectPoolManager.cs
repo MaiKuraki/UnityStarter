@@ -5,7 +5,7 @@ using System.Threading;
 using CycloneGames.Logging;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.GameplayAbilities.Runtime
 {

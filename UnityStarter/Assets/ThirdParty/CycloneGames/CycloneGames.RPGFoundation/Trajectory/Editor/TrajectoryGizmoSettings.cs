@@ -10,7 +10,7 @@ namespace CycloneGames.RPGFoundation.Trajectory.Editor
     ///
     /// These are view preferences, not runtime module configuration. The source of truth is an
     /// explicit, human-readable JSON file at <see cref="SettingsFileRelativePath"/> inside
-    /// ProjectSettings, next to the other reviewable project settings. Nothing is stored in
+    /// ProjectSettings, next to the other version-controlled project settings. Nothing is stored in
     /// EditorPrefs / PlayerPrefs / SessionState, and no hidden in-memory-only state owns a value:
     /// a change is written to disk immediately, so the current value can always be read, diffed,
     /// reloaded and debugged without opening the Editor.
@@ -21,7 +21,7 @@ namespace CycloneGames.RPGFoundation.Trajectory.Editor
     /// </summary>
     public static class TrajectoryGizmoSettings
     {
-        /// <summary>Explicit, reviewable location of the settings file, relative to the project root.</summary>
+        /// <summary>Version-controlled location of the settings file, relative to the project root.</summary>
         public const string SettingsFileRelativePath = "ProjectSettings/CycloneGames.TrajectoryGizmoSettings.json";
 
         [Serializable]

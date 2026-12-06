@@ -1,6 +1,6 @@
 using UnityEngine;
 using CycloneGames.RPGFoundation.Interaction.Core;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.RPGFoundation.Interaction.Runtime
 {

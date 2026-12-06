@@ -1,31 +1,12 @@
 # CycloneGames.Scheduling
 
-[English](README.md) | 简体中文
+[English](README.md) | [简体中文](README.SCH.md)
 
 CycloneGames.Scheduling 把可延迟的工作分摊到多帧。你交给它一批「能分小步推进」的任务，它每帧执行有限步数，其余留在队列里。
 
 它不是通用 Job 系统：单线程运行、容量固定、已经在跑的 Step 无法被打断。
 
-## 目录
-
-- [适用场景](#适用场景)
-- [快速开始](#快速开始)
-- [通道与饥饿上界](#通道与饥饿上界)
-- [工作项契约](#工作项契约)
-- [预算](#预算)
-- [诊断](#诊断)
-- [队列已满](#队列已满)
-- [取消与句柄](#取消与句柄)
-- [故障处理](#故障处理)
-- [关机](#关机)
-- [Unity 宿主](#unity-宿主)
-- [依赖注入与所有权](#依赖注入与所有权)
-- [Factory 集成](#factory-集成)
-- [存储、分配与线程](#存储分配与线程)
-- [常见错误](#常见错误)
-- [测试](#测试)
-
-## 适用场景
+## 特性（Features）
 
 批量处理、对象池维护、内容校验、缓存整理，以及其他「晚一帧完成也没关系」的工作。
 
@@ -33,7 +14,14 @@ CycloneGames.Scheduling 把可延迟的工作分摊到多帧。你交给它一�
 
 调度器只搬运开销，不减少总工作量，也无法打断某个 Step 内的长同步调用。
 
-## 快速开始
+## 安装（Installation）
+
+在消费包的 `package.json` 中加入 `"com.cyclone-games.scheduling": "1.0.0"`，
+并引用 `CycloneGames.Scheduling.Core`。Runtime 组合辅助位于
+`CycloneGames.Scheduling.Runtime`，可选 Factory adapter 位于
+`CycloneGames.Scheduling.Integrations.Factory`。
+
+## 快速开始（Quick start）
 
 ```csharp
 using CycloneGames.Scheduling.Core;
@@ -80,7 +68,7 @@ sealed class BatchWorkItem : IWorkItem
 }
 ```
 
-## 通道与饥饿上界
+## 核心概念（Core concepts）
 
 四个通道，从 `Immediate` 到 `Background` 依次排空：
 
@@ -130,7 +118,7 @@ public interface IWorkItem
 
 同一实例不能同时入队两次。Editor 与 Development 构建下重复注册会立即抛异常；Release Player 构建不包含该检查，契约由调用方自行保证。
 
-## 预算
+## 工作流：用预算控制推进（Workflow）
 
 ```csharp
 scheduler.Tick(maxSteps: 64, softBudgetMs: 2.0);
@@ -296,7 +284,7 @@ Factory 集成把既有的有界池维护调用适配到调度器上，仅在安
 | 以为 `maxSteps` 能限制回调开销 | 每个域单独做预算。 |
 | 池的维护工作未停止就销毁池 | 先停止并排空。 |
 
-## 测试
+## 验证（Validation）
 
 EditMode 与 PlayMode 用例覆盖通道优先级、饥饿上界、故障隔离、句柄身份、预算边界、重入、终止回调、关机计数、Factory 适配器、Unity Update 与销毁，以及外部所有权。
 

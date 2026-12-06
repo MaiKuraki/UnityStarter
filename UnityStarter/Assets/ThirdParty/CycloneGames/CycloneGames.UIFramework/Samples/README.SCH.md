@@ -2,7 +2,14 @@
 
 [English](README.md) | 简体中文
 
+## 功能
+
 这些示例展示不使用 Provider、直接引用 `UIWindowConfiguration` 的显式组合方式。示例脚本只依赖 `UniTask` 与 `CycloneGames.UIFramework.Runtime`。可运行场景使用显式相机引用：`UIFramework` Prefab 持有专用的 URP Overlay `UICamera`，Scene 持有的 Base Camera 则在自己的 URP camera stack 中序列化引用该相机。该组合不使用全局相机 service 或运行时相机查找。
+
+## 安装
+
+安装 `CycloneGames.UIFramework` 与 UniTask。示例程序集为
+`CycloneGames.UIFramework.Samples`，其 `autoReferenced` 为 `false`，宿主程序集需要显式引用。
 
 ## 文件说明
 
@@ -17,7 +24,7 @@
 
 Sample 程序集的 `autoReferenced` 为 `false`，不会成为无关项目程序集的默认依赖。
 
-## 运行 Classic 示例
+## 快速开始：Classic 示例
 
 1. 从 Unity 项目根目录打开 `Assets/ThirdParty/CycloneGames/CycloneGames.UIFramework/Samples/SampleScene.unity`。
 2. 选择 `Boot` GameObject。
@@ -38,7 +45,7 @@ Bootstrap 会：
 
 生命周期方法不使用 `async void`。
 
-## 运行 MVP 组合
+## 工作流：MVP 组合
 
 在独立场景中使用，或替换 `Boot` 上的组件：
 
@@ -51,7 +58,7 @@ MVP Bootstrap 创建一个 `UIPresenterBinder`，为 `UIWindow_SampleUI` 注册 
 
 可以把 `UIWindow_SampleUI.UICmd_PrimaryAction` 直接连接到 Button 的 `OnClick`。View 通过 `ISampleUIViewListener` 转发命令，Presenter 不需要全局查找即可处理。
 
-## 扩展示例
+## 核心概念
 
 - 配置已由 Scene 或 Composition Asset 引用时，保留 `PrefabReference` 并调用 `OpenAsync(configuration)`。
 - 使用运行时内容时，构造 `IUIWindowAssetProvider` 并调用 `OpenAsync(windowId)`。`DelegatedUIWindowAssetProvider` 是零依赖参考实现：由 composition root 注入两个加载委托。使用私有资源管理框架的宿主可以直接使用它，或实现同样两个方法的契约。

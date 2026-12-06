@@ -2,7 +2,7 @@
 
 [Simplified Chinese](README.SCH.md)
 
-## Overview
+## Features and boundaries
 
 This companion package provides fixed-point Interaction authority types backed by `CycloneGames.DeterministicMath`. It keeps deterministic simulation values in `FPVector3` and `FPInt64` until an explicit presentation conversion is requested.
 
@@ -24,6 +24,17 @@ CycloneGames.RPGFoundation.Interaction.DeterministicMath/
     CycloneGames.RPGFoundation.Interaction.DeterministicMath.Tests.Editor.asmdef
     InteractionDeterministicMathIntegrationTests.cs
 ```
+
+## Core concepts
+
+| Concept | Contract |
+| --- | --- |
+| `FPVector3` | Authoritative interaction position in fixed-point space. |
+| `FPInt64` | Tick and deterministic numeric values used by the authority contract. |
+| `InteractionDeterministicVector3Payload` | Raw Q32.32 transport value that does not pass through floating point. |
+| `InteractionDeterministicAuthorityService` | Mutable, owner-thread-affine authority state. |
+
+The deterministic service mirrors the base Interaction authority rules without depending on Unity APIs. Presentation conversion happens after validation.
 
 ## Assemblies and Dependencies
 
@@ -52,7 +63,7 @@ CycloneGames.RPGFoundation.Interaction.DeterministicMath/
 
 Direct asmdef references make the same assembly available in an Assets-based project. No PlayerSettings symbol or generated capability file is used.
 
-## Authority Composition
+## Quick start and first workflow
 
 Construct one service for one explicit authority owner and world:
 

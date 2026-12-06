@@ -1,22 +1,10 @@
 # CycloneGames.IO
 
-[English | 简体中文](README.SCH.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 CycloneGames.IO provides bounded whole-file reads, streaming transfer, strict atomic commits, exact comparison, file hashing, portable path sandboxing, deterministic text decoding, and explicit retry for Unity projects and pure C# services. Three capability contracts: `IFileStore`, `IAtomicFileStore`, `IStreamFileStore` define the storage surface; `SystemFileStore` implements all three.
 
-## Table of Contents
-
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Quick Start](#quick-start)
-- [Core Concepts](#core-concepts)
-- [Usage Guide](#usage-guide)
-- [Advanced Topics](#advanced-topics)
-- [Common Scenarios](#common-scenarios)
-- [Performance and Memory](#performance-and-memory)
-- [Troubleshooting](#troubleshooting)
-
-## Overview
+## Features
 
 Every whole-file read requires an explicit allocation ceiling. Every atomic commit writes to a same-directory temporary file, then calls `File.Move` or `File.Replace`. It never deletes before moving. Comparison checks length and bytes exactly; hashes are not accepted as equality proof. Argument and contract violations throw `ArgumentException`, `ArgumentOutOfRangeException`, or `ArgumentNullException`. Filesystem and platform failures remain visible as their corresponding exceptions. Cancellation throws `OperationCanceledException`.
 
@@ -32,26 +20,16 @@ Every whole-file read requires an explicit allocation ceiling. Every atomic comm
 - **Retry** via `FileRetry` and `FileRetryPolicy` for idempotent operations with understood transient classification.
 - **Unity file URIs** via `UnityFileUri` for `UnityWebRequest` across `StreamingAssets`, `PersistentData`, and absolute paths.
 
-## Architecture
+## Installation
 
-```mermaid
-flowchart LR
-    Core["CycloneGames.IO.Core<br/>contracts, path sandbox, text, retry"]
-    SystemIO["CycloneGames.IO.SystemIO<br/>System.IO storage, atomic commit, hash, comparison"]
-    Unity["CycloneGames.IO.Unity<br/>Application paths and UnityWebRequest URIs"]
-    Hash["CycloneGames.Hash.Core"]
+Add `"com.cyclone-games.io": "1.0.0"` to the consuming package. Reference the
+assembly that matches the caller:
 
-    SystemIO --> Core
-    SystemIO --> Hash
-    Unity --> Core
-
-    classDef core fill:#dceeff,stroke:#2563eb,color:#111827
-    classDef adapter fill:#dcfce7,stroke:#16a34a,color:#111827
-    classDef dependency fill:#f3f4f6,stroke:#6b7280,color:#111827
-    class Core core
-    class SystemIO,Unity adapter
-    class Hash dependency
-```
+- `CycloneGames.IO.Core` for contracts and pure C# helpers.
+- `CycloneGames.IO.SystemIO` for `SystemFileStore`, atomic storage, comparison,
+  and hashing.
+- `CycloneGames.IO.Unity` for Unity paths and `UnityWebRequest` URIs.
+- `CycloneGames.IO.Editor` for the Editor benchmark window.
 
 | Assembly | Path | Purpose |
 | --- | --- | --- |
@@ -78,7 +56,7 @@ flowchart LR
 
 Core and SystemIO public APIs use the `CycloneGames.IO` namespace. Unity-specific APIs use `CycloneGames.IO.Unity`.
 
-## Quick Start
+## Quick start
 
 Add an asmdef reference to `CycloneGames.IO.SystemIO` (and `CycloneGames.IO.Unity` for Unity path support):
 
@@ -131,7 +109,7 @@ string filePath = sandbox.Resolve(manifestEntry.Location);
 
 `FilePathSandbox` rejects rooted input, dot segments, empty segments, control characters, non-portable filename characters, trailing dots/spaces, and Windows device names.
 
-## Core Concepts
+## Core concepts
 
 ### Capability contracts
 
@@ -201,7 +179,7 @@ if (!TextCodec.TryDecode(bytes, out string optionalText))
 }
 ```
 
-## Usage Guide
+## Workflow: bounded file operations
 
 ### Atomic streaming from a large source
 
@@ -293,7 +271,7 @@ await FileRetry.ExecuteAsync(
 
 The default classifier retries Windows sharing and lock violations only.
 
-## Advanced Topics
+## Advanced workflows
 
 ### Same-destination commit coordination
 
@@ -319,7 +297,7 @@ Progress callbacks run on the async continuation context. Marshal to the Unity m
 
 Use `Window > CycloneGames > IO Benchmark` for exploratory measurements on the current machine.
 
-## Common Scenarios
+## Progressive tutorials
 
 ### Save-file persistence with crash recovery
 
@@ -401,7 +379,7 @@ foreach (ModManifestEntry entry in manifest.Assets)
 }
 ```
 
-## Performance and Memory
+## Performance and allocation
 
 - Default transfer buffer: 64 KiB, configurable 4 KiB to 1 MiB.
 - Streaming, hashing, comparison, and atomic stream copy rent buffers from `ArrayPool<byte>.Shared`.
@@ -434,7 +412,7 @@ The runtime package creates no file until called.
 
 The package does not use `PlayerPrefs`, `EditorPrefs`, `SessionState`, registry, plist, or hidden configuration files.
 
-## Troubleshooting
+## Diagnostics and limitations
 
 | Symptom | Cause | Resolution |
 | --- | --- | --- |
@@ -464,4 +442,4 @@ Minimum verification:
 4. Validate Android/WebGL StreamingAssets URI behavior in a Player build.
 5. Validate atomic replacement, quota behavior, and sudden-termination recovery on each shipping platform.
 
-## Memory Ownership
+## Ownership and lifecycle

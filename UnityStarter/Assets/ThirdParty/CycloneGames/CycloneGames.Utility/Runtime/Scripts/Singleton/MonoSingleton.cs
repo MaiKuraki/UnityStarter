@@ -276,14 +276,6 @@ namespace CycloneGames.Utility.Runtime
                         string.Concat("Unity could not add singleton component ", typeof(T).FullName, "."));
                 }
 
-                // Awake normally claims the instance. This fallback also supports legacy overrides that did
-                // not call base.Awake, while the documentation and tests require calling the base method.
-                if (_instance == null)
-                {
-                    _instance = created;
-                    MakePersistentIfRequired(_instance);
-                }
-
                 if (_instance != created)
                 {
                     throw new InvalidOperationException(

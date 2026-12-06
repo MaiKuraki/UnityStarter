@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using CycloneGames.GameplayTags.Core;
 using CycloneGames.Logging;
-using CycloneGames.Compat;
+using CycloneGames.UnityObjectIdentity;
 
 namespace CycloneGames.GameplayTags.Unity.Editor
 {
@@ -153,8 +153,7 @@ namespace CycloneGames.GameplayTags.Unity.Editor
                     if (GUILayout.Button(entry.CanFix ? "Fix" : "Read-only", GUILayout.Width(58), GUILayout.Height(EditorGUIUtility.singleLineHeight * 2 + 5)))
                     {
                         FixSingleInvalidTag(entry, i);
-                        // Since we modified the list, we should exit the loop for this frame
-                        // to avoid issues with the collection being modified during iteration.
+                        // The list changes after removal, so end this GUI pass before continuing iteration.
                         GUIUtility.ExitGUI();
                     }
                     EditorGUI.EndDisabledGroup();
@@ -296,10 +295,8 @@ namespace CycloneGames.GameplayTags.Unity.Editor
             {
                 do
                 {
-                    // Serialized fields hold the bridge types now: a bare GameplayTag is a registry index
-                    // and is not serializable, so every authoring field is one of the Serializable*
-                    // bridges. Matching on the old type names here silently disabled the whole scan
-                    // after the refactor - no invalid reference was ever reported again.
+                    // A bare GameplayTag is a registry index and is not Unity-serializable.
+                    // Authoring fields therefore use one of the Serializable* bridge types.
                     if (property.propertyType != SerializedPropertyType.Generic)
                     {
                         continue;

@@ -196,19 +196,13 @@ namespace CycloneGames.Factory.Tests.Editor
                 }
             }
 
-            if (!AllocProbe.IsMeasurable())
+            if (!AllocProbe.TryMeasure(Workload, out long allocated))
             {
-                Workload();
-
                 // GC-independent judgement: a grown container is the only way this loop could allocate.
                 Assert.That(pool.TrackingCapacity, Is.EqualTo(reserved));
                 AllocProbe.NoteUnmeasurable(nameof(PrewarmedSpawnDespawnLoop_DoesNotAllocateManagedMemory));
                 AllocProbe.SkipUnmeasurable(nameof(PrewarmedSpawnDespawnLoop_DoesNotAllocateManagedMemory));
             }
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            Workload();
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
             Assert.That(pool.TrackingCapacity, Is.EqualTo(reserved));
             Assert.That(allocated, Is.Zero);

@@ -1,0 +1,25 @@
+{
+    "name": "CycloneGames.GameplayFramework.AnimationRuntime.Networking.Tests.PlayMode",
+    "rootNamespace": "CycloneGames.GameplayFramework.AnimationRuntime.Networking.Tests",
+    "references": [
+        "CycloneGames.AnimationRuntime",
+        "CycloneGames.AnimationRuntime.Networking.Core",
+        "CycloneGames.AnimationRuntime.Networking.Runtime",
+        "CycloneGames.GameplayFramework.AnimationRuntime",
+        "CycloneGames.GameplayFramework.AnimationRuntime.Networking",
+        "CycloneGames.GameplayFramework.Runtime",
+        "CycloneGames.Networking.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

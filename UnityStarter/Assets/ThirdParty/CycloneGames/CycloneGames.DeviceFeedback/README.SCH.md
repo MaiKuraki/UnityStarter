@@ -1,32 +1,10 @@
 # CycloneGames.DeviceFeedback
 
-[English | 简体中文](README.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 设备反馈负责控制硬件输出：手机振动、手柄双马达震动、手柄或键盘的 RGB 灯光。本包为这三类输出提供统一契约、手机触觉的平台实现，以及可注入的手柄硬件 backend。
 
-## 目录
-
-- [概述](#概述)
-- [快速上手](#快速上手)
-- [核心概念](#核心概念)
-- [架构](#架构)
-- [服务契约](#服务契约)
-- [播放反馈](#播放反馈)
-- [依赖注入](#依赖注入)
-- [低延迟播放](#低延迟播放)
-- [跨线程提交](#跨线程提交)
-- [能力与生命周期](#能力与生命周期)
-- [准入、限额与诊断](#准入限额与诊断)
-- [性能与内存](#性能与内存)
-- [线程](#线程)
-- [平台与 AOT](#平台与-aot)
-- [创作](#创作)
-- [错误处理](#错误处理)
-- [验证](#验证)
-- [扩展](#扩展)
-- [参考](#参考)
-
-## 概述
+## 特性（Features）
 
 三个服务覆盖三类输出：
 
@@ -50,13 +28,15 @@
 | WebGL | `navigator.vibrate` |
 | Editor 与桌面端 | 无硬件路由，调用由准入拒绝 |
 
-## 快速上手
+## 安装（Installation）
 
 ### 前置条件
 
 Unity 2022.3 或更新版本。工程实际版本以仓库中的
 `UnityStarter/ProjectSettings/ProjectVersion.txt` 为准。Runtime 程序集为
 `CycloneGames.DeviceFeedback.Runtime`，在调用方 asmdef 中添加引用。
+
+## 快速开始（Quick start）
 
 ### 第一个触觉反馈
 
@@ -89,7 +69,7 @@ if (result.IsRejected)
 }
 ```
 
-`FeedbackStatus` 覆盖接受、降级、非法输入、容量、未激活、不可用、已释放、能力不支持、原生失败与线程归属。参见[准入、限额与诊断](#准入限额与诊断)。
+`FeedbackStatus` 覆盖接受、降级、非法输入、容量、未激活、不可用、已释放、能力不支持、原生失败与线程归属。参见[诊断与限制](#诊断与限制)。
 
 ## 核心概念
 
@@ -119,7 +99,7 @@ if (result.IsRejected)
 
 `DeviceCapability` 报告当前设备可用的路由：`SupportsHaptics`、`SupportsAmplitude`、`SupportsSharpness`、`SupportsCoreHaptics`、`SupportsPattern`、`SupportsContinuousModulation` 与 `PlatformApiLevel`。
 
-## 架构
+## 模块布局与数据流
 
 ### 目录结构
 
@@ -228,7 +208,7 @@ flowchart LR
 
 构造参数 `ownsBackend` 决定服务是否释放 backend。当 composition root 拥有 backend 时，把它设为 `false`。
 
-## 播放反馈
+## 渐进工作流
 
 ### 直接播放
 
@@ -425,7 +405,7 @@ void Update() => service.Drain(maxCommands: 64);
 
 `FeedbackCommand` 只含值字段与一个可选的 `HapticClipSnapshot`，不含闭包、委托或 Unity 对象。
 
-## 能力与生命周期
+## 生命周期与能力
 
 ```csharp
 DeviceCapability capability = service.Capability;
@@ -447,7 +427,7 @@ service.RefreshCapabilities();
 
 `HasVibrator` 返回 `SupportsHaptics`。iOS 上先检查 Core Haptics，再回退到设备类别判断。
 
-## 准入、限额与诊断
+## 诊断与限制
 
 ### 限额
 
@@ -480,7 +460,7 @@ service.RefreshCapabilities();
 
 `DeviceFeedbackDiagnostics` 是供不持有服务实例的宿主使用的进程级聚合，默认关闭。设置 `GlobalAggregationEnabled = true` 启用，调用 `Reset()` 清空。
 
-## 性能与内存
+## 容量与资源所有权
 
 | 属性 | 设计 |
 | --- | --- |
@@ -497,7 +477,7 @@ service.RefreshCapabilities();
 
 烘焙 clip 会一次性分配快照数组，这是每个已烘焙 clip 的固定成本，与播放次数无关。
 
-## 线程
+## 线程与所有权
 
 每个服务采用 owner-thread 约束。首次调用记录 owner 线程，之后的同线程调用只需一次 volatile 读。其他线程的同步调用返回 `RejectedThreadAffinity`，且不触碰实例状态；跨线程工作使用 `TrySubmit` 与 `Drain`。
 
@@ -539,7 +519,7 @@ Runtime 代码不使用反射发现、动态代码生成或 `RegexOptions.Compil
 
 `HapticClipInspector` 显示当前模式、校验事件数值，并在事件数超过默认准入上限时给出提示。它通过 `SerializedObject` 编辑，因此 Undo、多对象编辑与 Prefab Override 均可用。
 
-## 错误处理
+## 错误与恢复
 
 | 状态 | 原因 | 处理 |
 | --- | --- | --- |
@@ -555,7 +535,7 @@ Runtime 代码不使用反射发现、动态代码生成或 `RegexOptions.Compil
 
 被拒绝的调用不产生原生派发。用 `LastResult` 或 `*Checked` 方法区分接受与拒绝。
 
-## 验证
+## 验证（Validation）
 
 从 Unity Test Runner 运行 EditMode 套件：
 

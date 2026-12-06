@@ -1,0 +1,26 @@
+{
+    "name": "CycloneGames.GameplayAbilities.AnimationRuntime.Tests.Editor",
+    "rootNamespace": "CycloneGames.GameplayAbilities.AnimationRuntime.Tests",
+    "references": [
+        "CycloneGames.AnimationRuntime",
+        "CycloneGames.AnimationRuntime.Core",
+        "CycloneGames.GameplayAbilities.AnimationRuntime",
+        "CycloneGames.GameplayAbilities.Core",
+        "CycloneGames.GameplayAbilities.Runtime",
+        "CycloneGames.GameplayTags.Core"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

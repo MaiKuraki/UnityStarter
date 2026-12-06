@@ -22,7 +22,7 @@ namespace CycloneGames.Networking.Serializer.NewtonsoftJson
     /// </para>
     /// <para>
     /// Binary serializers such as <c>MessagePackSerializerAdapter</c> have different payload,
-    /// allocation, compatibility, and AOT tradeoffs. Benchmark the selected serializer and schema
+    /// allocation, schema interoperability, and AOT tradeoffs. Benchmark the selected serializer and schema
     /// on each target Player before assigning a hot-path budget.
     /// </para>
     /// </remarks>

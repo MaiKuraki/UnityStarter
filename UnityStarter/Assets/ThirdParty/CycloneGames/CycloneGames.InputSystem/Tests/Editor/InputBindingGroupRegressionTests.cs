@@ -217,7 +217,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
         }
 
         [Test]
-        public void NewSchemaKey_IsAcceptedByYamlPreflight()
+        public void BindingGroupSchemaKey_IsAcceptedByYamlPreflight()
         {
             Assert.That(
                 InputConfigurationYamlPreflight.TryValidate(SingleSlotYaml(new[] { "Gamepad", "KeyboardMouse" }),

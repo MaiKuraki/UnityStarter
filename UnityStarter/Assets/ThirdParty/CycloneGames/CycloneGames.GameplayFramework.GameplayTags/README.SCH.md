@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-## 模块概述
+## 特性
 
 本包连接 GameplayFramework Actor 与 CycloneGames GameplayTags，同时不把 GameplayTags 类型加入 GameplayFramework Runtime assembly。它提供专用 helper，用于定位 Actor 上的 `GameObjectGameplayTagContainer`，并操作其 `GameplayTagCountContainer`。
 
@@ -17,6 +17,10 @@
 
 本包通过 UPM 显式依赖 GameplayFramework 与 GameplayTags。Runtime assembly 使用 `autoReferenced: false`；调用 extension 的项目 assembly 必须显式引用它。
 
+## 核心概念
+
+Actor 持有自己的 GameObject 层级，`GameObjectGameplayTagContainer` 持有 runtime tag-count container。Integration 只解析已有 component，并把操作转发给其 container。它不会创建 container，也不会同步独立的 Actor string-tag 存储。
+
 ## 安装
 
 ### UPM
@@ -27,16 +31,16 @@
 
 将本包、`CycloneGames.GameplayFramework` 与 `CycloneGames.GameplayTags` 放入项目 Assets 目录。Direct asmdef reference 会在这些 package root 存在时启用 integration。不使用 PlayerSettings symbol 或生成的 capability 文件。
 
-## Actor 配置
+## 快速开始
 
 将 `GameObjectGameplayTagContainer` 添加到 Actor 所在的同一 GameObject。Integration 只查询该 GameObject，不搜索父节点或子节点。
 
-~~~csharp
+```csharp
 if (actor.TryGetGameplayTagContainer(out GameplayTagCountContainer tags))
 {
     bool hasState = tags.HasTag(stateTag);
 }
-~~~
+```
 
 Convenience method 包括：
 

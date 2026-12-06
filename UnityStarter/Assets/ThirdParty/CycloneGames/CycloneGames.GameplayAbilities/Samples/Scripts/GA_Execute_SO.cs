@@ -5,12 +5,7 @@ using UnityEngine;
 namespace CycloneGames.GameplayAbilities.Samples
 {
     /// <summary>
-    /// [ADVANCED] The "Execute" ability granted by the Berserk buff.
-    /// This ability is only usable while the Berserk effect is active.
-    /// 
-    /// Key Concepts:
-    /// - Abilities granted temporarily by effects
-    /// - High damage finisher ability
+    /// Finisher ability granted for the active lifetime of the Berserk effect.
     /// </summary>
     [CreateAssetMenu(menuName = "CycloneGames/GameplayAbilities/Samples/Ability/Execute (Granted)")]
     public class GA_Execute_SO : GameplayAbilitySO
@@ -54,16 +49,12 @@ namespace CycloneGames.GameplayAbilities.Samples
             
             Log.Info($"[Execute] EXECUTE! Dealing {damageMultiplier}x damage!");
             
-            // In production, you would get the target from a targeting system
-            // and apply the damage effect to them
             if (executeDamageEffect != null)
             {
                 var owner = spec.Owner;
                 var effectSpec = GameplayEffectSpec.Create(executeDamageEffect, owner, spec.Level);
                 effectSpec.SetSetByCallerMagnitude("Damage.Multiplier", damageMultiplier);
                 
-                // Apply to target (demo: self)
-                // targetASC.ApplyGameplayEffectSpec(effectSpec);
             }
             
             EndAbility();

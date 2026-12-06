@@ -249,7 +249,6 @@ namespace CycloneGames.Utility.Runtime
                 NextFloat(random, min.a, max.a));
         }
 
-        // --- Common Color Utilities ---
 
         /// <summary>
         /// Returns a copy of the color with the specified alpha.

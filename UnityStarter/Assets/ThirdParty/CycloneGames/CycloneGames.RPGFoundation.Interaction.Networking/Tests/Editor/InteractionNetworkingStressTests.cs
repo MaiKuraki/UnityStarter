@@ -15,6 +15,7 @@ namespace CycloneGames.RPGFoundation.Interaction.Networking.Tests.Editor
     {
         private const int WorldId = 31;
         private static readonly ulong[] Seeds = { 0UL, 42UL, 3735928559UL };
+        private static readonly ulong[] ReplaySeeds = { 0UL, 1UL, 42UL, 1337UL, 3735928559UL };
 
         [Test]
         public void Bridge_DtoRoundTripPreservesIdentityFields()
@@ -161,6 +162,157 @@ namespace CycloneGames.RPGFoundation.Interaction.Networking.Tests.Editor
             }
         }
 
+        [Test]
+        [Timeout(600_000)]
+        public void ReplayWindow_AdmissionCostAndBound()
+        {
+            var csv = new StressCsvWriter(
+                "replay_window_stress.csv",
+                "scenario,seed,scale,iterations,ops_per_s,p50_us,p99_us,retained_entries");
+
+            try
+            {
+                foreach (ulong seed in ReplaySeeds)
+                {
+                    var newInstigatorWindow = new InteractionRequestReplayWindow();
+                    int counter = 0;
+                    void NewInstigatorOperation()
+                    {
+                        counter++;
+                        ulong instigator = (ulong)(counter % InteractionRequestReplayWindow.MaxTrackedInstigators) + 1UL;
+                        newInstigatorWindow.TryAccept(
+                            instigator,
+                            1 + (counter / InteractionRequestReplayWindow.MaxTrackedInstigators));
+                    }
+
+                    RunReplayWindowScenario(
+                        csv,
+                        "new_instigator",
+                        seed,
+                        InteractionRequestReplayWindow.MaxTrackedInstigators,
+                        100_000,
+                        NewInstigatorOperation,
+                        () => newInstigatorWindow.TrackedInstigatorCount);
+
+                    Assert.That(
+                        newInstigatorWindow.TrackedInstigatorCount,
+                        Is.LessThanOrEqualTo(InteractionRequestReplayWindow.MaxTrackedInstigators),
+                        "Replay window must stay bounded under instigator pressure.");
+
+                    var steadyWindow = new InteractionRequestReplayWindow();
+                    int steadyCounter = 0;
+                    void SteadyOperation()
+                    {
+                        steadyCounter++;
+                        steadyWindow.TryAccept(1UL, steadyCounter);
+                    }
+
+                    RunReplayWindowScenario(
+                        csv,
+                        "monotonic_single_instigator",
+                        seed,
+                        1,
+                        200_000,
+                        SteadyOperation,
+                        () => steadyWindow.TrackedInstigatorCount);
+
+                    var duplicateWindow = new InteractionRequestReplayWindow();
+                    duplicateWindow.TryAccept(1UL, 10);
+                    void DuplicateOperation()
+                    {
+                        duplicateWindow.TryAccept(1UL, 10);
+                    }
+
+                    RunReplayWindowScenario(
+                        csv,
+                        "duplicate_reject",
+                        seed,
+                        1,
+                        200_000,
+                        DuplicateOperation,
+                        () => duplicateWindow.TrackedInstigatorCount);
+                }
+            }
+            finally
+            {
+                csv.Dispose();
+            }
+        }
+
+        [Test]
+        public void ReplayWindow_CeilingMemoryFootprint()
+        {
+            var csv = new StressCsvWriter(
+                "replay_window_memory.csv",
+                "entries,declared_limit,heap_delta_bytes,bytes_per_entry");
+
+            try
+            {
+                var window = new InteractionRequestReplayWindow();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                long before = GC.GetTotalMemory(true);
+                int entries = 0;
+                for (int i = 0; i < InteractionRequestReplayWindow.MaxTrackedInstigators; i++)
+                {
+                    if (window.TryAccept((ulong)(i + 1), 1))
+                    {
+                        entries++;
+                    }
+                }
+
+                long delta = GC.GetTotalMemory(true) - before;
+                csv.Row(
+                    StressCsvWriter.Int(entries),
+                    StressCsvWriter.Int(InteractionRequestReplayWindow.MaxTrackedInstigators),
+                    StressCsvWriter.Int(delta),
+                    StressCsvWriter.Num(delta / (double)entries, 2));
+                Assert.That(window.TrackedInstigatorCount, Is.EqualTo(entries));
+            }
+            finally
+            {
+                csv.Dispose();
+            }
+        }
+
+        private static void RunReplayWindowScenario(
+            StressCsvWriter csv,
+            string scenario,
+            ulong seed,
+            int scale,
+            int iterations,
+            Action operation,
+            Func<int> retainedEntries)
+        {
+            const int WarmupIterations = 1_000;
+            for (int i = 0; i < WarmupIterations; i++)
+            {
+                operation();
+            }
+
+            var histogram = new LatencyHistogram(10L, 8192);
+            long start = Stopwatch.GetTimestamp();
+            for (int i = 0; i < iterations; i++)
+            {
+                long operationStart = Stopwatch.GetTimestamp();
+                operation();
+                histogram.AddTicks(Stopwatch.GetTimestamp() - operationStart);
+            }
+
+            double elapsedNs = LatencyHistogram.TicksToNs(Stopwatch.GetTimestamp() - start);
+            double operationsPerSecond = elapsedNs <= 0.0 ? 0.0 : iterations / (elapsedNs / 1_000_000_000.0);
+            csv.Row(
+                scenario,
+                StressCsvWriter.Int((long)seed),
+                StressCsvWriter.Int(scale),
+                StressCsvWriter.Int(iterations),
+                StressCsvWriter.Num(operationsPerSecond, 0),
+                StressCsvWriter.Num(histogram.PercentileUs(0.50), 3),
+                StressCsvWriter.Num(histogram.PercentileUs(0.99), 3),
+                StressCsvWriter.Int(retainedEntries()));
+        }
+
         private static InteractionTargetSnapshot CreateTarget(ulong stableId)
         {
             return new InteractionTargetSnapshot(
@@ -246,7 +398,7 @@ namespace CycloneGames.RPGFoundation.Interaction.Networking.Tests.Editor
                 // Unity loads assemblies from a stream, so Assembly.Location is empty and cannot be used to
                 // walk up to the project. The editor's working directory is the project root.
                 string projectRoot = System.IO.Directory.GetCurrentDirectory();
-                string dir = System.IO.Path.Combine(projectRoot, "deliverables", "review", "evidence", "interaction");
+                string dir = System.IO.Path.Combine(projectRoot, "deliverables", "evidence", "interaction");
                 System.IO.Directory.CreateDirectory(dir);
                 _writer = new System.IO.StreamWriter(System.IO.Path.Combine(dir, fileName), append: false);
                 _writer.WriteLine(header);

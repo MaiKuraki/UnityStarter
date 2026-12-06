@@ -5,6 +5,7 @@ CycloneGames.Foundation2D provides sprite-sequence playback for `SpriteRenderer`
 ## Table of Contents
 
 - [Overview](#overview)
+- [Installation and Dependencies](#installation-and-dependencies)
 - [Architecture](#architecture)
 - [Quick Start](#quick-start)
 - [Core Concepts](#core-concepts)
@@ -18,6 +19,16 @@ CycloneGames.Foundation2D provides sprite-sequence playback for `SpriteRenderer`
 ## Overview
 
 Use this module for visual animation: effects, world-space props, UI indicators, portraits, and lightweight crowds. Gameplay code that needs deterministic rollback or server authority drives presentation from its own versioned state.
+
+## Installation and Dependencies
+
+The package ID is `com.cyclone-games.foundation2d`, targeting Unity `2022.3`. It depends on
+`com.cyclone-games.logging` `1.0.0`, `com.cyclone-games.factory` `1.0.0`, and
+`com.unity.ugui` `1.0.0`. In this repository the package is under
+`UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Foundation2D/`.
+
+The Burst integration compiles only when `Unity.Burst` and `Unity.Collections` are available under
+the package's current asmdef constraints. Core MonoBehaviour playback does not require Burst.
 
 ## Quick Start
 

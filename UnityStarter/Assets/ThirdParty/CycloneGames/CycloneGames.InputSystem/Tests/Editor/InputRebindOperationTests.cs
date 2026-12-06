@@ -14,27 +14,27 @@ namespace CycloneGames.InputSystem.Tests.Editor
         private const string Context = "Gameplay";
         private const string Map = "Map0";
         private const string Action = "Confirm";
-        private const string OldBinding = "<Gamepad>/buttonSouth";
+        private const string InitialBinding = "<Gamepad>/buttonSouth";
 
         [Test]
         public void AcceptedPath_AppliesThroughThePlayer()
         {
-            var player = new FakePlayer(OldBinding);
-            using var operation = new InputRebindOperation(player, Context, Map, Action, OldBinding);
+            var player = new FakePlayer(InitialBinding);
+            using var operation = new InputRebindOperation(player, Context, Map, Action, InitialBinding);
             operation.Start(0d);
 
             Assert.That(operation.Offer("<Gamepad>/buttonEast", "Button", 1d), Is.True);
             Assert.That(operation.Status, Is.EqualTo(RebindStatus.Accepted));
             Assert.That(operation.ControlPath, Is.EqualTo("<Gamepad>/buttonEast"));
             Assert.That(operation.Apply(), Is.True);
-            Assert.That(player.Applied, Is.EqualTo(new[] { OldBinding + "->" + "<Gamepad>/buttonEast" }));
+            Assert.That(player.Applied, Is.EqualTo(new[] { InitialBinding + "->" + "<Gamepad>/buttonEast" }));
         }
 
         [Test]
         public void ReservedPath_IsRejectedAndListeningContinues()
         {
-            var player = new FakePlayer(OldBinding);
-            using var operation = new InputRebindOperation(player, Context, Map, Action, OldBinding);
+            var player = new FakePlayer(InitialBinding);
+            using var operation = new InputRebindOperation(player, Context, Map, Action, InitialBinding);
             operation.Start(0d);
 
             Assert.That(operation.Offer("<Keyboard>/escape", "Key", 1d), Is.False);
@@ -48,9 +48,9 @@ namespace CycloneGames.InputSystem.Tests.Editor
         [Test]
         public void InvalidCandidates_AreRejectedWithTheReason()
         {
-            var player = new FakePlayer(OldBinding);
+            var player = new FakePlayer(InitialBinding);
             var policy = new InputRebindPolicy(new[] { "<Keyboard>/escape" }, new[] { "Button" }, 16);
-            using var operation = new InputRebindOperation(player, Context, Map, Action, OldBinding, policy);
+            using var operation = new InputRebindOperation(player, Context, Map, Action, InitialBinding, policy);
             operation.Start(0d);
 
             Assert.That(operation.Offer(null, "Button", 1d), Is.False);
@@ -66,8 +66,8 @@ namespace CycloneGames.InputSystem.Tests.Editor
         [Test]
         public void ExistingBinding_IsReportedAsConflictAndSwapResolvesIt()
         {
-            var player = new FakePlayer(OldBinding, "<Gamepad>/buttonEast");
-            using var operation = new InputRebindOperation(player, Context, Map, Action, OldBinding);
+            var player = new FakePlayer(InitialBinding, "<Gamepad>/buttonEast");
+            using var operation = new InputRebindOperation(player, Context, Map, Action, InitialBinding);
             operation.Start(0d);
 
             Assert.That(operation.Offer("<Gamepad>/buttonEast", "Button", 1d), Is.True);
@@ -79,17 +79,17 @@ namespace CycloneGames.InputSystem.Tests.Editor
             Assert.That(operation.Status, Is.EqualTo(RebindStatus.Accepted));
             Assert.That(player.Applied, Is.EqualTo(new[]
             {
-                "<Gamepad>/buttonEast->" + OldBinding,
-                OldBinding + "->" + "<Gamepad>/buttonEast"
+                "<Gamepad>/buttonEast->" + InitialBinding,
+                InitialBinding + "->" + "<Gamepad>/buttonEast"
             }));
-            Assert.That(player.Bindings, Is.EquivalentTo(new[] { "<Gamepad>/buttonEast", OldBinding }));
+            Assert.That(player.Bindings, Is.EquivalentTo(new[] { "<Gamepad>/buttonEast", InitialBinding }));
         }
 
         [Test]
         public void Timeout_MovesTheSessionToATerminalState()
         {
-            var player = new FakePlayer(OldBinding);
-            using var operation = new InputRebindOperation(player, Context, Map, Action, OldBinding, null, timeoutSeconds: 5d);
+            var player = new FakePlayer(InitialBinding);
+            using var operation = new InputRebindOperation(player, Context, Map, Action, InitialBinding, null, timeoutSeconds: 5d);
             operation.Start(0d);
 
             Assert.That(operation.Poll(4d), Is.False);
@@ -102,8 +102,8 @@ namespace CycloneGames.InputSystem.Tests.Editor
         [Test]
         public void Cancel_KeepsTheSessionTerminal()
         {
-            var player = new FakePlayer(OldBinding);
-            using var operation = new InputRebindOperation(player, Context, Map, Action, OldBinding);
+            var player = new FakePlayer(InitialBinding);
+            using var operation = new InputRebindOperation(player, Context, Map, Action, InitialBinding);
             operation.Start(0d);
             operation.Cancel();
 
@@ -115,8 +115,8 @@ namespace CycloneGames.InputSystem.Tests.Editor
         [Test]
         public void Dispose_DoesNotOverwriteAnAcceptedResult()
         {
-            var player = new FakePlayer(OldBinding);
-            var operation = new InputRebindOperation(player, Context, Map, Action, OldBinding);
+            var player = new FakePlayer(InitialBinding);
+            var operation = new InputRebindOperation(player, Context, Map, Action, InitialBinding);
             operation.Start(0d);
             operation.Offer("<Gamepad>/buttonEast", "Button", 1d);
             operation.Dispose();
@@ -137,9 +137,9 @@ namespace CycloneGames.InputSystem.Tests.Editor
 
             for (int round = 0; round < 200; round++)
             {
-                var player = new FakePlayer(OldBinding);
+                var player = new FakePlayer(InitialBinding);
                 var policy = new InputRebindPolicy(new[] { "<Keyboard>/escape" }, null, 128);
-                using var operation = new InputRebindOperation(player, Context, Map, Action, OldBinding, policy, 10d);
+                using var operation = new InputRebindOperation(player, Context, Map, Action, InitialBinding, policy, 10d);
                 operation.Start(0d);
                 RebindStatus previous = operation.Status;
 

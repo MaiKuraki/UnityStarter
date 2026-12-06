@@ -4,7 +4,17 @@
 
 示例位于 `CycloneGames.DynamicAtlas.Samples`（`autoReferenced: false`），需要宿主程序集显式引用。
 
-## 运行租约示例
+## 功能
+
+示例创建一个有界运行时图集，获取 Sprite lease，通过 `SpriteRenderer` 显示内容，并在组件
+禁用时释放 lease。
+
+## 安装
+
+安装 `CycloneGames.DynamicAtlas`。示例程序集为 `CycloneGames.DynamicAtlas.Samples`，其
+`autoReferenced` 为 `false`，使用项目需要显式引用该程序集。
+
+## 快速开始
 
 1. 创建或选择一个带 `SpriteRenderer` 的 GameObject。
 2. 添加 `DynamicAtlasLeaseSample`。
@@ -16,4 +26,18 @@
 
 `Awake` 创建 `DynamicAtlasService`：512 像素单页、64 个条目、2 MiB 纹理预算、`RemoveWhenUnused`、`AllowSynchronousReadback`。`OnEnable` 获取一个 `DynamicAtlasSpriteLease`；`OnDisable` 释放；`OnDestroy` 销毁服务。
 
-拷贝路径、保留策略、诊断与容量规划见[动态图集指南](../Documents~/DynamicAtlas.SCH.md)。
+## 核心概念
+
+`DynamicAtlasLeaseSample` 持有 service 与 lease。源 Sprite 必须支持矩形区域提取。带旋转或
+tight packing 的图集 Sprite 会被拒绝。
+
+## 工作流
+
+按上方编号步骤执行。禁用再启用组件，可以检查 lease 释放与重新获取。
+
+拷贝路径、保留策略、诊断与容量规划见[动态图集指南](../Documentation~/DynamicAtlas.SCH.md)。
+
+## 验证
+
+运行 `CycloneGames.DynamicAtlas.Tests.PlayMode` 检查运行时路径，并通过 Dynamic Atlas
+Debugger 确认页、lease 与复制模式状态。

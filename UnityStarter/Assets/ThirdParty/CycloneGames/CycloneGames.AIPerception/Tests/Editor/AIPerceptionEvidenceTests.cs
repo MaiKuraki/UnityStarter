@@ -55,10 +55,6 @@ namespace CycloneGames.AIPerception.Tests.Editor
             EvidenceWriter.Flush();
         }
 
-        // ====================================================================================
-        // 0. Measurement channel probe
-        // ====================================================================================
-
         [Test]
         public void Probe_AllocationCounters_ReportWhichChannelIsUsableInThisHost()
         {
@@ -79,10 +75,6 @@ namespace CycloneGames.AIPerception.Tests.Editor
                 $"probe|payloadBytes={payload}|threadCounterDelta={threadDelta}|heapDelta={heapDelta}|threadCounterUsable={threadDelta > 0}");
             Assert.That(probe.Length, Is.EqualTo(payload));
         }
-
-        // ====================================================================================
-        // 1. Query correctness matrix
-        // ====================================================================================
 
         [Test]
         public void Evidence_QueryMatrix_MatchesIndependentReference()
@@ -426,10 +418,6 @@ namespace CycloneGames.AIPerception.Tests.Editor
             return difference <= tolerance * scale;
         }
 
-        // ====================================================================================
-        // 2. Degenerate inputs and near-clipping contract
-        // ====================================================================================
-
         [Test]
         public void Evidence_DegenerateInputs_AreBoundedDeterministicAndNeverThrow()
         {
@@ -575,16 +563,10 @@ namespace CycloneGames.AIPerception.Tests.Editor
             }
         }
 
-        // ====================================================================================
-        // 3. Scaling
-        // ====================================================================================
-
         [Test]
         public void Evidence_RegistrationScaling_StaysLinearAcrossBulkLoad()
         {
-            // Pre-fix baseline for this exact shape was an empirical exponent of 1.91 with 300 ms
-            // for 16k registrations, because duplicate detection scanned every active slot. The
-            // registry now keys admission on object identity, so the exponent must stay near 1.
+            // Duplicate detection keys admission on object identity, keeping bulk registration near linear.
             int[] counts = { 500, 1000, 2000, 4000, 8000 };
             var measurements = new double[counts.Length];
 
@@ -625,7 +607,7 @@ namespace CycloneGames.AIPerception.Tests.Editor
             double exponent = math.log(measurements[measurements.Length - 1] / math.max(measurements[0], 1e-6d)) /
                               math.log((double)counts[counts.Length - 1] / counts[0]);
             EvidenceWriter.Write(
-                $"registration|empiricalExponent={Format(exponent)}|linear=1.00|quadratic=2.00|baselineBeforeFix=1.91");
+                $"registration|empiricalExponent={Format(exponent)}|linear=1.00|quadratic=2.00");
             Assert.That(exponent, Is.LessThan(1.35d), "Bulk registration became superlinear again.");
         }
 
@@ -1037,10 +1019,6 @@ namespace CycloneGames.AIPerception.Tests.Editor
             }
         }
 
-        // ====================================================================================
-        // 4. Memory contracts
-        // ====================================================================================
-
         [Test]
         public void Evidence_StimulusMemory_RefreshDecayAndDisableContracts()
         {
@@ -1168,10 +1146,6 @@ namespace CycloneGames.AIPerception.Tests.Editor
             }
         }
 
-        // ====================================================================================
-        // 5. Determinism
-        // ====================================================================================
-
         [Test]
         public void Evidence_RepeatedRunsProduceIdenticalOrdering()
         {
@@ -1238,10 +1212,6 @@ namespace CycloneGames.AIPerception.Tests.Editor
                 registry.Dispose();
             }
         }
-
-        // ====================================================================================
-        // 6. FUZZ — hostile randomized worlds, invariants only
-        // ====================================================================================
 
         [Test]
         public void Evidence_Fuzz_HostileWorldsPreserveInvariantsAndDeterminism()
@@ -1473,10 +1443,6 @@ namespace CycloneGames.AIPerception.Tests.Editor
             }
         }
 
-        // ====================================================================================
-        // 7. IMPULSE — registration storms and churn
-        // ====================================================================================
-
         [Test]
         public void Evidence_Impulse_RegistrationBurstsAndFullDrain()
         {
@@ -1612,10 +1578,6 @@ namespace CycloneGames.AIPerception.Tests.Editor
             }
         }
 
-        // ====================================================================================
-        // 8. SOAK — steady-state creep detection
-        // ====================================================================================
-
         [Test]
         public void Evidence_Soak_SteadyStateShowsNoTimeOrMemoryCreep()
         {
@@ -1747,10 +1709,6 @@ namespace CycloneGames.AIPerception.Tests.Editor
 
             return total;
         }
-
-        // ====================================================================================
-        // 9. SCALE — large world, many sensors
-        // ====================================================================================
 
         [Test]
         public void Evidence_Scale_LargeWorldWithManySensors()
@@ -1996,10 +1954,6 @@ namespace CycloneGames.AIPerception.Tests.Editor
             }
         }
 
-        // ====================================================================================
-        // 10. Lifecycle repetition — leak detection
-        // ====================================================================================
-
         [Test]
         public void Evidence_LifecycleRepeatedCreateDisposeDoesNotAccumulate()
         {
@@ -2047,9 +2001,7 @@ namespace CycloneGames.AIPerception.Tests.Editor
             Assert.That(heapAfter - heapBefore, Is.LessThan(2L * 1024 * 1024));
         }
 
-        // ====================================================================================
         // Helpers
-        // ====================================================================================
 
         private const int LayoutGrid = 0;
         private const int LayoutCluster = 1;

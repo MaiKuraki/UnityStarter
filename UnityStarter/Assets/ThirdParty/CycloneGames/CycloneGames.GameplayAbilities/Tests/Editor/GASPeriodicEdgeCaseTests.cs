@@ -165,10 +165,6 @@ namespace CycloneGames.GameplayAbilities.Tests.Editor
             }
         }
 
-        // ---------------------------------------------------------------------
-        // Harness
-        // ---------------------------------------------------------------------
-
         private static GameplayEffect Periodic(string name, float duration, float period, float damage)
         {
             return new GameplayEffect(

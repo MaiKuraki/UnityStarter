@@ -901,7 +901,7 @@ namespace CycloneGames.GameplayAbilities.Core
         private bool RecordPredictedAttributeChange(
             GASPredictionKey predictionKey,
             GASAttributeId attributeId,
-            long oldBaseValueRaw)
+            long previousBaseValueRaw)
         {
             if (!predictionKey.IsValid || attributeId.Value <= 0)
             {
@@ -919,7 +919,7 @@ namespace CycloneGames.GameplayAbilities.Core
                 return false;
             }
 
-            predictedAttributeChanges[predictedAttributeChangeCount++] = new GASPredictedAttributeChange(predictionKey, attributeId, oldBaseValueRaw);
+            predictedAttributeChanges[predictedAttributeChangeCount++] = new GASPredictedAttributeChange(predictionKey, attributeId, previousBaseValueRaw);
             return true;
         }
 
@@ -940,8 +940,8 @@ namespace CycloneGames.GameplayAbilities.Core
                     {
                         attributes[attrIndex] = new GASAttributeValueData(
                             change.AttributeId,
-                            change.OldBaseValueRaw,
-                            EvaluateCurrentValueRaw(change.AttributeId, change.OldBaseValueRaw),
+                            change.PreviousBaseValueRaw,
+                            EvaluateCurrentValueRaw(change.AttributeId, change.PreviousBaseValueRaw),
                             attributes[attrIndex].AggregatorVersion + 1u);
                     }
                 }
@@ -1214,16 +1214,8 @@ namespace CycloneGames.GameplayAbilities.Core
         }
 
         /// <summary>
-        /// Removes a contiguous range of modifiers and adjusts active effect indices.
-        /// 
-        /// When modifiers at [start, start+length) are removed, all active effects whose
-        /// ModifierStartIndex lies AFTER the removed range must have their index decremented
-        /// by length. This is a pack-and-fixup operation — we shift the tail modifiers down
-        /// and then patch every affected effect's pointer.
-        /// 
-        /// Effects whose modifiers are INSIDE the removed range are themselves removed
-        /// by the caller (see RemoveActiveEffect), so this method only needs to fix up
-        /// indices for effects that survive the removal.
+        /// Removes a contiguous modifier range and decrements the start index of every surviving
+        /// active effect whose modifiers originally followed the removed range.
         /// </summary>
         private void RemoveModifierRange(int start, int length)
         {

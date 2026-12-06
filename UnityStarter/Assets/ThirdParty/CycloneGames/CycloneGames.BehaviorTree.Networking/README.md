@@ -6,15 +6,21 @@ English | [简体中文](./README.SCH.md)
 
 ## Table of Contents
 
-- [Overview](#overview)
-- [Quick Start](#quick-start)
+- [Features](#overview)
+- [Installation and dependencies](#installation)
+- [Core concepts](#core-concepts)
+- [Quick start](#quick-start)
+- [First workflow](#first-workflow)
 - [Protocol Contract](#protocol-contract)
 - [State Synchronization](#state-synchronization)
 - [Threading and Failure Behavior](#threading-and-failure-behavior)
 - [Performance and Memory](#performance-and-memory)
 - [Troubleshooting](#troubleshooting)
+- [Validation](#validation)
 
 ## Overview
+
+The package provides protocol registration, immutable replication profiles, authority and observer resolvers, snapshot and delta DTOs, hash-only validation, and a runtime bridge for managed behavior trees.
 
 ### What syncs
 
@@ -29,6 +35,14 @@ The bridge synchronizes `RuntimeBlackboard` state across the network. Full snaps
 | `CycloneGames.BehaviorTree.Networking.Tests.Editor` | N/A | N/A | Running EditMode tests |
 
 The Runtime assembly references `CycloneGames.BehaviorTree.Core`, `CycloneGames.BehaviorTree.Networking.Core`, and `CycloneGames.Networking.Core`.
+
+## <a id="installation"></a>Installation and dependencies
+
+Install `com.cyclone-games.behavior-tree-networking`. Package Manager resolves `com.cyclone-games.behavior-tree` and `com.cyclone-games.networking`. The Core, Runtime, and test assemblies are `autoReferenced: false`; reference Core for descriptor registration and Runtime for bridge operations.
+
+## <a id="core-concepts"></a>Core concepts
+
+The bridge synchronizes managed node-state projections and blackboard scopes. A caller owns transport, authentication, authority policy, tick scheduling, receive cursors, and resynchronization decisions.
 
 ```mermaid
 flowchart LR
@@ -63,6 +77,10 @@ flowchart LR
 ```
 
 ## Quick Start
+
+The first workflow registers the message catalog, creates an owner-thread bridge, captures a snapshot, and applies a validated payload on the receiving owner thread.
+
+## <a id="first-workflow"></a>First workflow
 
 ### Add assembly references
 
@@ -313,7 +331,7 @@ Do not use `PlayerPrefs`, `EditorPrefs`, or `SessionState` for protocol, profile
 | Protocol registration or handshake fails | Range collision or identity mismatch | Compare manifests/fingerprints and deploy matching v2 codecs |
 | Memory spikes during receive | Candidate validation and payload copies scale with state size | Reduce bounded payloads/schema scope, lower cadence, profile on target hardware |
 
-## Validation
+## <a id="validation"></a>Validation
 
 Run EditMode tests in Unity Test Runner:
 

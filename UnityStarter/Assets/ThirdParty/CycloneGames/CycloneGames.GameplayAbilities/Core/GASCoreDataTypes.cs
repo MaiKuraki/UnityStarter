@@ -104,7 +104,7 @@ namespace CycloneGames.GameplayAbilities.Core
 
     /// <summary>
     /// Packed gameplay effect specification for processing.
-    /// ModifierStart and ModifierCount define a slice into a shared Modifiers array —
+    /// ModifierStart and ModifierCount define a slice into a shared Modifiers array.
     /// multiple specs can reference non-overlapping ranges of the same pre-allocated
     /// buffer, avoiding per-spec array allocations on the hot path.
     /// </summary>
@@ -156,14 +156,14 @@ namespace CycloneGames.GameplayAbilities.Core
     {
         public readonly GASPredictionKey PredictionKey;
         public readonly GASAttributeId AttributeId;
-        public readonly long OldBaseValueRaw;
-        public GASFixedValue OldBaseValue => GASFixedValue.FromRaw(OldBaseValueRaw);
+        public readonly long PreviousBaseValueRaw;
+        public GASFixedValue PreviousBaseValue => GASFixedValue.FromRaw(PreviousBaseValueRaw);
 
-        public GASPredictedAttributeChange(GASPredictionKey predictionKey, GASAttributeId attributeId, long oldBaseValueRaw)
+        public GASPredictedAttributeChange(GASPredictionKey predictionKey, GASAttributeId attributeId, long previousBaseValueRaw)
         {
             PredictionKey = predictionKey;
             AttributeId = attributeId;
-            OldBaseValueRaw = oldBaseValueRaw;
+            PreviousBaseValueRaw = previousBaseValueRaw;
         }
     }
 

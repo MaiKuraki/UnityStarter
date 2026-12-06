@@ -58,7 +58,7 @@ namespace CycloneGames.AtlasPipeline
 
         /// <summary>
         /// When true, only ASCII letters/digits/underscore/hyphen are allowed. Defaults to false
-        /// (Unicode letters such as CJK are accepted) to preserve historical behavior. The pipeline
+        /// (Unicode letters such as CJK are accepted). The pipeline
         /// writes this flag after loading settings. When tightened, files with non-ASCII names flow
         /// through the existing invalid-name prompt, review window, and build validation path.
         /// </summary>

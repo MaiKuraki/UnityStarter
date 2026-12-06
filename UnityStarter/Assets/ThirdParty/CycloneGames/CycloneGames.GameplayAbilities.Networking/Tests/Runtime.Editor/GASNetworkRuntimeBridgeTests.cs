@@ -1150,11 +1150,11 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Runtime.Editor
                     Is.EqualTo(GASCommandReplayDecision.ConflictingReplay));
 
                 processor.Process(in command, ReadOnlySpan<GASNetworkEntityId>.Empty, out _);
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 256; i++)
-                    processor.Process(in command, ReadOnlySpan<GASNetworkEntityId>.Empty, out _);
-                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-                NetAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
+                NetAllocationProbe.AssertNoAllocation(() =>
+                {
+                    for (int i = 0; i < 256; i++)
+                        processor.Process(in command, ReadOnlySpan<GASNetworkEntityId>.Empty, out _);
+                }, "Steady state must not allocate managed memory.");
 
                 Exception offThreadFailure = null;
                 var worker = new Thread(() =>

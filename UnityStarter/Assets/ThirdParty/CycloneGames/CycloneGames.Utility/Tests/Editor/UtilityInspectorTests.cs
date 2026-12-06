@@ -82,7 +82,7 @@ namespace CycloneGames.Utility.Tests.Editor
         }
 
         [Test]
-        public void RestoredCompatibilityTypes_ArePresentAndLegacyEditorSplashTypeIsAbsent()
+        public void PublicUtilityTypes_AreAvailableAndSplashScreenModifierHasOneRuntimeType()
         {
             Assert.That(
                 Type.GetType("CycloneGames.Utility.Editor.PropertyGroupInspectorDrawer, CycloneGames.Utility.Editor"),

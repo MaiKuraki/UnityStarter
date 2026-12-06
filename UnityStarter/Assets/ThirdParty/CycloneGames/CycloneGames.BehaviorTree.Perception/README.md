@@ -2,14 +2,25 @@
 
 [简体中文](README.SCH.md)
 
-- [Design purpose](#purpose)
-- [Assemblies and dependencies](#assemblies)
-- [Model](#model)
-- [Usage](#usage)
+- [Features](#features)
+- [Installation and dependencies](#assemblies)
+- [Quick start](#usage)
+- [Core concepts](#model)
+- [First workflow](#first-workflow)
 - [Semantics](#semantics)
-- [Cost](#cost)
+- [Performance and capacity](#cost)
 - [API](#api)
 - [Limits](#limits)
+- [Validation](#validation)
+
+## Features
+
+- Copies one sensor result into a bounded, nearest-first target buffer.
+- Publishes visibility, distance, position, handle, memory state, and count to the blackboard.
+- Merges several sensors by handle, preferring live detections and then nearer targets.
+- Reuses fixed buffers and rejects cross-thread access.
+
+The bridge consumes AIPerception results; it does not evaluate sight, memory, team attitude, or gameplay target priority.
 
 ## <a id="purpose"></a>Design purpose
 
@@ -17,7 +28,7 @@ Publish one sensor's result into blackboard slots, so a tree reads perception th
 
 The bridge copies what the sensor already computed. It does not evaluate sight, memory or team attitude, and it does not decide which target matters beyond "the nearest one the sensor reports".
 
-## <a id="assemblies"></a>Assemblies and dependencies
+## <a id="assemblies"></a>Installation and dependencies
 
 | Assembly | Purpose | Consumer reference |
 | --- | --- | --- |
@@ -26,7 +37,7 @@ The bridge copies what the sensor already computed. It does not evaluate sight, 
 
 The assembly references `CycloneGames.BehaviorTree.Core` and `CycloneGames.AIPerception`. It is `autoReferenced: false`, so a project that never reads perception does not compile against it.
 
-## <a id="model"></a>Model
+## <a id="model"></a>Core concepts
 
 A sensor keeps its results sorted by distance, nearest first. The bridge copies the first `capacity` of them into a contiguous array of `PerceptionTarget`, so index 0 is always the nearest target of the last update.
 
@@ -42,17 +53,20 @@ Publishing writes four kinds of slot: a visibility flag, a distance, a position 
 
 Distance is published in the unit the sensor uses, which is linear distance. The Spatial adapter publishes squared distance because that is what a spatial index reports. Mixing the two means mixing units, and the key names should say which one is stored.
 
-## <a id="usage"></a>Usage
+## <a id="usage"></a>Quick start
 
-### 1. Create one bridge per sensor
+Create one bridge per sensor after the perception owner has initialized, then update and publish on that owner thread.
+
+## <a id="first-workflow"></a>First workflow
 
 ```csharp
+// Runtime: use the thread that commits AIPerception results.
 var bridge = new PerceptionBlackboardBridge(perception.SightSensor, capacity: 4);
 ```
 
 `capacity` bounds how many targets are copied per update. It does not change what the sensor computes.
 
-### 2. Update once per frame, after perception
+### Update once per frame, after perception
 
 ```csharp
 bridge.Update();
@@ -69,7 +83,7 @@ The handle is written as three longs (registry, id, generation) because one 64-b
 
 Call it on the thread that commits perception results, after the perception update. The bridge records the creating thread and rejects calls from any other.
 
-### 3. Read the slots from the tree
+### Read the slots from the tree
 
 ```csharp
 builder.Condition(bb => bb.GetBool(visibleKey));
@@ -80,7 +94,7 @@ builder.Action(bb => bb.GetFloat(distanceKey) < 12f
 
 The slots are ordinary blackboard keys, so any condition, decorator or comparison node works without knowing about perception.
 
-### 4. Merge several senses
+### Merge several senses
 
 One bridge serves one sensor. When a tree should react to the nearest of several senses, an aggregator merges the bridges into one list and one set of keys.
 
@@ -106,7 +120,7 @@ Merge rules, in order:
 
 The merge collects every target before collapsing duplicates, so the result does not depend on the order bridges report. `Add` sizes the internal buffer and is the only allocating call; `Update` and the publish methods allocate nothing.
 
-### 5. Check truncation when the capacity is tight
+### Check truncation when capacity is tight
 
 ```csharp
 if (bridge.IsTruncated)
@@ -132,7 +146,7 @@ if (aggregator.IsTruncated)
 - `PerceptionAggregator.Update` calls `Update` on every registered bridge. A bridge registered with an aggregator should not also be updated by the caller in the same frame; the second call repeats the sensor read.
 - The aggregator carries its own owner-thread check. Every registered bridge must belong to the same thread.
 
-## <a id="cost"></a>Cost
+## <a id="cost"></a>Performance and capacity
 
 | Operation | Cost |
 | --- | --- |
@@ -191,3 +205,7 @@ ReadOnlySpan<PerceptionTarget> Targets { get; }
 - Aggregator ordering is by distance only. Priority by team, threat or visibility is a caller concern applied after the merge.
 - The aggregator stages every target before merging, so its buffer is sized to the sum of the registered bridge capacities. Registering more bridges or larger bridges raises memory once, at `Add`.
 - Identity is opt-in. The base publish writes a flag and a distance; a tree that never needs the handle pays nothing for it.
+
+## Validation
+
+Run `CycloneGames.BehaviorTree.Integrations.Perception.Tests.Editor`. It covers bridge publication, handle packing, merge rules, truncation, owner-thread enforcement, disposal, steady-state allocation, and explicit benchmark and soak paths.

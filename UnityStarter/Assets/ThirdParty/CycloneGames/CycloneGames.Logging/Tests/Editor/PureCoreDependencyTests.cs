@@ -35,8 +35,24 @@ namespace CycloneGames.Logging.Tests
         private static readonly Lazy<ArchitectureSnapshot> Snapshot =
             new Lazy<ArchitectureSnapshot>(ArchitectureSnapshot.Load);
 
+        [TestCase("CycloneGames.Logging.Core", false)]
+        [TestCase("CycloneGames.Logging.Pipeline", true)]
+        [TestCase("CycloneGames.Logging.Pipeline.Runtime", true)]
+        [TestCase("CycloneGames.Logging.Unity", true)]
+        [TestCase("UnityEngine.CoreModule", true)]
+        [TestCase("CycloneGames.AssetManagement.Integrations.Logging", true)]
+        public void StrictPureCoreReference_UsesEngineFreeContractBoundary(
+            string assemblyName,
+            bool expectedForbidden)
+        {
+            Assert.That(
+                IsForbiddenPureCoreReference(assemblyName),
+                Is.EqualTo(expectedForbidden),
+                assemblyName);
+        }
+
         [Test]
-        public void StrictPureCoreProfile_HasNoEngineOrLoggingDependencyPath()
+        public void StrictPureCoreProfile_HasNoEngineOrLoggingBackendDependency()
         {
             IReadOnlyList<AssemblyDefinition> strictCores = Snapshot.Value.Assemblies
                 .Where(IsStrictPureCore)
@@ -55,7 +71,9 @@ namespace CycloneGames.Logging.Tests
                 violations,
                 Is.Empty,
                 "Strict PureCore assemblies are production '*.Core' asmdefs with " +
-                "noEngineReferences=true. Forbidden dependency paths:\n" +
+                "noEngineReferences=true. They may reference the engine-free Logging contract, " +
+                "but must not reach Unity, a Logging backend, or a Logging integration. " +
+                "Forbidden dependency paths:\n" +
                 string.Join("\n", violations));
         }
 
@@ -232,7 +250,6 @@ namespace CycloneGames.Logging.Tests
         {
             return assemblyName.StartsWith("UnityEngine", StringComparison.Ordinal) ||
                    assemblyName.StartsWith("UnityEditor", StringComparison.Ordinal) ||
-                   string.Equals(assemblyName, LoggingAssembly, StringComparison.Ordinal) ||
                    IsLoggingBackendAssembly(assemblyName) ||
                    assemblyName.EndsWith(LoggingIntegrationSuffix, StringComparison.Ordinal);
         }

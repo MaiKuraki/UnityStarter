@@ -1,59 +1,50 @@
 # InputSystem 示例
 
-[English](README.md) | 简体中文 | [快速上手](../Documents~/GettingStarted.SCH.md) | [配置指南](../Documents~/Configuration.SCH.md) | [Runtime 指南](../Documents~/RuntimeGuide.SCH.md)
+[English](README.md) | 简体中文 | [快速上手](../Documentation~/GettingStarted.SCH.md) | [配置](../Documentation~/Configuration.SCH.md) | [Runtime 指南](../Documentation~/RuntimeGuide.SCH.md)
 
-这是一个按需启用的完整本地输入示例，演示加载 YAML 配置、创建 player、通过 context 路由 action、响应设备变化，以及释放全部受管资源。示例 assembly 不会被自动引用，scene 不在 Build Settings 中，fixture 也不会自动复制到 `StreamingAssets`。
+示例展示完整的本地输入 session：加载已验证配置、加入本地 player、压入 gameplay context、观察 active device，并释放全部自有资源。
 
-## 学习目标
+## 功能与边界
 
-建议按以下顺序阅读与运行：
+示例覆盖：
 
-1. 使用已验证配置运行一个键盘 player。
-2. 比较锁定设备与共享设备两种 join policy。
-3. 从 `OnPlayerInputReady` 跟踪 input player 到场景 GameObject 的创建过程。
-4. 在 gameplay context 中把 generated action identity 绑定到 command。
-5. 验证 cancellation、subscription cleanup、context disposal 与 manager shutdown。
-6. 让单个 player 在键鼠与手柄之间切换，无需重新 join。
+- 单玩家使用锁定的键盘/鼠标或 gamepad scheme。
+- 两名玩家使用共享键盘。
+- 带或不带设备锁定的 lobby join。
+- 单玩家在已配对的键盘、鼠标和 gamepad 之间切换。
+- 键盘/鼠标与 gamepad 的本地多人。
+- Context binding、long press、device presentation、cancellation 与 shutdown。
 
-## 文件内容
+示例 assembly 按需引用，scene 不在 Build Settings 中，fixture 也不会自动复制到 `StreamingAssets`。
+
+## 安装与依赖
+
+Package 引用与 Unity Input System 要求见[包入口](../README.SCH.md)。通过 package Samples 导入示例，或直接打开本仓库中的示例。
+
+示例文件：
 
 | 文件 | 职责 |
 | --- | --- |
-| `SampleScene.unity` | 配置 bootstrap、spawn point 与 player prefab。 |
-| `GameInitializer_Sample.cs` | 持有 initialization、join policy、subscription、spawned player 与 shutdown。 |
-| `SimplePlayerController.cs` | 接收 command，并持有自己的 runtime material instance。 |
-| `Generated/InputActions.cs` | 从示例配置生成的确定性常量。 |
-| `Fixtures/input_config.txt` | 仅供运行示例时使用的 versioned authoring fixture。 |
-| `Fixtures/input_config_mixed.txt` | 单人 fixture，同时配对键盘、鼠标与手柄。 |
+| `SampleScene.unity` | Bootstrap、spawn point 与 player prefab |
+| `GameInitializer_Sample.cs` | Initialization、join policy、subscription、spawned player 与 shutdown |
+| `SimplePlayerController.cs` | 接收 command，并持有 player material |
+| `Generated/InputActions.cs` | 示例配置的 generated constant |
+| `Fixtures/input_config.txt` | 标准 authoring fixture |
+| `Fixtures/input_config_mixed.txt` | 键盘、鼠标与 gamepad 混合 fixture |
 
-## 运行示例
+## 快速开始
 
 1. 打开 `Samples/SampleScene.unity`。
-2. 选中 `InputManagerSample`，确认 `Configuration` 与 `Mixed Configuration` 已引用 `Samples/Fixtures` 下的 fixture。
-3. 选择一个 `Startup Mode`。
-4. 确认 player prefab、spawn point 与 color 已赋值。
-5. 连接所选模式需要的设备并进入 Play Mode。
+2. 选择 `InputManagerSample`。
+3. 确认 `Configuration` 与 `Mixed Configuration` 引用对应 fixture。
+4. 选择 `Startup Mode`。
+5. 连接该模式需要的设备并进入 Play Mode。
 
-场景通过 `TextAsset` 引用携带配置，不需要往 `StreamingAssets` 复制任何文件。产品也可以改用 `StreamingAssets` 文件、Addressables、remote source，或其他有预算边界的 `IInputConfigurationSource`。用户覆盖设置仍走 `FileInputConfigurationStore`，写入 `persistentDataPath`。
+Scene 通过 serialized `TextAsset` 引用保存配置。产品也可以改用 `StreamingAssets`、Addressables、remote source 或其他有界 `IInputConfigurationSource`。
 
-## 阶段 1：阅读配置
+## 核心概念
 
-fixture 定义两个 control scheme、一个 `PlayerActions` action map，以及一个 `Gameplay` context。键盘移动使用显式 `2DVector` composite parts。startup mode 决定连接的设备是锁定给单个 player，还是由多个 player 共享。
-
-示例使用以下 generated identity：
-
-```csharp
-InputActions.Contexts.Gameplay
-InputActions.ActionMaps.PlayerActions
-InputActions.Actions.Gameplay_Move
-InputActions.Actions.Gameplay_Confirm
-```
-
-修改 context name、action-map name 或 action name 后，需要重新生成 `InputActions.cs`。
-
-## 阶段 2：加载并初始化
-
-`GameInitializer_Sample` 从 `TextAsset` 引用读取 authoring 配置，用户覆盖设置则由 `persistentDataPath` 上的 store 管理。示例在初始化路径开头创建 `_inputManager = new InputManager()`，随 bootstrap 一起释放：
+`GameInitializer_Sample` 创建一个 `InputManager`，加载配置与 user override，并持有 manager 直到 scene teardown：
 
 ```csharp
 var userStore = new FileInputConfigurationStore(
@@ -74,26 +65,24 @@ if (!result.IsSuccess)
 }
 ```
 
-只有加载成功后，bootstrap 才继续执行。cancellation token 归 bootstrap GameObject 所有，因此场景销毁会取消尚未完成的工作。
+Cancellation token 属于 bootstrap GameObject。销毁 scene 会取消尚未完成的工作。
 
-## 阶段 3：选择 Join Policy
+Startup mode：
 
-| Startup mode | 结果 | 常见用途 |
-| --- | --- | --- |
-| `AutoJoinLockedSinglePlayer` | 创建 player `0`，并锁定选中的 scheme。 | 单人 gameplay。 |
-| `AutoJoinSharedKeyboard` | 在共享设备上创建 player `0` 与 `1`。 | 双人键盘测试。 |
-| `LobbyWithDeviceLocking` | 监听 join action，并锁定参与设备。 | 本地多人 lobby。 |
-| `LobbyWithSharedDevices` | 监听 join action，同时允许共享设备。 | 共享设备的聚会控制。 |
-| `AutoJoinMixedDevices` | 创建 player `0`，每个被引用的 layout 配对一台设备，且不激活 control scheme。 | 单个 player 在手柄与键鼠之间切换。 |
-| `AutoJoinKeyboardMouseVsGamepad` | 用键鼠创建 player `0`，用剩余手柄创建 player `1`。 | 混合设备类型的本地多人。 |
+| Mode | 结果 |
+| --- | --- |
+| `AutoJoinLockedSinglePlayer` | Player `0` 使用选中的 scheme |
+| `AutoJoinSharedKeyboard` | Player `0` 与 `1` 使用共享设备 |
+| `LobbyWithDeviceLocking` | Join listening，设备独占占用 |
+| `LobbyWithSharedDevices` | Join listening，允许共享设备 |
+| `AutoJoinMixedDevices` | Player `0` 为每个引用 layout 配对设备，不激活 scheme |
+| `AutoJoinKeyboardMouseVsGamepad` | 键盘/鼠标 player 与剩余 gamepad player |
 
-示例把 join failure 视为 initialization failure。产品可以提供有次数限制的重试 UI、设备选择界面或显式取消操作。
+每个 mode 使用独立 user key，并把选中的 `TextAsset` 保持为 active default。
 
-**配置来源隔离。** 每个 startup mode 派生各自的 user configuration key（`user_input_settings_<Mode>.yaml`），并通过 `InputSystemBootstrapOptions` 设置 `persistDefaultToUser: false`。每次运行真正生效的都是 Inspector 里选中的 `TextAsset`。Bootstrap 会在 Console 输出 `mode`、`fixture`、`userKey` 和 `InputSystemLoadResult.Status`，让生效来源可见。
+## 第一个工作流
 
-## 阶段 4：在 Player Ready 时创建对象
-
-player 获得 action asset 后，manager 触发 `OnPlayerInputReady`。handler 在实例化 prefab 前验证 player ID 与序列化引用。dictionary 防止重复 ready notification 产生重复 player object。
+Player 拥有 action asset 后，manager 触发 `OnPlayerInputReady`：
 
 ```csharp
 _inputManager.OnPlayerInputReady += HandlePlayerInputReady;
@@ -105,11 +94,7 @@ private void HandlePlayerInputReady(IInputPlayer inputPlayer)
 }
 ```
 
-presentation object 的创建应留在 `InputPlayer` 外部。input player 持有输入状态；scene owner 决定由哪个 GameObject 表现该 player。
-
-## 阶段 5：通过 Context 路由 Action
-
-示例为每个 player 创建 gameplay context，并将 typed observable 映射到 command：
+示例为每个 player 创建 gameplay context：
 
 ```csharp
 var gameplayContext = new InputContext(
@@ -120,91 +105,48 @@ var gameplayContext = new InputContext(
         new MoveCommand(controller.OnMove))
     .AddBinding(
         inputPlayer.GetButtonObservable(InputActions.Actions.Gameplay_Confirm),
-        new ActionCommand(controller.OnConfirm))
-    .AddBinding(
-        inputPlayer.GetLongPressObservable(InputActions.Actions.Gameplay_Confirm),
-        new ActionCommand(controller.OnConfirmLongPress));
+        new ActionCommand(controller.OnConfirm));
 
 gameplayContext.AddTo(controller.destroyCancellationToken);
 inputPlayer.PushContext(gameplayContext);
 ```
 
-这里分离了三项职责：
+`MoveCommand`、`ActionCommand` 和 controller method 都属于产品代码。Context 决定 binding 何时 active；active 期间由 player 持有 live subscription。
 
-- YAML 描述可用的 action 与 binding。
-- `InputContext` 决定当前状态下哪些 action 生效。
-- Command 调用 gameplay 或 presentation 代码，不让后者直接依赖 Unity Input System callback。
+## 生命周期与线程
 
-实现 pause menu 时，可以创建高优先级 menu context，在菜单打开时 push，在菜单关闭时 dispose 或 pop。
-
-## 阶段 6：观察活动设备
-
-`ActiveDeviceKind` 可让提示与图标跟随 player 最近使用的设备：
-
-```csharp
-inputPlayer.ActiveDeviceKind
-    .Subscribe(kind => UpdatePromptSet(kind))
-    .AddTo(controller.destroyCancellationToken);
-```
-
-示例改为给 player 对象染色而不是切换提示集，这样接管在场景里就能看到：
-
-```csharp
-if (controller != null) controller.ApplyDeviceTint(kind);
-```
-
-只有设备被配对，接管才能生效。锁定 scheme 时只配对该 scheme 需要的设备，手柄无论 binding 怎么写都驱动不了任何 action。在 player slot 上设置 `pairAllMatchingDevices: true` 会为每个被引用的 layout 认领一台设备并保持 scheme 未激活，`Fixtures/input_config_mixed.txt` 用的就是这种方式。每个 player 仍会把 action asset 关联到自己的 `InputUser`，因此 mixed player 的 action 只作用于自己的配对设备白名单：键鼠和手柄都可用，但属于其他 player 的设备不会串进来。`maxDevicesPerLayout: 1` 为其他 player 留出剩余设备，`deviceSwitchDebounceMs: 120` 抑制快速交替时的提示抖动。
-
-`AutoJoinLockedSinglePlayer` 激活 `KeyboardMouse` scheme，gamepad binding 在 player `0` 上保持被 mask 屏蔽；`AutoJoinMixedDevices` 不激活 scheme，其 action asset 会为该 player 解析键盘、鼠标与手柄 control。
-
-`ActiveDeviceKind` 属于 presentation state。设备所有权与 join policy 仍由 manager 负责。
-
-## 阶段 7：释放受管状态
-
-shutdown 按照与创建相反的顺序执行：
+Shutdown 按所有权反向执行：
 
 1. 取消订阅 `OnPlayerInputReady`。
 2. 停止 join listening。
-3. 销毁 spawned player object；其 cancellation token 会 dispose context 与 subscription。
-4. Dispose 当前 owner 持有的 manager。
-5. 清理 static ownership marker。
+3. 销毁 spawned player object，通过 cancellation 释放 context 与 subscription。
+4. 释放 manager。
+5. 清理 static sample state。
 
-`SubsystemRegistration` 会在进入新的 Play session 时重置示例 static state，也适用于关闭 Domain Reload 的配置。
+`SubsystemRegistration` 会在新 Play session 开始时重置 static sample state，也覆盖关闭 Domain Reload 的会话。Input System 与 scene mutation 都留在 Unity main thread。
 
-## 持久化
+User store 在 `Application.persistentDataPath` 下写入 `user_input_settings_<Mode>.yaml`。无效 user content 会保留用于诊断，同时 selected fixture 仍可使用。
 
-示例通过 `FileInputConfigurationStore` 持有 `Application.persistentDataPath` 下的 `user_input_settings.yaml`。该文件属于用户本机，不应提交。user key 缺失时会选用已验证的 default fixture，并可根据所选加载策略保存到 user store。无效 user content 会保留用于诊断，本次 session 仍可使用已验证的 default configuration。
+## 诊断与限制
 
-只有在明确重置示例时才删除该用户文件。生产应用应通过 settings 或 save service 暴露 reset，并定义 backup、retention 与 recovery 行为。
+示例日志包含 startup mode、fixture name、user key 与 `InputSystemLoadResult.Status`。Join failure 按 initialization failure 处理。产品可以改成有界 retry UI、device selection 或 cancellation。
 
-## 练习
-
-### 入门
-
-1. 将 `Gameplay/PlayerActions/Confirm` 从 `<Keyboard>/enter` 改为 `<Keyboard>/space`。
-2. 打开 Input System Editor，加载复制后的配置，完成验证并生成常量。
-3. 进入 Play Mode，分别验证 short press 与 long press。
-
-### 进阶
-
-1. 新增包含 `Navigate`、`Submit` 与 `Cancel` action 的 `Menu` context。
-2. 生成常量，并创建 menu `InputContext`。
-3. 将 menu context push 到 gameplay 之上，在菜单关闭时释放。
-
-### 深入
-
-1. 新增执行 interactive rebind 的 settings screen。
-2. 通过产品持有的 store 导出 manager binding profile。
-3. 重启 session，在 join player 前导入 profile，并验证 reset 行为。
-4. 为 layout 缺失、path 无效与 profile rejection 增加有界 diagnostic。
+`ActiveDeviceKind` 只是 presentation hint。`InputPlayer.DeviceActivity` 提供更完整的 device identity。Locked scheme 会 mask 其他 scheme 的 binding。`pairAllMatchingDevices` slot 不激活 scheme，并通过 `maxDevicesPerLayout` 限制设备占用。
 
 ## 验证
 
-1. 运行 `CycloneGames.InputSystem.Tests.Editor` EditMode tests。
-2. 分别在开启和关闭 Domain Reload 时运行 scene。
-3. 使用相应设备执行每个 startup mode。
-4. 重复触发 player-ready refresh，确认每个 player ID 只有一个 scene object。
-5. 在加载期间销毁 bootstrap，确认没有遗留 player 或 subscription。
-6. 在 Unity Input Debugger 中验证 keyboard、mouse 与 gamepad path。
-7. 同时接上键鼠与手柄，分别运行 `AutoJoinLockedSinglePlayer` 与 `AutoJoinMixedDevices`，确认只有 mixed 模式为 player `0` 解析到 gamepad control。
-8. 至少接一个手柄运行 `AutoJoinKeyboardMouseVsGamepad`，确认两个 player 生成且设备集合不相交。
+1. 运行 `CycloneGames.InputSystem.Tests.Editor`。
+2. 分别在启用和禁用 Domain Reload 时运行 scene。
+3. 使用对应设备执行每个 startup mode。
+4. 确认每个 player ID 只有一个 scene object。
+5. 在 loading 期间销毁 bootstrap，确认没有遗留 player 或 subscription。
+6. 在 Input Debugger 中验证 keyboard、mouse 与 gamepad path。
+7. 比较 `AutoJoinLockedSinglePlayer` 与 `AutoJoinMixedDevices`。
+8. 运行 `AutoJoinKeyboardMouseVsGamepad`，确认两个 player 的 device set 不相交。
+
+## 文档
+
+- [包入口](../README.SCH.md)
+- [快速上手](../Documentation~/GettingStarted.SCH.md)
+- [配置](../Documentation~/Configuration.SCH.md)
+- [Runtime 指南](../Documentation~/RuntimeGuide.SCH.md)

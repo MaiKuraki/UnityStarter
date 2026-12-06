@@ -11,7 +11,7 @@ namespace CycloneGames.EventBus.Runtime.Integrations.UniTask
 {
     /// <summary>
     /// Awaits a single event from a Core <see cref="EventBus{T}"/>. Deliberately narrow: one event,
-    /// optional filter, cancellation token. There is no async enumerable over a bus — a bus has no
+    /// optional filter, cancellation token. There is no async enumerable over a bus: a bus has no
     /// completion and no backpressure, so an open async stream is an unbounded subscription.
     /// Cost per wait: one pooled subscription handle plus one completion source. A sequencing
     /// construct, not a per-frame path.
@@ -39,7 +39,7 @@ namespace CycloneGames.EventBus.Runtime.Integrations.UniTask
         ///
         /// Must be called on the bus owner thread; cancellation may come from any thread. A
         /// predicate that throws faults the wait with that exception and releases the subscription
-        /// and the cancellation registration — the fault never reaches the bus dispatch, so a
+        /// and the cancellation registration: the fault never reaches the bus dispatch, so a
         /// failing filter cannot silently park the waiter forever.
         ///
         /// If the bus is disposed while the wait is parked, the task never completes by event; the
@@ -93,7 +93,7 @@ namespace CycloneGames.EventBus.Runtime.Integrations.UniTask
             {
                 // Register BEFORE subscribing. Whatever happens next, the registration exists
                 // before any settle path can run, so a settle can never miss it and leak it. A
-                // token that is already cancelled fires OnCanceled synchronously inside Register —
+                // An already-cancelled token fires OnCanceled synchronously inside Register,
                 // with the subscription still null, which the paths below handle.
                 if (cancellationToken.CanBeCanceled)
                 {
@@ -139,8 +139,8 @@ namespace CycloneGames.EventBus.Runtime.Integrations.UniTask
                     {
                         // A throwing predicate must not propagate into the bus dispatch (the bus
                         // would record it as a subscriber fault and this waiter would park forever)
-                        // and must not leave the subscription registered. We are inside a dispatch
-                        // on the owner thread, so the direct release is safe.
+                        // and must not leave the subscription registered. Dispatch runs on the owner
+                        // thread, so releasing the subscription directly is safe.
                         if (Settle())
                         {
                             _completion.TrySetException(exception);

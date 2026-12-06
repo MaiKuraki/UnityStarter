@@ -16,7 +16,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
 
         public static AbilityTask_WaitDelay WaitDelay(GameplayAbility ability, float duration)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitDelay>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitDelay>();
             task.timeRemaining = duration;
             return task;
         }

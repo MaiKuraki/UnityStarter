@@ -229,15 +229,14 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Runtime.Editor
             Assert.That(adapter.PrepareNext(out _), Is.EqualTo(GASNetworkAuthorityCuePrepareResult.Prepared));
             Assert.That(adapter.RejectPrepared(), Is.True);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 128; i++)
+            NetAllocationProbe.AssertNoAllocation(() =>
             {
-                adapter.PrepareNext(out _);
-                adapter.RejectPrepared();
-            }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            NetAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
+                for (int i = 0; i < 128; i++)
+                {
+                    adapter.PrepareNext(out _);
+                    adapter.RejectPrepared();
+                }
+            }, "Steady state must not allocate managed memory.");
         }
 
         [Test]

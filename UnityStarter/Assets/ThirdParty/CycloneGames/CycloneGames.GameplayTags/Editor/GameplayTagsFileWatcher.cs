@@ -95,9 +95,8 @@ namespace CycloneGames.GameplayTags.Unity.Editor
 
       private static void EnsureWatcher()
       {
-         // Only the editor authoring platform is watchable. Test fixtures install their own hosts whose
-         // settings directories are temporary folders (deleted on teardown) or unset (DirectoryPath
-         // throws) - watching either produced a retry storm and reload churn for the whole test run.
+         // Only the editor authoring platform owns a stable settings directory.
+         // Test hosts use temporary or unset paths and must not be watched.
          if (GameplayTagHost.Current is not GameplayTagUnityEditorPlatform)
          {
             if (s_Watcher != null)

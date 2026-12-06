@@ -25,7 +25,7 @@ namespace CycloneGames.EventBus.Core
     /// <summary>
     /// Cold-path subscriber inspection port, separate from <see cref="IEventBusDiagnostics"/> so the
     /// counters contract stays stable. Owner thread only, like every other bus member. Reads
-    /// delegate metadata — intended for Editor diagnostics; do not call per frame in a Player.
+    /// delegate metadata: intended for Editor diagnostics; do not call per frame in a Player.
     /// </summary>
     public interface IEventBusSubscriberInspection
     {

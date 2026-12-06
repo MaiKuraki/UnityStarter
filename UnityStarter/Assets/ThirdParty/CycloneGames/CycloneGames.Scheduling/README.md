@@ -1,37 +1,25 @@
 # CycloneGames.Scheduling
 
-[English | 简体中文](README.SCH.md)
+[English](README.md) | [简体中文](README.SCH.md)
 
 CycloneGames.Scheduling spreads deferred work across frames. You hand it items that make progress in small steps; it runs a bounded number of steps per update and leaves the rest queued.
 
 It is not a general job system. It runs on one thread, keeps a fixed-size queue, and cannot interrupt a Step that has already started.
 
-## Table of contents
-
-- [What it does](#what-it-does)
-- [Quick start](#quick-start)
-- [Lanes and starvation](#lanes-and-starvation)
-- [The work item contract](#the-work-item-contract)
-- [Budgets](#budgets)
-- [Diagnostics](#diagnostics)
-- [A full queue](#a-full-queue)
-- [Cancellation and handles](#cancellation-and-handles)
-- [Faults](#faults)
-- [Shutdown](#shutdown)
-- [Unity host](#unity-host)
-- [DI and ownership](#di-and-ownership)
-- [Factory integration](#factory-integration)
-- [Storage, allocation and threading](#storage-allocation-and-threading)
-- [Common mistakes](#common-mistakes)
-- [Tests](#tests)
-
-## What it does
+## Features
 
 Use it for batch processing, pool maintenance, content checks, cache maintenance, or any other work that can finish a frame late.
 
 Do not use it for input, physics, deterministic simulation, network lockstep, audio DSP, or code that already needs a Job dependency graph.
 
 The scheduler moves cost around. It does not reduce total work, and it cannot preempt a long synchronous call inside one Step.
+
+## Installation
+
+Add `"com.cyclone-games.scheduling": "1.0.0"` to the consuming package and
+reference `CycloneGames.Scheduling.Core`. Runtime composition helpers are in
+`CycloneGames.Scheduling.Runtime`; the optional Factory adapter is in
+`CycloneGames.Scheduling.Integrations.Factory`.
 
 ## Quick start
 
@@ -80,7 +68,7 @@ sealed class BatchWorkItem : IWorkItem
 }
 ```
 
-## Lanes and starvation
+## Core concepts
 
 Four lanes, drained from `Immediate` to `Background`:
 
@@ -130,7 +118,7 @@ If `TrySchedule` returns `false`, the registration was never accepted and `OnTer
 
 One instance cannot be queued twice at once. In Editor and Development builds a duplicate registration throws immediately; Release Player builds omit the check and leave the contract to the caller.
 
-## Budgets
+## Workflow: control progress with budgets
 
 ```csharp
 scheduler.Tick(maxSteps: 64, softBudgetMs: 2.0);
@@ -296,7 +284,7 @@ The scheduler is owner-thread confined. It is not thread-safe, it does not marsh
 | Assuming `maxSteps` bounds callback cost | Budget each domain separately. |
 | Destroying a pool before its maintenance work stops | Stop and drain first. |
 
-## Tests
+## Validation
 
 EditMode and PlayMode suites cover lane priority, starvation bound, fault isolation, handle identity, budget edges, reentrancy, termination callbacks, shutdown accounting, Factory adapters, Unity Update and destruction, and external ownership.
 

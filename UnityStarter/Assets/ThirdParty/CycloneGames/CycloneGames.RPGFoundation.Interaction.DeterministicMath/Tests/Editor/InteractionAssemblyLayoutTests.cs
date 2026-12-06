@@ -8,11 +8,6 @@ namespace CycloneGames.RPGFoundation.Interaction.Tests.Editor.Integrations.Deter
     /// <summary>
     /// Guards the assembly layout contract: an assembly that declares
     /// <c>noEngineReferences: true</c> must live under a <c>Core/</c> directory.
-    ///
-    /// The rule is not cosmetic. A pure C# assembly placed under <c>Runtime/</c> tells every
-    /// reader that the layer is Unity-bound while the compiler treats it as portable, and that
-    /// misinformation is exactly what caused the DeterministicMath package to be read as
-    /// engine-coupled during the 2026-11-15 audit.
     /// </summary>
     public sealed class InteractionAssemblyLayoutTests
     {

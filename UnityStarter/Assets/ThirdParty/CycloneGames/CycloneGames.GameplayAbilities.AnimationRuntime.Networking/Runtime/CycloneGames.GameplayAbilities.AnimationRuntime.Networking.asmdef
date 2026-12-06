@@ -1,0 +1,23 @@
+{
+    "name": "CycloneGames.GameplayAbilities.AnimationRuntime.Networking",
+    "rootNamespace": "CycloneGames.GameplayAbilities.AnimationRuntime.Networking",
+    "references": [
+        "CycloneGames.AnimationRuntime.Core",
+        "CycloneGames.AnimationRuntime.Networking.Core",
+        "CycloneGames.AnimationRuntime.Networking.Runtime",
+        "CycloneGames.GameplayAbilities.Core",
+        "CycloneGames.GameplayAbilities.Networking.Core",
+        "CycloneGames.GameplayAbilities.Networking.Runtime",
+        "CycloneGames.GameplayAbilities.Runtime",
+        "CycloneGames.Networking.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

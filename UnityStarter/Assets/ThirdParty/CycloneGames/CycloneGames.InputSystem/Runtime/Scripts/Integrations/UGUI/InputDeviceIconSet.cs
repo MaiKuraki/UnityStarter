@@ -24,8 +24,8 @@ namespace CycloneGames.InputSystem.Runtime
     }
 
     /// <summary>
-    /// One prompt key: a custom string or a project asset with an optional sub-object. Carries every dimension a
-    /// loader needs, so providers do not parse strings or guess sub-assets.
+    /// One prompt key for a custom string or a project asset with an optional sub-object.
+    /// Carries the asset identity and sub-asset identity as separate fields.
     /// </summary>
     public readonly struct InputPromptKey
     {

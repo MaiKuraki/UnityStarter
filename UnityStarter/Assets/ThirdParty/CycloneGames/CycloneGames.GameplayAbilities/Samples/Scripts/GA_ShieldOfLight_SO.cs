@@ -5,13 +5,7 @@ using UnityEngine;
 namespace CycloneGames.GameplayAbilities.Samples
 {
     /// <summary>
-    /// [ADVANCED] Demonstrates OngoingTagRequirements mechanics.
-    /// This ability applies a conditional buff that only stays active when certain tags are present.
-    /// 
-    /// Key Concepts:
-    /// - GameplayEffect.OngoingTagRequirements
-    /// - Conditional effect activation
-    /// - Effects that pause/resume based on state
+    /// Applies a defensive effect whose contribution is controlled by ongoing tag requirements.
     /// </summary>
     [CreateAssetMenu(menuName = "CycloneGames/GameplayAbilities/Samples/Ability/Shield of Light (Conditional)")]
     public class GA_ShieldOfLight_SO : GameplayAbilitySO

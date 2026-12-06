@@ -67,7 +67,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f, false, 0, 1f, loop));
                 graph.Commit(At(0d, 0L, 0.016f));
                 Assert.IsTrue(graph.FadePlayback(
-                    new AnimationPlaybackKey(1, 0, 0, 0), new AnimationFade(length, 0f, 0d)));
+                    new AnimationPlaybackKey(1, 0, 0, 0), new AnimationFade(length, 0f, 0d)).Succeeded());
 
                 float step = length * 0.1f;
                 for (int i = 1; i <= 10; i++)
@@ -105,7 +105,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f, false, 0, 1f, loop));
                 graph.Commit(At(0d, 0L, 0.016f));
                 Assert.IsTrue(graph.FadePlayback(
-                    new AnimationPlaybackKey(1, 0, 0, 0), new AnimationFade(length * 0.25f, 0f, 0d)));
+                    new AnimationPlaybackKey(1, 0, 0, 0), new AnimationFade(length * 0.25f, 0f, 0d)).Succeeded());
 
                 float step = length * 0.1f;
                 for (int i = 1; i <= 10; i++)
@@ -176,7 +176,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                 graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f, false, 0, 1f, AnimationLoopMode.Clamp));
                 graph.SetExitTime(key, new AnimationExitTime(0.5f, AnimationExitMode.Once));
                 graph.Commit(At(0d, 0L, 0.016f));
-                Assert.IsTrue(graph.FadePlayback(key, new AnimationFade(1f, 0f, 0d)));
+                Assert.IsTrue(graph.FadePlayback(key, new AnimationFade(1f, 0f, 0d)).Succeeded());
 
                 for (int i = 1; i <= 10; i++)
                 {
@@ -205,10 +205,10 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
             {
                 graph.BeginPlayback(new AnimationClipRequest(1, 0, 0, clip, 0d, 1f, false, 0, 1f, AnimationLoopMode.Clamp));
                 graph.Commit(At(0d, 0L, 0.016f));
-                Assert.IsTrue(graph.FadePlayback(key, new AnimationFade(1f, 0f, 0d)));
+                Assert.IsTrue(graph.FadePlayback(key, new AnimationFade(1f, 0f, 0d)).Succeeded());
                 graph.Commit(At(0.1d, 1L, 0.1f));
 
-                Assert.IsTrue(graph.FadePlayback(key, new AnimationFade(0.1f, 1f, 0d)));
+                Assert.IsTrue(graph.FadePlayback(key, new AnimationFade(0.1f, 1f, 0d)).Succeeded());
                 for (int i = 2; i <= 8; i++)
                 {
                     graph.Commit(At(i * 0.1d, i, 0.1f));
@@ -239,7 +239,7 @@ namespace CycloneGames.AnimationRuntime.Tests.Evidence
                     graph.BeginPlayback(new AnimationClipRequest(
                         i + 1, 0, i, clip, 0d, 1f, false, 0, 1f, AnimationLoopMode.Clamp));
                     Assert.IsTrue(graph.FadePlayback(
-                        new AnimationPlaybackKey(i + 1, 0, i, 0), new AnimationFade(1f, 0f, 0d)));
+                        new AnimationPlaybackKey(i + 1, 0, i, 0), new AnimationFade(1f, 0f, 0d)).Succeeded());
                 }
 
                 graph.Commit(At(0d, 0L, 0.016f));

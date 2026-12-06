@@ -4,7 +4,18 @@
 
 The sample is in `CycloneGames.DynamicAtlas.Samples` (`autoReferenced: false`). A host assembly must reference it explicitly.
 
-## Run the lease sample
+## Features
+
+The sample creates one bounded runtime atlas, acquires a sprite lease, displays it through a
+`SpriteRenderer`, and releases the lease when the component is disabled.
+
+## Installation
+
+Install `CycloneGames.DynamicAtlas`. The sample assembly is
+`CycloneGames.DynamicAtlas.Samples` with `autoReferenced: false`; add an explicit assembly
+reference from the consuming project.
+
+## Quick Start
 
 1. Create or select a GameObject with a `SpriteRenderer`.
 2. Add `DynamicAtlasLeaseSample`.
@@ -16,4 +27,19 @@ The sample is in `CycloneGames.DynamicAtlas.Samples` (`autoReferenced: false`). 
 
 `Awake` creates a `DynamicAtlasService` with a 512-pixel page, 64 entries, a 2 MiB texture budget, `RemoveWhenUnused`, and `AllowSynchronousReadback`. `OnEnable` acquires a `DynamicAtlasSpriteLease`; `OnDisable` releases it; `OnDestroy` disposes the service.
 
-See the [Dynamic Atlas Guide](../Documents~/DynamicAtlas.md) for copy paths, retention, diagnostics, and capacity planning.
+## Core Concepts
+
+`DynamicAtlasLeaseSample` owns the service and its lease. The source sprite must support rectangular
+region extraction. A sprite packed with rotation or tight packing is rejected.
+
+## Workflow
+
+Use the numbered steps above as the complete sample workflow. Disable and re-enable the component
+to test lease release and reacquisition.
+
+See the [Dynamic Atlas Guide](../Documentation~/DynamicAtlas.md) for copy paths, retention, diagnostics, and capacity planning.
+
+## Validation
+
+Run `CycloneGames.DynamicAtlas.Tests.PlayMode` for the runtime path and use the Dynamic Atlas
+Debugger to confirm page, lease, and copy-mode state.

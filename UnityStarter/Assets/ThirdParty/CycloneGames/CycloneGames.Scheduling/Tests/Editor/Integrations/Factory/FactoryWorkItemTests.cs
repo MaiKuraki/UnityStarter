@@ -107,8 +107,7 @@ namespace CycloneGames.Scheduling.Tests.Editor
         {
             public TestPool(int hardCapacity)
                 : base(
-                    new PoolCapacitySettings(softCapacity: hardCapacity, hardCapacity: hardCapacity),
-                    deferInitialPrewarm: true)
+                    new PoolCapacitySettings(softCapacity: hardCapacity, hardCapacity: hardCapacity))
             {
             }
 

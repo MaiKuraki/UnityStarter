@@ -106,7 +106,7 @@ namespace CycloneGames.AtlasPipeline
             bool outputFolderExists =
                 AssetDatabase.IsValidFolder(settings.NormalizedOutputAtlasFolder);
             int ruleCount = settings.ImportRules?.Count ?? 0;
-            int legacyRuleCount = settings.HasLegacyInlineRules
+            int inlineRuleCount = settings.HasInlineRulesOnly
                 ? ruleCount
                 : 0;
             string lookupError = AtlasPipeline.SettingsLookupError;
@@ -159,7 +159,7 @@ namespace CycloneGames.AtlasPipeline
             DrawProjectPaths();
             DrawNaming();
             DrawPacking();
-            DrawRules(ruleCount, legacyRuleCount);
+            DrawRules(ruleCount, inlineRuleCount);
             DrawExclusions();
             DrawAdvanced();
 
@@ -354,7 +354,7 @@ namespace CycloneGames.AtlasPipeline
             EditorGUILayout.HelpBox(
                 "Paths are selected inside Assets and stored with a GUID plus a relative path. "
                 + "Rule assets may live anywhere under Assets; Default Rule Folder is used only "
-                + "for new rules and legacy migration. Output Atlas Folder is created during "
+                + "for new rules and inline-rule migration. Output Atlas Folder is created during "
                 + "generation when missing. Configuration and manifest assets are editor-only; "
                 + "the recommended root is "
                 + AtlasPipelineSettings.DefaultConfigurationFolder + ".",
@@ -429,7 +429,7 @@ namespace CycloneGames.AtlasPipeline
             AtlasInspectorUiUtility.EndPanel();
         }
 
-        private void DrawRules(int ruleCount, int legacyRuleCount)
+        private void DrawRules(int ruleCount, int inlineRuleCount)
         {
             _showRules = AtlasInspectorUiUtility.DrawFoldoutHeader(
                 "Rule Assets",
@@ -450,7 +450,7 @@ namespace CycloneGames.AtlasPipeline
                     + "require at least one rule.",
                     MessageType.Warning);
             }
-            else if (legacyRuleCount > 0)
+            else if (inlineRuleCount > 0)
             {
                 EditorGUILayout.HelpBox(
                     "This settings asset still uses inline import rules. The package keeps them "
@@ -458,7 +458,7 @@ namespace CycloneGames.AtlasPipeline
                     MessageType.Warning);
                 EditorGUILayout.PropertyField(
                     _importRules,
-                    AtlasPipelineUi.LegacyInlineRules,
+                    AtlasPipelineUi.InlineRuleConfiguration,
                     true);
             }
 

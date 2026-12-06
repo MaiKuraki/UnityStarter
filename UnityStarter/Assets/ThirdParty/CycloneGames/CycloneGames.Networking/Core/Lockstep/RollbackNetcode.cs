@@ -343,8 +343,8 @@ namespace CycloneGames.Networking.Lockstep
         }
 
         /// <summary>
-        /// Check if the simulation is too far ahead of confirmations.
-        /// Returns true if we should wait (not advance) this frame.
+        /// Returns true when the simulation is too far ahead of confirmations and the caller must
+        /// wait before advancing another frame.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool ShouldStall()

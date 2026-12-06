@@ -7,7 +7,7 @@ It uses `Rigidbody` and `CapsuleCollider`; `CharacterController` is not used.
 Movement and rotation are separate APIs. Configuration comes from a
 `MovementConfig` asset.
 
-## Component setup
+## Features and installation
 
 | Item | Value |
 | --- | --- |
@@ -21,7 +21,7 @@ Create the config with
 it to the component. The Inspector reports settings that differ from the
 recommended physics setup.
 
-## Configuration
+## Core concepts and configuration
 
 `MovementConfig` has 40 serialized fields. Common values:
 
@@ -62,7 +62,7 @@ FallState, RollState, SwimState, FlyState, LadderClimbState, WallClimbState
 `OnStateChanged` reports the one that happened. `OnLanded` and `OnJumpStart`
 report the matching edge events.
 
-## Input, rotation and queries
+## Quick start and first workflow
 
 ```csharp
 using CycloneGames.RPGFoundation.Movement.Runtime;
@@ -174,6 +174,10 @@ and restore them. `BuildAnimationFrame` and `PublishAnimationFrame` are
 | Two backends fight over the Animator | Both presenters attached | Keep one; the guard disables the other |
 | Root motion applied twice | Two `OnAnimatorMove` handlers | Keep one capture and implement `IMovementRootMotionCapture` |
 | Ignored-collider request rejected | Cache at capacity | Use `TryIgnoreCollision` and route the rejection to product policy |
+
+## Validation
+
+Run `CycloneGames.RPGFoundation.Movement.Tests.Editor` and `CycloneGames.RPGFoundation.Movement.DeterministicMath.Tests.Editor`. Exercise component lifecycle, collision, animation binding, root motion, and replay in PlayMode.
 
 ## See also
 

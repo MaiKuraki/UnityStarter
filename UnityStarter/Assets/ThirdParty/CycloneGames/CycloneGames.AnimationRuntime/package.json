@@ -2,11 +2,13 @@
   "name": "com.cyclone-games.animation-runtime",
   "version": "1.0.0",
   "displayName": "CycloneGames.AnimationRuntime",
-  "description": "Low-level animation runtime for Unity Playables: fixed layers, pooled clip playbacks, avatar masks, additive blending, weight fades, exit times, clip events, blend nodes and selectable external or tick-driven time. It owns one PlayableGraph; timelines and scheduling stay in CycloneGames.Choreography.",
+  "description": "Low-level animation runtime for Unity Playables: fixed layers, pooled clip playbacks, native and per-bone soft masks, additive blending, normalized clip ranges and transitions, weight fades, exit times, clip events, blend nodes, per-playback external or tick-driven clocks and root-motion policies. It owns one PlayableGraph; timelines and scheduling stay in CycloneGames.Choreography.",
   "unity": "2022.3",
   "unityRelease": "0f1",
   "dependencies": {
-    "com.cyclone-games.logging": "1.0.0"
+    "com.cyclone-games.logging": "1.0.0",
+    "com.unity.burst": "1.8.29",
+    "com.unity.collections": "2.6.8"
   },
   "keywords": [
     "CycloneGames",

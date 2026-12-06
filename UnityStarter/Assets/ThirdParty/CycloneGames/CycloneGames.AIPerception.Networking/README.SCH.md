@@ -6,12 +6,14 @@
 
 ## 目录
 
-- [概述](#概述)
-- [架构](#架构)
-- [快速上手](#快速上手)
+- [特性](#概述)
+- [安装与依赖](#installation)
+- [核心概念](#architecture)
+- [快速开始](#快速开始)
+- [第一个工作流](#first-workflow)
 - [核心规则](#核心规则)
 - [协议参考](#协议参考)
-- [上线前检查](#上线前检查)
+- [验证](#上线前检查)
 - [故障排查](#故障排查)
 
 ## 概述
@@ -26,7 +28,11 @@
 
 Core assembly 不依赖 `UnityEngine`。Runtime assembly 桥接本地感知，不在 wire 上暴露 Unity object identity。
 
-## 架构
+## <a id="installation"></a>安装与依赖
+
+安装 `com.cyclone-games.ai-perception-networking`，同时安装 `com.cyclone-games.ai-perception`、`com.cyclone-games.networking` 与 `com.cyclone-games.hash`。Core 与 Runtime 程序集均为 `autoReferenced: false`，集成方只引用实际使用的程序集。
+
+## <a id="architecture"></a>核心概念
 
 ```mermaid
 flowchart LR
@@ -53,7 +59,11 @@ flowchart LR
     class I output;
 ```
 
-## 快速上手
+## 快速开始
+
+先配置项目 transport 与 endpoint，再协商 profile，把本地 detection 映射为稳定网络标识，最后创建 snapshot。
+
+## <a id="first-workflow"></a>第一个工作流
 
 ### 选择并交换 profile
 
@@ -296,7 +306,7 @@ FNV state hash 只是同步 checksum，不是认证码。传输认证和密码�
 
 `AIPerceptionNetworkSyncBridge.GetMemoryStats()` 报告 profile limit、supplied/scanned/written entry、全部 loss category、accepted/rejected snapshot，以及最近和峰值 snapshot entry/payload。调用方可以通过自己的 diagnostics adapter 发布这些 counter。Bridge 不安装 pressure responder、不虚构 confirmation history，也不会重复统计 Networking 或 AIPerception 持有的 bytes。
 
-## 上线前检查
+## <a id="上线前检查"></a>验证
 
 - 在 Unity Test Runner EditMode 运行 `AIPerceptionNetworkingIntegrationTests`，覆盖 oversized input、canonical selection、allocation、codec、authority 与 replay。
 - 运行 companion contract tests，确认每个输出指标都匹配对应 cold descriptor。

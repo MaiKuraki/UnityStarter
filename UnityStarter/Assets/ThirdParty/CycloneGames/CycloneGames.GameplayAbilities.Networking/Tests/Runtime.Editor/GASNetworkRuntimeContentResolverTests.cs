@@ -386,23 +386,24 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Runtime.Editor
             resolver.TryGetTargetSurfaceId(targetSurface, out _);
             resolver.TryResolveTargetSurface(surfaceId, out _);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1024; i++)
+            Action measured = () =>
             {
-                resolver.TryGetAbilityId(equivalentAbility, out _);
-                resolver.TryResolveAbility(abilityId, out _);
-                resolver.TryGetEffectId(equivalentEffect, out _);
-                resolver.TryResolveEffect(effectId, out _);
-                resolver.TryGetAttributeId("Health", out _);
-                resolver.TryResolveAttributeName(attributeId, out _);
-                resolver.TryGetSetByCallerNameId("Damage", out _);
-                resolver.TryResolveSetByCallerName(nameId, out _);
-                resolver.TryGetTargetSurfaceId(targetSurface, out _);
-                resolver.TryResolveTargetSurface(surfaceId, out _);
-            }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            NetAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
+                for (int i = 0; i < 1024; i++)
+                {
+                    resolver.TryGetAbilityId(equivalentAbility, out _);
+                    resolver.TryResolveAbility(abilityId, out _);
+                    resolver.TryGetEffectId(equivalentEffect, out _);
+                    resolver.TryResolveEffect(effectId, out _);
+                    resolver.TryGetAttributeId("Health", out _);
+                    resolver.TryResolveAttributeName(attributeId, out _);
+                    resolver.TryGetSetByCallerNameId("Damage", out _);
+                    resolver.TryResolveSetByCallerName(nameId, out _);
+                    resolver.TryGetTargetSurfaceId(targetSurface, out _);
+                    resolver.TryResolveTargetSurface(surfaceId, out _);
+                }
+            };
+            measured();
+            NetAllocationProbe.AssertNoAllocation(measured, "Steady state must not allocate managed memory.");
         }
 
         private static TestAbilitySO CreateAbilityAsset(string runtimeName)

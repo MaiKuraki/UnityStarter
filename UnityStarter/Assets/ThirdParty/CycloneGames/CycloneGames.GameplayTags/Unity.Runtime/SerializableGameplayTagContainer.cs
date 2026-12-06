@@ -54,10 +54,8 @@ namespace CycloneGames.GameplayTags.Unity.Runtime
         [NonSerialized]
         private string[] m_LastDeserializedNames = Array.Empty<string>();
 
-        // The registry instance and epoch the cached indices were resolved against. Names are the durable
-        // truth and the container is a per-key cache: the play-mode transition resets the registry and
-        // re-registers its sources AFTER the assets have deserialized, so a resolve-once design serves
-        // indices from a registry that no longer exists.
+        // Names are durable; cached runtime indices are valid only for the snapshot they were resolved
+        // against.
         [NonSerialized]
         private TagDataSnapshot m_ResolvedSnapshot;
 
@@ -264,12 +262,6 @@ namespace CycloneGames.GameplayTags.Unity.Runtime
         }
 
         /// <summary>
-        /// Re-resolves the names against the current registry whenever the instance or epoch has changed.
-        /// The play-mode transition resets the registry and re-registers its sources after these objects
-        /// have already deserialized, so a resolve-once design serves indices from a registry that no
-        /// longer exists - which is what emptied configured tags on entering play.
-        /// </summary>
-        /// <summary>
         /// Re-resolves the names when the published snapshot has changed.
         /// </summary>
         /// <remarks>
@@ -354,9 +346,8 @@ namespace CycloneGames.GameplayTags.Unity.Runtime
         }
 
         /// <summary>
-        /// The resolved tag, looked up on every access: a registry that gains the tag later still
-        /// resolves. Returns <see cref="GameplayTag.None"/> when nothing is registered under
-        /// <see cref="TagName"/>, which is the honest answer rather than a guess.
+        /// Resolves on every access against the current registry. Returns <see cref="GameplayTag.None"/>
+        /// when <see cref="TagName"/> is empty or is not currently registered.
         /// </summary>
         public GameplayTag Tag => string.IsNullOrEmpty(tagName)
             ? GameplayTag.None
@@ -455,10 +446,8 @@ namespace CycloneGames.GameplayTags.Unity.Runtime
         [NonSerialized]
         private string[] m_LastDeserializedNames = Array.Empty<string>();
 
-        // The registry instance and epoch the cached indices were resolved against. Names are the durable
-        // truth and the container is a per-key cache: the play-mode transition resets the registry and
-        // re-registers its sources AFTER the assets have deserialized, so a resolve-once design serves
-        // indices from a registry that no longer exists.
+        // Names are durable; cached runtime indices are valid only for the snapshot they were resolved
+        // against.
         [NonSerialized]
         private TagDataSnapshot m_ResolvedSnapshot;
         [NonSerialized]

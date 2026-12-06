@@ -31,7 +31,7 @@ namespace CycloneGames.Factory.Runtime
         }
 
         /// <summary>
-        /// Permanently releases an instance previously produced by <see cref="Create{T}(T)"/>.
+        /// Permanently releases an instance produced by <see cref="Create{T}(T)"/>.
         /// Never pass a persistent asset: the Edit Mode path uses
         /// <see cref="UnityEngine.Object.DestroyImmediate(UnityEngine.Object)"/> on the release
         /// target, which permanently deletes a persistent asset instead of a scene instance.

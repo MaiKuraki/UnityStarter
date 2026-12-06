@@ -1,5 +1,4 @@
 // TextMeshPro availability across Unity versions
-// ------------------------------------------------------------------------------------------------
 // Unity 2022 LTS and earlier:
 //   TextMeshPro ships as the standalone UPM package "com.unity.textmeshpro". It is optional, it is
 //   listed in Packages/manifest.json, and Package Manager can remove it. The managed assembly it
@@ -24,7 +23,6 @@
 //   "Unity.TextMeshPro" stays in the asmdef "references" list unconditionally because Unity treats
 //   an unresolvable assembly reference as a soft reference: a missing assembly does not fail the
 //   import, it only removes the types that can be resolved.
-// ------------------------------------------------------------------------------------------------
 
 using System;
 using System.Runtime.CompilerServices;
@@ -45,7 +43,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization
     [Serializable]
     public struct ElementSnapshot
     {
-        // Schema 0 fields. Their names and types are retained for serialized compatibility.
+        // These fields define schema 0 and keep their serialized names.
         public float FontSize;
         public float LineSpacing;
         public float CharacterSpacing;
@@ -153,7 +151,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void ApplyLegacyTo(in TrackedElement element)
+        public void ApplySchema0To(in TrackedElement element)
         {
             if (element.Target != null)
             {
@@ -174,17 +172,17 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization
             return ApproximatelyEquals(other, false);
         }
 
-        public bool ApproximatelyEquals(in ElementSnapshot other, bool legacyOnly)
+        public bool ApproximatelyEquals(in ElementSnapshot other, bool schema0Only)
         {
-            bool legacyEqual = Mathf.Approximately(FontSize, other.FontSize) &&
+            bool schema0Equal = Mathf.Approximately(FontSize, other.FontSize) &&
                                Mathf.Approximately(LineSpacing, other.LineSpacing) &&
                                Mathf.Approximately(CharacterSpacing, other.CharacterSpacing) &&
                                Approximately(AnchoredPosition, other.AnchoredPosition) &&
                                Approximately(SizeDelta, other.SizeDelta);
 
-            if (!legacyEqual || legacyOnly)
+            if (!schema0Equal || schema0Only)
             {
-                return legacyEqual;
+                return schema0Equal;
             }
 
             return Approximately(AnchorMin, other.AnchorMin) &&
@@ -197,7 +195,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization
                    HasValue == other.HasValue;
         }
 
-        internal bool IsRuntimeValid(in TrackedElement element, bool legacyOnly)
+        internal bool IsRuntimeValid(in TrackedElement element, bool schema0Only)
         {
             if (element.Target != null &&
                 (!IsFinite(AnchoredPosition) || !IsFinite(SizeDelta)))
@@ -213,7 +211,7 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization
                 return false;
             }
 
-            if (legacyOnly)
+            if (schema0Only)
             {
                 return true;
             }
@@ -305,6 +303,6 @@ namespace CycloneGames.UIFramework.Runtime.Integrations.Localization
         public ElementSnapshot[] Elements;
         public int SchemaVersion;
 
-        public bool UsesLegacySchema => SchemaVersion < CurrentSchemaVersion;
+        public bool UsesSchema0 => SchemaVersion < CurrentSchemaVersion;
     }
 }

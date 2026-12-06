@@ -2,9 +2,9 @@
 
 [English](README.md) | 简体中文
 
-## 概述
+## 功能与边界
 
-此 companion package 提供基于 `CycloneGames.DeterministicMath` 的定点数 Interaction authority 类型。在显式进行 presentation 转换之前，确定性模拟值始终保留为 `FPVector3` 和 `FPInt64`。
+该配套包提供基于 `CycloneGames.DeterministicMath` 的定点数 Interaction authority 类型。在显式转换为表现层数值之前，确定性模拟值始终保留为 `FPVector3` 和 `FPInt64`。
 
 此包不依赖 Unity API，适用于 authoritative server、lockstep 或 rollback simulation、replay validation，以及 EditMode 或独立纯 C# 测试。Interaction 基础包不依赖 DeterministicMath。
 
@@ -25,6 +25,17 @@ CycloneGames.RPGFoundation.Interaction.DeterministicMath/
     InteractionDeterministicMathIntegrationTests.cs
 ```
 
+## 核心概念
+
+| 概念 | 契约 |
+| --- | --- |
+| `FPVector3` | 定点空间中的权威交互位置。 |
+| `FPInt64` | authority 契约使用的 tick 和确定性整数。 |
+| `InteractionDeterministicVector3Payload` | 原始 Q32.32 传输值，不经过浮点转换。 |
+| `InteractionDeterministicAuthorityService` | 可变且受 owner thread 约束的 authority 状态。 |
+
+确定性 service 沿用基础 Interaction 的 authority 规则，但不依赖 Unity API。展示转换发生在校验之后。
+
 ## 程序集与依赖
 
 | 程序集 | 职责 | Unity 依赖 | 使用方引用方式 |
@@ -32,7 +43,7 @@ CycloneGames.RPGFoundation.Interaction.DeterministicMath/
 | `CycloneGames.RPGFoundation.Interaction.Integrations.DeterministicMath` | 定点 DTO、provider、转换与 authority validation。 | 无 | 显式引用 |
 | `CycloneGames.RPGFoundation.Interaction.DeterministicMath.Tests.Editor` | EditMode 行为测试。 | 无 | 仅 Test Runner |
 
-package.json 显式依赖 `com.cyclone-games.rpg-foundation` 和 `com.cyclone-games.deterministic-math`。两个 assembly 均设置为 `autoReferenced: false`。本包不需要 scripting define symbol、UnityEngine reference、runtime reflection 或 DI 容器。
+`package.json` 显式依赖 `com.cyclone-games.rpg-foundation` 和 `com.cyclone-games.deterministic-math`。两个程序集均设置为 `autoReferenced: false`。本包不需要 scripting define symbol、UnityEngine reference、runtime reflection 或 DI 容器。
 
 ## 安装
 
@@ -52,7 +63,7 @@ CycloneGames.RPGFoundation.Interaction.DeterministicMath/
 
 直接 asmdef reference 使同一 assembly 可在 Assets 项目中使用。不需要 PlayerSettings 宏或生成的 capability 文件。
 
-## Authority 组合
+## 快速开始与首个工作流
 
 为一个明确的 authority owner 和 world 构造一个 service：
 

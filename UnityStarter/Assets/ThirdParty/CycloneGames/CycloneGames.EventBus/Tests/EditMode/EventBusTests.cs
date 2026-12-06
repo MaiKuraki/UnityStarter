@@ -125,7 +125,6 @@ namespace CycloneGames.EventBus.Tests
             Assert.AreEqual(3, bus.PeakSubscriptionCount);
         }
 
-        // ---------------------------------------------------------------- error policy
 
         [Test]
         public void Publish_StopPolicy_PropagatesFirstHandlerException_AndSkipsRest()
@@ -326,7 +325,6 @@ namespace CycloneGames.EventBus.Tests
             Assert.AreEqual(0, bus.DispatchDepth);
         }
 
-        // ------------------------------------------------- structural change during dispatch
 
         [Test]
         public void SubscribeDuringPublish_DoesNotFireThisRound()
@@ -427,7 +425,6 @@ namespace CycloneGames.EventBus.Tests
             Assert.Throws<InvalidOperationException>(() => bus.Publish(new ScoreChanged()));
         }
 
-        // ------------------------------------------------------------ memory governance
 
         [Test]
         public void Churn_SubscribeDispose_ReclaimsTombstonesAutomatically()
@@ -661,9 +658,7 @@ namespace CycloneGames.EventBus.Tests
                 AllocProbe.SkipUnmeasurable("EventBus.Publish");
             }
 
-            // Proxy assertion: managed allocation only. It does not replace a Profiler GC.Alloc
-            // measurement of a real frame.
-            Assert.AreEqual(0, allocated, $"Publish allocated {allocated} bytes.");
+            Assert.AreEqual(0, allocated, $"Publish produced {allocated} managed allocations.");
         }
 
         [Test]
@@ -674,8 +669,7 @@ namespace CycloneGames.EventBus.Tests
 
             // Primary judgement (GC-independent, always runs): the pool must RECYCLE, so the measured
             // phase constructs no handle it has not already seen. Configuring a handle IS the
-            // allocation, which makes this a stricter signal than a byte counter — and it works where
-            // the counter does not.
+            // allocation, so this signal does not depend on profiler availability.
             var seen = new HashSet<object>(AllocProbe.ReferenceComparer.Instance);
 
             // Warm up the pool AND populate `seen` from the same loop, so the measurement counts only
@@ -712,7 +706,7 @@ namespace CycloneGames.EventBus.Tests
             if (measurable)
             {
                 Assert.AreEqual(0, allocated,
-                    $"Subscribe/Dispose churn allocated {allocated} bytes (probe reading {allocated}).");
+                    $"Subscribe/Dispose churn produced {allocated} managed allocations.");
             }
             else
             {
@@ -1124,8 +1118,7 @@ namespace CycloneGames.EventBus.Tests
                 try
                 {
                     // An inner flush would publish entries the outer round still owns and shift
-                    // the buffer under its loop. Before the guard this recursed to a stack
-                    // overflow, which no test could catch.
+                    // the buffer under its loop. Re-entrant flushes must fail before recursion.
                     stream.FlushTo(bus);
                 }
                 catch (Exception exception)
@@ -1168,7 +1161,7 @@ namespace CycloneGames.EventBus.Tests
                 AllocProbe.SkipUnmeasurable("EventStream write/flush");
             }
 
-            Assert.AreEqual(0, allocated, $"EventStream write/flush allocated {allocated} bytes.");
+            Assert.AreEqual(0, allocated, $"EventStream write/flush produced {allocated} managed allocations.");
         }
 
         [Test]
@@ -1421,9 +1414,8 @@ namespace CycloneGames.EventBus.Tests
                 AllocProbe.SkipUnmeasurable("MPSC enqueue/drain");
             }
 
-            // The whole point of the ring: a ConcurrentQueue<T> would allocate one node per event
-            // (~21 bytes/op measured on desktop x64), which is the drip that becomes GC spikes.
-            Assert.AreEqual(0, allocated, $"MPSC enqueue/drain allocated {allocated} bytes.");
+            // The ring must not allocate a queue node for each event.
+            Assert.AreEqual(0, allocated, $"MPSC enqueue/drain produced {allocated} managed allocations.");
         }
 
         [Test]
@@ -1714,9 +1706,8 @@ namespace CycloneGames.EventBus.Tests
         [Test]
         public void HostFrameBudget_ZeroOrNegative_MeansNoCapNotPause()
         {
-            // A component serialized before the per-frame field existed deserializes it as zero.
-            // Mapping that to a zero budget would silently stop all delivery on upgrade, so zero has
-            // to mean "no additional cap"; pausing is PumpingEnabled.
+            // A missing per-frame field deserializes as zero. Zero means no additional cap;
+            // PumpingEnabled controls whether delivery is paused.
             Assert.AreEqual(int.MaxValue, EventBusPumpMonoBehaviour.ResolveFrameBudget(0));
             Assert.AreEqual(int.MaxValue, EventBusPumpMonoBehaviour.ResolveFrameBudget(-1));
             Assert.AreEqual(int.MaxValue, EventBusPumpMonoBehaviour.ResolveFrameBudget(int.MinValue));

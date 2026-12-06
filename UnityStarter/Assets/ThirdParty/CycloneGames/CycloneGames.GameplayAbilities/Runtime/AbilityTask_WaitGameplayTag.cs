@@ -31,7 +31,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// </summary>
         public static AbilityTask_WaitGameplayTagAdded WaitGameplayTagAdded(GameplayAbility ability, GameplayTag tag, bool triggerOnce = true)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitGameplayTagAdded>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitGameplayTagAdded>();
             task.watchedTag = tag;
             task.onlyTriggerOnce = triggerOnce;
             return task;
@@ -161,7 +161,7 @@ namespace CycloneGames.GameplayAbilities.Runtime
         /// </summary>
         public static AbilityTask_WaitGameplayTagRemoved WaitGameplayTagRemoved(GameplayAbility ability, GameplayTag tag, bool triggerOnce = true)
         {
-            var task = ability.NewAbilityTask<AbilityTask_WaitGameplayTagRemoved>();
+            var task = ability.CreateAbilityTask<AbilityTask_WaitGameplayTagRemoved>();
             task.watchedTag = tag;
             task.onlyTriggerOnce = triggerOnce;
             return task;

@@ -245,24 +245,27 @@ namespace CycloneGames.GameplayAbilities.Networking.Tests.Runtime.Editor
                 Assert.That(receiver.DiscardPredictedCues(1u), Is.EqualTo(1));
 
                 GASCueExecuted measuredCue = CreateCue(2u, stateVersion: 2UL);
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                GASNetworkCueReceiveResult result = receiver.Receive(in measuredCue);
-                bool tracked = receiver.TryTrackPredictedCue(
-                    2u,
-                    CueTag,
-                    default,
-                    GASCueEvent.Execute,
-                    GASCueFlags.None,
-                    1f,
-                    in zero,
-                    in zero);
-                int removed = receiver.DiscardPredictedCues(2u);
-                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                GASNetworkCueReceiveResult result = default;
+                bool tracked = false;
+                int removed = 0;
+                NetAllocationProbe.AssertNoAllocation(() =>
+                {
+                    result = receiver.Receive(in measuredCue);
+                    tracked = receiver.TryTrackPredictedCue(
+                        2u,
+                        CueTag,
+                        default,
+                        GASCueEvent.Execute,
+                        GASCueFlags.None,
+                        1f,
+                        in zero,
+                        in zero);
+                    removed = receiver.DiscardPredictedCues(2u);
+                }, "Steady state must not allocate managed memory.");
 
                 Assert.That(result, Is.EqualTo(GASNetworkCueReceiveResult.Consumed));
                 Assert.That(tracked, Is.True);
                 Assert.That(removed, Is.EqualTo(1));
-                NetAllocationProbe.AssertNoMeasuredAllocation(allocated, "Steady state must not allocate managed memory.");
 
                 Exception offThreadFailure = null;
                 var worker = new Thread(() =>

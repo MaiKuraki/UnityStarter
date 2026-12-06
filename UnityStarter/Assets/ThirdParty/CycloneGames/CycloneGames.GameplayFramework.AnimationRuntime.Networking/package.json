@@ -1,0 +1,25 @@
+{
+  "name": "com.cyclone-games.gameplay-framework-animation-runtime-networking",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.GameplayFramework.AnimationRuntime.Networking",
+  "description": "Explicit Actor lifecycle, stream epoch replacement and network presentation teardown for AnimationRuntime networking.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.animation-runtime-networking": "1.0.0",
+    "com.cyclone-games.gameplay-framework-animation-runtime": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "GameplayFramework",
+    "AnimationRuntime",
+    "Networking",
+    "HostMigration"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  },
+  "samples": []
+}

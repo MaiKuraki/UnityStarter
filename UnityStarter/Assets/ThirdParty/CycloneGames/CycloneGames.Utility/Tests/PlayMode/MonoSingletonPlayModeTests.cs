@@ -202,6 +202,14 @@ namespace CycloneGames.Utility.Tests.PlayMode
             yield return null;
         }
 
+        [UnityTest]
+        public IEnumerator Instance_DerivedAwakeWithoutBaseCall_FailsInsteadOfRegisteringImplicitly()
+        {
+            Assert.Throws<InvalidOperationException>(() => _ = MissingBaseAwakeSingleton.Instance);
+            yield return null;
+            Assert.That(MissingBaseAwakeSingleton.HasInstance, Is.False);
+        }
+
         private sealed class QueryOnlySingleton : MonoSingleton<QueryOnlySingleton>
         {
             protected override bool IsGlobal => false;
@@ -233,6 +241,15 @@ namespace CycloneGames.Utility.Tests.PlayMode
 
         private sealed class NonRootGlobalSingleton : MonoSingleton<NonRootGlobalSingleton>
         {
+        }
+
+        private sealed class MissingBaseAwakeSingleton : MonoSingleton<MissingBaseAwakeSingleton>
+        {
+            protected override bool IsGlobal => false;
+
+            protected override void Awake()
+            {
+            }
         }
 
         private sealed class DuplicateSibling : MonoBehaviour
