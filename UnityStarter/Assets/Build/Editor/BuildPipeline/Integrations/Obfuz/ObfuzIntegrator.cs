@@ -1,12 +1,27 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using UnityEditor;
 using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
+    internal sealed class ObfuzSecretSettingsSnapshot
+    {
+        internal string StaticSecretSeed { get; set; }
+        internal string DynamicSecretSeed { get; set; }
+        internal string StaticSecretOutputPath { get; set; }
+        internal string DynamicSecretOutputPath { get; set; }
+        internal string CodeGenerationSecretKey { get; set; }
+        internal int EncryptionOpCodeCount { get; set; }
+        internal string CodeOutputPath { get; set; }
+        internal string[] AssembliesUsingDynamicSecretKeys { get; set; }
+    }
+
     /// <summary>
     /// Narrow reflection boundary for optional Obfuz integrations used by the build pipeline.
     /// </summary>
@@ -18,6 +33,7 @@ namespace Build.Pipeline.Editor
         private const string EncryptionVirtualMachineTypeName = "Obfuz.EncryptionVM.GeneratedEncryptionVirtualMachine";
         private const string ObfuscateUtilTypeName = "Obfuz4HybridCLR.ObfuscateUtil";
         private const string PrebuildCommandExtTypeName = "Obfuz4HybridCLR.PrebuildCommandExt";
+        private const string ObfuzMenuTypeName = "Obfuz.Unity.ObfuzMenu";
 
         internal static bool IsBaseObfuzAvailable()
         {
@@ -59,6 +75,267 @@ namespace Build.Pipeline.Editor
         {
             return IsBaseObfuzAvailable()
                 && ReflectionCache.GetType(EncryptionVirtualMachineTypeName) != null;
+        }
+
+        internal static bool TryVerifyEncryptionVMConfiguration(out string error)
+        {
+            error = null;
+            try
+            {
+                ObfuzSecretSettingsSnapshot settings =
+                    CaptureSecretSettingsSnapshot();
+                if (string.IsNullOrWhiteSpace(settings.CodeOutputPath))
+                {
+                    error = "Obfuz Encryption VM output path is empty.";
+                    return false;
+                }
+
+                string normalizedOutputPath =
+                    settings.CodeOutputPath.Replace('\\', '/');
+                if (!normalizedOutputPath.StartsWith(
+                        "Assets/",
+                        StringComparison.Ordinal))
+                {
+                    error =
+                        "Obfuz Encryption VM output path must be a project-relative " +
+                        "path below Assets.";
+                    return false;
+                }
+
+                BuildPathPolicy.ValidatePortableProjectRelativePath(
+                    normalizedOutputPath,
+                    "Obfuz Encryption VM output path");
+                string projectRoot = GetProjectRoot();
+                string candidatePath = Path.GetFullPath(Path.Combine(
+                    projectRoot,
+                    normalizedOutputPath));
+                if (!File.Exists(candidatePath))
+                {
+                    error =
+                        $"Obfuz Encryption VM source was not found at " +
+                        $"'{normalizedOutputPath}'.";
+                    return false;
+                }
+
+                string absolutePath = BuildPathPolicy.EnsureSafeReadableFile(
+                    projectRoot,
+                    candidatePath);
+                string expectedSecretLine =
+                    "/// SecretKey: " + settings.CodeGenerationSecretKey;
+                string expectedOpCodeLine =
+                    "/// OpCodeCount: " + settings.EncryptionOpCodeCount;
+                bool foundSecret = false;
+                bool foundOpCodeCount = false;
+                using (var reader = new StreamReader(absolutePath))
+                {
+                    for (int lineIndex = 0;
+                         lineIndex < 16 && !reader.EndOfStream;
+                         lineIndex++)
+                    {
+                        string line = reader.ReadLine();
+                        foundSecret |= string.Equals(
+                            line,
+                            expectedSecretLine,
+                            StringComparison.Ordinal);
+                        foundOpCodeCount |= string.Equals(
+                            line,
+                            expectedOpCodeLine,
+                            StringComparison.Ordinal);
+                    }
+                }
+
+                if (!foundSecret || !foundOpCodeCount)
+                {
+                    error =
+                        "Obfuz Encryption VM source does not match the persisted " +
+                        "Code Generation Secret Key or Encryption Op Code Count. " +
+                        "Run 'Obfuz/GenerateEncryptionVM' once, wait for Unity " +
+                        "compilation, and commit the generated source before building.";
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception exception)
+            {
+                error =
+                    "Failed to validate the Obfuz Encryption VM source: "
+                    + exception.Message;
+                return false;
+            }
+        }
+
+        internal static ObfuzSecretSettingsSnapshot CaptureSecretSettingsSnapshot()
+        {
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            object settings = GetSettingsInstance(settingsType);
+            object secretSettings = RequireField(
+                settingsType,
+                "secretSettings",
+                BindingFlags.Public | BindingFlags.Instance).GetValue(settings);
+            object vmSettings = RequireField(
+                settingsType,
+                "encryptionVMSettings",
+                BindingFlags.Public | BindingFlags.Instance).GetValue(settings);
+            if (secretSettings == null || vmSettings == null)
+            {
+                throw new InvalidOperationException(
+                    "Obfuz settings do not contain complete Secret or Encryption VM settings.");
+            }
+
+            Type secretType = secretSettings.GetType();
+            Type vmType = vmSettings.GetType();
+            return new ObfuzSecretSettingsSnapshot
+            {
+                StaticSecretSeed = ReadStringField(
+                    secretType,
+                    secretSettings,
+                    "defaultStaticSecretKey"),
+                DynamicSecretSeed = ReadStringField(
+                    secretType,
+                    secretSettings,
+                    "defaultDynamicSecretKey"),
+                StaticSecretOutputPath = ReadStringField(
+                    secretType,
+                    secretSettings,
+                    "staticSecretKeyOutputPath"),
+                DynamicSecretOutputPath = ReadStringField(
+                    secretType,
+                    secretSettings,
+                    "dynamicSecretKeyOutputPath"),
+                CodeGenerationSecretKey = ReadStringField(
+                    vmType,
+                    vmSettings,
+                    "codeGenerationSecretKey"),
+                EncryptionOpCodeCount = (int)ReadField(
+                    vmType,
+                    vmSettings,
+                    "encryptionOpCodeCount"),
+                CodeOutputPath = ReadStringField(
+                    vmType,
+                    vmSettings,
+                    "codeOutputPath"),
+                AssembliesUsingDynamicSecretKeys =
+                    ReadField(
+                        secretType,
+                        secretSettings,
+                        "assembliesUsingDynamicSecretKeys") as string[]
+                    ?? Array.Empty<string>(),
+            };
+        }
+
+        internal static void ApplySecretSeeds(
+            string staticSecretSeed,
+            string dynamicSecretSeed)
+        {
+            if (string.IsNullOrWhiteSpace(staticSecretSeed))
+            {
+                throw new ArgumentException(
+                    "The effective Obfuz static secret seed is empty.",
+                    nameof(staticSecretSeed));
+            }
+
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            object settings = GetSettingsInstance(settingsType);
+            object secretSettings = RequireField(
+                settingsType,
+                "secretSettings",
+                BindingFlags.Public | BindingFlags.Instance).GetValue(settings)
+                ?? throw new InvalidOperationException(
+                    "Obfuz SecretSettings are unavailable.");
+            Type secretType = secretSettings.GetType();
+            RequireField(
+                secretType,
+                "defaultStaticSecretKey",
+                BindingFlags.Public | BindingFlags.Instance).SetValue(
+                    secretSettings,
+                    staticSecretSeed);
+            if (!string.IsNullOrWhiteSpace(dynamicSecretSeed))
+            {
+                RequireField(
+                    secretType,
+                    "defaultDynamicSecretKey",
+                    BindingFlags.Public | BindingFlags.Instance).SetValue(
+                        secretSettings,
+                        dynamicSecretSeed);
+            }
+        }
+
+        internal static void RestoreSecretSeeds(ObfuzSecretSettingsSnapshot snapshot)
+        {
+            if (snapshot == null)
+            {
+                throw new ArgumentNullException(nameof(snapshot));
+            }
+
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            object settings = GetSettingsInstance(settingsType);
+            object secretSettings = RequireField(
+                settingsType,
+                "secretSettings",
+                BindingFlags.Public | BindingFlags.Instance).GetValue(settings)
+                ?? throw new InvalidOperationException(
+                    "Obfuz SecretSettings are unavailable.");
+            Type secretType = secretSettings.GetType();
+            RequireField(
+                secretType,
+                "defaultStaticSecretKey",
+                BindingFlags.Public | BindingFlags.Instance).SetValue(
+                    secretSettings,
+                    snapshot.StaticSecretSeed);
+            RequireField(
+                secretType,
+                "defaultDynamicSecretKey",
+                BindingFlags.Public | BindingFlags.Instance).SetValue(
+                    secretSettings,
+                    snapshot.DynamicSecretSeed);
+        }
+
+        internal static void GenerateSecretKeyFiles()
+        {
+            Type menuType = RequireType(ObfuzMenuTypeName);
+            MethodInfo method = RequireStaticMethod(
+                menuType,
+                "SaveSecretFile",
+                Array.Empty<Type>());
+            InvokeStatic(method, Array.Empty<object>());
+        }
+
+        internal static void AppendProvisioningFingerprint(
+            StringBuilder builder,
+            ObfuzProvisioningProfile profile)
+        {
+            if (builder == null)
+            {
+                throw new ArgumentNullException(nameof(builder));
+            }
+
+            AppendFingerprintValue(builder, "obfuz-provisioning");
+            AppendFingerprintValue(
+                builder,
+                profile == null ? "no-profile" : profile.ProfileId);
+            if (!IsBaseObfuzAvailable())
+            {
+                AppendFingerprintValue(builder, "obfuz-unavailable");
+                return;
+            }
+
+            ObfuzSecretSettingsSnapshot settings =
+                CaptureSecretSettingsSnapshot();
+            AppendFingerprintValue(
+                builder,
+                ComputeSha256(settings.StaticSecretSeed));
+            AppendFingerprintValue(
+                builder,
+                ComputeSha256(settings.DynamicSecretSeed));
+            AppendFingerprintValue(
+                builder,
+                ComputeSha256(settings.CodeGenerationSecretKey));
+            AppendFingerprintValue(
+                builder,
+                settings.EncryptionOpCodeCount.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+            AppendFingerprintValue(builder, settings.CodeOutputPath);
         }
 
         internal static IReadOnlyList<string> FindMissingObfuscationAssemblies(
@@ -312,6 +589,74 @@ namespace Build.Pipeline.Editor
             if (string.IsNullOrWhiteSpace(path))
             {
                 throw new ArgumentException("An Obfuz output path is required.", parameterName);
+            }
+        }
+
+        private static object GetSettingsInstance(Type settingsType)
+        {
+            PropertyInfo instanceProperty = RequireProperty(
+                settingsType,
+                "Instance",
+                BindingFlags.Public | BindingFlags.Static);
+            return instanceProperty.GetValue(null)
+                ?? throw new InvalidOperationException(
+                    "ObfuzSettings.Instance returned null.");
+        }
+
+        private static string GetProjectRoot()
+        {
+            return Path.GetFullPath(Path.Combine(
+                Application.dataPath,
+                ".."));
+        }
+
+        private static string ReadStringField(
+            Type type,
+            object instance,
+            string fieldName)
+        {
+            return ReadField(type, instance, fieldName) as string;
+        }
+
+        private static object ReadField(
+            Type type,
+            object instance,
+            string fieldName)
+        {
+            return RequireField(
+                    type,
+                    fieldName,
+                    BindingFlags.Public | BindingFlags.Instance)
+                .GetValue(instance);
+        }
+
+        private static void AppendFingerprintValue(
+            StringBuilder builder,
+            string value)
+        {
+            string normalized = value ?? string.Empty;
+            builder.Append(normalized.Length);
+            builder.Append(':');
+            builder.Append(normalized);
+            builder.Append('\n');
+        }
+
+        private static string ComputeSha256(string value)
+        {
+            using (SHA256 sha256 = SHA256.Create())
+            {
+                byte[] bytes = sha256.ComputeHash(
+                    Encoding.UTF8.GetBytes(value ?? string.Empty));
+                var builder = new StringBuilder(bytes.Length * 2);
+                for (int index = 0; index < bytes.Length; index++)
+                {
+                    builder.Append(
+                        bytes[index].ToString(
+                            "x2",
+                            System.Globalization.CultureInfo.InvariantCulture));
+                }
+
+                return builder.ToString();
             }
         }
     }
