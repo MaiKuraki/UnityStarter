@@ -66,7 +66,7 @@ capability=cheat;when=enabled
 
 `ClearAndCopyAll` 只控制 Package 构建完成后的 Bundle 复制。它看不到已经在 BuildMap 中被排除的资源，也不能删除 Manifest 中的资源引用。因此 Cheat 资源必须在 Collector 阶段排除，不能依赖复制完成后删除。
 
-HybridCLR 的 Assembly Output Group 也使用同一 Capability Gate。当前 NEGame 的 `live-content.cheat` 与 `PKG_NEGame.Cheat` 都绑定 `cheat Enabled`，Cheat 能力关闭时不会生成 Cheat DLL，也不会创建 Cheat Bundle。
+HybridCLR 的 Assembly Output Group 也使用同一 Capability Gate。Assembly Deployment Group 与对应的 YooAsset Package 可以都绑定 `cheat Enabled`；Cheat 能力关闭时不会生成 Cheat DLL，也不会创建 Cheat Bundle。
 
 ### Capability Gate 语义
 
@@ -105,8 +105,8 @@ Capability ID 必须符合 Build Identifier 规则：
 项目配置应统一使用 `cheat`：
 
 ```text
-PKG_NEGame.Cheat      → cheat Enabled
-live-content.cheat   → cheat Enabled
+PKG_Example.Cheat     → cheat Enabled
+example-content.cheat → cheat Enabled
 Cheat Collector      → capability=cheat;when=enabled
 ```
 

@@ -66,7 +66,7 @@ capability=cheat;when=enabled
 
 `ClearAndCopyAll` runs after a package has been built. It never sees assets excluded from the BuildMap and cannot remove manifest references, so capability filtering must happen in the collector.
 
-HybridCLR assembly output groups use the same capability gate. In NEGame, both `live-content.cheat` and `PKG_NEGame.Cheat` require `cheat Enabled`; disabling that capability skips the Cheat DLL and both package and collector output.
+HybridCLR assembly output groups use the same capability gate. An assembly deployment group and its YooAsset package can both require `cheat Enabled`; disabling that capability skips the Cheat DLL and both package and collector output.
 
 ### Capability gate semantics
 
@@ -105,8 +105,8 @@ Capability IDs follow the Build Identifier rules:
 Project configuration should use `cheat` consistently:
 
 ```text
-PKG_NEGame.Cheat      -> cheat Enabled
-live-content.cheat   -> cheat Enabled
+PKG_Example.Cheat     -> cheat Enabled
+example-content.cheat -> cheat Enabled
 Cheat Collector      -> capability=cheat;when=enabled
 ```
 

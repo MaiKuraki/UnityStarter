@@ -58,17 +58,6 @@ namespace Build.Pipeline.Editor
 
             ValidateHotUpdatePlayerBuildHooks(context, invocation, errors);
 
-            // No enabled hot-update invocation: silence the package's build
-            // callbacks (its CheckSettings would otherwise require a provisioned
-            // toolchain). Enabled recipes handle their own state in
-            // HybridCLRBuildAdapter.Validate.
-            IReadOnlyList<BuildStepInvocation> hotUpdateInvocations =
-                context.GetDependencyInvocations(invocation, BuildStepTypeIds.HotUpdate);
-            if (hotUpdateInvocations.Count == 0)
-            {
-                HybridCLRFeatureGate.ApplyState(false, false, errors);
-            }
-
             IReadOnlyList<string> scenes = request.BuildScenePaths;
             if (scenes.Count == 0)
             {

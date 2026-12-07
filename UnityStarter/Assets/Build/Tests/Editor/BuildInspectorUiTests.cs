@@ -177,6 +177,47 @@ namespace Build.Pipeline.Tests.Editor
             }
         }
 
+        [Test]
+        public void HybridCLRObfuzConfiguration_SerializesObfuzBuildPolicy()
+        {
+            ObfuzBuildPolicy policy =
+                ScriptableObject.CreateInstance<ObfuzBuildPolicy>();
+            HybridCLRObfuzBuildConfiguration configuration =
+                ScriptableObject.CreateInstance<
+                    HybridCLRObfuzBuildConfiguration>();
+            try
+            {
+                using (var serializedObject =
+                       new SerializedObject(configuration))
+                {
+                    SerializedProperty property =
+                        serializedObject.FindProperty(
+                            HybridCLRObfuzBuildConfiguration
+                                .ObfuzBuildPolicyPropertyName);
+                    Assert.That(property, Is.Not.Null);
+                    property.objectReferenceValue = policy;
+                    serializedObject.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                Assert.That(configuration.ObfuzPolicy, Is.SameAs(policy));
+                using (var serializedObject =
+                       new SerializedObject(configuration))
+                {
+                    Assert.That(
+                        serializedObject.FindProperty(
+                            HybridCLRObfuzBuildConfiguration
+                                .ObfuzBuildPolicyPropertyName)
+                            .objectReferenceValue,
+                        Is.SameAs(policy));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(configuration);
+                UnityEngine.Object.DestroyImmediate(policy);
+            }
+        }
+
         [TestCase(typeof(InspectorHotUpdateConfiguration), "providerSpecificValue")]
         [TestCase(typeof(FakePlayerExtensionConfiguration), "revision")]
         [TestCase(typeof(InspectorCryptographyConfiguration), "providerSpecificValue")]

@@ -16,6 +16,7 @@ namespace Build.Pipeline.Editor
             HotUpdateObfuscationEnabled = hotUpdateObfuscationEnabled;
         }
 
+        internal ObfuzBuildPolicy Policy => policy;
         internal string PolicyId => policy.PolicyId;
         internal ObfuzProvisioningProfile ProvisioningProfile =>
             policy.ProvisioningProfile;

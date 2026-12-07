@@ -299,6 +299,7 @@ Pending Transaction 状态位于 `.buildpipeline/transactions`。进程中断会
 ## 文档索引
 
 - [配置资产](CONFIGURATION.SCH.md)
+- [CI 命令与产物 Profile](CI.SCH.md)
 - [集成兼容](COMPATIBILITY.SCH.md)
 - [Addressables](Editor/BuildPipeline/Integrations/Addressables/README.SCH.md)
 - [Atlas Pipeline](Editor/BuildPipeline/Integrations/AtlasPipeline/README.SCH.md)

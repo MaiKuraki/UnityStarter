@@ -299,6 +299,7 @@ Unknown `-pipeline*` options, duplicate non-repeatable options, incomplete value
 ## Documentation
 
 - [Configuration assets](CONFIGURATION.md)
+- [CI command and artifact profiles](CI.md)
 - [Integration compatibility](COMPATIBILITY.md)
 - [Addressables](Editor/BuildPipeline/Integrations/Addressables/README.md)
 - [Atlas Pipeline](Editor/BuildPipeline/Integrations/AtlasPipeline/README.md)
