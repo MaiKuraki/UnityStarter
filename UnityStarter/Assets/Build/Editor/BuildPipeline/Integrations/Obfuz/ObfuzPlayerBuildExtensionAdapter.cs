@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEditor;
 
 namespace Build.Pipeline.Editor
 {
@@ -24,7 +25,8 @@ namespace Build.Pipeline.Editor
                 return new[] { "Obfuz Player extension request is required." };
             }
 
-            if (!(request.Configuration is ObfuzPlayerBuildExtensionConfiguration))
+            if (!(request.Configuration
+                  is ObfuzPlayerBuildExtensionConfiguration configuration))
             {
                 return new[] { "ObfuzPlayerBuildExtensionConfiguration is required." };
             }
@@ -37,15 +39,34 @@ namespace Build.Pipeline.Editor
                 return errors;
             }
 
-            if (!ObfuzIntegrator.TryGetObfuzBuildPipelineEnabled(out bool enabled))
+            ObfuzBuildPolicy policy = configuration.BuildPolicy;
+            if (policy == null)
             {
                 errors.Add(
-                    "Obfuz settings are unavailable or incomplete. Provision and save ProjectSettings/Obfuz.asset before building.");
+                    "The Obfuz Player extension requires an ObfuzBuildPolicy.");
+                return errors;
             }
-            else if (!enabled)
+
+            errors.AddRange(policy.ValidateConfiguration());
+            string policyPath = AssetDatabase.GetAssetPath(policy)?
+                .Replace('\\', '/');
+            if (string.IsNullOrWhiteSpace(policyPath)
+                || !policyPath.StartsWith(
+                    "Assets/",
+                    StringComparison.Ordinal)
+                || !ReferenceEquals(
+                    AssetDatabase.LoadMainAssetAtPath(policyPath),
+                    policy))
             {
                 errors.Add(
-                    "The Obfuz Player extension is selected, but buildPipelineSettings.enable is false in the persisted Obfuz settings.");
+                    "The Obfuz build policy must be a persistent main " +
+                    ".asset below Assets.");
+            }
+
+            bool requiresEncryptionVm = policy.EnablePlayerObfuscation;
+            if (!requiresEncryptionVm)
+            {
+                return errors;
             }
 
             if (!ObfuzIntegrator.VerifyEncryptionVMCompiled())
@@ -64,7 +85,16 @@ namespace Build.Pipeline.Editor
 
         public IDisposable BeginPlayerBuild(PlayerBuildExtensionRequest request)
         {
-            IReadOnlyList<string> errors = Validate(request);
+            var errors = new List<string>(Validate(request));
+            if (request?.Configuration
+                is ObfuzPlayerBuildExtensionConfiguration configuration
+                && configuration.BuildPolicy != null)
+            {
+                AddEffectivePlayerStateErrors(
+                    configuration.BuildPolicy,
+                    errors);
+            }
+
             if (errors.Count > 0)
             {
                 throw new InvalidOperationException(
@@ -89,30 +119,61 @@ namespace Build.Pipeline.Editor
                 return Array.Empty<string>();
             }
 
-            if (!ObfuzIntegrator.TryGetObfuzBuildPipelineEnabled(out bool enabled))
+            if (!selected)
+            {
+                if (!ObfuzIntegrator.TryGetObfuzBuildPipelineEnabled(
+                        out bool enabled))
+                {
+                    return new[]
+                    {
+                        "Obfuz is installed, but its persisted BuildPipeline setting cannot be read. Provision and save ProjectSettings/Obfuz.asset before building."
+                    };
+                }
+
+                return enabled
+                    ? new[]
+                    {
+                        "The persisted Obfuz BuildPipeline is enabled without an Obfuz Player policy. Disable and save ProjectSettings/Obfuz.asset, or select an Obfuz Player extension with an ObfuzBuildPolicy."
+                    }
+                    : Array.Empty<string>();
+            }
+
+            ObfuzPlayerBuildExtensionConfiguration configuration =
+                FindSelectedConfiguration(request);
+            ObfuzBuildPolicy policy = configuration?.BuildPolicy;
+            if (configuration == null)
             {
                 return new[]
                 {
-                    "Obfuz is installed, but its persisted BuildPipeline setting cannot be read. Provision and save ProjectSettings/Obfuz.asset before building."
+                    "The Obfuz Player extension is selected, but its configuration is unavailable."
                 };
             }
 
-            if (enabled == selected)
+            if (policy == null)
             {
-                return Array.Empty<string>();
+                return new[]
+                {
+                    "The Obfuz Player extension requires an ObfuzBuildPolicy."
+                };
             }
 
-            return new[]
-            {
-                enabled
-                    ? "The persisted Obfuz BuildPipeline integration is enabled, but the Player extension selection does not contain the Obfuz marker. Add the marker or disable and save the Obfuz setting."
-                    : "The Player extension selection contains Obfuz, but buildPipelineSettings.enable is false. Enable and save the Obfuz setting."
-            };
+            return policy.ValidateConfiguration();
         }
 
         public IDisposable BeginEnvironment(PlayerBuildEnvironmentRequest request)
         {
             IReadOnlyList<string> errors = ValidateEnvironment(request);
+            ObfuzPlayerBuildExtensionConfiguration configuration =
+                request == null ? null : FindSelectedConfiguration(request);
+            if (configuration?.BuildPolicy != null)
+            {
+                var effectiveErrors = new List<string>(errors);
+                AddEffectivePlayerStateErrors(
+                    configuration.BuildPolicy,
+                    effectiveErrors);
+                errors = effectiveErrors;
+            }
+
             if (errors.Count > 0)
             {
                 throw new InvalidOperationException(
@@ -121,6 +182,46 @@ namespace Build.Pipeline.Editor
             }
 
             return null;
+        }
+
+        private static ObfuzPlayerBuildExtensionConfiguration
+            FindSelectedConfiguration(
+                PlayerBuildEnvironmentRequest request)
+        {
+            IReadOnlyList<PlayerBuildExtensionRequest> extensions =
+                request.ExtensionRequests;
+            for (int index = 0; index < extensions.Count; index++)
+            {
+                if (extensions[index].Configuration
+                    is ObfuzPlayerBuildExtensionConfiguration configuration)
+                {
+                    return configuration;
+                }
+            }
+
+            return null;
+        }
+
+        private static void AddEffectivePlayerStateErrors(
+            ObfuzBuildPolicy policy,
+            ICollection<string> errors)
+        {
+            if (!ObfuzIntegrator.TryGetObfuzBuildPipelineEnabled(
+                    out bool enabled))
+            {
+                errors.Add(
+                    "Obfuz BuildPipelineSettings are unavailable when " +
+                    "validating the run-scoped policy.");
+                return;
+            }
+
+            if (enabled != policy.EnablePlayerObfuscation)
+            {
+                errors.Add(
+                    $"Obfuz build policy '{policy.PolicyId}' requires Player " +
+                    $"obfuscation={policy.EnablePlayerObfuscation}, but the " +
+                    $"effective BuildPipeline enable value is {enabled}.");
+            }
         }
     }
 }

@@ -21,74 +21,90 @@ namespace Build.Pipeline.Editor
 
         public IReadOnlyList<string> Validate(BuildExecutionContext context)
         {
-            ObfuzPlayerBuildExtensionConfiguration configuration =
-                ResolveConfiguration(context);
-            if (configuration == null
-                || configuration.ProvisioningProfile == null)
+            ObfuzBuildPlanResolution resolution =
+                ObfuzBuildPlanResolver.Resolve(context);
+            var errors = new List<string>(resolution.Errors);
+            ObfuzBuildPlan plan = resolution.Plan;
+            if (plan == null)
             {
-                return Array.Empty<string>();
-            }
-
-            var errors = new List<string>();
-            ObfuzProvisioningProfile profile =
-                configuration.ProvisioningProfile;
-            if (!ObfuzIntegrator.IsBaseObfuzAvailable())
-            {
-                errors.Add(
-                    "The Obfuz provisioning profile is assigned, but compatible " +
-                    "Obfuz settings APIs are unavailable.");
                 return errors;
             }
 
-            string profilePath = AssetDatabase.GetAssetPath(profile)?
-                .Replace('\\', '/');
-            if (string.IsNullOrWhiteSpace(profilePath)
-                || !profilePath.StartsWith("Assets/", StringComparison.Ordinal)
-                || !ReferenceEquals(
-                    AssetDatabase.LoadMainAssetAtPath(profilePath),
-                    profile))
+            if (!ObfuzIntegrator.IsBaseObfuzAvailable())
+            {
+                errors.Add(
+                    "An Obfuz build policy is active, but compatible Obfuz " +
+                    "settings APIs are unavailable.");
+                return errors;
+            }
+
+            ObfuzProvisioningProfile profile = plan.ProvisioningProfile;
+            bool validatesProvisioning =
+                plan.RequiresAnyObfuscation && profile != null;
+            string profilePath = !validatesProvisioning
+                ? null
+                : AssetDatabase.GetAssetPath(profile)?.Replace('\\', '/');
+            if (validatesProvisioning
+                && (string.IsNullOrWhiteSpace(profilePath)
+                    || !profilePath.StartsWith(
+                        "Assets/",
+                        StringComparison.Ordinal)
+                    || !ReferenceEquals(
+                        AssetDatabase.LoadMainAssetAtPath(profilePath),
+                        profile)))
             {
                 errors.Add(
                     "The Obfuz provisioning profile must be a persistent main " +
                     ".asset below Assets.");
             }
 
-            errors.AddRange(profile.ValidateConfiguration());
-            bool allowPersistedFallback = AllowsPersistedSecrets(
-                context.Request.Purpose);
-            bool secretsResolved = profile.TryResolveEnvironmentSecrets(
-                allowPersistedFallback,
-                Environment.GetEnvironmentVariable,
-                out bool useEnvironmentVariables,
-                out _,
-                out _,
-                out string resolutionError);
-            if (!secretsResolved)
+            if (validatesProvisioning)
             {
-                errors.Add(resolutionError);
+                errors.AddRange(profile.ValidateConfiguration());
             }
 
-            ObfuzSecretSettingsSnapshot settings =
-                ObfuzIntegrator.CaptureSecretSettingsSnapshot();
-            errors.AddRange(ValidateSecretFileConfiguration(
-                context.Request.ProjectRoot,
-                settings));
-            if (secretsResolved
-                && useEnvironmentVariables
-                && settings.AssembliesUsingDynamicSecretKeys.Any(
-                    assemblyName => !string.IsNullOrWhiteSpace(assemblyName))
-                && !profile.RequireDynamicSecret)
+            if (plan.RequiresAnyObfuscation)
             {
-                errors.Add(
-                    "Obfuz assemblies use dynamic secret keys, but the " +
-                    $"provisioning profile '{profile.ProfileId}' does not " +
-                    "require a dynamic secret environment variable.");
-            }
+                ObfuzSecretSettingsSnapshot settings =
+                    ObfuzIntegrator.CaptureSecretSettingsSnapshot();
+                errors.AddRange(ValidateSecretFileConfiguration(
+                    context.Request.ProjectRoot,
+                    settings,
+                    requireExistingFiles: profile == null));
 
-            if (!ObfuzIntegrator.TryVerifyEncryptionVMConfiguration(
-                    out string vmError))
-            {
-                errors.Add(vmError);
+                if (profile != null)
+                {
+                    bool secretsResolved =
+                        profile.TryResolveEnvironmentSecrets(
+                            AllowsPersistedSecrets(
+                                context.Request.Purpose),
+                            Environment.GetEnvironmentVariable,
+                            out bool useEnvironmentVariables,
+                            out _,
+                            out _,
+                            out string resolutionError);
+                    if (!secretsResolved)
+                    {
+                        errors.Add(resolutionError);
+                    }
+                    else if (useEnvironmentVariables
+                             && settings.AssembliesUsingDynamicSecretKeys.Any(
+                                 assemblyName =>
+                                     !string.IsNullOrWhiteSpace(assemblyName))
+                             && !profile.RequireDynamicSecret)
+                    {
+                        errors.Add(
+                            "Obfuz assemblies use dynamic secret keys, but the " +
+                            $"provisioning profile '{profile.ProfileId}' does " +
+                            "not require a dynamic secret environment variable.");
+                    }
+                }
+
+                if (!ObfuzIntegrator.TryVerifyEncryptionVMConfiguration(
+                        out string vmError))
+                {
+                    errors.Add(vmError);
+                }
             }
 
             return errors;
@@ -96,68 +112,96 @@ namespace Build.Pipeline.Editor
 
         public IDisposable Begin(BuildExecutionContext context)
         {
-            ObfuzPlayerBuildExtensionConfiguration configuration =
-                ResolveConfiguration(context);
-            ObfuzProvisioningProfile profile =
-                configuration?.ProvisioningProfile;
-            if (profile == null)
+            ObfuzBuildPlanResolution resolution =
+                ObfuzBuildPlanResolver.Resolve(context);
+            if (resolution.Errors.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    string.Join(Environment.NewLine, resolution.Errors));
+            }
+
+            ObfuzBuildPlan plan = resolution.Plan;
+            if (plan == null)
             {
                 return null;
             }
 
-            bool allowPersistedFallback = AllowsPersistedSecrets(
-                context.Request.Purpose);
-            if (!profile.TryResolveEnvironmentSecrets(
-                    allowPersistedFallback,
-                    Environment.GetEnvironmentVariable,
-                    out bool useEnvironmentVariables,
-                    out string staticSecretSeed,
-                    out string dynamicSecretSeed,
-                    out string error))
-            {
-                throw new InvalidOperationException(error);
-            }
-
-            ObfuzSecretSettingsSnapshot settings =
-                ObfuzIntegrator.CaptureSecretSettingsSnapshot();
-            var files = new List<SecretFileBackup>
-            {
-                SecretFileBackup.Capture(
-                    context.Request.ProjectRoot,
-                    settings.StaticSecretOutputPath),
-                SecretFileBackup.Capture(
-                    context.Request.ProjectRoot,
-                    settings.DynamicSecretOutputPath),
-            };
-
-            var scope = new ProvisioningScope(settings, files);
+            ObfuzBuildSettingsSnapshot buildSettings =
+                ObfuzIntegrator.CaptureBuildSettingsSnapshot();
+            ObfuzSecretSettingsSnapshot secretSettings = null;
+            var files = new List<SecretFileBackup>();
+            var scope = new ProvisioningScope(
+                buildSettings,
+                secretSettings,
+                files);
             try
             {
-                if (useEnvironmentVariables)
-                {
-                    ObfuzIntegrator.ApplySecretSeeds(
-                        staticSecretSeed,
-                        dynamicSecretSeed);
-                }
+                ObfuzIntegrator.ApplyBuildPipelineEnabled(
+                    plan.PlayerObfuscationEnabled);
+                ObfuzIntegrator.ApplyPassPreset(plan.PassPreset);
 
-                ObfuzIntegrator.GenerateSecretKeyFiles();
-                byte[] staticSecretKey = ImportAndValidateSecretKeyFile(
-                    context.Request.ProjectRoot,
-                    settings.StaticSecretOutputPath);
+                ObfuzProvisioningProfile profile = plan.ProvisioningProfile;
+                string provisioningSource = "manual";
+                byte[] staticSecretKey = null;
                 byte[] dynamicSecretKey = null;
-                if (!string.IsNullOrWhiteSpace(settings.DynamicSecretOutputPath))
+                if (plan.RequiresProvisioning)
                 {
-                    dynamicSecretKey = ImportAndValidateSecretKeyFile(
+                    if (!profile.TryResolveEnvironmentSecrets(
+                            AllowsPersistedSecrets(context.Request.Purpose),
+                            Environment.GetEnvironmentVariable,
+                            out bool useEnvironmentVariables,
+                            out string staticSecretSeed,
+                            out string dynamicSecretSeed,
+                            out string error))
+                    {
+                        throw new InvalidOperationException(error);
+                    }
+
+                    secretSettings =
+                        ObfuzIntegrator.CaptureSecretSettingsSnapshot();
+                    files.Add(SecretFileBackup.Capture(
                         context.Request.ProjectRoot,
-                        settings.DynamicSecretOutputPath);
+                        secretSettings.StaticSecretOutputPath));
+                    files.Add(SecretFileBackup.Capture(
+                        context.Request.ProjectRoot,
+                        secretSettings.DynamicSecretOutputPath));
+                    scope = new ProvisioningScope(
+                        buildSettings,
+                        secretSettings,
+                        files);
+
+                    if (useEnvironmentVariables)
+                    {
+                        ObfuzIntegrator.ApplySecretSeeds(
+                            staticSecretSeed,
+                            dynamicSecretSeed);
+                    }
+
+                    ObfuzIntegrator.GenerateSecretKeyFiles();
+                    staticSecretKey = ImportAndValidateSecretKeyFile(
+                        context.Request.ProjectRoot,
+                        secretSettings.StaticSecretOutputPath);
+                    if (!string.IsNullOrWhiteSpace(
+                            secretSettings.DynamicSecretOutputPath))
+                    {
+                        dynamicSecretKey = ImportAndValidateSecretKeyFile(
+                            context.Request.ProjectRoot,
+                            secretSettings.DynamicSecretOutputPath);
+                    }
+
+                    provisioningSource = useEnvironmentVariables
+                        ? "environment"
+                        : "persisted";
                 }
 
-                string source = useEnvironmentVariables
-                    ? "environment"
-                    : "persisted";
                 Debug.Log(
-                    $"{DebugFlag} Provisioned profile '{profile.ProfileId}' " +
-                    $"from {source}. StaticKeyFingerprint=" +
+                    $"{DebugFlag} Effective plan '{plan.PolicyId}'. " +
+                    $"PlayerObfuscation={plan.PlayerObfuscationEnabled}, " +
+                    $"HotUpdateObfuscation={plan.HotUpdateObfuscationEnabled}, " +
+                    $"PassPreset={plan.PassPreset}, " +
+                    $"EligibleForRelease={plan.EligibleForRelease}, " +
+                    $"Provisioning={provisioningSource}. " +
+                    $"StaticKeyFingerprint=" +
                     $"{ComputeFingerprint(staticSecretKey)}, " +
                     $"DynamicKeyFingerprint=" +
                     $"{ComputeFingerprint(dynamicSecretKey)}.");
@@ -168,60 +212,6 @@ namespace Build.Pipeline.Editor
                 scope.Dispose();
                 throw;
             }
-        }
-
-        private static ObfuzPlayerBuildExtensionConfiguration ResolveConfiguration(
-            BuildExecutionContext context)
-        {
-            if (context == null)
-            {
-                return null;
-            }
-
-            ObfuzPlayerBuildExtensionConfiguration selected = null;
-            IReadOnlyList<CompiledBuildStep> plan = context.Plan;
-            for (int index = 0; index < plan.Count; index++)
-            {
-                CompiledBuildStep compiled = plan[index];
-                if (!compiled.IsApplicable
-                    || !string.Equals(
-                        compiled.Invocation.StepTypeId,
-                        BuildStepTypeIds.Player,
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                var selection =
-                    compiled.Invocation.Configuration as PlayerBuildExtensionSelection;
-                if (selection == null)
-                {
-                    continue;
-                }
-
-                IReadOnlyList<PlayerBuildExtensionConfiguration> extensions =
-                    selection.Extensions;
-                for (int extensionIndex = 0;
-                     extensionIndex < extensions.Count;
-                     extensionIndex++)
-                {
-                    if (!(extensions[extensionIndex]
-                          is ObfuzPlayerBuildExtensionConfiguration obfuz))
-                    {
-                        continue;
-                    }
-
-                    if (selected != null)
-                    {
-                        throw new InvalidOperationException(
-                            "The build plan selects more than one Obfuz Player extension configuration.");
-                    }
-
-                    selected = obfuz;
-                }
-            }
-
-            return selected;
         }
 
         private static bool AllowsPersistedSecrets(BuildPurpose purpose)
@@ -317,19 +307,22 @@ namespace Build.Pipeline.Editor
 
         private static IReadOnlyList<string> ValidateSecretFileConfiguration(
             string projectRoot,
-            ObfuzSecretSettingsSnapshot settings)
+            ObfuzSecretSettingsSnapshot settings,
+            bool requireExistingFiles)
         {
             var errors = new List<string>();
             string staticPath = ValidateSecretFilePair(
                 projectRoot,
                 settings.StaticSecretOutputPath,
                 "Obfuz static secret key",
-                errors);
+                errors,
+                requireExistingFiles);
             string dynamicPath = ValidateSecretFilePair(
                 projectRoot,
                 settings.DynamicSecretOutputPath,
                 "Obfuz dynamic secret key",
-                errors);
+                errors,
+                requireExistingFiles);
             if (!string.IsNullOrEmpty(staticPath)
                 && !string.IsNullOrEmpty(dynamicPath))
             {
@@ -354,7 +347,8 @@ namespace Build.Pipeline.Editor
             string projectRoot,
             string assetPath,
             string label,
-            ICollection<string> errors)
+            ICollection<string> errors,
+            bool requireExistingFile)
         {
             try
             {
@@ -376,6 +370,14 @@ namespace Build.Pipeline.Editor
 
                 bool hasKeyFile = File.Exists(absolutePath);
                 bool hasMetaFile = File.Exists(absolutePath + ".meta");
+                if (requireExistingFile && !hasKeyFile && !hasMetaFile)
+                {
+                    errors.Add(
+                        $"{label} is required because this policy does not " +
+                        $"assign a provisioning profile: '{normalized}'.");
+                    return null;
+                }
+
                 if (hasKeyFile != hasMetaFile)
                 {
                     errors.Add(
@@ -427,16 +429,19 @@ namespace Build.Pipeline.Editor
 
         private sealed class ProvisioningScope : IDisposable
         {
-            private readonly ObfuzSecretSettingsSnapshot settings;
+            private readonly ObfuzBuildSettingsSnapshot buildSettings;
+            private readonly ObfuzSecretSettingsSnapshot secretSettings;
             private readonly IReadOnlyList<SecretFileBackup> files;
             private bool disposed;
 
             internal ProvisioningScope(
-                ObfuzSecretSettingsSnapshot settings,
+                ObfuzBuildSettingsSnapshot buildSettings,
+                ObfuzSecretSettingsSnapshot secretSettings,
                 IReadOnlyList<SecretFileBackup> files)
             {
-                this.settings = settings
-                    ?? throw new ArgumentNullException(nameof(settings));
+                this.buildSettings = buildSettings
+                    ?? throw new ArgumentNullException(nameof(buildSettings));
+                this.secretSettings = secretSettings;
                 this.files = files
                     ?? throw new ArgumentNullException(nameof(files));
             }
@@ -450,13 +455,16 @@ namespace Build.Pipeline.Editor
 
                 disposed = true;
                 Exception failure = null;
-                try
+                if (secretSettings != null)
                 {
-                    ObfuzIntegrator.RestoreSecretSeeds(settings);
-                }
-                catch (Exception exception)
-                {
-                    failure = exception;
+                    try
+                    {
+                        ObfuzIntegrator.RestoreSecretSeeds(secretSettings);
+                    }
+                    catch (Exception exception)
+                    {
+                        failure = exception;
+                    }
                 }
 
                 for (int index = files.Count - 1; index >= 0; index--)
@@ -476,6 +484,20 @@ namespace Build.Pipeline.Editor
                     }
                 }
 
+                try
+                {
+                    ObfuzIntegrator.RestoreBuildSettings(buildSettings);
+                }
+                catch (Exception exception)
+                {
+                    failure = failure == null
+                        ? exception
+                        : new AggregateException(
+                            "Obfuz build-settings restoration failed.",
+                            failure,
+                            exception);
+                }
+
                 if (files.Any(file => !string.IsNullOrEmpty(file.AssetPath)))
                 {
                     AssetDatabase.Refresh(
@@ -486,7 +508,7 @@ namespace Build.Pipeline.Editor
                 {
                     throw new InvalidOperationException(
                         "Obfuz provisioning could not restore one or more " +
-                        "run-scoped settings or key files.",
+                        "run-scoped build settings, secret settings, or key files.",
                         failure);
                 }
             }
