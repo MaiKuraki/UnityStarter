@@ -30,6 +30,20 @@ The core `Build.Pipeline.Editor` assembly has no compile-time Addressables depen
 
 `Baseline Asset` and `Baseline Path` are mutually exclusive. Additional destinations cannot reuse `PlayerData`, `RemoteContent`, `BuildMetadata`, or `AddressablesArtifacts.json`.
 
+## Capability isolation
+
+The Addressables provider does not currently implement `BuildCapabilityGate`. The adapter calls `AddressableAssetSettings.BuildPlayerContent`, which builds content from the default Addressables settings. YooAsset package gates and collector capability filters do not apply here.
+
+Addressables labels are lookup and loading metadata. A label does not prevent an asset from entering a bundle or catalog. Adding a `cheat` label and building directly can still place the asset in PlayerData or RemoteContent.
+
+Capability isolation requires a separate Addressables integration:
+
+- Whole-content gate: add a Capability Gate to `AddressablesBuildConfiguration` and skip an entire `asset-content` invocation.
+- Group-level isolation: disable groups that do not satisfy the active capability before `BuildPlayerContent`, then restore them through the existing settings transaction.
+- Fine-grained filtering: implement a version-compatible custom build script that excludes entries before Gather and bundle generation.
+
+Do not use labels as a substitute for pre-build filtering. Group-level or entry-level support requires API validation, bounded settings mutation, and recovery tests against the installed Addressables version.
+
 ## Clean build
 
 ```mermaid
@@ -112,3 +126,5 @@ Do not delete journals, staged output, backups, ownership files, or settings sna
 | Remote catalog missing | Verify both remote catalog paths and the emitted catalog hash |
 | Incremental baseline rejected | Restore the exact pipeline-owned publication and matching metadata |
 | Multiple Player content sessions | Keep only one Addressables invocation in the Player dependency closure |
+| Cheat assets still enter a bundle | Addressables has no capability gate; labels do not filter build input |
+| Switching from YooAsset to Addressables | YooAsset capability configuration is not migrated; implement provider-specific filtering |

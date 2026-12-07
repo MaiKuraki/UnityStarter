@@ -23,6 +23,22 @@ Every group output and the AOT directory must be different and non-overlapping. 
 
 Package asmdefs are rejected. The Build module does not hard-code business group names such as Cheat or LiveContent.
 
+A Capability Gate selects build content; it does not control Unity asmdef compilation. A gated assembly must also declare a matching `defineConstraints` entry. For example, an assembly used only by `ENABLE_CHEAT` builds should declare `defineConstraints: ["ENABLE_CHEAT"]`.
+
+## Run-scoped assembly settings
+
+`Assembly Output Groups` define the hot-update assemblies for each build. Preflight evaluates the current `BuildRequest` Capability Gates, selects the active groups, and synchronizes the following HybridCLR fields for the current Editor session:
+
+- `hotUpdateAssemblyDefinitions`: replaced with the asmdefs referenced by active groups
+- `hotUpdateAssemblies`: cleared
+- `preserveHotUpdateAssemblies`: cleared
+
+The fields are changed only in the current Editor session. Normal success and failure cleanup restore the original arrays. The integration never calls `HybridCLRSettings.Save()`, so `ProjectSettings/HybridCLRSettings.asset` is not rewritten. If the Editor process terminates, the asset remains unchanged and is loaded from disk after restart.
+
+HybridCLR Player postprocessing reads the same settings object. A disabled group is not added to `ScriptingAssemblies.json` by the HybridCLR patch. Whether Unity compiles the assembly into the Player is still controlled by the asmdef `defineConstraints`. Release baseline hashes use the canonical settings.
+
+After a Desktop `BuildPlayer` completes, the pipeline reads `ScriptingAssemblies.json` from the staged output before publication. The build fails and rolls back Player publication when an active group assembly is missing or an inactive group assembly remains in the startup list. Other targets run the same check when their staged output contains the file.
+
 ## Artifacts
 
 ```text

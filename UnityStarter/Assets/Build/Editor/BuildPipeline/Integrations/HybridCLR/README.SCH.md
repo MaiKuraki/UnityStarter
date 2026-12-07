@@ -23,6 +23,22 @@ HybridCLR Provider 实现 `hot-update` Step。它编译配置的程序集，暂�
 
 Package asmdef 会被拒绝。Build 模块不硬编码 Cheat、LiveContent 等业务 Group Name。
 
+Capability Gate 只控制构建选择，不控制 Unity 对 asmdef 的编译。受控程序集还必须声明与构建条件一致的 `defineConstraints`。例如，只在 `ENABLE_CHEAT` 构建中使用的程序集应声明 `defineConstraints: ["ENABLE_CHEAT"]`。
+
+## 构建期程序集同步
+
+`Assembly Output Groups` 是每次构建的 HotUpdate Assembly 清单。Preflight 会按当前 `BuildRequest` 的 Capability Gate 选出 Active Group，并在本次 Editor Session 中同步 HybridCLR 的以下字段：
+
+- `hotUpdateAssemblyDefinitions`：替换为 Active Group 引用的 asmdef
+- `hotUpdateAssemblies`：清空
+- `preserveHotUpdateAssemblies`：清空
+
+这些字段只在当前 Editor Session 的内存中修改。正常成功或失败收尾会恢复原数组。整合不会调用 `HybridCLRSettings.Save()`，因此 `ProjectSettings/HybridCLRSettings.asset` 不会被改写；Editor 进程中断时，该资产也保持原文件，重启后直接重新加载。
+
+HybridCLR 的 Player 后处理读取同一组 Settings。关闭某个 Group 后，该 Group 的 DLL 不会由 HybridCLR Patch 加入 `ScriptingAssemblies.json`。程序集是否被 Unity 编译进 Player，仍由 asmdef 的 `defineConstraints` 决定。Release Baseline 使用规范化后的 Settings 计算 Hash。
+
+Desktop Player 构建完成后，管线会在发布前读取暂存产物中的 `ScriptingAssemblies.json`。Active Group 的程序集缺失，或 Inactive Group 的程序集仍出现在启动列表中时，构建失败并回滚 Player 发布。其他 Target 只在暂存产物包含该文件时执行同一检查。
+
 ## 产物
 
 ```text

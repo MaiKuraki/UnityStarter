@@ -178,6 +178,9 @@ namespace Build.Pipeline.Editor
         [Tooltip("Whether this package participates in the content build.")]
         public bool enabled = true;
 
+        [Tooltip("Optional build capability condition evaluated before the package is built.")]
+        public BuildCapabilityGate capabilityGate = new BuildCapabilityGate();
+
         [Tooltip("Exact package name from the YooAsset Bundle Collector settings.")]
         public string packageName = "DefaultPackage";
 

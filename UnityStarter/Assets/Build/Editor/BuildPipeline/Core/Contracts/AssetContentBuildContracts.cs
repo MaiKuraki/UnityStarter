@@ -32,7 +32,8 @@ namespace Build.Pipeline.Editor
             BuildIncrementality incrementality,
             bool batchMode,
             BuildPurpose purpose,
-            bool replaceExactVersion = false)
+            bool replaceExactVersion = false,
+            BuildRequest buildRequest = null)
         {
             if (string.IsNullOrWhiteSpace(invocationId))
             {
@@ -51,6 +52,7 @@ namespace Build.Pipeline.Editor
             BatchMode = batchMode;
             Purpose = purpose;
             ReplaceExactVersion = replaceExactVersion;
+            BuildRequest = buildRequest;
         }
 
         public string InvocationId { get; }
@@ -63,6 +65,7 @@ namespace Build.Pipeline.Editor
         public bool BatchMode { get; }
         public BuildPurpose Purpose { get; }
         public bool ReplaceExactVersion { get; }
+        public BuildRequest BuildRequest { get; }
 
         /// <summary>
         /// True when the invocation is an interactive local iteration (a non-batch

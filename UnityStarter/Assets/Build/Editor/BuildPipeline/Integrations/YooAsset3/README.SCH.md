@@ -29,6 +29,7 @@ Package Profile：
 | 字段 | 值 |
 | --- | --- |
 | `Package Name` | 唯一 Package 身份 |
+| `Capability Gate` | 可选的 `Always`、`Enabled`、`Disabled` 条件 |
 | `Build Pipeline` | `Scriptable`、`RawFile`、`ArchiveFile` |
 | `Compression` | Provider 支持的 Scriptable Compression |
 | `File Name Style` | Provider 支持的 Bundle 命名方式 |
@@ -40,6 +41,93 @@ Package Profile：
 | `Version Collision Policy` | `FailIfVersionExists` 或 `ReplaceExactVersion` |
 
 Package 与 Version Token 必须为 1-128 个可移植 ASCII 字符，首尾为字母或数字，并拒绝 Windows 保留名称。
+
+## Capability 资源隔离
+
+`Capability Gate` 默认是 `Always`，现有配置不会因升级改变行为。需要按当前 `BuildData` 隔离内容时，将 Package Profile 设为 `Enabled` 或 `Disabled`，并填写 `BuildRequest` 中存在的 Capability ID。例如 Cheat Package：
+
+```text
+Capability Gate: Enabled
+Capability ID: cheat
+```
+
+该条件有两层执行位置：
+
+1. Adapter 在生成 YooAsset Build Plan 时跳过不满足条件的整个 Package。
+2. Bundle Collector 使用 `Build Capability Gate` Filter Rule，在 BuildMap 和 Manifest 生成前排除资源。
+
+Collector 的 `UserData` 格式：
+
+```text
+capability=cheat;when=enabled
+```
+
+`when` 支持 `enabled`、`disabled`、`always`。表达式中每个键只能出现一次，Capability ID 必须符合 Build Identifier 规则。Collector 的 `AssetTags` 只对已收集资源生效，不能代替 Filter Rule。
+
+`ClearAndCopyAll` 只控制 Package 构建完成后的 Bundle 复制。它看不到已经在 BuildMap 中被排除的资源，也不能删除 Manifest 中的资源引用。因此 Cheat 资源必须在 Collector 阶段排除，不能依赖复制完成后删除。
+
+HybridCLR 的 Assembly Output Group 也使用同一 Capability Gate。当前 NEGame 的 `live-content.cheat` 与 `PKG_NEGame.Cheat` 都绑定 `cheat Enabled`，Cheat 能力关闭时不会生成 Cheat DLL，也不会创建 Cheat Bundle。
+
+### Capability Gate 语义
+
+`Enabled` 和 `Disabled` 是条件，不是“启用或禁用这个 Package”的操作：
+
+| `Mode` | `BuildRequest` 包含 Capability | `BuildRequest` 不包含 Capability |
+| --- | --- | --- |
+| `Always` | 参与构建 | 参与构建 |
+| `Enabled` | 参与构建 | 跳过 |
+| `Disabled` | 跳过 | 参与构建 |
+
+`Always` 不读取 Capability ID，Inspector 会隐藏该字段。`Enabled` 和 `Disabled` 必须填写有效 ID。`Disabled` 适合只在能力关闭时生成的内容，例如普通构建专用的补充资源。
+
+Package 的 `enabled` 与 Capability Gate 不同：
+
+- `enabled=false` 永远不构建该 Package。
+- `cheat Disabled` 只在当前 BuildData 不提供 `cheat` 时构建。
+- 所有 Package 都被 Gate 排除时，`asset-content` Step 会失败，不会把空内容构建当成成功。
+
+### Capability ID
+
+当前代码只定义了一个能力：
+
+```csharp
+BuildCapabilityIds.Cheat = "cheat"
+```
+
+`BuildRequest` 根据当前 `BuildData.CheatBuildMode` 和命令行覆盖项决定是否包含 `cheat`。当前不能通过只修改 Inspector 字符串来增加一个新能力。
+
+Capability ID 必须符合 Build Identifier 规则：
+
+- 1-64 个字符。
+- 使用 lowercase ASCII 字母、数字、`.`、`_`、`-`。
+- 首字符必须是字母或数字。
+
+项目配置应统一使用 `cheat`：
+
+```text
+PKG_NEGame.Cheat      → cheat Enabled
+live-content.cheat   → cheat Enabled
+Cheat Collector      → capability=cheat;when=enabled
+```
+
+当前 Validate 会检查 ID 格式，但尚不检查 ID 是否存在于能力注册表。拼写为 `cheatx Enabled` 时，Gate 找不到对应能力并按不满足处理，内容会被跳过；如果仍有其他 Package，构建可能继续成功。`cheatx Disabled` 则因为能力永远不存在而始终满足。发布前应检查构建日志和 Gate 配置，不能只依赖格式校验。
+
+### Package Name
+
+`Package Name` 保存的是来自 YooAsset Bundle Collector Settings 的稳定名称，不是 Unity 资产引用。Inspector 从项目唯一的 `BundleCollectorSetting` 读取 Package 列表，并缓存约一秒。
+
+自动同步范围：
+
+| YooAsset 变化 | 结果 |
+| --- | --- |
+| 新增、删除或重命名 Package | 下拉列表刷新 |
+| 修改 Group、Collector、Filter Rule 或资源 | 已引用的 Package 下次按最新设置构建 |
+| 新增 Package | 不会自动新增 Build Profile |
+| 删除或重命名 Package | 不会自动修改已有 Profile |
+
+新增 Package 后仍需在 `BuildStep_YooAsset` 中创建对应 Profile 并重新选择名称。删除 Package 后，Active Profile 会在预检失败；已被 `enabled=false` 或 Capability Gate 跳过的 Profile 不要求 Package 存在。
+
+删除后用相同名称重建 Package，会被视为同一个逻辑 Package 的配置变化。管线不保存 YooAsset Package 对象身份或定义指纹，因此不会报告“这是另一个 Package”。新的 Group 和 Collector 配置会用于下一次构建。若复用已有 Package Version，`FailIfVersionExists` 会阻止 Release 替换；需要新构建时使用新的 Package Version，只有明确允许时才使用 `ReplaceExactVersion`。
 
 ## 构建流程
 
@@ -108,6 +196,11 @@ YooAsset Staging 与 Publication 使用 `.buildpipeline/transactions` 下的 Dur
 | Bundled Files 缺失 | 检查 Package Profile 与 Bundled Copy Mode |
 | Cryptography 不可用 | 恢复 Provider Adapter 与匹配的 Runtime Decryptor |
 | Recovery 被阻止 | 恢复创建 Journal 时使用的 Package Version |
+| Cheat Bundle 仍存在 | 将 Cheat Collector 的 Filter Rule 设为 `Build Capability Gate`，并检查 `UserData` |
+| 有 Capability Gate 但未跳过 | 检查当前 BuildData 是否提供对应 Capability |
+| Capability ID 拼写错误 | 统一改回代码已提供的 ID；当前只提供 `cheat` |
+| Package Name 显示 Missing | 在 Bundle Collector 中恢复 Package，或重新选择有效名称 |
+| 同名 Package 重建后复用版本 | 使用新的 Package Version；Release 默认拒绝覆盖 |
 
 ## 源码
 
@@ -115,5 +208,6 @@ YooAsset Staging 与 Publication 使用 `.buildpipeline/transactions` 下的 Dur
 - `YooAsset3BuildAdapter.cs`
 - `YooAsset3BuildPlan.cs`
 - `YooAsset3PublicationTransaction.cs`
+- `YooAsset3CapabilityFilter.cs`
 - `Publication/`
 - `Tests/`

@@ -285,7 +285,11 @@ namespace Build.Pipeline.Editor
             string buildRoot = BuildPathPolicy.EnsureSafeBuildRoot(
                 projectRoot,
                 request.BuildRoot);
-            string[] assemblyNames = configuration.AssemblyNames
+            IReadOnlyList<HybridCLRAssemblyOutputGroup> activeGroups =
+                configuration.GetActiveAssemblyOutputGroups(request);
+            string[] assemblyNames = activeGroups
+                .SelectMany(group => group.AssemblyNames)
+                .Distinct(StringComparer.Ordinal)
                 .OrderBy(value => value, StringComparer.Ordinal)
                 .ToArray();
             if (assemblyNames.Length == 0)
@@ -297,8 +301,10 @@ namespace Build.Pipeline.Editor
             string authoringHash = ComputeAuthoringConfigurationHash(
                 projectRoot,
                 configuration,
+                activeGroups,
                 assemblyNames);
-            string hybridCLRSettingsHash = ComputeHybridCLRSettingsHash();
+            string hybridCLRSettingsHash =
+                ComputeHybridCLRSettingsHash(request, configuration);
             string packageIdentity = GetHybridCLRPackageIdentity();
             string playerHash = ComputePlayerConfigurationHash(request);
             string compatibilityHash = ComputeTextSha256(
@@ -982,6 +988,7 @@ namespace Build.Pipeline.Editor
         private static string ComputeAuthoringConfigurationHash(
             string projectRoot,
             HybridCLRBuildConfiguration configuration,
+            IReadOnlyList<HybridCLRAssemblyOutputGroup> activeGroups,
             IReadOnlyList<string> assemblyNames)
         {
             var builder = new StringBuilder(2048);
@@ -993,8 +1000,7 @@ namespace Build.Pipeline.Editor
                 Append(builder, assemblyName);
             }
 
-            foreach (HybridCLRAssemblyOutputGroup group in configuration
-                         .AssemblyOutputGroups
+            foreach (HybridCLRAssemblyOutputGroup group in activeGroups
                          .OrderBy(value => value.DeploymentGroupId, StringComparer.Ordinal))
             {
                 Append(builder, "live-content-group");
@@ -1009,7 +1015,9 @@ namespace Build.Pipeline.Editor
             }
 
             string assetsRoot = Path.Combine(projectRoot, "Assets");
-            foreach (string assetPath in configuration.AssemblyAssetPaths
+            foreach (string assetPath in activeGroups
+                         .SelectMany(group => group.AssemblyAssetPaths)
+                         .Distinct(StringComparer.Ordinal)
                          .OrderBy(value => value, StringComparer.Ordinal))
             {
                 BuildPathPolicy.ValidatePortableProjectRelativePath(
@@ -1025,34 +1033,14 @@ namespace Build.Pipeline.Editor
             return ComputeTextSha256(builder.ToString());
         }
 
-        private static string ComputeHybridCLRSettingsHash()
+        private static string ComputeHybridCLRSettingsHash(
+            BuildRequest request,
+            HybridCLRBuildConfiguration configuration)
         {
-            Type settingsUtilType = HybridCLRPackageApi.SettingsUtil;
-            if (settingsUtilType == null)
-            {
-                throw new InvalidOperationException(
-                    "HybridCLR SettingsUtil is unavailable while computing release-baseline compatibility. "
-                    + HybridCLRPackageApi.DescribeResolution());
-            }
-
-            PropertyInfo property = ReflectionCache.GetProperty(
-                settingsUtilType,
-                "HybridCLRSettings",
-                BindingFlags.Public | BindingFlags.Static);
-            if (property == null)
-            {
-                throw new MissingMemberException(
-                    settingsUtilType.FullName,
-                    "HybridCLRSettings");
-            }
-
-            if (!(property.GetValue(null) is UnityEngine.Object settings))
-            {
-                throw new InvalidOperationException(
-                    "HybridCLR SettingsUtil returned no serializable settings object.");
-            }
-
-            return ComputeTextSha256(EditorJsonUtility.ToJson(settings, false));
+            return ComputeTextSha256(
+                HybridCLRHotUpdateAssemblyPolicy.GetCanonicalSettingsJson(
+                    request,
+                    configuration));
         }
 
         private static string GetHybridCLRPackageIdentity()

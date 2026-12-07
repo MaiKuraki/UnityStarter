@@ -15,6 +15,8 @@ namespace Build.Pipeline.Editor
         internal const string EnabledPropertyName = nameof(enabled);
         internal const string DeploymentGroupIdPropertyName =
             nameof(deploymentGroupId);
+        internal const string CapabilityGatePropertyName =
+            nameof(capabilityGate);
         internal const string AssemblyDefinitionsPropertyName =
             nameof(assemblyDefinitions);
         internal const string DllOutputDirectoryPropertyName =
@@ -22,6 +24,10 @@ namespace Build.Pipeline.Editor
 
         [SerializeField] private bool enabled = true;
         [SerializeField] private string deploymentGroupId = "assembly-output";
+
+        [Tooltip("Optional build capability condition evaluated before this output group is generated.")]
+        [SerializeField] private BuildCapabilityGate capabilityGate =
+            new BuildCapabilityGate();
 
         [Tooltip("Assembly Definition Assets compiled into this assembly output.")]
         [SerializeField] private List<AssemblyDefinitionAsset> assemblyDefinitions =
@@ -32,6 +38,14 @@ namespace Build.Pipeline.Editor
 
         public bool Enabled => enabled;
         public string DeploymentGroupId => deploymentGroupId;
+        public BuildCapabilityGate CapabilityGate => capabilityGate;
+
+        public bool IsActive(BuildRequest request)
+        {
+            return enabled
+                && (capabilityGate == null
+                    || capabilityGate.IsSatisfied(request));
+        }
 
         public IReadOnlyList<string> AssemblyNames
         {
@@ -240,6 +254,41 @@ namespace Build.Pipeline.Editor
 
                 return groups;
             }
+        }
+
+        public IReadOnlyList<HybridCLRAssemblyOutputGroup>
+            GetActiveAssemblyOutputGroups(BuildRequest request)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+
+            var groups = new List<HybridCLRAssemblyOutputGroup>();
+            IReadOnlyList<HybridCLRAssemblyOutputGroup> enabledGroups =
+                AssemblyOutputGroups;
+            foreach (HybridCLRAssemblyOutputGroup group in enabledGroups)
+            {
+                if (group.IsActive(request))
+                {
+                    groups.Add(group);
+                }
+            }
+
+            return groups;
+        }
+
+        public IReadOnlyList<string> GetActiveAssemblyNames(
+            BuildRequest request)
+        {
+            var names = new List<string>();
+            foreach (HybridCLRAssemblyOutputGroup group in
+                     GetActiveAssemblyOutputGroups(request))
+            {
+                names.AddRange(group.AssemblyNames);
+            }
+
+            return names;
         }
 
         public IReadOnlyList<string> AssemblyNames
