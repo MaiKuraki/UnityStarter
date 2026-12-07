@@ -1,6 +1,6 @@
 # CycloneGames.BehaviorTree
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 面向 Unity agent 的行为树运行时，提供托管节点图、有界调度、事件驱动重评估，以及用于同构人群的可选 Burst 路径。
 

@@ -1,6 +1,6 @@
 # CycloneGames.RPGFoundation
 
-[English](./README.md) | 简体中文
+[English](README.md) | 简体中文
 
 `CycloneGames.RPGFoundation` 为 Unity 项目提供可复用的 RPG 基础模块。包内系统按玩法领域组织，核心契约与 Unity 运行时对象解耦，面向 Unity 的行为通过独立的 Runtime、Editor、Tests 和 Integration 程序集暴露。
 

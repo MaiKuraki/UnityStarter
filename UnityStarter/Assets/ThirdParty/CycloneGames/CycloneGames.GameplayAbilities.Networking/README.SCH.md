@@ -1,6 +1,6 @@
 # CycloneGames.GameplayAbilities.Networking
 
-[English](./README.md) | 简体中文
+[English](README.md) | 简体中文
 
 `CycloneGames.GameplayAbilities.Networking` 为 `CycloneGames.GameplayAbilities` 提供后端无关的网络边界。它处理权威 Ability 命令、本地预测、完整状态同步、Gameplay Cue、稳定内容身份和与传输无关的消息分发，不依赖 Mirror、Mirage、Nakama 或特定 DI 容器。
 

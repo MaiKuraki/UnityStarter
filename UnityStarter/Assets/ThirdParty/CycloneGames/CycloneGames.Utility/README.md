@@ -1,6 +1,6 @@
 # CycloneGames.Utility
 
-[English](README.md) | [简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 A set of small Unity helpers: invariant formatting, collection operations, color and vector math, safe-area fitting, authored Transform lookup, FPS diagnostics, singletons, and a few Editor drawers. Each helper is independent. Add the asmdef reference and use the one you need; there is no framework to initialize.
 

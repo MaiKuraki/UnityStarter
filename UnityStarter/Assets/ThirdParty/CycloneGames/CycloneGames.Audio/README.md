@@ -1,6 +1,6 @@
 # CycloneGames.Audio
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.Audio is a Unity audio package with `AudioBank` assets and validated `AudioEvent` graphs. It keeps a bounded `AudioSource` pool, voice policies, category-aware stealing, mixer snapshots, and parameter-driven playback — through a main-thread-only `IAudioService` contract and a static `AudioManager` facade.
 

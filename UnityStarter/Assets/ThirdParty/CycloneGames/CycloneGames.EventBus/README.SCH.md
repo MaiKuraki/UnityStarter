@@ -1,6 +1,6 @@
 # CycloneGames.EventBus
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 面向 Unity 与纯 C# 宿主的同步一对多事件总线，提供有序派发、显式线程边界、有界队列和可配置的 tick 预算。
 

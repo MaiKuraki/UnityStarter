@@ -1,6 +1,6 @@
 # BehaviorTree test guide
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 This guide covers functional validation and bounded benchmark runs for `CycloneGames.BehaviorTree`.
 

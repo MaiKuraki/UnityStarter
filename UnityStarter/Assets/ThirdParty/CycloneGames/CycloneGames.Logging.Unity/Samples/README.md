@@ -1,5 +1,7 @@
 # CycloneGames.Logging.Unity Samples
 
+English | [简体中文](README.SCH.md)
+
 These samples demonstrate the three-layer logging design inside Unity: producers use `LogChannel`, the application bootstrap owns the ambient `LogPipeline`, and isolated diagnostics may create their own explicit pipeline and sinks.
 
 The scripts compile into `CycloneGames.Logging.Unity.Samples`. This optional assembly references `CycloneGames.Logging.Core`, `CycloneGames.Logging.Pipeline`, and `CycloneGames.Logging.Unity`, and has `autoReferenced: false`. It is not a production API assembly.

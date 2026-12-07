@@ -1,6 +1,6 @@
 # CycloneGames.BehaviorTree
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 A behavior-tree runtime for Unity agents with a managed node graph, bounded scheduling, event-driven reevaluation, and an optional Burst path for homogeneous crowds.
 

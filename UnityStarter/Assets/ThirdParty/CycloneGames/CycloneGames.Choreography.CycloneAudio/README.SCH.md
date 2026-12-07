@@ -1,6 +1,6 @@
 # CycloneGames.Choreography.CycloneAudio
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 ## 功能与边界
 

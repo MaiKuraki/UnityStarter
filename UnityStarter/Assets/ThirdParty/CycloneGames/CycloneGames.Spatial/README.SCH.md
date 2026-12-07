@@ -1,6 +1,6 @@
 # CycloneGames.Spatial
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 Unity 与纯 C# 宿主通用的均匀空间哈希网格。半径查询只走半径覆盖到的格子，成本跟附近元素的数量有关，跟总数无关。
 

@@ -1,5 +1,7 @@
 # CycloneGames.AIPerception
 
+English | [简体中文](README.SCH.md)
+
 Perception for Unity agents: register targets once, evaluate them for many observers in Burst jobs, and reuse preallocated result storage.
 
 - [Features](#what-it-provides)

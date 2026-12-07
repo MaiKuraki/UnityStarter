@@ -1,5 +1,7 @@
 # CycloneGames.Foundation2D
 
+English | [简体中文](README.SCH.md)
+
 CycloneGames.Foundation2D provides sprite-sequence playback for `SpriteRenderer` and Unity UI `Image`. Playback ownership is explicit. Updates run on MonoBehaviour or optional Burst-batched paths. Authoring tools validate renderer and material combinations before Play Mode.
 
 ## Table of Contents

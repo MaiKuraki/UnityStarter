@@ -1,6 +1,6 @@
 # CycloneGames.GameplayFramework
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 `CycloneGames.GameplayFramework` 为 Unity 游戏提供 World 所有权、Actor 生命周期、玩家准入、Possession、Match State、Camera 组合和可选集成的运行时基础。
 

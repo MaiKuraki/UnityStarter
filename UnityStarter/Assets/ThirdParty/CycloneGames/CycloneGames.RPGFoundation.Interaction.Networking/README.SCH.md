@@ -1,6 +1,6 @@
 # CycloneGames.RPGFoundation.Interaction.Networking
 
-[English](./README.md) | 简体中文
+[English](README.md) | 简体中文
 
 `CycloneGames.RPGFoundation.Interaction.Networking` 将 RPGFoundation Interaction 接入 `CycloneGames.Networking`。它定义与传输无关的 interaction request、cancel 和 result DTO，并提供 network vector 转换、authority validation 与消息 catalog 注册。
 

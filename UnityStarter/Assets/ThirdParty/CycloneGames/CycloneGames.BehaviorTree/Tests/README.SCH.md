@@ -1,6 +1,6 @@
 # BehaviorTree 测试指南
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 本文说明 `CycloneGames.BehaviorTree` 的功能验证与有界 Benchmark 运行流程。
 

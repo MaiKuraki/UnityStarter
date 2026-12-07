@@ -1,6 +1,6 @@
 # Movement.Networking
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 Wire contracts for authoritative movement. The package defines DTOs, a
 fingerprinted message manifest, epoch-bound input admission, per-entity

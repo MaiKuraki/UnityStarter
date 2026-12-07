@@ -1,6 +1,6 @@
 # CycloneGames.Audio.Localization
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.Audio.Localization is an optional composition bridge between [CycloneGames.Localization](../CycloneGames.Localization/README.md) and the stable voice-locale capability in [CycloneGames.Audio](../CycloneGames.Audio/README.md). It mirrors a committed Localization locale into `IAudioVoiceLocaleControl` without making Audio depend on Localization.
 

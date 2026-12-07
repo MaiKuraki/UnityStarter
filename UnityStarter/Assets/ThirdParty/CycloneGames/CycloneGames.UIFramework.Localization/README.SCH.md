@@ -1,6 +1,6 @@
 # CycloneGames.UIFramework.Localization
 
-[English | 简体中文](README.md)
+[English](README.md) | 简体中文
 
 CycloneGames.UIFramework.Localization 是可选的 companion 模块，负责把 [CycloneGames.Localization](../CycloneGames.Localization/README.SCH.md) 绑定到 [CycloneGames.UIFramework](../CycloneGames.UIFramework/README.SCH.md) 的窗口上。它为窗口提供事务性、窗口作用域的本地化绑定，并在 TextMeshPro 可用时额外提供按语言区分的布局快照。
 

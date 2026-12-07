@@ -1,6 +1,6 @@
 # CycloneGames.Persistence
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.Persistence` provides bounded single-record persistence around an explicit codec and storage provider. It owns record framing, checksum verification, payload limits, save/load/delete orchestration, cancellation, and result classification.
 

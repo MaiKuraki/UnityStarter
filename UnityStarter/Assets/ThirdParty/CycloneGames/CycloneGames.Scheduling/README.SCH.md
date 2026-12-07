@@ -1,6 +1,6 @@
 # CycloneGames.Scheduling
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 CycloneGames.Scheduling 把可延迟的工作分摊到多帧。你交给它一批「能分小步推进」的任务，它每帧执行有限步数，其余留在队列里。
 

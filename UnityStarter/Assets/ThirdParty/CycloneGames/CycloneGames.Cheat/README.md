@@ -1,6 +1,6 @@
 # CycloneGames.Cheat
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.Cheat is an internal command layer for debug, QA, GM, automation, and live-ops tooling. It routes typed commands through VitalRouter, isolates package-neutral contracts in a `Core` assembly from Unity-facing runtime services, and gates every dispatch behind an `ENABLE_CHEAT` build symbol so production builds ship with a no-op runtime.
 

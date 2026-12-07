@@ -1,6 +1,6 @@
 # CycloneGames.Hash
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 CycloneGames.Hash 为 Unity 项目、构建管线和纯 C# 服务提供确定性的非加密哈希原语。它在无 `UnityEngine` 依赖的纯 C# 核心中封装了 FNV-1a（32/64 位）、XXH64、稳定的非零标识符以及显式字节序辅助方法，使同一套哈希契约在 Runtime、Editor、CLI、headless 和服务端环境中产生完全相同的摘要。
 

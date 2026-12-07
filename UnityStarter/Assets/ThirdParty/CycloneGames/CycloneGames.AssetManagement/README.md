@@ -1,6 +1,6 @@
 # CycloneGames.AssetManagement
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.AssetManagement` provides provider-neutral asset packages, caller-owned handles, bounded caching, optional provider integrations, storage preflight, and content-trust verification.
 
