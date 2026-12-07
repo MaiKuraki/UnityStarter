@@ -22,6 +22,18 @@ namespace Build.Pipeline.Editor
         internal string[] AssembliesUsingDynamicSecretKeys { get; set; }
     }
 
+    internal sealed class ObfuzBuildSettingsSnapshot
+    {
+        internal bool BuildPipelineEnabled { get; set; }
+        internal int EnabledPasses { get; set; }
+        internal int ConstEncryptionLevel { get; set; }
+        internal int FieldEncryptionLevel { get; set; }
+        internal int CallProxyMode { get; set; }
+        internal int CallObfuscationLevel { get; set; }
+        internal bool ObfuscateMscorlibCalls { get; set; }
+        internal int ControlFlowMinimumInstructionCount { get; set; }
+    }
+
     /// <summary>
     /// Narrow reflection boundary for optional Obfuz integrations used by the build pipeline.
     /// </summary>
@@ -301,9 +313,245 @@ namespace Build.Pipeline.Editor
             InvokeStatic(method, Array.Empty<object>());
         }
 
-        internal static void AppendProvisioningFingerprint(
+        internal static ObfuzBuildSettingsSnapshot CaptureBuildSettingsSnapshot()
+        {
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            object settings = GetSettingsInstance(settingsType);
+            object pipelineSettings = RequireField(
+                settingsType,
+                "buildPipelineSettings",
+                BindingFlags.Public | BindingFlags.Instance).GetValue(settings)
+                ?? throw new InvalidOperationException(
+                    "Obfuz BuildPipelineSettings are unavailable.");
+            object passSettings = RequireField(
+                settingsType,
+                "obfuscationPassSettings",
+                BindingFlags.Public | BindingFlags.Instance).GetValue(settings)
+                ?? throw new InvalidOperationException(
+                    "Obfuz ObfuscationPassSettings are unavailable.");
+            object constSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "constEncryptSettings");
+            object fieldSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "fieldEncryptSettings");
+            object callSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "callObfusSettings");
+            object controlFlowSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "controlFlowObfusSettings");
+
+            return new ObfuzBuildSettingsSnapshot
+            {
+                BuildPipelineEnabled = ReadBoolField(
+                    pipelineSettings.GetType(),
+                    pipelineSettings,
+                    "enable"),
+                EnabledPasses = ReadIntField(
+                    passSettings.GetType(),
+                    passSettings,
+                    "enabledPasses"),
+                ConstEncryptionLevel = ReadIntField(
+                    constSettings.GetType(),
+                    constSettings,
+                    "encryptionLevel"),
+                FieldEncryptionLevel = ReadIntField(
+                    fieldSettings.GetType(),
+                    fieldSettings,
+                    "encryptionLevel"),
+                CallProxyMode = ReadIntField(
+                    callSettings.GetType(),
+                    callSettings,
+                    "proxyMode"),
+                CallObfuscationLevel = ReadIntField(
+                    callSettings.GetType(),
+                    callSettings,
+                    "obfuscationLevel"),
+                ObfuscateMscorlibCalls = ReadBoolField(
+                    callSettings.GetType(),
+                    callSettings,
+                    "obfuscateCallToMethodInMscorlib"),
+                ControlFlowMinimumInstructionCount = ReadIntField(
+                    controlFlowSettings.GetType(),
+                    controlFlowSettings,
+                    "minInstructionCountOfBasicBlockToObfuscate"),
+            };
+        }
+
+        internal static void ApplyBuildPipelineEnabled(bool enabled)
+        {
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            object settings = GetSettingsInstance(settingsType);
+            object pipelineSettings = RequireField(
+                settingsType,
+                "buildPipelineSettings",
+                BindingFlags.Public | BindingFlags.Instance).GetValue(settings)
+                ?? throw new InvalidOperationException(
+                    "Obfuz BuildPipelineSettings are unavailable.");
+            RequireField(
+                pipelineSettings.GetType(),
+                "enable",
+                BindingFlags.Public | BindingFlags.Instance).SetValue(
+                    pipelineSettings,
+                    enabled);
+        }
+
+        internal static void ApplyPassPreset(ObfuzPassPreset preset)
+        {
+            if (preset == ObfuzPassPreset.VendorSettings)
+            {
+                return;
+            }
+
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            object settings = GetSettingsInstance(settingsType);
+            object passSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "obfuscationPassSettings");
+            WriteEnumField(
+                passSettings.GetType(),
+                passSettings,
+                "enabledPasses",
+                GetPassMask(preset));
+            if (preset != ObfuzPassPreset.Standard)
+            {
+                return;
+            }
+
+            object constSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "constEncryptSettings");
+            object fieldSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "fieldEncryptSettings");
+            object callSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "callObfusSettings");
+            object controlFlowSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "controlFlowObfusSettings");
+            WriteIntField(
+                constSettings.GetType(),
+                constSettings,
+                "encryptionLevel",
+                1);
+            WriteIntField(
+                fieldSettings.GetType(),
+                fieldSettings,
+                "encryptionLevel",
+                1);
+            WriteEnumField(
+                callSettings.GetType(),
+                callSettings,
+                "proxyMode",
+                0);
+            WriteIntField(
+                callSettings.GetType(),
+                callSettings,
+                "obfuscationLevel",
+                1);
+            WriteBoolField(
+                callSettings.GetType(),
+                callSettings,
+                "obfuscateCallToMethodInMscorlib",
+                false);
+            WriteIntField(
+                controlFlowSettings.GetType(),
+                controlFlowSettings,
+                "minInstructionCountOfBasicBlockToObfuscate",
+                3);
+        }
+
+        internal static void RestoreBuildSettings(
+            ObfuzBuildSettingsSnapshot snapshot)
+        {
+            if (snapshot == null)
+            {
+                throw new ArgumentNullException(nameof(snapshot));
+            }
+
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            object settings = GetSettingsInstance(settingsType);
+            object pipelineSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "buildPipelineSettings");
+            object passSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "obfuscationPassSettings");
+            object constSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "constEncryptSettings");
+            object fieldSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "fieldEncryptSettings");
+            object callSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "callObfusSettings");
+            object controlFlowSettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "controlFlowObfusSettings");
+
+            WriteBoolField(
+                pipelineSettings.GetType(),
+                pipelineSettings,
+                "enable",
+                snapshot.BuildPipelineEnabled);
+            WriteEnumField(
+                passSettings.GetType(),
+                passSettings,
+                "enabledPasses",
+                snapshot.EnabledPasses);
+            WriteIntField(
+                constSettings.GetType(),
+                constSettings,
+                "encryptionLevel",
+                snapshot.ConstEncryptionLevel);
+            WriteIntField(
+                fieldSettings.GetType(),
+                fieldSettings,
+                "encryptionLevel",
+                snapshot.FieldEncryptionLevel);
+            WriteEnumField(
+                callSettings.GetType(),
+                callSettings,
+                "proxyMode",
+                snapshot.CallProxyMode);
+            WriteIntField(
+                callSettings.GetType(),
+                callSettings,
+                "obfuscationLevel",
+                snapshot.CallObfuscationLevel);
+            WriteBoolField(
+                callSettings.GetType(),
+                callSettings,
+                "obfuscateCallToMethodInMscorlib",
+                snapshot.ObfuscateMscorlibCalls);
+            WriteIntField(
+                controlFlowSettings.GetType(),
+                controlFlowSettings,
+                "minInstructionCountOfBasicBlockToObfuscate",
+                snapshot.ControlFlowMinimumInstructionCount);
+        }
+
+        internal static void AppendPolicyFingerprint(
             StringBuilder builder,
-            ObfuzProvisioningProfile profile)
+            ObfuzBuildPolicy policy)
         {
             if (builder == null)
             {
@@ -313,7 +561,38 @@ namespace Build.Pipeline.Editor
             AppendFingerprintValue(builder, "obfuz-provisioning");
             AppendFingerprintValue(
                 builder,
-                profile == null ? "no-profile" : profile.ProfileId);
+                policy?.ProvisioningProfile == null
+                    ? "no-profile"
+                    : policy.ProvisioningProfile.ProfileId);
+            AppendFingerprintValue(
+                builder,
+                policy == null ? "no-policy" : policy.PolicyId);
+            AppendFingerprintValue(
+                builder,
+                policy == null
+                    ? "no-policy"
+                    : policy.EnablePlayerObfuscation.ToString());
+            AppendFingerprintValue(
+                builder,
+                policy == null
+                    ? "no-policy"
+                    : policy.HotUpdatePolicy.ToString());
+            AppendFingerprintValue(
+                builder,
+                policy == null
+                    ? "no-policy"
+                    : policy.PassPreset.ToString());
+            AppendFingerprintValue(
+                builder,
+                policy != null
+                && policy.AllowReleaseWithoutObfuscation
+                    ? "allow-release-without-obfuscation"
+                    : "release-requires-obfuscation");
+            AppendFingerprintValue(
+                builder,
+                policy != null && policy.EligibleForRelease
+                    ? "release-eligible"
+                    : "release-ineligible");
             if (!IsBaseObfuzAvailable())
             {
                 AppendFingerprintValue(builder, "obfuz-unavailable");
@@ -628,6 +907,101 @@ namespace Build.Pipeline.Editor
                     fieldName,
                     BindingFlags.Public | BindingFlags.Instance)
                 .GetValue(instance);
+        }
+
+        private static object GetSettingsSection(
+            Type settingsType,
+            object settings,
+            string fieldName)
+        {
+            return RequireField(
+                    settingsType,
+                    fieldName,
+                    BindingFlags.Public | BindingFlags.Instance)
+                .GetValue(settings)
+                ?? throw new InvalidOperationException(
+                    $"Obfuz settings section '{fieldName}' is unavailable.");
+        }
+
+        private static bool ReadBoolField(
+            Type type,
+            object instance,
+            string fieldName)
+        {
+            return (bool)ReadField(type, instance, fieldName);
+        }
+
+        private static int ReadIntField(
+            Type type,
+            object instance,
+            string fieldName)
+        {
+            return Convert.ToInt32(
+                ReadField(type, instance, fieldName),
+                System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private static void WriteBoolField(
+            Type type,
+            object instance,
+            string fieldName,
+            bool value)
+        {
+            RequireField(
+                    type,
+                    fieldName,
+                    BindingFlags.Public | BindingFlags.Instance)
+                .SetValue(instance, value);
+        }
+
+        private static void WriteIntField(
+            Type type,
+            object instance,
+            string fieldName,
+            int value)
+        {
+            RequireField(
+                    type,
+                    fieldName,
+                    BindingFlags.Public | BindingFlags.Instance)
+                .SetValue(instance, value);
+        }
+
+        private static void WriteEnumField(
+            Type type,
+            object instance,
+            string fieldName,
+            int value)
+        {
+            FieldInfo field = RequireField(
+                type,
+                fieldName,
+                BindingFlags.Public | BindingFlags.Instance);
+            field.SetValue(
+                instance,
+                Enum.ToObject(field.FieldType, value));
+        }
+
+        private static int GetPassMask(ObfuzPassPreset preset)
+        {
+            switch (preset)
+            {
+                case ObfuzPassPreset.Disabled:
+                    return 0;
+                case ObfuzPassPreset.SymbolOnly:
+                    return 0x100;
+                case ObfuzPassPreset.Standard:
+                    return 0x100F03;
+                case ObfuzPassPreset.VendorSettings:
+                    throw new ArgumentException(
+                        "Vendor settings do not define an override pass mask.",
+                        nameof(preset));
+                default:
+                    throw new ArgumentOutOfRangeException(
+                        nameof(preset),
+                        preset,
+                        "Unsupported Obfuz Pass Preset.");
+            }
         }
 
         private static void AppendFingerprintValue(

@@ -162,6 +162,182 @@ namespace Build.Pipeline.Tests.Editor
                 Has.Some.EqualTo("obfuz-provisioning"));
         }
 
+        [Test]
+        public void BuildPolicy_RequiredHotUpdate_FailsWithStandardProvider()
+        {
+            ObfuzBuildPolicy policy = CreateBuildPolicy(
+                playerObfuscation: true,
+                hotUpdatePolicy: ObfuzHotUpdatePolicy.Required,
+                passPreset: ObfuzPassPreset.Standard);
+            try
+            {
+                ObfuzBuildPlanResolution resolution =
+                    ObfuzBuildPlanResolver.ResolvePolicy(
+                        policy,
+                        hotUpdateObfuscated: false,
+                        BuildPurpose.Release);
+
+                Assert.That(
+                    resolution.Errors,
+                    Has.Some.Contains("requires the HotUpdate invocation"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(policy);
+            }
+        }
+
+        [Test]
+        public void BuildPolicy_ForbiddenHotUpdate_FailsWithObfuzProvider()
+        {
+            ObfuzBuildPolicy policy = CreateBuildPolicy(
+                playerObfuscation: false,
+                hotUpdatePolicy: ObfuzHotUpdatePolicy.Forbidden,
+                passPreset: ObfuzPassPreset.Disabled);
+            try
+            {
+                ObfuzBuildPlanResolution resolution =
+                    ObfuzBuildPlanResolver.ResolvePolicy(
+                        policy,
+                        hotUpdateObfuscated: true,
+                        BuildPurpose.Development);
+
+                Assert.That(
+                    resolution.Errors,
+                    Has.Some.Contains("forbids HotUpdate obfuscation"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(policy);
+            }
+        }
+
+        [Test]
+        public void BuildPolicy_ReleaseRequiresFullObfuscationByDefault()
+        {
+            ObfuzBuildPolicy policy = CreateBuildPolicy(
+                playerObfuscation: false,
+                hotUpdatePolicy: ObfuzHotUpdatePolicy.Forbidden,
+                passPreset: ObfuzPassPreset.Disabled,
+                eligibleForRelease: true);
+            try
+            {
+                ObfuzBuildPlanResolution resolution =
+                    ObfuzBuildPlanResolver.ResolvePolicy(
+                        policy,
+                        hotUpdateObfuscated: false,
+                        BuildPurpose.Release);
+
+                Assert.That(
+                    resolution.Errors,
+                    Has.Some.Contains("is not valid for a Release build"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(policy);
+            }
+        }
+
+        [Test]
+        public void BuildPolicy_FullCoverageStillRequiresReleaseEligibility()
+        {
+            ObfuzBuildPolicy policy = CreateBuildPolicy(
+                playerObfuscation: true,
+                hotUpdatePolicy: ObfuzHotUpdatePolicy.Required,
+                passPreset: ObfuzPassPreset.Standard);
+            try
+            {
+                ObfuzBuildPlanResolution resolution =
+                    ObfuzBuildPlanResolver.ResolvePolicy(
+                        policy,
+                        hotUpdateObfuscated: true,
+                        BuildPurpose.Release);
+
+                Assert.That(
+                    resolution.Errors,
+                    Has.Some.Contains("not eligible for a Release build"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(policy);
+            }
+        }
+
+        [Test]
+        public void BuildPolicy_ReleaseCanExplicitlyOptOutOfObfuscation()
+        {
+            ObfuzBuildPolicy policy = CreateBuildPolicy(
+                playerObfuscation: false,
+                hotUpdatePolicy: ObfuzHotUpdatePolicy.Forbidden,
+                passPreset: ObfuzPassPreset.Disabled,
+                eligibleForRelease: true,
+                allowReleaseWithoutObfuscation: true);
+            try
+            {
+                ObfuzBuildPlanResolution resolution =
+                    ObfuzBuildPlanResolver.ResolvePolicy(
+                        policy,
+                        hotUpdateObfuscated: false,
+                        BuildPurpose.Release);
+
+                Assert.That(resolution.Errors, Is.Empty);
+                Assert.That(
+                    resolution.Plan.AllowReleaseWithoutObfuscation,
+                    Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(policy);
+            }
+        }
+
+        [Test]
+        public void BuildPolicy_DisabledPresetRejectsPlayerObfuscation()
+        {
+            ObfuzBuildPolicy policy = CreateBuildPolicy(
+                playerObfuscation: true,
+                hotUpdatePolicy: ObfuzHotUpdatePolicy.Required,
+                passPreset: ObfuzPassPreset.Disabled);
+            try
+            {
+                Assert.That(
+                    policy.ValidateConfiguration(),
+                    Has.Some.Contains("requires Player Obfuscation to be disabled"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(policy);
+            }
+        }
+
+        private static ObfuzBuildPolicy CreateBuildPolicy(
+            bool playerObfuscation,
+            ObfuzHotUpdatePolicy hotUpdatePolicy,
+            ObfuzPassPreset passPreset,
+            bool eligibleForRelease = false,
+            bool allowReleaseWithoutObfuscation = false)
+        {
+            ObfuzBuildPolicy policy =
+                ScriptableObject.CreateInstance<ObfuzBuildPolicy>();
+            var serialized = new SerializedObject(policy);
+            serialized.FindProperty("policyId").stringValue =
+                allowReleaseWithoutObfuscation
+                    ? "release-no-obfuscation"
+                    : "release";
+            serialized.FindProperty("enablePlayerObfuscation").boolValue =
+                playerObfuscation;
+            serialized.FindProperty("hotUpdatePolicy").enumValueIndex =
+                (int)hotUpdatePolicy;
+            serialized.FindProperty("passPreset").enumValueIndex =
+                (int)passPreset;
+            serialized.FindProperty("eligibleForRelease").boolValue =
+                eligibleForRelease;
+            serialized.FindProperty("allowReleaseWithoutObfuscation").boolValue =
+                allowReleaseWithoutObfuscation;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return policy;
+        }
+
         private static ObfuzProvisioningProfile CreateProfile(
             bool requireDynamicSecret = false)
         {

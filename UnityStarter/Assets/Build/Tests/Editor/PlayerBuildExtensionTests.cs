@@ -443,7 +443,11 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void ObfuzAdapter_WhenPackageIsMissing_FailsPreflightWithoutCompilationDependency()
         {
-            Assume.That(ObfuzIntegrator.IsBaseObfuzAvailable(), Is.False);
+            if (ObfuzIntegrator.IsBaseObfuzAvailable())
+            {
+                Assert.Ignore("Requires a project without the Obfuz package.");
+            }
+
             ObfuzPlayerBuildExtensionConfiguration configuration =
                 ScriptableObject.CreateInstance<ObfuzPlayerBuildExtensionConfiguration>();
             BuildRequest request = CreateRequest();
@@ -461,6 +465,39 @@ namespace Build.Pipeline.Tests.Editor
 
                 Assert.That(errors, Has.Count.GreaterThan(0));
                 Assert.That(string.Join("\n", errors), Does.Contain("unavailable"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(configuration);
+            }
+        }
+
+        [Test]
+        public void ObfuzAdapter_RequiresBuildPolicy()
+        {
+            if (!ObfuzIntegrator.IsBaseObfuzAvailable())
+            {
+                Assert.Ignore("Requires the Obfuz package.");
+            }
+
+            ObfuzPlayerBuildExtensionConfiguration configuration =
+                ScriptableObject.CreateInstance<ObfuzPlayerBuildExtensionConfiguration>();
+            BuildRequest request = CreateRequest();
+            var invocation = new BuildStepInvocation(
+                BuildStepTypeIds.Player,
+                BuildStepTypeIds.Player);
+            try
+            {
+                var adapter = new ObfuzPlayerBuildExtensionAdapter();
+                IReadOnlyList<string> errors = adapter.Validate(
+                    new PlayerBuildExtensionRequest(
+                        request,
+                        invocation,
+                        configuration));
+
+                Assert.That(
+                    string.Join("\n", errors),
+                    Does.Contain("requires an ObfuzBuildPolicy"));
             }
             finally
             {
