@@ -119,6 +119,9 @@ namespace Build.Pipeline.Editor
             var context = new BuildExecutionContext(request, runId, eventSink);
             var stepResults = new List<BuildStepResult>();
             IReadOnlyList<CompiledBuildStep> plan = Array.Empty<CompiledBuildStep>();
+            IReadOnlyList<IBuildPreflightProvisioner> preflightProvisioners =
+                Array.Empty<IBuildPreflightProvisioner>();
+            var preflightProvisionerScopes = new List<IDisposable>();
             BuildStepRequirements requirements = BuildStepRequirements.None;
             BuildGlobalStateScope globalStateScope = null;
             VersionInfoAssetScope versionInfoScope = null;
@@ -149,6 +152,15 @@ namespace Build.Pipeline.Editor
                 BuildSourceWorkspacePolicy.EnsureAllowed(request, context.Version);
                 plan = BuildPlanCompiler.Compile(context);
                 requirements = ResolveRequirements(context, plan);
+                preflightProvisioners =
+                    BuildPreflightProvisionerRegistry.Resolve();
+                ValidatePreflightProvisioners(
+                    context,
+                    preflightProvisioners);
+                BeginPreflightProvisioners(
+                    context,
+                    preflightProvisioners,
+                    preflightProvisionerScopes);
                 ValidatePlanRequirements(request, requirements);
                 NotifyEventSink(
                     () => eventSink.RunStarted(context, plan),
@@ -268,6 +280,9 @@ namespace Build.Pipeline.Editor
             }
             finally
             {
+                failure = DisposePreflightProvisioners(
+                    preflightProvisionerScopes,
+                    failure);
                 failure = VerifyProjectSettings(
                     projectSettingsGuard,
                     "Pre-restore Player publication gate",
@@ -369,6 +384,103 @@ namespace Build.Pipeline.Editor
             }
 
             return result;
+        }
+
+        private static void ValidatePreflightProvisioners(
+            BuildExecutionContext context,
+            IReadOnlyList<IBuildPreflightProvisioner> provisioners)
+        {
+            var errors = new List<string>();
+            for (int index = 0; index < provisioners.Count; index++)
+            {
+                IBuildPreflightProvisioner provisioner = provisioners[index];
+                try
+                {
+                    IReadOnlyList<string> provisionerErrors =
+                        provisioner.Validate(context)
+                        ?? Array.Empty<string>();
+                    for (int errorIndex = 0;
+                         errorIndex < provisionerErrors.Count;
+                         errorIndex++)
+                    {
+                        if (!string.IsNullOrWhiteSpace(provisionerErrors[errorIndex]))
+                        {
+                            errors.Add(
+                                $"Preflight provisioner [{provisioner.ProvisionerId}]: "
+                                + provisionerErrors[errorIndex]);
+                        }
+                    }
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(
+                        $"Preflight provisioner [{provisioner.ProvisionerId}] validation failed: "
+                        + exception.Message);
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    string.Join(Environment.NewLine, errors));
+            }
+        }
+
+        private static void BeginPreflightProvisioners(
+            BuildExecutionContext context,
+            IReadOnlyList<IBuildPreflightProvisioner> provisioners,
+            ICollection<IDisposable> scopes)
+        {
+            for (int index = 0; index < provisioners.Count; index++)
+            {
+                IBuildPreflightProvisioner provisioner = provisioners[index];
+                IDisposable scope;
+                try
+                {
+                    scope = provisioner.Begin(context);
+                }
+                catch (Exception exception)
+                {
+                    throw new InvalidOperationException(
+                        $"Preflight provisioner [{provisioner.ProvisionerId}] failed to apply run-scoped state.",
+                        exception);
+                }
+
+                if (scope != null)
+                {
+                    scopes.Add(scope);
+                }
+            }
+        }
+
+        private static Exception DisposePreflightProvisioners(
+            IList<IDisposable> scopes,
+            Exception failure)
+        {
+            if (scopes == null || scopes.Count == 0)
+            {
+                return failure;
+            }
+
+            for (int index = scopes.Count - 1; index >= 0; index--)
+            {
+                IDisposable scope = scopes[index];
+                scopes.RemoveAt(index);
+                try
+                {
+                    scope.Dispose();
+                }
+                catch (Exception exception)
+                {
+                    failure = Combine(
+                        failure,
+                        new InvalidOperationException(
+                            "A build preflight provisioner failed to restore run-scoped state.",
+                            exception));
+                }
+            }
+
+            return failure;
         }
 
         private Exception RevalidateSourceWorkspaceForPublication(

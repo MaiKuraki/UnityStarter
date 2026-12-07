@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Text;
 using UnityEngine;
 
 namespace Build.Pipeline.Editor
@@ -8,6 +9,15 @@ namespace Build.Pipeline.Editor
     public abstract class PlayerBuildExtensionConfiguration : ScriptableObject
     {
         public abstract string ProviderId { get; }
+    }
+
+    /// <summary>
+    /// Adds bounded, non-secret provenance for provider state that is resolved
+    /// at build time rather than serialized into the marker asset.
+    /// </summary>
+    public interface IPlayerBuildExtensionFingerprintContributor
+    {
+        void AppendFingerprint(StringBuilder builder);
     }
 
     public sealed class PlayerBuildExtensionRequest
