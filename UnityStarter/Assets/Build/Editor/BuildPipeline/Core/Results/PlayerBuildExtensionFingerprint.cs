@@ -127,6 +127,10 @@ namespace Build.Pipeline.Editor
                     extension,
                     $"Player extension '{providerId}' configuration",
                     ref totalAssetBytes);
+                if (extension is IPlayerBuildExtensionFingerprintContributor contributor)
+                {
+                    contributor.AppendFingerprint(builder);
+                }
             }
 
             return ComputeSha256(builder.ToString());

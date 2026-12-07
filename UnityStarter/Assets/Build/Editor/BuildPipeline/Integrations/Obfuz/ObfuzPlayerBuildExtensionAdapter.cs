@@ -53,6 +53,11 @@ namespace Build.Pipeline.Editor
                 errors.Add(
                     "Obfuz Encryption VM is not compiled. Run Obfuz provisioning before building.");
             }
+            else if (!ObfuzIntegrator.TryVerifyEncryptionVMConfiguration(
+                         out string vmConfigurationError))
+            {
+                errors.Add(vmConfigurationError);
+            }
 
             return errors;
         }
