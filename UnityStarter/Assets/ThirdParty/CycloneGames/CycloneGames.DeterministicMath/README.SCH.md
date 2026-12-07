@@ -1,6 +1,6 @@
 # CycloneGames.DeterministicMath
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 CycloneGames.DeterministicMath 是一个纯 C# 确定性数学底座，适用于必须根据相同有序输入重现完全相同 raw 数值状态的模拟。它提供有符号 Q32.32 定点数运算、向量、三角函数、旋转、矩阵、2D/3D 几何查询，以及由调用方持有的确定性随机数流。
 

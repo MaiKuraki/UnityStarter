@@ -1,6 +1,6 @@
 # CycloneGames.Hash
 
-[English](README.md) | [简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.Hash provides deterministic, non-cryptographic hashing primitives for Unity projects, build pipelines, and pure C# services. It packages FNV-1a (32/64-bit), XXH64, stable non-zero identifiers, and explicit byte-order helpers behind a pure C# core with no `UnityEngine` dependency, so the same hashing contract produces identical digests across Runtime, Editor, CLI, headless, and server environments.
 

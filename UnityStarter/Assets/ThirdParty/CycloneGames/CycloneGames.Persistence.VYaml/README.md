@@ -1,6 +1,6 @@
 # CycloneGames.Persistence.VYaml
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.Persistence.VYaml` provides a UTF-8 YAML `IPersistenceCodec<T>` backed by generated VYaml formatters. The Persistence core owns record framing, checksums, payload limits, and storage.
 

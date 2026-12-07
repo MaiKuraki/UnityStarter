@@ -1,6 +1,6 @@
 # CycloneGames.AIPerception.Networking
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.AIPerception.Networking` bridges `CycloneGames.AIPerception` results into `CycloneGames.Networking`. It converts detection results to stable network identities, defines the fixed v1 wire schema, validates untrusted payloads, applies server-authority rules, and adapts perception relevance to the shared interest evaluator.
 

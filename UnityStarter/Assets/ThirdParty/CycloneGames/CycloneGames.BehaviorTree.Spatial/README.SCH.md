@@ -1,6 +1,6 @@
 # CycloneGames.BehaviorTree.Spatial
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 ## 特性
 

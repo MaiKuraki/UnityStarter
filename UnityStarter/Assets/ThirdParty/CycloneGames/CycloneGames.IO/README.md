@@ -1,6 +1,6 @@
 # CycloneGames.IO
 
-[English](README.md) | [简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.IO provides bounded whole-file reads, streaming transfer, strict atomic commits, exact comparison, file hashing, portable path sandboxing, deterministic text decoding, and explicit retry for Unity projects and pure C# services. Three capability contracts: `IFileStore`, `IAtomicFileStore`, `IStreamFileStore` define the storage surface; `SystemFileStore` implements all three.
 

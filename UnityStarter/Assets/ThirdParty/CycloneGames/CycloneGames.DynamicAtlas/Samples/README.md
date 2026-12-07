@@ -1,6 +1,6 @@
 # CycloneGames.DynamicAtlas Samples
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 The sample is in `CycloneGames.DynamicAtlas.Samples` (`autoReferenced: false`). A host assembly must reference it explicitly.
 

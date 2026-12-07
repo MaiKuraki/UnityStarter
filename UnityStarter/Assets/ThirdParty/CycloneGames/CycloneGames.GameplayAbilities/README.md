@@ -1,6 +1,6 @@
 # CycloneGames.GameplayAbilities
 
-[简体中文](./README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.GameplayAbilities` is a Unity gameplay ability system modelled on Unreal Engine GAS. It covers
 attribute-driven ability activation, tag-based blocking, gameplay effects, prediction, target data and cosmetic

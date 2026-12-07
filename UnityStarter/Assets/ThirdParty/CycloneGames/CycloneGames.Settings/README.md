@@ -1,6 +1,6 @@
 # CycloneGames.Settings
 
-[English](README.md) | [简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.Settings` owns one validated in-memory settings value. Every mutation works on an isolated clone, is validated before it is committed, and publishes an isolated snapshot to observers after the commit. The assembly is pure C# with no `UnityEngine` reference.
 

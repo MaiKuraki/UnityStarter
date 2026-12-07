@@ -1,5 +1,7 @@
 # CycloneGames.Foundation2D
 
+[English](README.md) | 简体中文
+
 CycloneGames.Foundation2D 为 `SpriteRenderer` 和 Unity UI `Image` 提供序列帧播放能力。播放所有权显式可控。更新支持 MonoBehaviour 驱动和可选的 Burst 批处理路径。Authoring 工具在 Play Mode 前验证 renderer、材质与序列帧组合。
 
 ## 目录

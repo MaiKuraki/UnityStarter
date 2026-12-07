@@ -1,6 +1,6 @@
 # CycloneGames.Persistence.SystemIO
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.Persistence.SystemIO` implements one-file-per-record persistence storage with System.IO and a Unity persistent-data-path adapter. Bounded reads and atomic replacement are delegated to `CycloneGames.IO`.
 

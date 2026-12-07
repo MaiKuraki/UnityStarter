@@ -1,6 +1,6 @@
 # CycloneGames.Settings
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 `CycloneGames.Settings` 持有一个经过校验的内存设置值。每次修改都在隔离的 clone 上进行，提交前校验，提交后把隔离快照发布给观察者。Assembly 是纯 C#，不引用 `UnityEngine`。
 

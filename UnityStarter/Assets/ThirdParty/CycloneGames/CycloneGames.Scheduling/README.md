@@ -1,6 +1,6 @@
 # CycloneGames.Scheduling
 
-[English](README.md) | [简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.Scheduling spreads deferred work across frames. You hand it items that make progress in small steps; it runs a bounded number of steps per update and leaves the rest queued.
 

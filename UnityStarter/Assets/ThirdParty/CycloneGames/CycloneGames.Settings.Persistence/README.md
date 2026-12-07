@@ -1,6 +1,6 @@
 # CycloneGames.Settings.Persistence
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.Settings.Persistence` connects `SettingsState<T>` to one `PersistenceStore<T>`. It loads a record, validates the decoded value, commits it through a revision check, and saves an isolated state snapshot.
 

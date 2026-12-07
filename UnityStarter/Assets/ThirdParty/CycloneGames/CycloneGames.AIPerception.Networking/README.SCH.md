@@ -1,6 +1,6 @@
 # CycloneGames.AIPerception.Networking
 
-[English](./README.md) | 简体中文
+[English](README.md) | 简体中文
 
 `CycloneGames.AIPerception.Networking` 是 `CycloneGames.AIPerception` 到 `CycloneGames.Networking` 的桥接模块。它把检测结果转换为稳定网络标识，定义固定 v1 wire schema，校验不可信 payload，应用 server-authority 规则，并适配感知相关性到共享 interest evaluator。
 

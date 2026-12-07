@@ -1,6 +1,6 @@
 # CycloneGames.RPGFoundation.Interaction.Networking
 
-English | [Simplified Chinese](./README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.RPGFoundation.Interaction.Networking` connects RPGFoundation Interaction to `CycloneGames.Networking`. It defines transport-neutral interaction request, cancel, and result DTOs, network vector conversion helpers, authority validation helpers, and message catalog registration.
 

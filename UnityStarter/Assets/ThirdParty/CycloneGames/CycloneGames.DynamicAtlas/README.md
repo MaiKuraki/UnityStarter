@@ -1,6 +1,6 @@
 # CycloneGames.DynamicAtlas
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.DynamicAtlas` is a bounded runtime sprite atlas. It packs sprites that only become known at runtime onto a fixed set of uncompressed pages, gives every entry an explicit lease, and refuses to grow past configured page, entry, and byte ceilings.
 

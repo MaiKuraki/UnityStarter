@@ -1,6 +1,6 @@
 # CycloneGames.Logging.Unity
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.Logging.Unity` composes the logging contract and pipeline for Unity. It provides Unity lifecycle integration, a serialized `LoggingSettings` asset, Unity Console delivery, Editor tooling, build-time overrides, and samples.
 

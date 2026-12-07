@@ -1,6 +1,6 @@
 # CycloneGames.GameplayAbilities.Networking
 
-English | [简体中文](./README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.GameplayAbilities.Networking` provides the backend-neutral network boundary for `CycloneGames.GameplayAbilities`. It connects authoritative ability commands, local prediction, complete replicated state, gameplay cues, stable content identities, and transport-independent message dispatch without depending on Mirror, Mirage, Nakama, or a DI container.
 

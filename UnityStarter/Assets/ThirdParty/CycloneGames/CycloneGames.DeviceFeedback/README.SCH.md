@@ -1,6 +1,6 @@
 # CycloneGames.DeviceFeedback
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 设备反馈负责控制硬件输出：手机振动、手柄双马达震动、手柄或键盘的 RGB 灯光。本包为这三类输出提供统一契约、手机触觉的平台实现，以及可注入的手柄硬件 backend。
 

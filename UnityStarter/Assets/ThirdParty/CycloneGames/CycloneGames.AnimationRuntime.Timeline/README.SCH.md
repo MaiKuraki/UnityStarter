@@ -1,6 +1,6 @@
 # CycloneGames.AnimationRuntime.Timeline
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 | | |
 | --- | --- |

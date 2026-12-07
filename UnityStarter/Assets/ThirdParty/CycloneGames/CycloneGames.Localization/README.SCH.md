@@ -1,6 +1,6 @@
 # CycloneGames.Localization
 
-[English | 简体中文](README.md)
+[English](README.md) | 简体中文
 
 CycloneGames.Localization 管理版本化文本与本地化资产内容，面向长期 Unity 项目。它将 locale-aware runtime lookup、有界 catalog 安装、显式表现层绑定和适合长期项目分批翻译的 Editor 工作流组合在一起。支持桌面、移动端、WebGL、Headless Unity Player 和提供兼容 asset backend 的主机平台集成。无需 DI 容器、全局 Service Locator、运行时反射或 worker thread。
 

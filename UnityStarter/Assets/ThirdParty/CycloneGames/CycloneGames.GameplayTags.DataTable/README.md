@@ -1,6 +1,6 @@
 # CycloneGames.GameplayTags.DataTable
 
-English | [简体中文](./README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.GameplayTags.DataTable bridges typed DataTable rows into the GameplayTags registration pipeline. Definition rows supply the authoritative tag catalog; reference rows report tag names consumed by abilities, effects, and items. Pure C# — the product composition root owns file I/O, workbook generation, and byte decoding.
 

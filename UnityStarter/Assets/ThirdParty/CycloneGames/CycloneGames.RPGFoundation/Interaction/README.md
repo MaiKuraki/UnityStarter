@@ -1,6 +1,6 @@
 # RPG Interaction Module
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 A Unity interaction runtime for 3D and 2D worlds. It decides which nearby object the player can interact with, runs the interaction lifecycle, and validates requests on an authoritative server. Detection can run on physics queries or on a spatial hash grid, which is what makes ten thousand interactables per scene practical.
 

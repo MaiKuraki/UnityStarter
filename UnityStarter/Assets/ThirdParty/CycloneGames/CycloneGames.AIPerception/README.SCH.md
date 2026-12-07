@@ -1,5 +1,7 @@
 # CycloneGames.AIPerception
 
+[English](README.md) | 简体中文
+
 面向 Unity agent 的感知模块：目标注册一次，用 Burst job 为多个观察者求值，并复用预分配的结果存储。
 
 - [特性](#what-it-provides)
