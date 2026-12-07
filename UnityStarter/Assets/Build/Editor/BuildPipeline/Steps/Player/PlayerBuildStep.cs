@@ -349,6 +349,12 @@ namespace Build.Pipeline.Editor
             {
                 try
                 {
+                    ValidateHotUpdatePlayerBuildArtifacts(
+                        context,
+                        invocation,
+                        report,
+                        outputTransaction.StageOutputPath);
+
                     if (request.DeleteDebugFiles && !request.DebugBuild)
                     {
                         DeleteDesktopDebugDirectories(

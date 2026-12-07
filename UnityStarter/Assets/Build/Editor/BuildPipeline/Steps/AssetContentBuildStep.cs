@@ -172,7 +172,8 @@ namespace Build.Pipeline.Editor
                 invocation.Incrementality,
                 context.Request.BatchMode,
                 context.Request.Purpose,
-                context.Request.ReplaceExactVersion);
+                context.Request.ReplaceExactVersion,
+                context.Request);
         }
     }
 }

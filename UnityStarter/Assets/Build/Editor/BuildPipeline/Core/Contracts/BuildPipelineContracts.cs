@@ -294,6 +294,8 @@ namespace Build.Pipeline.Editor
 
     public sealed class BuildRequest
     {
+        private readonly IReadOnlyList<string> enabledCapabilities;
+
         public BuildRequest(
             string companyName,
             string productName,
@@ -347,6 +349,9 @@ namespace Build.Pipeline.Editor
                 cheatBuildMode,
                 debugBuild,
                 cheatOverride);
+            enabledCapabilities = CheatEnabled
+                ? new[] { BuildCapabilityIds.Cheat }
+                : Array.Empty<string>();
             BatchMode = batchMode;
             ApplicationVersion = applicationVersion ?? throw new ArgumentNullException(nameof(applicationVersion));
             IdentityOverride = identityOverride ?? throw new ArgumentNullException(nameof(identityOverride));
@@ -428,6 +433,29 @@ namespace Build.Pipeline.Editor
         public bool AllowExternalOutput { get; }
         public bool? CheatOverride { get; }
         public bool CheatEnabled { get; }
+        public IReadOnlyList<string> EnabledCapabilities => enabledCapabilities;
+
+        public bool IsCapabilityEnabled(string capabilityId)
+        {
+            if (string.IsNullOrWhiteSpace(capabilityId))
+            {
+                return false;
+            }
+
+            string normalized = capabilityId.Trim();
+            for (int index = 0; index < enabledCapabilities.Count; index++)
+            {
+                if (string.Equals(
+                        enabledCapabilities[index],
+                        normalized,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
         public bool BatchMode { get; }
         public string ApplicationVersion { get; }
         public BuildIdentityOverride IdentityOverride { get; }

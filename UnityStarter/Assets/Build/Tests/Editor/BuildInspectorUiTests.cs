@@ -113,6 +113,16 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void BuildCapabilityGate_HasDedicatedPropertyDrawer()
+        {
+            var drawer = (CustomPropertyDrawer)Attribute.GetCustomAttribute(
+                typeof(BuildCapabilityGateDrawer),
+                typeof(CustomPropertyDrawer));
+
+            Assert.That(drawer, Is.Not.Null);
+        }
+
+        [Test]
         public void HybridCLRBuildConfigurationEditor_IncludesParentAndChildSerializedFields()
         {
             InspectorChildConfig configuration =

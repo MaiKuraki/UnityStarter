@@ -30,6 +30,20 @@ Addressables Provider 实现 `asset-content` Step。它通过 Unity Addressables
 
 `Baseline Asset` 与 `Baseline Path` 只能设置一个。附加目标不能使用 `PlayerData`、`RemoteContent`、`BuildMetadata` 或 `AddressablesArtifacts.json`。
 
+## Capability 隔离
+
+当前 Addressables Provider 没有 `BuildCapabilityGate`。Adapter 通过 `AddressableAssetSettings.BuildPlayerContent` 构建默认 Settings 中的全部内容，因此 YooAsset 的 Package Gate 和 Collector Capability Filter 不会作用于 Addressables。
+
+Addressables Label 是资源查询和加载元数据，不会阻止资源进入 Bundle 或 Catalog。给资源设置 `cheat` Label 后直接构建，资源仍可能进入 PlayerData 或 RemoteContent。
+
+使用 Addressables 时，Capability 隔离必须作为独立集成实现：
+
+- 整体内容开关：在 `AddressablesBuildConfiguration` 上增加 Capability Gate，跳过一个完整的 `asset-content` Invocation。
+- Group 级隔离：在 `BuildPlayerContent` 前按 Capability 禁用不满足条件的 Group，并通过现有 Settings Transaction 恢复配置。
+- 更细粒度过滤：实现地址版本对应的自定义 Build Script，必须在 Gather 和 Bundle 生成前排除资源。
+
+不要用标签代替构建前过滤。增加 Group 级或资源级隔离前，需要在目标 Addressables 版本上校验 API、Settings 修改范围和恢复测试。
+
 ## Clean 构建
 
 ```mermaid
@@ -112,3 +126,5 @@ Pending Recovery State 位于：
 | Remote Catalog 缺失 | 验证两个 Remote Catalog Path 和生成的 Catalog Hash |
 | Incremental Baseline 被拒绝 | 恢复精确的管线发布物和匹配元数据 |
 | Multiple Player Content Sessions | Player 依赖闭包中只保留一个 Addressables Invocation |
+| Cheat 资源仍进入 Bundle | Addressables 当前不支持 Capability Gate；Label 不能替代构建前过滤 |
+| 从 YooAsset 切换到 Addressables | YooAsset Capability 配置不会自动迁移，需要独立实现 Addressables Provider 过滤 |

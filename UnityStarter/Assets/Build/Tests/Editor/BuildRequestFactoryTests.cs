@@ -523,6 +523,9 @@ namespace Build.Pipeline.Tests.Editor
                 ParseCommandLine(extra.ToArray()));
 
             Assert.That(request.CheatEnabled, Is.EqualTo(expected));
+            Assert.That(
+                request.IsCapabilityEnabled(BuildCapabilityIds.Cheat),
+                Is.EqualTo(expected));
             Assert.That(request.CheatBuildMode, Is.EqualTo(mode));
             Assert.That(request.DebugBuild, Is.EqualTo(debugBuild));
         }

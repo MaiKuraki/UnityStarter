@@ -29,6 +29,7 @@ Package profile fields:
 | Field | Values |
 | --- | --- |
 | `Package Name` | Unique package identity |
+| `Capability Gate` | Optional `Always`, `Enabled`, or `Disabled` condition |
 | `Build Pipeline` | `Scriptable`, `RawFile`, `ArchiveFile` |
 | `Compression` | Provider-supported Scriptable compression |
 | `File Name Style` | Provider-supported bundle naming style |
@@ -40,6 +41,91 @@ Package profile fields:
 | `Version Collision Policy` | `FailIfVersionExists` or `ReplaceExactVersion` |
 
 Package and version tokens are 1-128 portable ASCII characters. They start and end with an alphanumeric character and reject reserved Windows names.
+
+## Capability-based isolation
+
+`Capability Gate` defaults to `Always`, so existing configurations keep their current behavior. To isolate content for the active `BuildData`, set the package profile to `Enabled` or `Disabled` and enter a Capability ID supplied by the `BuildRequest`. Cheat package example:
+
+```text
+Capability Gate: Enabled
+Capability ID: cheat
+```
+
+The condition is applied in two places:
+
+1. The adapter skips the complete YooAsset package while creating the build plan.
+2. A collector using the `Build Capability Gate` filter rule excludes assets before BuildMap and manifest generation.
+
+Collector `UserData`:
+
+```text
+capability=cheat;when=enabled
+```
+
+`when` accepts `enabled`, `disabled`, or `always`. Each key may appear once, and the Capability ID must satisfy the Build Identifier policy. Collector `AssetTags` only apply after collection and cannot replace the filter rule.
+
+`ClearAndCopyAll` runs after a package has been built. It never sees assets excluded from the BuildMap and cannot remove manifest references, so capability filtering must happen in the collector.
+
+HybridCLR assembly output groups use the same capability gate. In NEGame, both `live-content.cheat` and `PKG_NEGame.Cheat` require `cheat Enabled`; disabling that capability skips the Cheat DLL and both package and collector output.
+
+### Capability gate semantics
+
+`Enabled` and `Disabled` are conditions. They do not enable or disable a package directly.
+
+| `Mode` | Capability present in `BuildRequest` | Capability absent |
+| --- | --- | --- |
+| `Always` | Included | Included |
+| `Enabled` | Included | Skipped |
+| `Disabled` | Skipped | Included |
+
+`Always` ignores the Capability ID and hides it in the Inspector. `Enabled` and `Disabled` require a valid ID. `Disabled` is useful for content that should exist only when a capability is absent.
+
+Package `enabled` and capability gating are separate:
+
+- `enabled=false` always disables the package.
+- `cheat Disabled` includes the package only when `cheat` is absent.
+- If every package is gated out, the `asset-content` step fails instead of treating an empty content build as success.
+
+### Capability IDs
+
+The current code defines one capability:
+
+```csharp
+BuildCapabilityIds.Cheat = "cheat"
+```
+
+`BuildRequest` includes `cheat` according to `BuildData.CheatBuildMode` and command-line overrides. An arbitrary Inspector string does not create a new capability.
+
+Capability IDs follow the Build Identifier rules:
+
+- 1-64 characters.
+- Lowercase ASCII letters, digits, `.`, `_`, or `-`.
+- The first character must be a letter or digit.
+
+Project configuration should use `cheat` consistently:
+
+```text
+PKG_NEGame.Cheat      -> cheat Enabled
+live-content.cheat   -> cheat Enabled
+Cheat Collector      -> capability=cheat;when=enabled
+```
+
+Validation currently checks the ID format, not whether the ID exists in a capability registry. `cheatx Enabled` resolves as unsatisfied and skips content; when another package remains active, the build may still succeed. `cheatx Disabled` is always satisfied because that capability never exists. Inspect build logs and gate configuration before publishing.
+
+### Package names
+
+`Package Name` is a stable name from YooAsset Bundle Collector Settings, not a Unity object reference. The Inspector reads the unique `BundleCollectorSetting` package catalog and caches it for about one second.
+
+| YooAsset change | Result |
+| --- | --- |
+| Add, remove, or rename a package | The dropdown refreshes |
+| Change groups, collectors, filter rules, or assets | Referenced packages use the latest settings on the next build |
+| Add a package | No Build Profile is added automatically |
+| Remove or rename a package | Existing profile strings are not migrated |
+
+After adding a package, create a profile in `BuildStep_YooAsset` and select the name. Removing a referenced package fails preflight for active profiles. Profiles disabled by `enabled=false` or skipped by their capability gate do not require the package to exist.
+
+Deleting and recreating a package with the same name is treated as a configuration change to the same logical package. The pipeline does not store a YooAsset object identity or package-definition fingerprint, so the new groups and collectors are used without an identity warning. Reusing an existing package version is guarded by `FailIfVersionExists`; publish a new version, or use `ReplaceExactVersion` only when the replacement is intentional.
 
 ## Build flow
 
@@ -108,6 +194,11 @@ Do not delete journals, backups, staged package folders, or `.yoo-pub.json` owne
 | Bundled Files missing | Verify the package profile and bundled-copy mode |
 | Cryptography unavailable | Restore the provider adapter and matching runtime decryptor |
 | Recovery blocked | Restore the package version that created the journal |
+| Cheat bundle still exists | Set the Cheat collector filter to `Build Capability Gate` and verify `UserData` |
+| Capability gate never skips | Verify that the active BuildData supplies the expected capability |
+| Capability ID typo | Use a code-defined ID; the current provider only supplies `cheat` |
+| Package Name shows Missing | Restore the package in Bundle Collector or select a valid name |
+| Same-name package reuses a version | Publish a new package version; Release rejects replacement by default |
 
 ## Source
 
@@ -115,5 +206,6 @@ Do not delete journals, backups, staged package folders, or `.yoo-pub.json` owne
 - `YooAsset3BuildAdapter.cs`
 - `YooAsset3BuildPlan.cs`
 - `YooAsset3PublicationTransaction.cs`
+- `YooAsset3CapabilityFilter.cs`
 - `Publication/`
 - `Tests/`
