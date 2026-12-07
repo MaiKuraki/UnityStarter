@@ -2,47 +2,87 @@
 
 [English](README.md)
 
-Obfuz Player Integration 是 Player Build Extension。Marker 选择持久化的 Obfuz BuildPipeline 集成；Adapter 在 Unity 进入 `BuildPipeline.BuildPlayer` 前验证 Package、`buildPipelineSettings.enable` 与 Generated Encryption VM。
+`ObfuzPlayerBuildExtensionConfiguration` 为 Player Build 选择一份
+`ObfuzBuildPolicy`。Preflight 根据 Policy 和当前 HotUpdate Provider 生成运行期
+Build Plan，并在构建结束后恢复 Obfuz Settings 和 Key 文件。
 
-该集成不混淆 Hot Update DLL。HybridCLR + Obfuz 负责独立的 Hot Update Workflow。
+HotUpdate DLL 由独立的 HybridCLR 或 HybridCLR + Obfuz Step 处理。Policy 中的
+`HotUpdate Policy` 用来校验实际选择的 Provider。
 
-## 依赖
+## 职责边界
 
-- 受支持的 `com.code-philosophy.obfuz` Package
-- 已保存的 `ProjectSettings/Obfuz.asset`
-- 选择 Marker 时 `buildPipelineSettings.enable = true`
-- 已编译的 `Obfuz.EncryptionVM.GeneratedEncryptionVirtualMachine`
-- Generated VM Source 的 `SecretKey` 与 `OpCodeCount` Header 与当前 Obfuz Settings 一致
+| 配置 | 负责内容 |
+| --- | --- |
+| `ObfuzPlayerBuildExtensionConfiguration` | 引用一份 `ObfuzBuildPolicy` |
+| `ObfuzBuildPolicy` | Player/HotUpdate 范围、Pass Preset、Release 资格、Provisioning |
+| `ObfuzProvisioningProfile` | 环境变量名和激活条件 |
+| `ProjectSettings/Obfuz.asset` | Rule、Assembly、Secret 输出路径、Encryption VM 设置 |
 
-Build 模块不安装 Obfuz、不选择规则，也不会在 Player Build 中重新生成 Encryption VM Source。
-分配 `ObfuzProvisioningProfile` 后，Build 会在首个 Invocation 前应用 Run-scoped Secret Seed，并重新生成 Runtime Key `.bytes` 文件。
+Build 不负责生成 Encryption VM，也不安装 Obfuz Package。
 
-## Authoring
+## 前置条件
 
-1. 打开 `player` Invocation。
+- 已安装并在 `Packages/manifest.json` 中锁定 Obfuz Package。
+- 已保存 `ProjectSettings/Obfuz.asset`。
+- Player 或 HotUpdate 启用 Obfuz 时，已编译
+  `Obfuz.EncryptionVM.GeneratedEncryptionVirtualMachine`。
+- VM Source 的 `SecretKey`、`OpCodeCount` Header 与当前 Obfuz Settings 一致。
+- 项目已创建自己的 `ObfuzBuildPolicy`。
+
+## 配置 Player 构建
+
+1. 打开 Player Invocation。
 2. 创建或选择 `PlayerBuildExtensionSelection`。
 3. 添加 **Obfuz** Marker。
-4. 将 Selection 分配给 `player` Invocation。
-5. 需要自动 Development 或 CI Key Provisioning 时，为 Marker 分配 `ObfuzProvisioningProfile`。
-6. 保存 BuildData、Selection、Marker、Profile 与 `ProjectSettings/Obfuz.asset`。
+4. 将 Selection 分配给 Player Invocation。
+5. 为 Marker 分配 `ObfuzBuildPolicy`。
+6. 需要环境变量 Provisioning 时，在 Policy 中引用
+   `ObfuzProvisioningProfile`。
+7. 保存 BuildData、Selection、Marker、Policy 和 Obfuz Settings。
 
 ```mermaid
 flowchart LR
     A["Player Invocation"] --> B["PlayerBuildExtensionSelection"]
     B --> C["Obfuz Marker"]
-    C --> D["验证 Package、Setting、VM"]
-    D --> E["BuildPlayer"]
+    C --> D["ObfuzBuildPolicy"]
+    D --> E["Effective Build Plan"]
+    E --> F["BuildPlayer"]
 ```
 
-Marker 只包含可选的 Provisioning Profile 引用。Obfuz Rule 与 Option 保留在 Vendor Settings。
+Marker 必须引用 Policy。HybridCLR + Obfuz HotUpdate 也必须存在这份 Policy；
+否则 Preflight 会阻止构建。
 
-## Secret Provisioning Profile
+## Build Policy
 
-在采用 Obfuz 的项目中通过
-`Create > CycloneGames > Build > Obfuz > Provisioning Profile` 创建 Profile。
-Build Integration 不默认提供 Profile Asset，因为使用其他加密方案的项目不需要它。
+通过 `Create > CycloneGames > Build > Obfuz > Build Policy` 创建 Policy。
 
-`ObfuzProvisioningProfile` 只保存环境变量名，不保存 Secret 值：
+| 字段 | 作用 |
+| --- | --- |
+| `Policy ID` | 日志和 Build Evidence 中的标识 |
+| `Player Obfuscation` | 是否混淆 Player 程序集 |
+| `HotUpdate Policy` | `Inherit`、`Required` 或 `Forbidden` |
+| `Pass Preset` | `VendorSettings`、`SymbolOnly`、`Standard` 或 `Disabled` |
+| `Provisioning Profile` | 可选的 Key Provisioning Profile |
+| `Eligible For Release` | 是否允许 Release Build 使用该 Policy |
+| `Allow Release Without Obfuscation` | 是否允许 Release 关闭 Player 或 HotUpdate Obfuz |
+
+Pass Preset 在构建进程内覆盖 Obfuz Pass、加密等级、Call Proxy 和 Control Flow
+阈值。`VendorSettings` 使用 `ProjectSettings/Obfuz.asset` 中的原始 Pass 配置。
+
+推荐策略：
+
+| Policy | Player | HotUpdate | Preset | Provisioning | Release |
+| --- | --- | --- | --- | --- | --- |
+| Development | 关闭 | `Forbidden` | `Disabled` | 无 | 不允许 |
+| Profiling | 开启 | `Inherit` | `SymbolOnly` | 无 | 不允许 |
+| Release | 开启 | `Required` | `Standard` | Release Profile | 允许 |
+
+## Provisioning Profile
+
+通过 `Create > CycloneGames > Build > Obfuz > Provisioning Profile` 创建
+Profile，然后将它引用到 `ObfuzBuildPolicy.Provisioning Profile`。
+
+Profile 只保存环境变量名：
 
 | 字段 | 默认值 |
 | --- | --- |
@@ -53,62 +93,108 @@ Build Integration 不默认提供 Profile Asset，因为使用其他加密方案
 | `Dynamic Secret Environment Variable` | `OBFUZ_DYNAMIC_SECRET_SEED` |
 | `Require Dynamic Secret` | 关闭 |
 
-Development 与 Local Release Preview 在激活值缺失时可使用 `ProjectSettings/Obfuz.asset` 中持久化的 Seed。
-Release Build 必须提供匹配的激活值以及全部必需 Secret 环境变量，否则预检失败。
+激活值匹配且计划需要 Obfuz 时，Provisioner 会：
 
-Provisioner 在内存中应用 Seed，调用 Obfuz 的 `GenerateSecretKeyFile`，同步导入生成的 `.bytes`，并在全部 Build Step 完成后恢复原始内存设置与文件字节。
-因此最终 Clean-source 检查看到的仍是版本控制中的原始文件。
-Key 输出目录、`.bytes` 文件及相邻 `.meta` 必须预先纳入版本控制。缺少任一侧时预检直接失败，避免 AssetDatabase 自动修复改动 Workspace。
+1. 在内存中替换 Obfuz Secret Seed。
+2. 调用 `GenerateSecretKeyFile`。
+3. 同步导入生成的 `.bytes` 文件。
+4. 执行完整 Build。
+5. 恢复 Obfuz 内存设置和原始 Key 文件字节。
 
-Provisioner 不会把 Secret 值写入 `ObfuzProvisioningProfile`、`ProjectSettings/Obfuz.asset`、日志或 Build Evidence。
-Evidence 只记录 Hash。
+Key 输出目录、`.bytes` 文件和相邻 `.meta` 必须已在版本控制中。缺少文件时会
+直接阻止构建，避免 AssetDatabase 自动修复工作区。
 
-Build 日志使用 `[Obfuz] Provisioned profile ... StaticKeyFingerprint=<16-hex>` 输出运行时 Key 的
-SHA-256 前 8 字节。Player 的 `ObfuzRuntimeBootstrap` 使用同一算法输出 Static/Dynamic Scope 指纹，
-用于核对实际打包的 Key 是否与 Build Provisioning 一致。日志不包含 Seed 或 Key 原文。
+## Seed 生成
 
-## Encryption VM Contract
+Static 和 Dynamic 必须使用不同的随机 Seed。Windows PowerShell 5.1 可生成
+32 字节密码学随机数：
 
-Encryption VM Source 是编译期产物，不会在一次 Build 过程中重新生成，因为新的 C# 代码需要 Domain Reload 后才能被 Obfuz4HybridCLR 或 Player Build 使用。
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+try {
+    $rng.GetBytes($bytes)
+    ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+}
+finally {
+    $rng.Dispose()
+}
+```
 
-Build Integration 会验证已提交的 `GeneratedEncryptionVirtualMachine.cs` Header 与 `Code Generation Secret Key` 和 `Encryption Op Code Count` 一致。
-VM Contract 变化时，执行一次 `Obfuz > GenerateEncryptionVM`，等待 Unity 编译，提交生成源码，并同时重建 Player 与 Hot Update 产物。
+将输出的 64 个十六进制字符直接写入密码参数，不要再次哈希。保存规则：
 
-## 生命周期
+- TeamCity 使用 Password 参数或安全 Token。
+- Jenkins 使用 Credentials Binding。
+- 本地构建从 Secret Store 或密码管理器读取，并写入启动 Unity 的父进程环境。
+- Seed 不写入 Profile、Obfuz Settings、源码、命令行、日志或文档。
 
-Obfuz Extension 在 Player Build 前再次验证 Contract。Extension Session 按 Selection 顺序开始，并按相反顺序释放。
+## 本地与 CI
 
-Environment Guard 执行以下一致性检查：
-
-| Obfuz BuildPipeline 已启用 | 已选择 Obfuz Marker | 结果 |
+| 入口 | Secret 来源 | 工作区要求 |
 | --- | --- | --- |
-| 否 | 否 | 允许 |
-| 是 | 是 | 验证通过后允许 |
-| 是 | 否 | 阻止 |
-| 否 | 是 | 阻止 |
+| Editor Development | 持久化开发 Seed | 遵循所选 BuildData |
+| Local Release Preview | 持久化开发 Seed | 不要求 Verified Clean |
+| Formal Release | Profile 激活值和必需 Secret | Verified Clean |
+| Batch Mode | 与所选 Build Purpose 相同 | Verified Clean |
 
-Build 不会保存或切换持久化的 Obfuz Setting。Provisioning Profile 只修改当前 Build Process 中的内存值。
+CI 的通用流程：
 
-## CI
+1. 恢复 Unity、Packages、VM Source、Key 目录及其 `.meta`。
+2. 为 Release Policy 配置受保护环境变量。
+3. 使用一次性工作区启动 Unity Batch Build。
+4. 检查 Effective Plan 日志和 Key 指纹。
 
-1. 恢复精确 Unity Editor 与 Obfuz Package。
-2. 恢复持久化的 Development Obfuz Settings、已提交 VM Source，以及包含 `.meta` 的 Key 输出目录。
-3. 配置受保护环境变量：
-   - `OBFUZ_KEY_PROFILE=release`
-   - `OBFUZ_STATIC_SECRET_SEED`
-   - 需要动态密钥时配置 `OBFUZ_DYNAMIC_SECRET_SEED`
-4. 为 Obfuz Marker 分配版本控制中的 `ObfuzProvisioningProfile`。
-5. 调用一次规范 Batch Mode Build；Key Provisioning 会在首个 Step 前自动执行。
-6. CI Workspace 必须是一次性环境，因为生成的 Runtime Key 文件会临时包含 Release 值。
+TeamCity：
+
+| 参数 | 值 |
+| --- | --- |
+| `env.OBFUZ_KEY_PROFILE` | `release` |
+| `env.OBFUZ_STATIC_SECRET_SEED` | Password 参数或安全 Token |
+
+Jenkins：
+
+```groovy
+withCredentials([
+    string(
+        credentialsId: "obfuz-static-secret-seed",
+        variable: "OBFUZ_STATIC_SECRET_SEED"
+    )
+]) {
+    // 在这里启动 Unity Build。
+}
+```
+
+动态 Scope 启用后，再添加
+`OBFUZ_DYNAMIC_SECRET_SEED`，并在 Profile 中开启 `Require Dynamic Secret`。
+不要通过 Unity 命令行参数传递 Seed。
+
+## 生命周期与日志
+
+Provisioner 在第一个 Invocation 前应用 Policy。Player Environment Guard 随后
+校验 Effective Enable。全部 Step 完成后恢复 Obfuz Settings 和 Key 文件。
+
+构建日志应包含：
+
+```text
+[Obfuz] Effective plan '<policy>'. PlayerObfuscation=<bool>,
+HotUpdateObfuscation=<bool>, PassPreset=<preset>,
+EligibleForRelease=<bool>, Provisioning=<environment|persisted|manual>.
+StaticKeyFingerprint=<16-hex|none>, DynamicKeyFingerprint=<16-hex|none>.
+```
+
+指纹是运行时 Key 的 SHA-256 前 8 字节。Player Bootstrap 使用相同算法输出
+指纹，即可核对 Build 与运行时 Key，不需要输出 Seed。
 
 ## 故障排查
 
 | 现象 | 处理 |
 | --- | --- |
-| 未提供 Obfuz | 安装兼容 Package 并等待编译 |
-| 已选 Marker 但 Pipeline 禁用 | 启用并保存 Obfuz BuildPipeline Setting |
-| Pipeline 已启用但缺少 Marker | 添加 Obfuz Marker 或禁用 Setting |
-| Encryption VM 不可用 | 执行 Vendor Provisioning 并编译生成代码 |
-| Release Build 拒绝使用持久化密钥 | 设置 `OBFUZ_KEY_PROFILE=release` 与所需 Secret 环境变量 |
-| VM Source 与 Settings 不匹配 | 执行 `Obfuz/GenerateEncryptionVM`，等待编译并提交生成源码 |
-| Build 成功但 Runtime 失败 | 检查 Vendor Report、Stripping/AOT 行为和目标 Runtime Log |
+| Preflight 提示缺少 `ObfuzBuildPolicy` | 给 Obfuz Marker 分配 Policy |
+| HotUpdate 使用 Obfuz 但 Build 被阻止 | 在 Player Selection 中添加 Obfuz Marker 和 Policy |
+| Policy 与 HotUpdate Provider 不一致 | 检查 `HotUpdate Policy` 与 HotUpdate Step |
+| Release Policy 被拒绝 | 检查 `Eligible For Release` 和完整混淆范围 |
+| Encryption VM 不可用 | 执行 `Obfuz > GenerateEncryptionVM` 并等待编译 |
+| VM Source 与 Settings 不一致 | 重新生成 VM，再构建 Player 和全部 HotUpdate |
+| Release 缺少 Seed | 配置 `OBFUZ_KEY_PROFILE` 和所需 Secret 环境变量 |
+| Provisioner 后仍提示 Enable 不一致 | 检查首个 Step 前是否执行了 Obfuz Provisioner |
+| Player 指纹与 Build 不同 | 检查是否使用了同一次构建的 Player 和 HotUpdate |

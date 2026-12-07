@@ -33,6 +33,12 @@ namespace Build.Pipeline.Tests.Editor
             typeof(HybridCLRObfuzBuildConfiguration),
             typeof(HybridCLRBuildConfigurationEditor))]
         [TestCase(
+            typeof(ObfuzBuildPolicy),
+            typeof(ObfuzBuildPolicyInspector))]
+        [TestCase(
+            typeof(ObfuzPlayerBuildExtensionConfiguration),
+            typeof(ObfuzPlayerBuildExtensionConfigurationEditor))]
+        [TestCase(
             typeof(CountingContentBuildConfiguration),
             typeof(AssetContentBuildConfigurationEditor))]
         [TestCase(
@@ -130,6 +136,29 @@ namespace Build.Pipeline.Tests.Editor
                     Assert.That(names, Does.Not.Contain("assemblyOutputGroups"));
                     Assert.That(names, Does.Not.Contain("autoProvisionToolchain"));
                     Assert.That(names, Does.Not.Contain("m_Script"));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(configuration);
+            }
+        }
+
+        [Test]
+        public void ObfuzPlayerConfiguration_SerializesOnlyBuildPolicy()
+        {
+            ObfuzPlayerBuildExtensionConfiguration configuration =
+                ScriptableObject.CreateInstance<ObfuzPlayerBuildExtensionConfiguration>();
+            try
+            {
+                using (var serializedObject = new SerializedObject(configuration))
+                {
+                    string[] names = BuildInspectorSerializedFields
+                        .Collect(serializedObject)
+                        .Select(property => property.name)
+                        .ToArray();
+
+                    Assert.That(names, Is.EquivalentTo(new[] { "buildPolicy" }));
                 }
             }
             finally

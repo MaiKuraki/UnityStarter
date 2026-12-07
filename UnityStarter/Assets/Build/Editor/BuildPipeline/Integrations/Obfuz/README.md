@@ -2,48 +2,90 @@
 
 [简体中文](README.SCH.md)
 
-The Obfuz Player integration is a Player build extension. Its marker selects the persisted Obfuz BuildPipeline integration. The adapter validates package availability, `buildPipelineSettings.enable`, and the generated Encryption VM before Unity enters `BuildPipeline.BuildPlayer`.
+`ObfuzPlayerBuildExtensionConfiguration` selects an `ObfuzBuildPolicy` for a
+Player build. Preflight combines the policy with the selected HotUpdate
+provider, applies a run-scoped build plan, and restores Obfuz settings and key
+files after the build.
 
-This integration does not obfuscate hot-update DLLs. HybridCLR + Obfuz handles that separate workflow.
+The HotUpdate step handles HybridCLR or HybridCLR + Obfuz DLLs. The policy's
+`HotUpdate Policy` validates which provider the build actually selected.
+
+## Ownership
+
+| Configuration | Responsibility |
+| --- | --- |
+| `ObfuzPlayerBuildExtensionConfiguration` | References one `ObfuzBuildPolicy` |
+| `ObfuzBuildPolicy` | Player/HotUpdate scope, pass preset, release rules, provisioning |
+| `ObfuzProvisioningProfile` | Environment variable names and activation rules |
+| `ProjectSettings/Obfuz.asset` | Rules, assemblies, key paths, Encryption VM settings |
+
+The Build module does not install Obfuz or generate the Encryption VM.
 
 ## Requirements
 
-- supported `com.code-philosophy.obfuz` package
-- saved `ProjectSettings/Obfuz.asset`
-- `buildPipelineSettings.enable = true` when the marker is selected
-- compiled `Obfuz.EncryptionVM.GeneratedEncryptionVirtualMachine`
-- generated VM source whose `SecretKey` and `OpCodeCount` headers match the current Obfuz settings
-
-The Build module does not install Obfuz, choose rules, or regenerate the Encryption VM source during a Player build.
-When an `ObfuzProvisioningProfile` is assigned, the Build module applies run-scoped secret seeds and regenerates the
-runtime key `.bytes` files before the first invocation.
+- Obfuz is installed and pinned in `Packages/manifest.json`.
+- `ProjectSettings/Obfuz.asset` is saved.
+- `Obfuz.EncryptionVM.GeneratedEncryptionVirtualMachine` is compiled when
+  Player or HotUpdate Obfuz is enabled.
+- The VM source `SecretKey` and `OpCodeCount` headers match Obfuz settings.
+- The project has its own `ObfuzBuildPolicy`.
 
 ## Authoring
 
-1. Open the `player` invocation.
-2. Create or select `PlayerBuildExtensionSelection`.
+1. Open the Player invocation.
+2. Create or select a `PlayerBuildExtensionSelection`.
 3. Add the **Obfuz** marker.
-4. Assign the selection to the `player` invocation.
-5. Assign an `ObfuzProvisioningProfile` to the marker when automatic development or CI key provisioning is required.
-6. Save BuildData, the selection, the marker, the profile, and `ProjectSettings/Obfuz.asset`.
+4. Assign the selection to the Player invocation.
+5. Assign an `ObfuzBuildPolicy` to the marker.
+6. Reference an `ObfuzProvisioningProfile` from the policy when environment
+   provisioning is required.
+7. Save the BuildData, selection, marker, policy, and Obfuz settings.
 
 ```mermaid
 flowchart LR
-    A["Player invocation"] --> B["PlayerBuildExtensionSelection"]
-    B --> C["Obfuz marker"]
-    C --> D["Validate package, setting, VM"]
-    D --> E["BuildPlayer"]
+    A["Player Invocation"] --> B["PlayerBuildExtensionSelection"]
+    B --> C["Obfuz Marker"]
+    C --> D["ObfuzBuildPolicy"]
+    D --> E["Effective Build Plan"]
+    E --> F["BuildPlayer"]
 ```
 
-The marker contains only the optional provisioning profile reference. Obfuz rules and options remain in vendor settings.
+The marker must reference a policy. A HybridCLR + Obfuz HotUpdate step also
+requires that policy, so preflight blocks Obfuz without one.
 
-## Secret provisioning profile
+## Build policy
 
-Create the profile in the consuming project with
-`Create > CycloneGames > Build > Obfuz > Provisioning Profile`. The Build integration does not ship a default profile
-asset because non-Obfuz projects do not need one.
+Create a policy with `Create > CycloneGames > Build > Obfuz > Build Policy`.
 
-`ObfuzProvisioningProfile` stores environment variable names, never secret values:
+| Field | Purpose |
+| --- | --- |
+| `Policy ID` | Identity in logs and build evidence |
+| `Player Obfuscation` | Enables Obfuz for Player assemblies |
+| `HotUpdate Policy` | `Inherit`, `Required`, or `Forbidden` |
+| `Pass Preset` | `VendorSettings`, `SymbolOnly`, `Standard`, or `Disabled` |
+| `Provisioning Profile` | Optional environment-backed key provisioning |
+| `Eligible For Release` | Allows a Release build to use the policy |
+| `Allow Release Without Obfuscation` | Allows Release with Player or HotUpdate Obfuz disabled |
+
+The pass preset overrides Obfuz passes, encryption levels, call proxy mode, and
+control-flow thresholds for the build process. `VendorSettings` uses the pass
+configuration saved in `ProjectSettings/Obfuz.asset`.
+
+Recommended policies:
+
+| Policy | Player | HotUpdate | Preset | Provisioning | Release |
+| --- | --- | --- | --- | --- | --- |
+| Development | Off | `Forbidden` | `Disabled` | None | Not allowed |
+| Profiling | On | `Inherit` | `SymbolOnly` | None | Not allowed |
+| Release | On | `Required` | `Standard` | Release profile | Allowed |
+
+## Provisioning profile
+
+Create a profile with
+`Create > CycloneGames > Build > Obfuz > Provisioning Profile`, then reference
+it from `ObfuzBuildPolicy.Provisioning Profile`.
+
+The profile stores environment variable names:
 
 | Field | Default |
 | --- | --- |
@@ -54,68 +96,112 @@ asset because non-Obfuz projects do not need one.
 | `Dynamic Secret Environment Variable` | `OBFUZ_DYNAMIC_SECRET_SEED` |
 | `Require Dynamic Secret` | Off |
 
-Development and Local Release Preview may use the persisted `ProjectSettings/Obfuz.asset` seeds when the activation
-value is absent. Release builds fail closed unless the activation variable matches and all required secret variables
-are present.
+When activation matches and the plan needs Obfuz, the provisioner:
 
-The provisioner applies the selected seeds in memory, runs Obfuz's `GenerateSecretKeyFile` operation, imports the
-generated `.bytes` files synchronously, and restores the original in-memory settings and file bytes after all build
-steps. The terminal clean-source check therefore sees the original source-controlled files.
-The key output directories, `.bytes` files, and adjacent `.meta` files must already be source-controlled. A mismatched
-file/meta pair blocks preflight instead of letting AssetDatabase repair mutate the workspace.
+1. Replaces Obfuz secret seeds in memory.
+2. Calls `GenerateSecretKeyFile`.
+3. Imports the generated `.bytes` files.
+4. Runs the complete build.
+5. Restores Obfuz memory settings and the original key file bytes.
 
-The provisioner does not write secret values into `ObfuzProvisioningProfile`, `ProjectSettings/Obfuz.asset`, logs,
-or build evidence. Evidence uses hashes only.
+Key output directories, `.bytes` files, and adjacent `.meta` files must be
+source-controlled. Missing files block the build instead of allowing
+AssetDatabase repairs to modify the workspace.
 
-The Build log emits `[Obfuz] Provisioned profile ... StaticKeyFingerprint=<16-hex>`, using the first eight bytes of
-the runtime key's SHA-256 hash. `ObfuzRuntimeBootstrap` emits the same fingerprint for installed Static and Dynamic
-scopes so Player logs can be matched to the provisioning run without exposing seeds or key bytes.
+## Generate seeds
 
-## Encryption VM contract
+Use different random seeds for Static and Dynamic scopes. This Windows
+PowerShell 5.1 command generates 32 cryptographically random bytes:
 
-The Encryption VM source is a compile-time artifact. It is not regenerated inside a build because the new C# would
-require a domain reload before Obfuz4HybridCLR or Player builds could use it.
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+try {
+    $rng.GetBytes($bytes)
+    ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+}
+finally {
+    $rng.Dispose()
+}
+```
 
-The Build integration verifies that the committed `GeneratedEncryptionVirtualMachine.cs` header matches
-`Code Generation Secret Key` and `Encryption Op Code Count`. When the VM contract changes, run
-`Obfuz > GenerateEncryptionVM` once, wait for Unity compilation, commit the generated source, and rebuild both Player
-and hot-update outputs.
+Store the 64 hexadecimal characters directly in a password parameter. Do not
+hash them again.
 
-## Lifecycle
+- TeamCity: Password parameter or secure token.
+- Jenkins: Credentials Binding.
+- Local builds: read from a secret store or password manager, then set the
+  variable in the parent process that launches Unity.
+- Never write seeds into the profile, Obfuz settings, source, command line,
+  logs, or documentation.
 
-The Obfuz extension revalidates its contract immediately before the Player build. Extension sessions begin in selection order and are disposed in reverse order.
+## Local and CI builds
 
-The environment guard enforces:
-
-| Obfuz BuildPipeline enabled | Obfuz marker selected | Result |
+| Route | Secret source | Workspace |
 | --- | --- | --- |
-| No | No | Allowed |
-| Yes | Yes | Allowed after validation |
-| Yes | No | Blocked |
-| No | Yes | Blocked |
+| Editor Development | Persisted development seed | Follows BuildData |
+| Local Release Preview | Persisted development seed | Verified clean not required |
+| Formal Release | Activated profile and required secrets | Verified clean required |
+| Batch Mode | Same as the selected build purpose | Verified clean required |
 
-Build never saves or toggles the persisted Obfuz setting. A provisioning profile changes in-memory values only.
+CI should:
 
-## CI
+1. Restore Unity, packages, VM source, key directories, and `.meta` files.
+2. Configure protected environment variables for the Release policy.
+3. Start a Unity batch build in an ephemeral workspace.
+4. Check the effective plan and key fingerprints in the log.
 
-1. Restore the exact Unity Editor and Obfuz package.
-2. Restore the persisted development Obfuz settings, committed VM source, and key output directories including `.meta` files.
-3. Configure protected environment variables:
-   - `OBFUZ_KEY_PROFILE=release`
-   - `OBFUZ_STATIC_SECRET_SEED`
-   - `OBFUZ_DYNAMIC_SECRET_SEED` when dynamic secrets are required
-4. Assign the version-controlled `ObfuzProvisioningProfile` to the Obfuz marker.
-5. Invoke the canonical batch-mode build once; key provisioning runs automatically before the first step.
-6. Keep the CI workspace ephemeral because generated runtime key files temporarily contain release values.
+TeamCity:
+
+| Parameter | Value |
+| --- | --- |
+| `env.OBFUZ_KEY_PROFILE` | `release` |
+| `env.OBFUZ_STATIC_SECRET_SEED` | Password parameter or secure token |
+
+Jenkins:
+
+```groovy
+withCredentials([
+    string(
+        credentialsId: "obfuz-static-secret-seed",
+        variable: "OBFUZ_STATIC_SECRET_SEED"
+    )
+]) {
+    // Start the Unity build here.
+}
+```
+
+When dynamic scope is enabled, add `OBFUZ_DYNAMIC_SECRET_SEED` and enable
+`Require Dynamic Secret`. Do not pass seeds as Unity command-line arguments.
+
+## Lifecycle and logs
+
+The provisioner applies the policy before the first invocation. The Player
+environment guard verifies the effective enable value. Obfuz settings and key
+files are restored after all steps finish.
+
+The build log should contain:
+
+```text
+[Obfuz] Effective plan '<policy>'. PlayerObfuscation=<bool>,
+HotUpdateObfuscation=<bool>, PassPreset=<preset>,
+EligibleForRelease=<bool>, Provisioning=<environment|persisted|manual>.
+StaticKeyFingerprint=<16-hex|none>, DynamicKeyFingerprint=<16-hex|none>.
+```
+
+Fingerprints are the first eight bytes of the runtime key SHA-256. The Player
+bootstrap can emit the same value without exposing seeds.
 
 ## Troubleshooting
 
 | Symptom | Action |
 | --- | --- |
-| Obfuz not offered | Install a compatible package and wait for compilation |
-| Marker selected, pipeline disabled | Enable and save the Obfuz BuildPipeline setting |
-| Pipeline enabled, marker absent | Add the Obfuz marker or disable the setting |
-| Encryption VM unavailable | Run vendor provisioning and compile the generated source |
-| Release build rejects persisted secrets | Set `OBFUZ_KEY_PROFILE=release` and the required secret variables |
-| VM source does not match settings | Run `Obfuz/GenerateEncryptionVM`, wait for compilation, and commit the generated source |
-| Build succeeds but runtime fails | Inspect vendor reports, stripping/AOT behavior, and target runtime logs |
+| Preflight reports a missing `ObfuzBuildPolicy` | Assign a policy to the Obfuz marker |
+| Obfuz HotUpdate is blocked | Add an Obfuz marker and policy to the Player selection |
+| Policy and HotUpdate provider disagree | Check `HotUpdate Policy` and the HotUpdate step |
+| Release policy is rejected | Check `Eligible For Release` and the full Obfuz scope |
+| Encryption VM is unavailable | Run `Obfuz > GenerateEncryptionVM` and wait for compilation |
+| VM source does not match settings | Regenerate the VM, then rebuild Player and HotUpdate |
+| Release secrets are missing | Set `OBFUZ_KEY_PROFILE` and the required secret variables |
+| Enable still differs after provisioning | Verify that the Obfuz provisioner ran before the first step |
+| Player fingerprint differs from the build | Verify that Player and HotUpdate came from the same build |
