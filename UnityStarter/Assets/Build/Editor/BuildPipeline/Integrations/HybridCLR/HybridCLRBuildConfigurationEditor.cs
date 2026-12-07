@@ -498,6 +498,7 @@ namespace Build.Pipeline.Editor
         {
             HybridCLRAssemblyOutputGroup.EnabledPropertyName,
             HybridCLRAssemblyOutputGroup.DeploymentGroupIdPropertyName,
+            HybridCLRAssemblyOutputGroup.CapabilityGatePropertyName,
             HybridCLRAssemblyOutputGroup.AssemblyDefinitionsPropertyName,
             HybridCLRAssemblyOutputGroup.DllOutputDirectoryPropertyName
         };
@@ -598,6 +599,13 @@ namespace Build.Pipeline.Editor
                 return new GUIContent(
                     "Deployment Group ID",
                     "Stable lowercase identity used by logs, baselines, and output roles.");
+            }
+
+            if (fieldName == HybridCLRAssemblyOutputGroup.CapabilityGatePropertyName)
+            {
+                return new GUIContent(
+                    "Capability Gate",
+                    "Optional capability condition evaluated from the active BuildData before this output group is generated.");
             }
 
             if (fieldName == HybridCLRAssemblyOutputGroup.AssemblyDefinitionsPropertyName)
