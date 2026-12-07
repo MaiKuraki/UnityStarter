@@ -1,6 +1,6 @@
 # CycloneGames.DeterministicMath
 
-[English](README.md) | [简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.DeterministicMath is a pure C# deterministic math foundation for simulations that must reproduce the same raw numeric state from the same ordered inputs. It provides signed Q32.32 fixed-point arithmetic, vectors, trigonometry, rotations, matrices, 2D and 3D geometry queries, and a caller-owned deterministic random stream.
 

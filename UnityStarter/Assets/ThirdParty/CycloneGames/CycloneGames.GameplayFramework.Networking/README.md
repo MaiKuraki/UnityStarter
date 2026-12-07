@@ -1,5 +1,7 @@
 # CycloneGames.GameplayFramework.Networking
 
+English | [简体中文](README.SCH.md)
+
 `CycloneGames.GameplayFramework.Networking` connects the engine-independent networking primitives in `CycloneGames.Networking` to the Unity-facing GameplayFramework runtime. The package supplies bounded wire contracts, explicit message-security policies, server-authoritative damage validation, Actor capture for the shared replication planner, Actor transfer snapshots, and a network-aware game-session adapter.
 
 ## Features

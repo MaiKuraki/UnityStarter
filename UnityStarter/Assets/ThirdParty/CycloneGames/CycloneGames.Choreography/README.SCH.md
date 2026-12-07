@@ -1,6 +1,6 @@
 # CycloneGames.Choreography
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 | | |
 | --- | --- |

@@ -1,6 +1,6 @@
 # CycloneGames.Spatial
 
-[English](README.md) | [简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 Uniform spatial hash grid for Unity and plain C# hosts. A radius query visits only the cells the radius touches, so the
 cost follows the number of nearby elements instead of the total count.

@@ -1,6 +1,6 @@
 # CycloneGames.GameplayAbilities
 
-[English](./README.md)
+[English](README.md) | 简体中文
 
 `CycloneGames.GameplayAbilities` 是一套参考 Unreal Engine GAS 的 Unity Gameplay Ability System，覆盖属性驱动的
 Ability 激活、Tag 状态拦截、GameplayEffect、Prediction、TargetData 与表现层 Cue。Core 状态模型不依赖

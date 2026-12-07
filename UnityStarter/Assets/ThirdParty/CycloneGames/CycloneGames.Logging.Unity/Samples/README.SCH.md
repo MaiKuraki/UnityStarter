@@ -1,5 +1,7 @@
 # CycloneGames.Logging.Unity 示例
 
+[English](README.md) | 简体中文
+
 这些示例演示 Unity 中的三层日志设计：生产者使用 `LogChannel`，应用 bootstrap 拥有 ambient `LogPipeline`，隔离的诊断工具可以创建自己的显式 pipeline 与 sink。
 
 脚本编译进 `CycloneGames.Logging.Unity.Samples`。该可选 assembly 引用 `CycloneGames.Logging.Core`、`CycloneGames.Logging.Pipeline` 与 `CycloneGames.Logging.Unity`，并设置 `autoReferenced: false`，不属于生产 public API assembly。

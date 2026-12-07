@@ -1,6 +1,6 @@
 # CycloneGames.GameplayTags.DataTable
 
-[English](./README.md) | 简体中文
+[English](README.md) | 简体中文
 
 CycloneGames.GameplayTags.DataTable 将 DataTable row 桥接到 GameplayTags 注册管线。定义 row 提供权威标签目录，引用 row 声明技能、效果、物品等在用的标签名。集成层是纯 C#；文件 I/O、workbook 生成和字节解码由产品 composition root 管理。
 

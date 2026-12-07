@@ -1,6 +1,6 @@
 # CycloneGames.FontAssets
 
-[English](README.md) | [简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.FontAssets` contains text assets for building bounded
 TextMeshPro font atlases. The package has no C# assembly and does not create or

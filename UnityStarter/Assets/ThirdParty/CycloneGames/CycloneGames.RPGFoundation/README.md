@@ -1,6 +1,6 @@
 # CycloneGames.RPGFoundation
 
-English | [Simplified Chinese](./README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.RPGFoundation` provides reusable RPG-oriented foundation modules for Unity projects. The package groups gameplay-facing systems by domain, keeps core contracts independent from Unity runtime objects, and exposes Unity-facing behavior through dedicated Runtime, Editor, Tests, and Integration assemblies.
 

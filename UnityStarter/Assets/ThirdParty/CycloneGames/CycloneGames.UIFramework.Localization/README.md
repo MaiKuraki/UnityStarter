@@ -1,6 +1,6 @@
 # CycloneGames.UIFramework.Localization
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.UIFramework.Localization is an optional companion module that binds [CycloneGames.Localization](../CycloneGames.Localization/README.md) to [CycloneGames.UIFramework](../CycloneGames.UIFramework/README.md) windows. It gives a window a transactional, window-scoped localization binding and, when TextMeshPro is available, adds per-locale layout snapshots.
 

@@ -1,6 +1,6 @@
 # CycloneGames.Factory
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 CycloneGames.Factory 为纯 C# 与 Unity 提供显式创建契约、Unity 对象终止生命周期契约和有界对象池。纯 C# 核心暴露 `IFactory` 与 `ObjectPool`，包含所有权跟踪、容量策略、诊断和确定性清理；Unity 对象创建与释放隔离在独立 adapter assembly 中；可选的 Native Collections assembly 为高数量 DOD workload 提供基于稳定句柄的密集 unmanaged pool。
 

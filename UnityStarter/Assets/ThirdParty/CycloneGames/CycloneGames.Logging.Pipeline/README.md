@@ -1,6 +1,6 @@
 # CycloneGames.Logging.Pipeline
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.Logging.Pipeline` is the Unity-free backend for `CycloneGames.Logging`. It provides bounded queueing, filtering, sink dispatch, operational statistics, built-in sinks, assertions, and deterministic shutdown.
 

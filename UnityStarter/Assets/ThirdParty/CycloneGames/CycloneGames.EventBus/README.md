@@ -1,6 +1,6 @@
 # CycloneGames.EventBus
 
-[English](README.md) | [简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 A synchronous one-to-many event bus for Unity and pure C# hosts. It provides
 ordered dispatch, explicit thread boundaries, bounded queues, and configurable

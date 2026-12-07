@@ -1,6 +1,6 @@
 # CycloneGames.GameplayFramework
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.GameplayFramework` provides a Unity gameplay-flow foundation for World ownership, Actor lifecycle, player admission, possession, match state, camera composition, and optional integrations.
 

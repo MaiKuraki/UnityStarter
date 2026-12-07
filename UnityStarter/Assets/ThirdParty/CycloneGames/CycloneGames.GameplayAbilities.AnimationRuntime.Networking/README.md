@@ -1,6 +1,6 @@
 # CycloneGames.GameplayAbilities.AnimationRuntime.Networking
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 ## Features and Boundaries
 

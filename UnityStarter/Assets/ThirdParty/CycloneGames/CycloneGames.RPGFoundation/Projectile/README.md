@@ -1,6 +1,6 @@
 # CycloneGames.RPGFoundation · Projectile
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 Projectile simulation for games that need many bullets with predictable cost. The Core assembly
 owns movement, guidance, swept collision, lifetime and hit reporting; it does not know about

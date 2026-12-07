@@ -1,6 +1,6 @@
 # CycloneGames.BehaviorTree.Networking
 
-English | [简体中文](./README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.BehaviorTree.Networking` bridges [CycloneGames.BehaviorTree](../CycloneGames.BehaviorTree/README.md) and [CycloneGames.Networking](../CycloneGames.Networking/README.md). It defines a fingerprinted protocol, network replication profiles, state payload DTOs, authority-generation helpers, and a runtime bridge for snapshots, deltas, hashes, and tick-control operations. The base BehaviorTree package does not require this package.
 

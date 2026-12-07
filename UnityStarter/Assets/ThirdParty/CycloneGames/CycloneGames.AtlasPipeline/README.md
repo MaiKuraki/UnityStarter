@@ -1,6 +1,6 @@
 # CycloneGames.AtlasPipeline
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 Editor pipeline for data-driven sprite import and `SpriteAtlas` (V2) generation in Unity 2022.3+. It supports incremental indexing, batched asset editing, deterministic output, and build validation.
 

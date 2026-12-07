@@ -1,6 +1,6 @@
 # CycloneGames.RPGFoundation · Projectile.Networking
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 Replication for the projectile module: a message schema, a validator, a bounded history for
 rollback and interpolation, and handlers that turn incoming messages into world state.

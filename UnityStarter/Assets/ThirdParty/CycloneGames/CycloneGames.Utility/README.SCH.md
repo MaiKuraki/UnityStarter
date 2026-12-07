@@ -1,6 +1,6 @@
 # CycloneGames.Utility
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 一组小型 Unity 工具：常见数量单位格式化、集合操作、颜色与向量运算、安全区域适配、经 authoring 的 Transform 查找、FPS 诊断、singleton，以及少量 Editor drawer。各 helper 相互独立，添加 asmdef 引用后按需使用即可，不需要初始化任何框架。
 

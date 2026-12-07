@@ -1,6 +1,6 @@
 # CycloneGames.FontAssets
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 `CycloneGames.FontAssets` 提供用于构建有界 TextMeshPro 字体 atlas 的文本资产。
 本包没有 C# assembly，也不会在 Runtime 创建或持有字体资产。

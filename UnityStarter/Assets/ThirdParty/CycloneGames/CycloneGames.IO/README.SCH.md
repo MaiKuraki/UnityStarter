@@ -1,6 +1,6 @@
 # CycloneGames.IO
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 CycloneGames.IO 为 Unity 项目与纯 C# 服务提供有上限的整文件读取、流式传输、严格原子提交、精确比较、文件哈希、可移植路径沙箱、确定性文本解码与显式重试。三个能力契约：`IFileStore`、`IAtomicFileStore`、`IStreamFileStore` 定义存储面；`SystemFileStore` 实现了全部三个契约。
 
