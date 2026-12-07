@@ -1,6 +1,6 @@
 # CycloneGames.DeviceFeedback
 
-[English](README.md) | [简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 Device feedback controls hardware output: vibration on a phone, rumble motors on
 a gamepad, and RGB light on a controller or keyboard. This package provides one

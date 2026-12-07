@@ -1,6 +1,6 @@
 # GameplayAbilities Samples
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 This folder contains a playable scene and authoring assets for `CycloneGames.GameplayAbilities`. It demonstrates
 AbilitySystemComponent ownership, attributes, GameplayTags, effects, abilities, cues, target actors, one-shot leases,

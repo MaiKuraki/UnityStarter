@@ -1,6 +1,6 @@
 # CycloneGames.RPGFoundation.Interaction.GameplayFramework
 
-[Simplified Chinese](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 ## Features and boundaries
 

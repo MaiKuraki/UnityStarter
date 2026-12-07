@@ -1,6 +1,6 @@
 # CycloneGames.Logging
 
-[English](README.md) | [简体中文](README.SCH.md)
+[English](README.md) | 简体中文
 
 `CycloneGames.Logging` 提供 CycloneGames 各包共享的、不依赖 Unity 的日志生产者契约。调用代码通过它提交带分类的日志记录；队列、线程、sink、文件格式、Unity 生命周期和具体后端由宿主选择。
 

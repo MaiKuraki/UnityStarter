@@ -1,6 +1,6 @@
 # 2D movement reference
 
-[English | 简体中文](README.SCH.md) | [Package overview](../../README.md)
+English | [简体中文](README.SCH.md) | [Package overview](../../README.md)
 
 `MovementComponent2D` drives a 2D character through an explicit state machine.
 It uses `Rigidbody2D` and `Unity.Mathematics.float2` for velocity and context

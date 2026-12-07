@@ -1,6 +1,6 @@
 # CycloneGames.BehaviorTree.Networking
 
-[English](./README.md) | 简体中文
+[English](README.md) | 简体中文
 
 `CycloneGames.BehaviorTree.Networking` 是 [CycloneGames.BehaviorTree](../CycloneGames.BehaviorTree/README.SCH.md) 与 [CycloneGames.Networking](../CycloneGames.Networking/README.SCH.md) 之间的适配桥接。它定义指纹化协议、网络复制 profile、状态 payload DTO、authority generation 辅助类型，以及处理 snapshot、delta、hash 和 tick control 的 runtime bridge。基础 BehaviorTree 包不依赖本包。
 

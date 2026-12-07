@@ -1,5 +1,7 @@
 # CycloneGames.GameplayFramework.Networking
 
+[English](README.md) | 简体中文
+
 `CycloneGames.GameplayFramework.Networking` 将 `CycloneGames.Networking` 中与引擎无关的网络基础能力接入 Unity GameplayFramework Runtime。模块提供有界 wire contract、显式消息安全策略、服务端权威伤害校验、面向共享复制规划器的 Actor 采样、Actor 转移快照，以及具备网络连接管理能力的 GameSession adapter。
 
 ## 特性

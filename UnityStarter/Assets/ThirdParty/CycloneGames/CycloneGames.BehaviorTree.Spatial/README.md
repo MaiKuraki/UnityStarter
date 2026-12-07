@@ -1,6 +1,6 @@
 # CycloneGames.BehaviorTree.Spatial
 
-[Simplified Chinese](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 ## Features
 

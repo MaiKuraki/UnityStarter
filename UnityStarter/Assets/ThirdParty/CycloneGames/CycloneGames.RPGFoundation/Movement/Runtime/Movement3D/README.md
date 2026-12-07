@@ -1,6 +1,6 @@
 # 3D movement reference
 
-[English | 简体中文](README.SCH.md) | [Package overview](../../README.md)
+English | [简体中文](README.SCH.md) | [Package overview](../../README.md)
 
 `MovementComponent` drives a 3D character through an explicit state machine.
 It uses `Rigidbody` and `CapsuleCollider`; `CharacterController` is not used.

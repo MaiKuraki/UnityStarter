@@ -1,6 +1,6 @@
 # CycloneGames.GameplayFramework.Factory
 
-[Simplified Chinese](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 ## Overview
 

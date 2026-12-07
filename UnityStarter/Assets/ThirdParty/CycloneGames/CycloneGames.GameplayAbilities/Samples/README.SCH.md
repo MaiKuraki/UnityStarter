@@ -1,6 +1,6 @@
 # GameplayAbilities 示例
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 本目录包含 `CycloneGames.GameplayAbilities` 的可运行场景和创作资产。示例覆盖 AbilitySystemComponent 所有权、
 Attribute、GameplayTag、Effect、Ability、Cue、Target Actor、一次性 Lease、有界 Cue Pool 与启动组合。

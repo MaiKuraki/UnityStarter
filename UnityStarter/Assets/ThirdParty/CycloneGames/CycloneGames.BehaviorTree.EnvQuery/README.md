@@ -1,6 +1,6 @@
 # CycloneGames.BehaviorTree.EnvQuery
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 - [Features](#features)
 - [Installation and dependencies](#assemblies)

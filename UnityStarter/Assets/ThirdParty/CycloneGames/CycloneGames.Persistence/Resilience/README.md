@@ -1,6 +1,6 @@
 # CycloneGames.Persistence.Resilience
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.Persistence.Resilience` adds bounded admission, a cross-process lease, a write-ahead marker, backup rotation, and deterministic recovery to any `IPersistenceStorage`. It is a decorator: the storage contract and the record format stay unchanged.
 

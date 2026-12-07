@@ -1,6 +1,6 @@
 # CycloneGames.Choreography.AssetManagement
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 ## Features and Boundaries
 

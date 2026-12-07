@@ -1,6 +1,6 @@
 # CycloneGames RPGFoundation Trajectory
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `Trajectory` solves immediate travel paths: rays, sphere/circle sweeps, pierce chains, and reflection segments. It is a stateless path solver, not a projectile lifecycle system. Use `Projectile` for spawned flying entities; use `Trajectory` for hitscan weapons, beam previews, ricochet lasers, targeting prediction, and server hit validation.
 

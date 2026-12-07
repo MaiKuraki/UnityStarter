@@ -1,6 +1,6 @@
 # CycloneGames.AIResources
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 - [特性](#features)
 - [安装与依赖](#assemblies)

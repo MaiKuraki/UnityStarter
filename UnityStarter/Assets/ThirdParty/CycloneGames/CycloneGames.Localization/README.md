@@ -1,6 +1,6 @@
 # CycloneGames.Localization
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.Localization is a Unity localization module for versioned text and asset content. It combines locale-aware runtime lookup, bounded catalog installation, explicit presentation binding, and editor workflows for teams that translate content incrementally across a long project lifetime. It supports desktop, mobile, WebGL, headless Unity players, and console integrations with a compatible asset backend. No DI container, global service locator, runtime reflection, or worker threads required.
 

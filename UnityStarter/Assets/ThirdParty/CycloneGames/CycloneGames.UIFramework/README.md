@@ -1,6 +1,6 @@
 # CycloneGames.UIFramework
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 CycloneGames.UIFramework owns and coordinates UGUI windows in Unity. It validates configuration, opens and closes windows with async cancellation, binds optional presentation and dependency-injection policies, tracks causal navigation history, and releases every session-owned resource through one main-thread-confined service.
 

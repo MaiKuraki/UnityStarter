@@ -1,6 +1,6 @@
 # CycloneGames.Cheat
 
-[English | 简体中文](README.md)
+[English](README.md) | 简体中文
 
 CycloneGames.Cheat 是面向内部调试、QA、GM、自动化和 live-ops 工具的命令层。模块通过 VitalRouter 路由强类型命令，把包级中性契约放在 `Core` assembly、Unity-facing runtime 服务放在 `Runtime` assembly，并用 `ENABLE_CHEAT` 构建符号把关，让发布版本以 no-op runtime 运行。
 

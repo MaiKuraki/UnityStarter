@@ -1,6 +1,6 @@
 # RPG Foundation Movement
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 Character movement for Unity. The package owns the authoritative simulation
 step, publishes one immutable animation frame per step, and hands complete

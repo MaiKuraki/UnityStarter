@@ -1,6 +1,6 @@
 # CycloneGames.Persistence.MessagePack
 
-[English | 简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `CycloneGames.Persistence.MessagePack` provides an `IPersistenceCodec<T>` backed by source-generated MessagePack formatters. `CycloneGames.Persistence.Core` retains record framing, checksums, and storage orchestration.
 
