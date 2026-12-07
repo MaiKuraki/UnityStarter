@@ -49,7 +49,7 @@ Required Player fields:
 
 `Source Cleanliness Policy` controls interactive Development exceptions. Batch mode and qualified Release builds always require verified-clean source.
 
-`Cheat Build Mode` controls the per-build `ENABLE_CHEAT` define. It is independent from HybridCLR and Cheat content configuration.
+`Cheat Build Mode` controls per-build `ENABLE_CHEAT`. The current HybridCLR provider rejects this define in a Player build. Cheat content groups are controlled separately by their Capability Gate.
 
 ### 4. Choose a recipe
 
@@ -64,8 +64,7 @@ Quick Setup creates the common invocation sets:
 | `Content + Hot Update` | Hot Update, then Content |
 | `Hot Update Only` | Hot Update |
 
-`Build Steps & Routing` is the only invocation editing surface. Use it to assign configurations
-and to handle custom step types, multiple provider instances, or non-standard dependencies.
+`Build Steps & Routing` is the only invocation editing surface. Use it to assign configurations and to handle custom step types, multiple provider instances, or non-standard dependencies.
 
 ### 5. Assign step configurations
 
@@ -227,7 +226,7 @@ Keep evidence when a build fails. A remaining `started.json` means terminal evid
 
 ## Recovery
 
-Pending transaction state is stored below `.buildpipeline/transactions`. A process interruption leaves recovery evidence; the next normal build fails until recovery completes.
+Pending transaction state is stored below `.buildpipeline/transactions`. A process interruption leaves pending recovery state. The next normal build fails until recovery completes.
 
 Use one of:
 
@@ -243,6 +242,7 @@ Do not delete journals, ownership markers, backups, or output sidecars manually.
 | New build step | `IBuildStep` and `[BuildStepRegistration]` |
 | Asset-content provider | `AssetContentBuildConfiguration` and `IAssetContentBuildAdapter` |
 | Hot-update provider | `HotUpdateBuildConfiguration` and `IHotUpdateBuildAdapter` |
+| Hot-update Player artifact validation | `IHotUpdatePlayerBuildArtifactValidator` |
 | Atlas Pipeline provider | `AtlasPipelineBuildConfiguration` and `IAtlasPipelineBuildAdapter` |
 | Player build extension | `PlayerBuildExtensionConfiguration` and `IPlayerBuildExtensionAdapter` |
 | Global Player invariant | `IPlayerBuildEnvironmentGuard` |

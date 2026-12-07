@@ -49,7 +49,7 @@ Player 构建的必要字段：
 
 `Source Cleanliness Policy` 只放宽本地 Development 构建；Batch Mode 和 Qualified Release 始终要求源码干净。
 
-`Cheat Build Mode` 控制单次构建的 `ENABLE_CHEAT` define，与 HybridCLR 和 Cheat 内容配置相互独立。
+`Cheat Build Mode` 控制单次构建的 `ENABLE_CHEAT` define。当前 HybridCLR Provider 拒绝在 Player 构建中启用该 define；Cheat 内容组仍由对应的 Capability Gate 控制。
 
 ### 4. 选择 Recipe
 
@@ -64,8 +64,7 @@ Quick Setup 提供常用 Invocation 组合：
 | `Content + Hot Update` | Hot Update，然后 Content |
 | `Hot Update Only` | Hot Update |
 
-`Build Steps & Routing` 是唯一的 Invocation 编辑入口，用于分配配置，并处理自定义 Step Type、
-多个 Provider 实例或非标准依赖。
+`Build Steps & Routing` 是唯一的 Invocation 编辑入口，用于分配配置，并处理自定义 Step Type、多个 Provider 实例或非标准依赖。
 
 ### 5. 分配 Step 配置
 
@@ -227,7 +226,7 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 
 ## 恢复
 
-Pending Transaction 状态位于 `.buildpipeline/transactions`。进程中断后，下一次正常构建会被 Recovery Evidence 阻止，直到完成恢复。
+Pending Transaction 状态位于 `.buildpipeline/transactions`。进程中断会留下待恢复状态，下一次正常构建会失败，直到完成恢复。
 
 使用：
 
@@ -243,13 +242,13 @@ Pending Transaction 状态位于 `.buildpipeline/transactions`。进程中断后
 | 新 Build Step | `IBuildStep` 与 `[BuildStepRegistration]` |
 | Asset Content Provider | `AssetContentBuildConfiguration` 与 `IAssetContentBuildAdapter` |
 | Hot Update Provider | `HotUpdateBuildConfiguration` 与 `IHotUpdateBuildAdapter` |
+| Hot Update Player 产物校验 | `IHotUpdatePlayerBuildArtifactValidator` |
 | Atlas Pipeline Provider | `AtlasPipelineBuildConfiguration` 与 `IAtlasPipelineBuildAdapter` |
 | Player Build Extension | `PlayerBuildExtensionConfiguration` 与 `IPlayerBuildExtensionAdapter` |
 | Player 全局不变量 | `IPlayerBuildEnvironmentGuard` |
 | Durable Recovery | `IBuildRecoveryParticipant` 与 `[BuildRecoveryRegistration]` |
 
-可选 Provider 使用独立 Editor Assembly。需要 Package 类型时可以用显式引用和
-`versionDefines`；Package 可选时也可以用反射。核心 Contract 不暴露 Vendor 类型。
+可选 Provider 使用独立 Editor Assembly。需要 Package 类型时可以使用显式引用和 `versionDefines`；Package 可选时也可以使用反射。核心 Contract 不暴露 Vendor 类型。
 
 ## 命令行参数
 

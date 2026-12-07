@@ -85,6 +85,108 @@ namespace Build.Pipeline.Editor
             }
         }
 
+        private static void ValidateHotUpdatePlayerBuildArtifacts(
+            BuildExecutionContext context,
+            BuildStepInvocation playerInvocation,
+            BuildReport report,
+            string stagedOutputPath)
+        {
+            if (report == null)
+            {
+                throw new BuildFailedException(
+                    "Hot-update Player artifact validation requires a BuildReport.");
+            }
+
+            IReadOnlyList<BuildStepInvocation> hotUpdateInvocations =
+                context.GetDependencyInvocations(
+                    playerInvocation,
+                    BuildStepTypeIds.HotUpdate);
+            if (hotUpdateInvocations.Count == 0)
+            {
+                return;
+            }
+
+            BuildFile[] files = report.GetFiles();
+            var buildFilePaths = new List<string>(files?.Length ?? 0);
+            if (files != null)
+            {
+                for (int index = 0; index < files.Length; index++)
+                {
+                    string path = files[index].path;
+                    if (!string.IsNullOrWhiteSpace(path))
+                    {
+                        buildFilePaths.Add(path);
+                    }
+                }
+            }
+
+            var errors = new List<string>();
+            for (int index = 0; index < hotUpdateInvocations.Count; index++)
+            {
+                BuildStepInvocation invocation = hotUpdateInvocations[index];
+                HotUpdateBuildConfiguration configuration =
+                    invocation.GetConfiguration<HotUpdateBuildConfiguration>();
+                if (configuration == null)
+                {
+                    continue;
+                }
+
+                IHotUpdateBuildAdapter adapter;
+                try
+                {
+                    adapter = context.ResolveHotUpdateAdapter(invocation);
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(
+                        $"Hot-update Player artifact validation could not resolve " +
+                        $"'{invocation.InvocationId}': {exception.Message}");
+                    continue;
+                }
+
+                if (!(adapter is IHotUpdatePlayerBuildArtifactValidator validator))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var request = new HotUpdatePlayerBuildArtifactRequest(
+                        HotUpdateBuildStep.CreateRequest(context, invocation),
+                        stagedOutputPath,
+                        buildFilePaths);
+                    IReadOnlyList<string> providerErrors =
+                        validator.ValidatePlayerBuildArtifacts(request)
+                        ?? Array.Empty<string>();
+                    for (int errorIndex = 0;
+                         errorIndex < providerErrors.Count;
+                         errorIndex++)
+                    {
+                        if (!string.IsNullOrWhiteSpace(
+                                providerErrors[errorIndex]))
+                        {
+                            errors.Add(
+                                $"Hot-update Player artifacts " +
+                                $"[{invocation.InvocationId}]: " +
+                                providerErrors[errorIndex]);
+                        }
+                    }
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(
+                        $"Hot-update Player artifact validation failed for " +
+                        $"'{invocation.InvocationId}': {exception.Message}");
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                throw new BuildFailedException(
+                    string.Join(Environment.NewLine, errors));
+            }
+        }
+
         private static void ValidateAssetContentPlayerBuildHook(
             BuildExecutionContext context,
             BuildStepInvocation playerInvocation,
@@ -183,7 +285,8 @@ namespace Build.Pipeline.Editor
                 invocation.Incrementality,
                 context.Request.BatchMode,
                 context.Request.Purpose,
-                context.Request.ReplaceExactVersion);
+                context.Request.ReplaceExactVersion,
+                context.Request);
         }
 
         private static IReadOnlyList<AssetContentBuildRequest>

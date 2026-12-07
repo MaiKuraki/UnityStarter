@@ -38,7 +38,8 @@ namespace Build.Pipeline.Editor
                 {
                     IReadOnlyList<string> missing =
                         ObfuzIntegrator.GetMissingObfuscationAssemblies(
-                            configuration.AssemblyNames);
+                            configuration.GetActiveAssemblyNames(
+                                request.Context.Request));
                     if (missing.Count > 0)
                     {
                         errors.Add(

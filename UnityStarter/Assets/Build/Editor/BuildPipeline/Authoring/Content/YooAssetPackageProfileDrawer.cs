@@ -16,6 +16,7 @@ namespace Build.Pipeline.Editor
         private static readonly string[] OrderedFields =
         {
             "enabled",
+            "capabilityGate",
             "packageName",
             "buildPipeline",
             "packageNote",

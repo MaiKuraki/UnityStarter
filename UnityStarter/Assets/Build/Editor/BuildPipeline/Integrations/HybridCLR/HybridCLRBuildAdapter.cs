@@ -12,7 +12,8 @@ namespace Build.Pipeline.Editor
         typeof(HybridCLRBuildConfiguration))]
     public class HybridCLRBuildAdapter :
         IHotUpdateBuildAdapter,
-        IHotUpdatePlayerBuildValidator
+        IHotUpdatePlayerBuildValidator,
+        IHotUpdatePlayerBuildArtifactValidator
     {
         public virtual string ProviderId => HybridCLRHotUpdateProviderIds.Standard;
         public virtual Type ConfigurationType => typeof(HybridCLRBuildConfiguration);
@@ -63,15 +64,43 @@ namespace Build.Pipeline.Editor
                     supportFailure);
             }
 
-            IReadOnlyList<HybridCLRAssemblyOutputGroup> groups =
+            IReadOnlyList<HybridCLRAssemblyOutputGroup> configuredGroups =
                 config.AssemblyOutputGroups;
+            var groups = new List<HybridCLRAssemblyOutputGroup>(
+                configuredGroups.Count);
+            for (int index = 0; index < configuredGroups.Count; index++)
+            {
+                HybridCLRAssemblyOutputGroup group = configuredGroups[index];
+                IReadOnlyList<string> gateErrors =
+                    group.CapabilityGate?.ValidateConfiguration(
+                        $"assembly output group '{group.DeploymentGroupId}'") ??
+                    Array.Empty<string>();
+                if (gateErrors.Count > 0)
+                {
+                    errors.AddRange(gateErrors);
+                    continue;
+                }
+
+                if (group.IsActive(request.Context.Request))
+                {
+                    groups.Add(group);
+                }
+                else
+                {
+                    Debug.Log(
+                        $"[HybridCLR] Assembly output group " +
+                        $"'{group.DeploymentGroupId}' skipped by capability gate: " +
+                        $"{group.CapabilityGate?.Describe() ?? "Always"}.");
+                }
+            }
+
             if (groups.Count == 0)
             {
                 errors.Add(
-                    "HybridCLRBuildConfiguration must contain at least one enabled assembly output group.");
+                    "HybridCLRBuildConfiguration must contain at least one active assembly output group.");
             }
 
-            if (groups.Count > HybridCLRBuildConfiguration.MaximumAssemblyOutputGroupCount)
+            if (configuredGroups.Count > HybridCLRBuildConfiguration.MaximumAssemblyOutputGroupCount)
             {
                 errors.Add(
                     $"HybridCLRBuildConfiguration supports at most {HybridCLRBuildConfiguration.MaximumAssemblyOutputGroupCount} assembly output groups.");
@@ -163,6 +192,7 @@ namespace Build.Pipeline.Editor
                 try
                 {
                     HybridCLRBuilder.ValidateManagedOutputOwnership(
+                        request.Context.Request,
                         config,
                         request.Context.Request.ProjectRoot);
                 }
@@ -236,6 +266,23 @@ namespace Build.Pipeline.Editor
             };
         }
 
+        public IReadOnlyList<string> ValidatePlayerBuildArtifacts(
+            HotUpdatePlayerBuildArtifactRequest request)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+
+            HybridCLRBuildConfiguration configuration =
+                RequireConfiguration(request.HotUpdateRequest);
+            return HybridCLRPlayerBuildArtifactValidation.Validate(
+                request.HotUpdateRequest.Context.Request,
+                configuration,
+                request.StagedOutputPath,
+                request.BuildFilePaths);
+        }
+
         public void Execute(HotUpdateBuildRequest request)
         {
             HybridCLRBuildConfiguration configuration = RequireConfiguration(request);
@@ -255,6 +302,7 @@ namespace Build.Pipeline.Editor
                         HybridCLRReleaseBaselineStore.ValidateAndResolve(
                             expectation);
                     publication = HybridCLRBuilder.CompileDllAndCopy(
+                        request.Context.Request,
                         request.Context.Request.Target,
                         configuration,
                         baseline);
@@ -285,6 +333,7 @@ namespace Build.Pipeline.Editor
                     }
 
                     publication = HybridCLRBuilder.GenerateAllAndCopy(
+                        request.Context.Request,
                         request.Context.Request.Target,
                         configuration,
                         expectation,
@@ -379,7 +428,7 @@ namespace Build.Pipeline.Editor
         {
             var missing = new List<string>();
             IReadOnlyList<HybridCLRAssemblyOutputGroup> groups =
-                config.AssemblyOutputGroups;
+                config.GetActiveAssemblyOutputGroups(request);
             foreach (HybridCLRAssemblyOutputGroup group in groups)
             {
                 string groupDirectory = ResolveProjectAssetPath(
@@ -424,6 +473,7 @@ namespace Build.Pipeline.Editor
             }
 
             HybridCLRBuilder.ValidateActiveManagedOutputOwnership(
+                request,
                 config,
                 request.ProjectRoot);
         }

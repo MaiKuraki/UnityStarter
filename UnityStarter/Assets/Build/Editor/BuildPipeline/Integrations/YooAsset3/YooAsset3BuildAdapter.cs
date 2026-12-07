@@ -220,7 +220,11 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                     BuildResult buildResult;
                     try
                     {
-                        buildResult = executionPlan.Run();
+                        using (YooAssetBuildCapabilityScope.Begin(
+                                   request.BuildRequest))
+                        {
+                            buildResult = executionPlan.Run();
+                        }
                     }
                     catch (Exception exception)
                     {
@@ -432,7 +436,15 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 throw new InvalidOperationException($"YooAsset bundled file root is an existing file: '{bundledFileRoot}'.");
             }
 
-            ValidateCollectorSettings(out HashSet<string> collectorPackageNames);
+            bool capabilityCollectorsRequireBuildRequest =
+                ValidateCollectorSettings(
+                    out HashSet<string> collectorPackageNames);
+            if (capabilityCollectorsRequireBuildRequest
+                && request.BuildRequest == null)
+            {
+                throw new InvalidOperationException(
+                    "YooAsset capability collectors with Enabled or Disabled conditions require the active BuildRequest.");
+            }
 
             if (configuration.packages == null || configuration.packages.Length == 0)
             {
@@ -467,6 +479,22 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                     continue;
                 }
 
+                if (!YooAsset3CapabilityPolicy.ShouldIncludePackage(
+                        request,
+                        profile,
+                        warnings,
+                        out string capabilityError))
+                {
+                    if (!string.IsNullOrEmpty(capabilityError))
+                    {
+                        throw new YooAsset3ProfileValidationException(
+                            profile.packageName,
+                            new InvalidOperationException(capabilityError));
+                    }
+
+                    continue;
+                }
+
                 try
                 {
                     string bundledCopyParams = ValidateProfile(
@@ -498,14 +526,16 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 }
                 catch (Exception exception)
                 {
-                    throw new YooAsset3ProfileValidationException(profile.packageName, exception);
+                    throw new YooAsset3ProfileValidationException(
+                        profile.packageName,
+                        exception);
                 }
             }
 
             if (packagePlans.Count == 0)
             {
                 throw new InvalidOperationException(
-                    "YooAsset content build was selected, but no package profile is enabled. Select AssetManagement None to skip content builds.");
+                    "YooAsset content build was selected, but no package profile is enabled and active for the current build capabilities. Select AssetManagement None to skip content builds.");
             }
 
             return new YooAsset3BuildPlan(
@@ -542,7 +572,8 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             PublicationSafety.ValidateNoPathRedirection(projectRoot, bundledFileRoot);
         }
 
-        private static void ValidateCollectorSettings(out HashSet<string> collectorPackageNames)
+        private static bool ValidateCollectorSettings(
+            out HashSet<string> collectorPackageNames)
         {
             string[] settingGuids = AssetDatabase.FindAssets($"t:{nameof(BundleCollectorSetting)}");
             if (settingGuids == null || settingGuids.Length == 0)
@@ -603,6 +634,8 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                         $"YooAsset package names collide on case-insensitive file systems: '{package.PackageName}'.");
                 }
             }
+
+            return YooAsset3CapabilityPolicy.ValidateCollectorSettings(setting);
         }
 
         private static string ValidateProfile(
