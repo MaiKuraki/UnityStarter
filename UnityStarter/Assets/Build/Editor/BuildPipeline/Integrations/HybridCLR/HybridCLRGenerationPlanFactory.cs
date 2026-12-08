@@ -14,8 +14,16 @@ namespace Build.Pipeline.Editor
         internal static HybridCLRGenerationPlan Create(
             BuildTarget target,
             bool fullGeneration,
-            bool includeObfuz)
+            bool includeObfuz,
+            bool includeObfuzAotBinding = false)
         {
+            if (includeObfuzAotBinding
+                && (fullGeneration || !includeObfuz))
+            {
+                throw new ArgumentException(
+                    "Obfuz AOT binding is only available for incremental Obfuz generation.");
+            }
+
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             var plan = new HybridCLRGenerationPlan(projectRoot);
 
@@ -54,12 +62,21 @@ namespace Build.Pipeline.Editor
             }
             else if (includeObfuz)
             {
-                // Obfuz fast mode regenerates these two shared outputs even though it reuses
-                // the existing stripped-AOT directory.
                 plan.AddGeneratedAssetFile(GetConfiguredGeneratedAssetFile(
                     projectRoot,
                     "outputAOTGenericReferenceFile"));
                 plan.AddSnapshotFile(Path.Combine(generatedCppDirectory, "MethodBridge.cpp"));
+                if (includeObfuzAotBinding)
+                {
+                    string strippedAotDirectory = GetHybridCLRTargetDirectory(
+                        target,
+                        "GetAssembliesPostIl2CppStripDir");
+                    plan.AddMirrorDirectory(
+                        ResolveProjectPath(projectRoot, strippedAotDirectory));
+                    plan.AddSnapshotFile(Path.Combine(
+                        generatedCppDirectory,
+                        "MethodBridge.inc"));
+                }
             }
 
             if (includeObfuz)
@@ -87,6 +104,7 @@ namespace Build.Pipeline.Editor
                 PublicStatic);
             object settings = instanceProperty.GetValue(null)
                 ?? throw new InvalidOperationException("ObfuzSettings.Instance returned null.");
+            AddSymbolMappingFiles(plan, projectRoot, settingsType, settings);
             MethodInfo getTempOutput = ReflectionCache.GetMethod(
                 settingsType,
                 "GetObfuscatedAssemblyTempOutputPath",
@@ -134,6 +152,74 @@ namespace Build.Pipeline.Editor
                     metadataDirectory,
                     polymorphicOverlayFiles[index]));
             }
+        }
+
+        private static void AddSymbolMappingFiles(
+            HybridCLRGenerationPlan plan,
+            string projectRoot,
+            Type settingsType,
+            object settings)
+        {
+            object symbolSettings = RequireField(
+                    settingsType,
+                    settings,
+                    "symbolObfusSettings")
+                ?? throw new InvalidOperationException(
+                    "Obfuz symbol obfuscation settings are unavailable.");
+            Type symbolSettingsType = symbolSettings.GetType();
+            AddConfiguredSnapshotFile(
+                plan,
+                projectRoot,
+                symbolSettingsType,
+                symbolSettings,
+                "symbolMappingFile");
+            AddConfiguredSnapshotFile(
+                plan,
+                projectRoot,
+                symbolSettingsType,
+                symbolSettings,
+                "debugSymbolMappingFile");
+        }
+
+        private static void AddConfiguredSnapshotFile(
+            HybridCLRGenerationPlan plan,
+            string projectRoot,
+            Type settingsType,
+            object settings,
+            string fieldName)
+        {
+            FieldInfo field = ReflectionCache.GetField(
+                settingsType,
+                fieldName,
+                PublicInstance);
+            if (field == null || field.FieldType != typeof(string))
+            {
+                throw new MissingFieldException(
+                    settingsType.FullName,
+                    fieldName);
+            }
+
+            string configured = field.GetValue(settings) as string;
+            if (string.IsNullOrWhiteSpace(configured))
+            {
+                return;
+            }
+
+            plan.AddSnapshotFile(ResolveProjectPath(
+                projectRoot,
+                configured));
+        }
+
+        private static object RequireField(
+            Type type,
+            object instance,
+            string fieldName)
+        {
+            return ReflectionCache.GetField(
+                    type,
+                    fieldName,
+                    PublicInstance)
+                ?.GetValue(instance);
         }
 
         private static string GetHybridCLRTargetDirectory(

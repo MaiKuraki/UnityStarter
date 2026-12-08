@@ -11,6 +11,38 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
+    [Serializable]
+    internal sealed class HybridCLRReleaseBaselineEvidenceEntry
+    {
+        public string kind;
+        public string identity;
+        public long byteLength;
+        public string sha256;
+    }
+
+    [Serializable]
+    internal sealed class HybridCLRReleaseBaselineProviderEvidence
+    {
+        public string providerId;
+        public string[] requiredKinds;
+        public HybridCLRReleaseBaselineEvidenceEntry[] entries;
+        public string checksum;
+    }
+
+    internal abstract class HybridCLRReleaseBaselineEvidenceSource
+    {
+        internal abstract IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> Capture();
+    }
+
+    internal sealed class HybridCLRReleaseBaselineStandardEvidenceSource :
+        HybridCLRReleaseBaselineEvidenceSource
+    {
+        internal override IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> Capture()
+        {
+            return Array.Empty<HybridCLRReleaseBaselineProviderEvidence>();
+        }
+    }
+
     internal sealed class HybridCLRReleaseBaselineExpectation
     {
         internal HybridCLRReleaseBaselineExpectation(
@@ -26,6 +58,8 @@ namespace Build.Pipeline.Editor
             string scriptingBackend,
             string unityVersion,
             string hybridCLRPackageIdentity,
+            string providerId,
+            IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> providerEvidence,
             string authoringConfigurationHash,
             string hybridCLRSettingsHash,
             string playerConfigurationHash,
@@ -50,6 +84,10 @@ namespace Build.Pipeline.Editor
             HybridCLRPackageIdentity = RequireValue(
                 hybridCLRPackageIdentity,
                 nameof(hybridCLRPackageIdentity));
+            ProviderId = RequireValue(providerId, nameof(providerId));
+            ProviderEvidence = (providerEvidence
+                    ?? throw new ArgumentNullException(nameof(providerEvidence)))
+                .ToArray();
             AuthoringConfigurationHash = HybridCLRReleaseBaselineStore.RequireSha256(
                 authoringConfigurationHash,
                 nameof(authoringConfigurationHash));
@@ -85,11 +123,38 @@ namespace Build.Pipeline.Editor
         internal string ScriptingBackend { get; }
         internal string UnityVersion { get; }
         internal string HybridCLRPackageIdentity { get; }
+        internal string ProviderId { get; }
+        internal IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> ProviderEvidence { get; }
         internal string AuthoringConfigurationHash { get; }
         internal string HybridCLRSettingsHash { get; }
         internal string PlayerConfigurationHash { get; }
         internal string CompatibilityHash { get; }
         internal IReadOnlyList<string> HotUpdateAssemblies { get; }
+
+        internal HybridCLRReleaseBaselineExpectation WithProviderEvidence(
+            IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> providerEvidence)
+        {
+            return new HybridCLRReleaseBaselineExpectation(
+                ProjectRoot,
+                BuildRoot,
+                FinalDirectory,
+                ReleaseKey,
+                ApplicationIdentifier,
+                ApplicationVersion,
+                HotUpdateInvocationId,
+                BuildTarget,
+                NamedBuildTarget,
+                ScriptingBackend,
+                UnityVersion,
+                HybridCLRPackageIdentity,
+                ProviderId,
+                providerEvidence,
+                AuthoringConfigurationHash,
+                HybridCLRSettingsHash,
+                PlayerConfigurationHash,
+                CompatibilityHash,
+                HotUpdateAssemblies);
+        }
 
         private static string RequireValue(string value, string parameterName)
         {
@@ -109,16 +174,21 @@ namespace Build.Pipeline.Editor
         internal HybridCLRReleaseBaseline(
             string directory,
             string aotDirectory,
-            string manifestHash)
+            string manifestHash,
+            IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> providerEvidence)
         {
             Directory = directory;
             AOTDirectory = aotDirectory;
             ManifestHash = manifestHash;
+            ProviderEvidence = (providerEvidence
+                    ?? throw new ArgumentNullException(nameof(providerEvidence)))
+                .ToArray();
         }
 
         internal string Directory { get; }
         internal string AOTDirectory { get; }
         internal string ManifestHash { get; }
+        internal IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> ProviderEvidence { get; }
     }
 
     internal static class HybridCLRReleaseBaselineEligibility
@@ -213,6 +283,8 @@ namespace Build.Pipeline.Editor
             public string buildConfiguration;
             public string unityVersion;
             public string hybridCLRPackageIdentity;
+            public string providerId;
+            public HybridCLRReleaseBaselineProviderEvidence[] providerEvidence;
             public string authoringConfigurationHash;
             public string hybridCLRSettingsHash;
             public string playerConfigurationHash;
@@ -241,6 +313,12 @@ namespace Build.Pipeline.Editor
         internal const string BaselineRootRelativePath =
             ".buildpipeline/baselines/hybridclr";
         internal const int MaximumAOTAssemblyCount = 4096;
+        internal const int MaximumProviderEvidenceCount = 4;
+        internal const int MaximumProviderEvidenceEntryCount =
+            MaximumAOTAssemblyCount + 16;
+        internal const int MaximumProviderEvidenceStringLength = 256;
+        internal const long MaximumProviderEvidenceArtifactBytes =
+            256L * 1024L * 1024L;
         internal const long MaximumManifestBytes = 4L * 1024L * 1024L;
         internal const long MaximumAOTAssemblyBytes = 1024L * 1024L * 1024L;
         internal const long MaximumTotalAOTBytes = 16L * 1024L * 1024L * 1024L;
@@ -316,6 +394,7 @@ namespace Build.Pipeline.Editor
                     request.ScriptingBackend.ToString(),
                     Application.unityVersion,
                     packageIdentity,
+                    configuration.ProviderId,
                     authoringHash,
                     hybridCLRSettingsHash,
                     playerHash
@@ -354,6 +433,8 @@ namespace Build.Pipeline.Editor
                 request.ScriptingBackend.ToString(),
                 Application.unityVersion,
                 packageIdentity,
+                configuration.ProviderId,
+                Array.Empty<HybridCLRReleaseBaselineProviderEvidence>(),
                 authoringHash,
                 hybridCLRSettingsHash,
                 playerHash,
@@ -364,6 +445,15 @@ namespace Build.Pipeline.Editor
         internal static HybridCLRReleaseBaseline ValidateAndResolve(
             HybridCLRReleaseBaselineExpectation expectation)
         {
+            return ValidateAndResolve(
+                expectation,
+                requireProviderEvidenceMatch: true);
+        }
+
+        internal static HybridCLRReleaseBaseline ValidateAndResolve(
+            HybridCLRReleaseBaselineExpectation expectation,
+            bool requireProviderEvidenceMatch)
+        {
             if (expectation == null)
             {
                 throw new ArgumentNullException(nameof(expectation));
@@ -372,7 +462,8 @@ namespace Build.Pipeline.Editor
             return ValidateDirectory(
                 expectation.FinalDirectory,
                 expectation,
-                requireCompatibilityMatch: true);
+                requireCompatibilityMatch: true,
+                requireProviderEvidenceMatch);
         }
 
         internal static HybridCLRReleaseBaseline ValidateForReplacement(
@@ -391,7 +482,8 @@ namespace Build.Pipeline.Editor
             return ValidateDirectory(
                 expectation.FinalDirectory,
                 expectation,
-                requireCompatibilityMatch: false);
+                requireCompatibilityMatch: false,
+                requireProviderEvidenceMatch: false);
         }
 
         internal static HybridCLRReleaseBaseline ValidateStagedDirectory(
@@ -413,7 +505,8 @@ namespace Build.Pipeline.Editor
             return ValidateDirectoryContents(
                 Path.GetFullPath(directory),
                 expectation,
-                requireCompatibilityMatch: true);
+                requireCompatibilityMatch: true,
+                requireProviderEvidenceMatch: true);
         }
 
         internal static HybridCLRReleaseBaseline ValidateReplacementDirectory(
@@ -435,7 +528,8 @@ namespace Build.Pipeline.Editor
             return ValidateDirectoryContents(
                 Path.GetFullPath(directory),
                 expectation,
-                requireCompatibilityMatch: false);
+                requireCompatibilityMatch: false,
+                requireProviderEvidenceMatch: false);
         }
 
         internal static Manifest CreateManifest(
@@ -475,6 +569,10 @@ namespace Build.Pipeline.Editor
                 buildConfiguration = "Release",
                 unityVersion = expectation.UnityVersion,
                 hybridCLRPackageIdentity = expectation.HybridCLRPackageIdentity,
+                providerId = expectation.ProviderId,
+                providerEvidence = CopyAndValidateProviderEvidence(
+                    expectation.ProviderId,
+                    expectation.ProviderEvidence),
                 authoringConfigurationHash = expectation.AuthoringConfigurationHash,
                 hybridCLRSettingsHash = expectation.HybridCLRSettingsHash,
                 playerConfigurationHash = expectation.PlayerConfigurationHash,
@@ -631,6 +729,106 @@ namespace Build.Pipeline.Editor
             return value;
         }
 
+        internal static HybridCLRReleaseBaselineProviderEvidence CreateProviderEvidence(
+            string providerId,
+            IReadOnlyList<string> requiredKinds,
+            IReadOnlyList<HybridCLRReleaseBaselineEvidenceEntry> entries)
+        {
+            ValidateEvidenceText(providerId, "provider id");
+            if (requiredKinds == null || requiredKinds.Count == 0)
+            {
+                throw new ArgumentException(
+                    "Provider evidence requires at least one evidence kind.",
+                    nameof(requiredKinds));
+            }
+
+            if (entries == null || entries.Count == 0)
+            {
+                throw new ArgumentException(
+                    "Provider evidence requires at least one evidence entry.",
+                    nameof(entries));
+            }
+
+            string[] kinds = new string[requiredKinds.Count];
+            for (int index = 0; index < requiredKinds.Count; index++)
+            {
+                string kind = requiredKinds[index]?.Trim();
+                ValidateEvidenceText(kind, "required evidence kind");
+                kinds[index] = kind;
+            }
+
+            Array.Sort(kinds, StringComparer.Ordinal);
+            RequireSortedUnique(kinds, "required evidence kinds");
+
+            var copiedEntries =
+                new HybridCLRReleaseBaselineEvidenceEntry[entries.Count];
+            for (int index = 0; index < entries.Count; index++)
+            {
+                HybridCLRReleaseBaselineEvidenceEntry entry = entries[index]
+                    ?? throw new ArgumentException(
+                        "Provider evidence contains a null entry.",
+                        nameof(entries));
+                copiedEntries[index] = new HybridCLRReleaseBaselineEvidenceEntry
+                {
+                    kind = entry.kind?.Trim(),
+                    identity = entry.identity?.Trim(),
+                    byteLength = entry.byteLength,
+                    sha256 = entry.sha256
+                };
+            }
+
+            Array.Sort(
+                copiedEntries,
+                new ProviderEvidenceEntryComparer());
+            var evidence = new HybridCLRReleaseBaselineProviderEvidence
+            {
+                providerId = providerId.Trim(),
+                requiredKinds = kinds,
+                entries = copiedEntries,
+                checksum = string.Empty
+            };
+            ValidateProviderEvidenceCore(evidence);
+            evidence.checksum = ComputeProviderEvidenceChecksum(evidence);
+            return evidence;
+        }
+
+        internal static void ValidateProviderEvidence(
+            HybridCLRReleaseBaselineProviderEvidence evidence)
+        {
+            ValidateProviderEvidenceCore(evidence);
+            string checksum = RequireSha256(
+                evidence.checksum,
+                "provider evidence checksum");
+            if (!string.Equals(
+                    checksum,
+                    ComputeProviderEvidenceChecksum(evidence),
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidDataException(
+                    "HybridCLR release-baseline provider evidence checksum does not match its content.");
+            }
+        }
+
+        internal static string ComputeProviderEvidenceChecksum(
+            HybridCLRReleaseBaselineProviderEvidence evidence)
+        {
+            if (evidence == null)
+            {
+                throw new ArgumentNullException(nameof(evidence));
+            }
+
+            string original = evidence.checksum;
+            try
+            {
+                evidence.checksum = string.Empty;
+                return ComputeTextSha256(JsonUtility.ToJson(evidence, false));
+            }
+            finally
+            {
+                evidence.checksum = original;
+            }
+        }
+
         internal static string ValidateBaselineDirectory(
             string projectRoot,
             string buildRoot,
@@ -715,7 +913,8 @@ namespace Build.Pipeline.Editor
         private static HybridCLRReleaseBaseline ValidateDirectory(
             string directory,
             HybridCLRReleaseBaselineExpectation expectation,
-            bool requireCompatibilityMatch)
+            bool requireCompatibilityMatch,
+            bool requireProviderEvidenceMatch)
         {
             string baselineDirectory = ValidateBaselineDirectory(
                 expectation.ProjectRoot,
@@ -733,13 +932,15 @@ namespace Build.Pipeline.Editor
             return ValidateDirectoryContents(
                 baselineDirectory,
                 expectation,
-                requireCompatibilityMatch);
+                requireCompatibilityMatch,
+                requireProviderEvidenceMatch);
         }
 
         private static HybridCLRReleaseBaseline ValidateDirectoryContents(
             string baselineDirectory,
             HybridCLRReleaseBaselineExpectation expectation,
-            bool requireCompatibilityMatch)
+            bool requireCompatibilityMatch,
+            bool requireProviderEvidenceMatch)
         {
             if (!Directory.Exists(baselineDirectory))
             {
@@ -792,7 +993,11 @@ namespace Build.Pipeline.Editor
                     exception);
             }
 
-            ValidateManifestIdentity(manifest, expectation, requireCompatibilityMatch);
+            ValidateManifestIdentity(
+                manifest,
+                expectation,
+                requireCompatibilityMatch,
+                requireProviderEvidenceMatch);
             string manifestChecksum = RequireSha256(
                 manifest.manifestChecksum,
                 "manifestChecksum");
@@ -807,13 +1012,17 @@ namespace Build.Pipeline.Editor
             return new HybridCLRReleaseBaseline(
                 baselineDirectory,
                 aotDirectory,
-                ComputeFileSha256(manifestPath));
+                ComputeFileSha256(manifestPath),
+                CopyAndValidateProviderEvidence(
+                    manifest.providerId,
+                    manifest.providerEvidence));
         }
 
         private static void ValidateManifestIdentity(
             Manifest manifest,
             HybridCLRReleaseBaselineExpectation expectation,
-            bool requireCompatibilityMatch)
+            bool requireCompatibilityMatch,
+            bool requireProviderEvidenceMatch)
         {
             if (manifest == null
                 || !string.Equals(
@@ -843,6 +1052,10 @@ namespace Build.Pipeline.Editor
                 manifest.scriptingBackend,
                 expectation.ScriptingBackend,
                 "scripting backend");
+            RequireEqual(
+                manifest.providerId,
+                expectation.ProviderId,
+                "hot-update provider id");
             RequireEqual(manifest.buildConfiguration, "Release", "build configuration");
             if (string.IsNullOrWhiteSpace(manifest.playerInvocationId))
             {
@@ -862,6 +1075,10 @@ namespace Build.Pipeline.Editor
                 throw new InvalidDataException(
                     "HybridCLR release baseline has no hot-update assembly inventory.");
             }
+
+            ValidateProviderEvidenceArray(
+                manifest.providerEvidence,
+                manifest.providerId);
 
             if (!requireCompatibilityMatch)
             {
@@ -899,6 +1116,13 @@ namespace Build.Pipeline.Editor
             {
                 throw new InvalidDataException(
                     "HybridCLR release-baseline hot-update assembly inventory does not match the current configuration.");
+            }
+
+            if (requireProviderEvidenceMatch)
+            {
+                RequireProviderEvidenceMatch(
+                    manifest.providerEvidence,
+                    expectation.ProviderEvidence);
             }
         }
 
@@ -982,6 +1206,295 @@ namespace Build.Pipeline.Editor
                     throw new InvalidDataException(
                         $"HybridCLR release-baseline AOT assembly hash does not match: '{entry.fileName}'.");
                 }
+            }
+        }
+
+        private static HybridCLRReleaseBaselineProviderEvidence[]
+            CopyAndValidateProviderEvidence(
+                string expectedProviderId,
+                IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> source)
+        {
+            if (source == null
+                || source.Count > MaximumProviderEvidenceCount)
+            {
+                throw new InvalidDataException(
+                    $"HybridCLR release-baseline provider evidence must contain between 0 and {MaximumProviderEvidenceCount} providers.");
+            }
+
+            var copied =
+                new HybridCLRReleaseBaselineProviderEvidence[source.Count];
+            for (int index = 0; index < source.Count; index++)
+            {
+                HybridCLRReleaseBaselineProviderEvidence evidence = source[index]
+                    ?? throw new InvalidDataException(
+                        "HybridCLR release-baseline provider evidence contains a null provider.");
+                ValidateProviderEvidence(evidence);
+                if (!string.Equals(
+                        evidence.providerId,
+                        expectedProviderId,
+                        StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException(
+                        $"HybridCLR release-baseline provider evidence belongs to '{evidence.providerId}', " +
+                        $"not the declared provider '{expectedProviderId}'.");
+                }
+
+                copied[index] = CopyProviderEvidence(evidence);
+            }
+
+            Array.Sort(copied, new ProviderEvidenceComparer());
+            for (int index = 1; index < copied.Length; index++)
+            {
+                if (string.Equals(
+                        copied[index - 1].providerId,
+                        copied[index].providerId,
+                        StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException(
+                        $"HybridCLR release-baseline provider evidence contains duplicate provider '{copied[index].providerId}'.");
+                }
+            }
+
+            return copied;
+        }
+
+        private static void ValidateProviderEvidenceArray(
+            HybridCLRReleaseBaselineProviderEvidence[] evidence,
+            string providerId)
+        {
+            CopyAndValidateProviderEvidence(providerId, evidence);
+        }
+
+        private static void ValidateProviderEvidenceCore(
+            HybridCLRReleaseBaselineProviderEvidence evidence)
+        {
+            if (evidence == null)
+            {
+                throw new InvalidDataException(
+                    "HybridCLR release-baseline provider evidence contains a null provider.");
+            }
+
+            ValidateEvidenceText(evidence.providerId, "provider id");
+            if (evidence.requiredKinds == null
+                || evidence.requiredKinds.Length == 0)
+            {
+                throw new InvalidDataException(
+                    $"Provider '{evidence.providerId}' has no required evidence kinds.");
+            }
+
+            for (int index = 0; index < evidence.requiredKinds.Length; index++)
+            {
+                ValidateEvidenceText(
+                    evidence.requiredKinds[index],
+                    "required evidence kind");
+                if (index > 0
+                    && string.Compare(
+                        evidence.requiredKinds[index - 1],
+                        evidence.requiredKinds[index],
+                        StringComparison.Ordinal) >= 0)
+                {
+                    throw new InvalidDataException(
+                        $"Provider '{evidence.providerId}' required evidence kinds are not strictly sorted.");
+                }
+            }
+
+            if (evidence.entries == null
+                || evidence.entries.Length == 0
+                || evidence.entries.Length > MaximumProviderEvidenceEntryCount)
+            {
+                throw new InvalidDataException(
+                    $"Provider '{evidence.providerId}' evidence must contain between 1 and {MaximumProviderEvidenceEntryCount} entries.");
+            }
+
+            var seenKinds = new HashSet<string>(StringComparer.Ordinal);
+            string previousKind = null;
+            string previousIdentity = null;
+            for (int index = 0; index < evidence.entries.Length; index++)
+            {
+                HybridCLRReleaseBaselineEvidenceEntry entry =
+                    evidence.entries[index]
+                    ?? throw new InvalidDataException(
+                        $"Provider '{evidence.providerId}' evidence contains a null entry.");
+                ValidateEvidenceText(entry.kind, "evidence kind");
+                ValidateEvidenceText(entry.identity, "evidence identity");
+                RequireSha256(entry.sha256, "provider evidence sha256");
+                if (entry.byteLength < 0
+                    || entry.byteLength > MaximumProviderEvidenceArtifactBytes)
+                {
+                    throw new InvalidDataException(
+                        $"Provider evidence '{entry.kind}' length is outside the allowed range.");
+                }
+
+                if (index > 0)
+                {
+                    int comparison = string.Compare(
+                        previousKind,
+                        entry.kind,
+                        StringComparison.Ordinal);
+                    if (comparison > 0
+                        || (comparison == 0
+                            && string.Compare(
+                                previousIdentity,
+                                entry.identity,
+                                StringComparison.Ordinal) >= 0))
+                    {
+                        throw new InvalidDataException(
+                            $"Provider '{evidence.providerId}' evidence entries are not strictly sorted.");
+                    }
+                }
+
+                seenKinds.Add(entry.kind);
+                previousKind = entry.kind;
+                previousIdentity = entry.identity;
+            }
+
+            for (int index = 0; index < evidence.requiredKinds.Length; index++)
+            {
+                if (!seenKinds.Contains(evidence.requiredKinds[index]))
+                {
+                    throw new InvalidDataException(
+                        $"Provider '{evidence.providerId}' is missing required evidence kind '{evidence.requiredKinds[index]}'.");
+                }
+            }
+        }
+
+        private static HybridCLRReleaseBaselineProviderEvidence CopyProviderEvidence(
+            HybridCLRReleaseBaselineProviderEvidence evidence)
+        {
+            string[] requiredKinds =
+                new string[evidence.requiredKinds.Length];
+            Array.Copy(
+                evidence.requiredKinds,
+                requiredKinds,
+                requiredKinds.Length);
+            var entries =
+                new HybridCLRReleaseBaselineEvidenceEntry[evidence.entries.Length];
+            for (int index = 0; index < evidence.entries.Length; index++)
+            {
+                HybridCLRReleaseBaselineEvidenceEntry entry =
+                    evidence.entries[index];
+                entries[index] = new HybridCLRReleaseBaselineEvidenceEntry
+                {
+                    kind = entry.kind,
+                    identity = entry.identity,
+                    byteLength = entry.byteLength,
+                    sha256 = entry.sha256
+                };
+            }
+
+            return new HybridCLRReleaseBaselineProviderEvidence
+            {
+                providerId = evidence.providerId,
+                requiredKinds = requiredKinds,
+                entries = entries,
+                checksum = evidence.checksum
+            };
+        }
+
+        private static void RequireProviderEvidenceMatch(
+            IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> actual,
+            IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> expected)
+        {
+            if (actual.Count != expected.Count)
+            {
+                throw new InvalidDataException(
+                    "HybridCLR release-baseline provider evidence count does not match the current build.");
+            }
+
+            for (int index = 0; index < actual.Count; index++)
+            {
+                HybridCLRReleaseBaselineProviderEvidence left = actual[index];
+                HybridCLRReleaseBaselineProviderEvidence right = expected[index];
+                if (!string.Equals(
+                        left.providerId,
+                        right.providerId,
+                        StringComparison.Ordinal)
+                    || !string.Equals(
+                        left.checksum,
+                        right.checksum,
+                        StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException(
+                        $"HybridCLR release-baseline provider '{left.providerId}' evidence does not match the current build. " +
+                        "A full Player rebuild is required.");
+                }
+            }
+        }
+
+        private static void RequireSortedUnique(string[] values, string displayName)
+        {
+            for (int index = 0; index < values.Length; index++)
+            {
+                ValidateEvidenceText(values[index], displayName);
+                if (index > 0
+                    && string.Compare(
+                        values[index - 1],
+                        values[index],
+                        StringComparison.Ordinal) >= 0)
+                {
+                    throw new ArgumentException(
+                        $"{displayName} must be strictly sorted and unique.",
+                        nameof(values));
+                }
+            }
+        }
+
+        private static void ValidateEvidenceText(string value, string displayName)
+        {
+            if (string.IsNullOrWhiteSpace(value)
+                || !string.Equals(value, value.Trim(), StringComparison.Ordinal))
+            {
+                throw new InvalidDataException(
+                    $"HybridCLR release-baseline {displayName} is empty or not canonical.");
+            }
+
+            if (StrictUtf8.GetByteCount(value) > MaximumProviderEvidenceStringLength)
+            {
+                throw new InvalidDataException(
+                    $"HybridCLR release-baseline {displayName} exceeds {MaximumProviderEvidenceStringLength} UTF-8 bytes.");
+            }
+
+            for (int index = 0; index < value.Length; index++)
+            {
+                if (char.IsControl(value[index]))
+                {
+                    throw new InvalidDataException(
+                        $"HybridCLR release-baseline {displayName} contains a control character.");
+                }
+            }
+        }
+
+        private sealed class ProviderEvidenceEntryComparer :
+            IComparer<HybridCLRReleaseBaselineEvidenceEntry>
+        {
+            public int Compare(
+                HybridCLRReleaseBaselineEvidenceEntry left,
+                HybridCLRReleaseBaselineEvidenceEntry right)
+            {
+                int kindComparison = string.Compare(
+                    left?.kind,
+                    right?.kind,
+                    StringComparison.Ordinal);
+                return kindComparison != 0
+                    ? kindComparison
+                    : string.Compare(
+                        left?.identity,
+                        right?.identity,
+                        StringComparison.Ordinal);
+            }
+        }
+
+        private sealed class ProviderEvidenceComparer :
+            IComparer<HybridCLRReleaseBaselineProviderEvidence>
+        {
+            public int Compare(
+                HybridCLRReleaseBaselineProviderEvidence left,
+                HybridCLRReleaseBaselineProviderEvidence right)
+            {
+                return string.Compare(
+                    left?.providerId,
+                    right?.providerId,
+                    StringComparison.Ordinal);
             }
         }
 

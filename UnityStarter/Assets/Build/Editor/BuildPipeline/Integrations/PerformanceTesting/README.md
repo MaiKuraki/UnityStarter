@@ -1,12 +1,16 @@
 # Performance Testing build integration
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 The project pins `com.unity.test-framework.performance` to 3.6.0 in `Packages/manifest.json`. Do not lower this version.
 
-## Why 3.6.0
+## 3.6.0 requirement
 
-In 3.5.x, test Player builds write temporary JSON files below `Assets/Resources` and store cleanup state in the `PT_ResourcesCleanup` Editor preference. If that preference survives an aborted build, the next cleanup can recursively delete `Assets/Resources` and its user files. Batch builds therefore require agent qualification for the guarded transaction.
+In 3.5.x, test Player builds write temporary JSON files below `Assets/Resources`
+and store cleanup state in the `PT_ResourcesCleanup` Editor preference. If that
+preference survives an aborted build, the next cleanup can recursively delete
+`Assets/Resources` and its user files. Batch builds therefore require agent
+qualification before `PerformanceTestingBuildAssetTransaction` runs.
 
 3.6.0 skips the JSON files for builds without test assemblies, moves cleanup state to `SessionState`, removes the legacy preference, deletes only an empty session-created `Assets/Resources` directory, and caches `.meta` files in `Library/PerformanceTesting/MetaCache`. The compatibility decision is `Inert`, so no qualification catalog is needed.
 

@@ -1,5 +1,7 @@
 # CycloneGames Atlas Pipeline Provider
 
+English | [简体中文](README.SCH.md)
+
 The Build module owns the provider-neutral `atlas-pipeline` step. This
 integration registers the CycloneGames provider through
 `CycloneGamesAtlasPipelineBuildConfiguration`.
@@ -119,8 +121,8 @@ public sealed class StudioAtlasBuildAdapter : IAtlasPipelineBuildAdapter
 }
 ```
 
-Apply the authoring attribute to the concrete configuration type, not the
-abstract base. Compile both types in Editor-only assemblies; the adapter
+Apply the authoring attribute to the concrete configuration type. Do not apply
+it to the abstract base type. Compile both types in Editor-only assemblies; the adapter
 assembly must reference the assembly that declares the configuration type.
 `RequiredEditorTypeNames` controls package availability in the BuildData
 configuration UI.

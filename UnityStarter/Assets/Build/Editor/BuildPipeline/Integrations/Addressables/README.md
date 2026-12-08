@@ -1,8 +1,13 @@
 # Addressables Integration
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
-The Addressables provider implements the `asset-content` step. It builds through Unity's Addressables Editor API, binds the output to the pipeline content version, publishes a verified artifact tree, and protects Addressables settings and publication output with transactions.
+The Addressables provider implements the `asset-content` step. It builds
+content through Unity's Addressables Editor API, binds the output to the
+pipeline content version, and registers the staged publication. It uses
+`AddressablesSettingsTransaction` to restore settings and
+`AddressablesPublicationTransaction` to manage staged output and interruption
+recovery.
 
 The core `Build.Pipeline.Editor` assembly has no compile-time Addressables dependency. Availability is determined from `UnityEditor.AddressableAssets.Settings.AddressableAssetSettings` and the Editor API shapes used by the adapter.
 
@@ -39,7 +44,7 @@ Addressables labels are lookup and loading metadata. A label does not prevent an
 Capability isolation requires a separate Addressables integration:
 
 - Whole-content gate: add a Capability Gate to `AddressablesBuildConfiguration` and skip an entire `asset-content` invocation.
-- Group-level isolation: disable groups that do not satisfy the active capability before `BuildPlayerContent`, then restore them through the existing settings transaction.
+- Group-level isolation: disable groups that do not satisfy the active capability before `BuildPlayerContent`, then restore them through `AddressablesSettingsTransaction`.
 - Fine-grained filtering: implement a version-compatible custom build script that excludes entries before Gather and bundle generation.
 
 Do not use labels as a substitute for pre-build filtering. Group-level or entry-level support requires API validation, bounded settings mutation, and recovery tests against the installed Addressables version.
@@ -96,7 +101,10 @@ Two Addressables content invocations cannot feed one Player because the Player s
   .buildpipeline-owner.json
 ```
 
-`AddressablesArtifacts.json` records target, content version, incrementality, Unity version, active profile, player version, remote catalog path, file sizes, and SHA-256 hashes. The ownership document binds the publication to its transaction.
+`AddressablesArtifacts.json` records target, content version, incrementality,
+Unity version, active profile, player version, remote catalog path, file sizes,
+and SHA-256 hashes. The ownership document records the publication transaction
+ID.
 
 ## Recovery
 

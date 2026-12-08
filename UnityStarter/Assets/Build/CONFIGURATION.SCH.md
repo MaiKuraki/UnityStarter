@@ -1,14 +1,15 @@
 # 配置资产
 
-[English](CONFIGURATION.md)
+[English](CONFIGURATION.md) | 简体中文
 
-Build 配置资产是 `BuildData` Profile 引用的持久化 `ScriptableObject`。Profile 拥有 Recipe；每个 Invocation 拥有由 Step 或 Provider 声明的一份强类型配置。
+Build 配置资产是 `BuildData` Profile 引用的持久化 `ScriptableObject`。Profile
+拥有构建定义；每个构建节点拥有由 Step 或 Provider 声明的一份强类型配置。
 
 ## 所有权
 
 | 层级 | Owner | 数据 |
 | --- | --- | --- |
-| Profile | `BuildData` | 产品身份、Scene、Invocation Graph、Incrementality |
+| Profile | `BuildData` | 产品身份、Scene、构建定义、Incrementality |
 | Step 配置 | `BuildRecipeInvocation.configuration` | Step 或 Provider 设置 |
 | Player Extension Selection | `PlayerBuildExtensionSelection` | 有序 Extension Marker |
 | Vendor Settings | `ProjectSettings` 或 Provider 自有资产 | 算法、Key、Package Rule、平台设置 |
@@ -19,7 +20,7 @@ Build 配置资产是 `BuildData` Profile 引用的持久化 `ScriptableObject`�
 
 | 菜单 | 类型 | 默认资产名 |
 | --- | --- | --- |
-| `CycloneGames/Build/Profiles/Build Profile` | `BuildData` | `BuildData` |
+| `CycloneGames/Build/Build Profile` | `BuildData` | `BuildProfile` |
 | `CycloneGames/Build/Content/Addressables` | `AddressablesBuildConfiguration` | `AddressablesBuildConfiguration` |
 | `CycloneGames/Build/Content/YooAsset` | `YooAssetBuildConfiguration` | `YooAssetBuildConfiguration` |
 | `CycloneGames/Build/Hot Update/HybridCLR` | `HybridCLRBuildConfiguration` | `HybridCLRBuildConfiguration` |
@@ -29,9 +30,15 @@ Build 配置资产是 `BuildData` Profile 引用的持久化 `ScriptableObject`�
 | `CycloneGames/Build/Player Extensions/Selection` | `PlayerBuildExtensionSelection` | `PlayerBuildExtensionSelection` |
 | `CycloneGames/Build/Runtime/Version Info Data` | `VersionInfoData` | `VersionInfoData` |
 
-默认资产名与主类型一致。具体实例可按环境重命名，例如 `WindowsRelease.asset` 或 `WindowsContentUpdate.asset`。
+`BuildProfile` 是分配构建定义前的中性文件名。实例保存前应改名：单一起始
+Profile 使用 `Player.asset`；存在多套环境时使用 `<Environment>_<BuildGoal>`，
+例如 `Development_FullPlayer.asset` 或 `Release_UpdateBundle.asset`。目标平台保留在
+`-buildTarget` 中。
 
-## 从 Invocation 创建
+先创建 Build Profile。它是产品身份和构建定义的根资产。Step 配置资产只有被该
+Profile 中的构建节点引用后，才会参与构建。
+
+## 从构建节点创建
 
 ### 不带 Extension 的 Player
 
@@ -39,21 +46,32 @@ Build 配置资产是 `BuildData` Profile 引用的持久化 `ScriptableObject`�
 
 ### 必需的 Step 配置
 
-1. 选择已启用的 `asset-content`、`hot-update` 或自定义 Invocation。
-2. 点击 Invocation 卡片上的 **Create**。
+1. 选择已启用的 `asset-content`、`hot-update` 或自定义构建节点。
+2. 点击构建节点卡片上的 **Create**。
 3. 声明类型为 abstract 时，选择具体 Provider。
 4. 将资产保存到 `Assets/` 下。
 
-资产创建、验证和 Invocation 引用写入在同一次操作中完成。
+资产创建、验证和构建节点引用写入在同一次操作中完成。
 
 ### Player Extension Selection
 
-1. 在 `player` Invocation 点击 **Add optional**。
+1. 在 `player` 构建节点点击 **Add optional**。
 2. 创建或选择 `PlayerBuildExtensionSelection`。
 3. 在 **Ordered Player Extensions** 中添加 Provider Marker。
 4. 保存 Profile、Selection、Marker 和 Vendor Settings。
 
 Extension Adapter 按 Selection 顺序启动，并在 `BuildPlayer` 后按相反顺序释放。
+
+### 可选 DataTable 校验
+
+1. 添加 `data-table-validation` 构建节点。
+2. 默认 Launcher 或 Profile 不符合项目布局时，创建
+   `DataTableValidationConfiguration`。
+3. 添加从 `asset-content` 到校验构建节点的 `Required` Dependency。
+4. 保存 Profile 与 Configuration。
+
+Configuration 留空时使用 Step 默认值。默认值、Launcher 解析与失败处理见
+[DataTable 校验](Editor/BuildPipeline/Integrations/DataTable/README.SCH.md)。
 
 ## Asset Factory 契约
 
@@ -69,7 +87,8 @@ Extension Adapter 按 Selection 顺序启动，并在 `BuildPlayer` 后按相反
 
 ## Inspector 契约
 
-最具体的 `[CustomEditor]` 拥有布局。开放 Provider 基类使用 fallback Editor，因此第三方配置无需修改 Build Package 即可编辑。
+最具体的 `[CustomEditor]` 负责布局。开放 Provider 基类使用 fallback Editor，
+第三方配置可以不修改 Build Package 直接编辑。
 
 | Contract | Inspector |
 | --- | --- |
@@ -80,6 +99,7 @@ Extension Adapter 按 Selection 顺序启动，并在 `BuildPlayer` 后按相反
 | `YooAssetCryptographyConfiguration` | Cryptography 通用 fallback |
 | `HybridCLRBuildConfiguration` | 专用 Inspector 与 Provider-Specific Fields |
 | `CycloneGamesAtlasPipelineBuildConfiguration` | Atlas 模式、Package API 状态、项目资产与处理说明 |
+| `DataTableValidationConfiguration` | Launcher 解析、Profile、Timeout 与校验状态 |
 
 专用 Editor 声明自己负责的字段；`BuildInspectorSerializedFields` 再从当前具体类型中发现其余可见 Serialized Field 并只绘制一次，包括父类与子类 `[SerializeField]`。`[HideInInspector]` 与 `m_Script` 会被排除。
 
@@ -133,6 +153,6 @@ public sealed class MyStepConfiguration : ScriptableObject
 | `Configuration is required` | 创建并分配声明的类型 |
 | Type mismatch | 替换为 Provider 对应的配置类型 |
 | `BROKEN` | 修正类名与文件名后重建资产 |
-| `ORPHAN` | 分配给目标 Invocation 或删除 |
+| `ORPHAN` | 分配给目标构建节点或删除 |
 | 保存路径被拒绝 | 使用 `Assets/` 下已存在的项目相对目录 |
 | Player Extension 不可用 | 安装 Package 并等待 Editor Adapter 编译 |

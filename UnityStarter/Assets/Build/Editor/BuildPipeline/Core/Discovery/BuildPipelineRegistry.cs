@@ -730,6 +730,14 @@ namespace Build.Pipeline.Editor
     {
         public static IReadOnlyList<CompiledBuildStep> Compile(BuildExecutionContext context)
         {
+            IReadOnlyList<CompiledBuildStep> compiledPlan = PreparePlan(context);
+            ValidatePlan(context, compiledPlan);
+            return compiledPlan;
+        }
+
+        internal static IReadOnlyList<CompiledBuildStep> PreparePlan(
+            BuildExecutionContext context)
+        {
             if (context == null)
             {
                 throw new ArgumentNullException(nameof(context));
@@ -898,20 +906,45 @@ namespace Build.Pipeline.Editor
                     applicability[invocationId]))
                 .ToArray();
             context.SetPlan(compiledPlan);
+            return compiledPlan;
+        }
+
+        internal static void ValidatePlan(
+            BuildExecutionContext context,
+            IReadOnlyList<CompiledBuildStep> compiledPlan)
+        {
+            if (context == null)
+            {
+                throw new ArgumentNullException(nameof(context));
+            }
+
+            if (compiledPlan == null)
+            {
+                throw new ArgumentNullException(nameof(compiledPlan));
+            }
 
             var validationErrors = new List<string>();
             int applicableCount = 0;
-            foreach (string invocationId in orderedIds)
+            for (int index = 0; index < compiledPlan.Count; index++)
             {
-                IBuildStep step = selected[invocationId];
-                BuildStepInvocation invocation = invocations[invocationId];
-                if (!applicability[invocationId])
+                CompiledBuildStep compiled = compiledPlan[index];
+                if (compiled == null)
+                {
+                    throw new ArgumentException(
+                        $"Compiled build step at index {index} is null.",
+                        nameof(compiledPlan));
+                }
+
+                if (!compiled.IsApplicable)
                 {
                     continue;
                 }
 
                 applicableCount++;
-                IReadOnlyList<string> errors = step.Validate(context, invocation)
+                BuildStepInvocation invocation = compiled.Invocation;
+                IReadOnlyList<string> errors = compiled.Step.Validate(
+                    context,
+                    invocation)
                     ?? Array.Empty<string>();
                 foreach (string error in errors)
                 {
@@ -932,8 +965,6 @@ namespace Build.Pipeline.Editor
             {
                 throw new InvalidOperationException("Build preflight failed:\n" + string.Join("\n", validationErrors));
             }
-
-            return compiledPlan;
         }
 
         private static IBuildStep ResolveStep(IReadOnlyList<IBuildStep> discovered, string requestedId)

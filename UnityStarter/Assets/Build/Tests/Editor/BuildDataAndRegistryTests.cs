@@ -172,6 +172,30 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void PreparePlan_DefersStepValidationUntilValidatePlan()
+        {
+            DeferredValidationBuildStep.ValidateCallCount = 0;
+            BuildExecutionContext context = CreatePlanContext(
+                new BuildStepInvocation(
+                    "deferred-validation",
+                    DeferredValidationBuildStep.StepTypeIdValue));
+
+            IReadOnlyList<CompiledBuildStep> plan =
+                BuildPlanCompiler.PreparePlan(context);
+
+            Assert.That(context.Plan, Has.Count.EqualTo(1));
+            Assert.That(
+                DeferredValidationBuildStep.ValidateCallCount,
+                Is.Zero);
+
+            BuildPlanCompiler.ValidatePlan(context, plan);
+
+            Assert.That(
+                DeferredValidationBuildStep.ValidateCallCount,
+                Is.EqualTo(1));
+        }
+
+        [Test]
         public void Compile_RequiredMissingDependency_Throws()
         {
             BuildExecutionContext context = CreatePlanContext(
@@ -1266,6 +1290,39 @@ namespace Build.Pipeline.Tests.Editor
         public bool IsApplicable(BuildExecutionContext context, BuildStepInvocation invocation) => true;
         public IReadOnlyList<string> Validate(BuildExecutionContext context, BuildStepInvocation invocation) => Array.Empty<string>();
         public void Execute(BuildExecutionContext context, BuildStepInvocation invocation) => Executed = true;
+    }
+
+    [BuildStepRegistration(
+        DeferredValidationBuildStep.StepTypeIdValue,
+        HiddenFromAuthoring = true)]
+    public sealed class DeferredValidationBuildStep : IBuildStep
+    {
+        public const string StepTypeIdValue =
+            "build-pipeline-tests.deferred-validation";
+        public static int ValidateCallCount;
+
+        public string StepTypeId => StepTypeIdValue;
+
+        public bool IsApplicable(
+            BuildExecutionContext context,
+            BuildStepInvocation invocation)
+        {
+            return true;
+        }
+
+        public IReadOnlyList<string> Validate(
+            BuildExecutionContext context,
+            BuildStepInvocation invocation)
+        {
+            ValidateCallCount++;
+            return Array.Empty<string>();
+        }
+
+        public void Execute(
+            BuildExecutionContext context,
+            BuildStepInvocation invocation)
+        {
+        }
     }
 
     [AssetContentAdapterRegistration(CountingContentBuildAdapter.Provider)]

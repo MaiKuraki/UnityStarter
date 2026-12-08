@@ -18,15 +18,22 @@ namespace Build.Pipeline.Editor
     [BuildConfigurationAuthoring(
         BuildConfigurationRole.StepConfiguration,
         OwnerStepTypeId = "hot-update",
-        Purpose = "Selects the combined HybridCLR + Obfuz4HybridCLR hot-update provider, which obfuscates hot-update DLLs after generation. Clean incrementality only.",
-        ParameterSource = "ProjectSettings/Obfuz.asset, the generated Encryption VM, and ProjectSettings/HybridCLRSettings.asset.",
-        WiringHint = "Assign this asset to an enabled 'hot-update' invocation with Clean incrementality. A run cannot combine this provider with another HybridCLR-family invocation. Player assembly obfuscation uses a separate Player extension marker.")]
+        Purpose = "Selects the combined HybridCLR + Obfuz4HybridCLR hot-update provider and its Obfuz build policy. Clean generation and baseline-backed Incremental generation are supported.",
+        ParameterSource = "An ObfuzBuildPolicy, ProjectSettings/Obfuz.asset, the generated Encryption VM, and ProjectSettings/HybridCLRSettings.asset.",
+        WiringHint = "Assign this asset to a 'hot-update' invocation and assign the same ObfuzBuildPolicy used by any selected Obfuz Player extension. Incremental requires a matching Release baseline; unsupported Vendor layouts fall back to Clean. A Player invocation is optional.")]
     [CreateAssetMenu(
         menuName = "CycloneGames/Build/Hot Update/HybridCLR + Obfuz",
         fileName = "HybridCLRObfuzBuildConfiguration")]
     public sealed class HybridCLRObfuzBuildConfiguration : HybridCLRBuildConfiguration
     {
+        internal const string ObfuzBuildPolicyPropertyName =
+            nameof(obfuzBuildPolicy);
+
+        [Tooltip("Obfuz build policy for this provider. When a Player Obfuz extension is also selected, both must reference the same policy asset.")]
+        [SerializeField] private ObfuzBuildPolicy obfuzBuildPolicy;
+
         public override string ProviderId => HybridCLRHotUpdateProviderIds.Obfuz;
+        public ObfuzBuildPolicy ObfuzPolicy => obfuzBuildPolicy;
 
         internal override HybridCLRBuildVariant Variant =>
             HybridCLRBuildVariant.Obfuz;

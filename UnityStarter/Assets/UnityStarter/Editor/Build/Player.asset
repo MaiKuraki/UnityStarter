@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d806e2431ddff56488ec90fe262e1c15, type: 3}
-  m_Name: BuildData
+  m_Name: Player
   m_EditorClassIdentifier: 
   launchScene: {fileID: 102900000, guid: 99c9720ab356a0642a771bea13969a05, type: 3}
   applicationVersion: 0.1.0

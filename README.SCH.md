@@ -258,7 +258,7 @@ Networking layer 是 experimental foundation。生产接入必须使用选定的
 
 Build 模块包含：
 
-- `BuildData` ScriptableObject 配置。
+- Build Profile 配置，保存为 `BuildData` ScriptableObject。
 - 通过 `Build.VersionControl.Editor` 获取 Git 或 Perforce revision metadata；batch mode 和 release 构建必须具备其中之一，只有交互式 Development 构建可以使用显式 `LocalDevelopment` fallback。
 - Editor menu items 与 command-line player build entry points。
 - HybridCLR、Obfuz、YooAsset 3 和 Addressables 可选集成；缺少可选包不会破坏核心构建程序集。
@@ -271,7 +271,7 @@ Build 模块包含：
 Unity -batchmode -quit -projectPath UnityStarter \
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine \
   -buildTarget Win64 \
-  -pipelineProfile Assets/UnityStarter/Editor/Build/BuildData.asset \
+  -pipelineProfile Assets/UnityStarter/Editor/Build/Player.asset \
   -pipelineOutput Build/Windows/Release/UnityStarter.exe \
   -pipelineClean
 ```
@@ -372,7 +372,7 @@ Unity -batchmode -nographics -projectPath UnityStarter -runTests \
   - `CoreSeamGuardTests` 检查引擎无关的 Core 程序集不引用 Unity 类型、不做磁盘 IO、不使用宿主编译符号。
   - `PackageReferenceGuardTests` 检查每一处跨包程序集引用：须在 `package.json` 中声明，或由 `defineConstraints` 条件宏限定。
 - 使用 `dotnet build UnityStarter/Analyzers/CycloneGames.Analyzers/CycloneGames.Analyzers.csproj -c Release` 构建 analyzer project。
-- 修改 BuildData 或 CI settings 前，使用 `Build > Pipeline > Print Selected Profile`。
+- 修改 Build Profile 或 CI settings 前，使用 `Build > Pipeline > Print Selected Profile`。
 - Networking 模块仍属实验性；生产使用需要对选定的 transport、serializer 与 authority model 做端到端验证。
 
 ## 完整示例项目 GameJamTemplate_Unity
@@ -385,7 +385,7 @@ Unity -batchmode -nographics -projectPath UnityStarter -runTests \
 | 资源与配置 | `AssetManagement`（Addressables provider、按域释放的 runtime labels）+ `DataTable`（Luban 方案） | `AssetPackageBootstrap.cs`、`GameJamAssetRuntimeLabels.cs`、`Services/Config/`、`DataTable/` |
 | UI、输入与表现 | `UIFramework` + `InputSystem`（本地单玩家，键鼠 / 手柄自动切换）+ Unity Localization，配合 YarnSpinner 对话与可跳过的 VideoPlayer 过场 | `UI/Window/`、`Input/`、`UIWindowDialogue.cs`、`UIWindowFullScreenMovie.cs` |
 | 项目服务 | `Settings` + `Persistence`（SystemIO / VYaml）+ `Logging` / `Logging.Pipeline` / `Logging.Unity` + `Cheat` + `FontAssets`，由幂等的 `GameBootstrap` 与可插拔的 `AssetResolver` prefab 装配 | `GameBootstrap.cs`、`Services/Settings/`、`_CHEAT/` |
-| 构建与热更新 | 项目自有的 `Assets/Build/` 层：BuildData 依赖图（Luban 校验 → Addressables 内容 → Player）、`GameJam.AOT` / `GameJam.HotUpdate` 分层，以及可选的 HybridCLR / YooAsset / Obfuz 适配器 | `BuildData.asset`、`Assets/Build/Editor/BuildPipeline/Integrations/` |
+| 构建与热更新 | 项目自有的 `Assets/Build/` 层：Build Profile 依赖图（Luban 校验 → Addressables 内容 → Player）、`GameJam.AOT` / `GameJam.HotUpdate` 分层，以及可选的 HybridCLR / YooAsset / Obfuz 适配器 | Build Profile 资产、`Assets/Build/Editor/BuildPipeline/Integrations/` |
 
 整个流程可以跑通：Play Mode 能走到标题界面，玩法场景播放开场视频、打开 HUD 与 BattleInfo 窗口，并运行 `Dialogue_Test` 对话节点。该项目 README 的「UnityStarter 特性展示」表把每项能力对应到具体源码，「关键类文件」一节给出一次启动的阅读顺序。其中用到的部分 CycloneGames 包已在中国大陆的中大型商业游戏中经过生产验证。
 

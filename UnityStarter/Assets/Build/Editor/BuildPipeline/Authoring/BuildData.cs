@@ -107,8 +107,9 @@ namespace Build.Pipeline.Editor
         Purpose = "Recipe profile: product identity, scenes, invocation graph and incrementality. Consumed by the Inspector and CI.",
         WiringHint = "Select this profile in the BuildData Inspector, or pass its path as -pipelineProfile in batch mode.")]
     [CreateAssetMenu(
-        menuName = "CycloneGames/Build/Profiles/Build Profile",
-        fileName = "BuildData")]
+        menuName = "CycloneGames/Build/Build Profile",
+        fileName = "BuildProfile",
+        order = -1000)]
     public sealed class BuildData : ScriptableObject
     {
         internal const string DefaultVersionInfoAssetPath =

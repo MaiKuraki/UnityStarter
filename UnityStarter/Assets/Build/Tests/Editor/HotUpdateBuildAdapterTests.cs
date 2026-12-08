@@ -253,6 +253,64 @@ namespace Build.Pipeline.Tests.Editor
                 Is.False);
         }
 
+        [Test]
+        public void HybridCLRPlayerGuard_SilencesCallbacksWithoutSelectedHotUpdate()
+        {
+            var playerInvocation = new BuildStepInvocation(
+                "tests-player",
+                BuildStepTypeIds.Player);
+            BuildExecutionContext context = CreateContext(
+                new[] { playerInvocation },
+                cheatEnabled: false);
+            int silenceCount = 0;
+            var guard = new HybridCLRPlayerBuildEnvironmentGuard(errors =>
+            {
+                silenceCount++;
+                errors.Add("silence requested");
+            });
+
+            IReadOnlyList<string> errors = guard.ValidateEnvironment(
+                CreatePlayerEnvironmentRequest(context, playerInvocation));
+
+            Assert.That(silenceCount, Is.EqualTo(1));
+            CollectionAssert.AreEqual(new[] { "silence requested" }, errors);
+        }
+
+        [Test]
+        public void HybridCLRPlayerGuard_LeavesSelectedHotUpdateToAdapter()
+        {
+            RecordingHotUpdateBuildConfiguration configuration =
+                CreateConfiguration<RecordingHotUpdateBuildConfiguration>();
+            BuildStepInvocation hotUpdateInvocation = CreateInvocation(
+                "tests-hot-recording",
+                configuration);
+            var playerInvocation = new BuildStepInvocation(
+                "tests-player",
+                BuildStepTypeIds.Player);
+            BuildExecutionContext context = CreateContext(
+                new[] { hotUpdateInvocation, playerInvocation },
+                cheatEnabled: false);
+            var guard = new HybridCLRPlayerBuildEnvironmentGuard(
+                _ => throw new AssertionException(
+                    "A selected hot-update invocation owns HybridCLR state."));
+
+            IReadOnlyList<string> errors = guard.ValidateEnvironment(
+                CreatePlayerEnvironmentRequest(context, playerInvocation));
+
+            Assert.That(errors, Is.Empty);
+        }
+
+        private static PlayerBuildEnvironmentRequest CreatePlayerEnvironmentRequest(
+            BuildExecutionContext context,
+            BuildStepInvocation playerInvocation)
+        {
+            return new PlayerBuildEnvironmentRequest(
+                context.Request,
+                playerInvocation,
+                Array.Empty<AssetContentBuildRequest>(),
+                Array.Empty<PlayerBuildExtensionRequest>());
+        }
+
         private T CreateConfiguration<T>() where T : ScriptableObject
         {
             T configuration = ScriptableObject.CreateInstance<T>();

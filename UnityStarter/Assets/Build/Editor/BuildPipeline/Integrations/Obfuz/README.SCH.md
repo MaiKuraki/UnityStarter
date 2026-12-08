@@ -1,22 +1,30 @@
-# Obfuz Player 构建集成
+# Obfuz 构建集成
 
-[English](README.md)
+[English](README.md) | 简体中文
 
-`ObfuzPlayerBuildExtensionConfiguration` 为 Player Build 选择一份
-`ObfuzBuildPolicy`。Preflight 根据 Policy 和当前 HotUpdate Provider 生成运行期
-Build Plan，并在构建结束后恢复 Obfuz Settings 和 Key 文件。
+`ObfuzPlayerBuildExtensionConfiguration` 为 Player Build 选择
+`ObfuzBuildPolicy`，`HybridCLRObfuzBuildConfiguration` 为 HotUpdate Build
+选择 Policy。Preflight 从任一来源解析 Policy，生成运行期 Build Plan，并在构建
+结束后恢复 Obfuz Settings 和 Key 文件。
 
 HotUpdate DLL 由独立的 HybridCLR 或 HybridCLR + Obfuz Step 处理。Policy 中的
-`HotUpdate Policy` 用来校验实际选择的 Provider。
+`HotUpdate Policy` 用来校验实际选择的 Provider。HotUpdate-only Build 不需要
+Player 构建节点。
 
 ## 职责边界
 
 | 配置 | 负责内容 |
 | --- | --- |
 | `ObfuzPlayerBuildExtensionConfiguration` | 引用一份 `ObfuzBuildPolicy` |
+| `HybridCLRObfuzBuildConfiguration` | 为 HybridCLR + Obfuz HotUpdate Provider 引用一份 `ObfuzBuildPolicy` |
 | `ObfuzBuildPolicy` | Player/HotUpdate 范围、Pass Preset、Release 资格、Provisioning |
 | `ObfuzProvisioningProfile` | 环境变量名和激活条件 |
 | `ProjectSettings/Obfuz.asset` | Rule、Assembly、Secret 输出路径、Encryption VM 设置 |
+
+运行时程序集 `Build.Pipeline.Integrations.Obfuz.Runtime` 负责 Dynamic Key
+Package 编解码和 Resolver。该程序集不引用 Obfuz Package 类型。项目 Adapter
+传入 `ObfuzRuntimeBootstrap.InitializeDynamicSecret`，或提供其他
+`Action<byte[]>` 安装回调。
 
 Build 不负责生成 Encryption VM，也不安装 Obfuz Package。
 
@@ -29,28 +37,40 @@ Build 不负责生成 Encryption VM，也不安装 Obfuz Package。
 - VM Source 的 `SecretKey`、`OpCodeCount` Header 与当前 Obfuz Settings 一致。
 - 项目已创建自己的 `ObfuzBuildPolicy`。
 
-## 配置 Player 构建
+## 配置
 
-1. 打开 Player Invocation。
+### Player
+
+1. 打开 Player 构建节点。
 2. 创建或选择 `PlayerBuildExtensionSelection`。
 3. 添加 **Obfuz** Marker。
-4. 将 Selection 分配给 Player Invocation。
+4. 将 Selection 分配给 Player 构建节点。
 5. 为 Marker 分配 `ObfuzBuildPolicy`。
 6. 需要环境变量 Provisioning 时，在 Policy 中引用
    `ObfuzProvisioningProfile`。
 7. 保存 BuildData、Selection、Marker、Policy 和 Obfuz Settings。
 
+### 无 Player 的 HotUpdate
+
+1. 创建或选择 `HybridCLRObfuzBuildConfiguration`。
+2. 在 **Obfuz Build Policy** 中分配 `ObfuzBuildPolicy`。
+3. 将该配置分配给 `hot-update` 构建节点。
+4. 保存配置资产和 BuildData。
+
+如果同一 Build 还选择了 Player Obfuz Extension，两个配置必须引用同一份
+`ObfuzBuildPolicy` 资产。来源不一致，或 Obfuz 来源没有 Policy 时，Preflight
+会失败。
+
 ```mermaid
 flowchart LR
-    A["Player Invocation"] --> B["PlayerBuildExtensionSelection"]
+    A["Player 构建节点"] --> B["PlayerBuildExtensionSelection"]
     B --> C["Obfuz Marker"]
     C --> D["ObfuzBuildPolicy"]
-    D --> E["Effective Build Plan"]
-    E --> F["BuildPlayer"]
+    E["HybridCLR + Obfuz Configuration"] --> D
+    D --> F["Effective Build Plan"]
 ```
 
-Marker 必须引用 Policy。HybridCLR + Obfuz HotUpdate 也必须存在这份 Policy；
-否则 Preflight 会阻止构建。
+Player 路径负责 Player 程序集混淆，HotUpdate 路径负责热更新 DLL 混淆。两个构建节点可以单独存在，也可以共同引用同一份 Policy。
 
 ## Build Policy
 
@@ -63,6 +83,7 @@ Marker 必须引用 Policy。HybridCLR + Obfuz HotUpdate 也必须存在这份 P
 | `HotUpdate Policy` | `Inherit`、`Required` 或 `Forbidden` |
 | `Pass Preset` | `VendorSettings`、`SymbolOnly`、`Standard` 或 `Disabled` |
 | `Provisioning Profile` | 可选的 Key Provisioning Profile |
+| `Dynamic-Key Package` | 项目相对路径下的 `.bin` 发布路径 |
 | `Eligible For Release` | 是否允许 Release Build 使用该 Policy |
 | `Allow Release Without Obfuscation` | 是否允许 Release 关闭 Player 或 HotUpdate Obfuz |
 
@@ -98,11 +119,12 @@ Profile 只保存环境变量名：
 1. 在内存中替换 Obfuz Secret Seed。
 2. 调用 `GenerateSecretKeyFile`。
 3. 同步导入生成的 `.bytes` 文件。
-4. 执行完整 Build。
-5. 恢复 Obfuz 内存设置和原始 Key 文件字节。
+4. 存在 Dynamic Assembly 时编码并暂存 Dynamic Key Package。
+5. 执行完整 Build。
+6. 恢复 Obfuz 内存设置和原始 Key 文件字节。
 
-Key 输出目录、`.bytes` 文件和相邻 `.meta` 必须已在版本控制中。缺少文件时会
-直接阻止构建，避免 AssetDatabase 自动修复工作区。
+Key 输出目录、`.bytes` 文件和相邻 `.meta` 必须已在版本控制中。缺少文件时构建
+会失败，AssetDatabase 自动修复不会修改工作区。
 
 ## Seed 生成
 
@@ -168,10 +190,47 @@ withCredentials([
 `OBFUZ_DYNAMIC_SECRET_SEED`，并在 Profile 中开启 `Require Dynamic Secret`。
 不要通过 Unity 命令行参数传递 Seed。
 
+## Dynamic Key Package
+
+`ProjectSettings/Obfuz.asset` 的 `assembliesUsingDynamicSecretKeys` 保存使用
+Dynamic 加密的程序集。该列表非空时，Policy 的 `Dynamic-Key Package` 路径必须
+位于 `Assets`、`ProjectSettings`、`Packages` 和 `.buildpipeline` 之外，并使用
+`.bin` 扩展名。
+
+`ObfuzDynamicSecretKeyPackage.Create` 写入以下字段：
+
+| 字段 | 内容 |
+| --- | --- |
+| Format | Magic Bytes、版本、保留标志 |
+| Identity | Key ID、Target、Scripting Backend |
+| Scope | 排序后的 Dynamic Assembly 名称 |
+| Payload | 一个 1024 字节 Dynamic Key |
+| Integrity | 覆盖 Metadata 和 Payload 的 SHA-256 |
+
+Key ID 是 1024 字节 Key 的小写 SHA-256。Package 不包含 Seed、项目路径、URL
+或日志文本。
+
+`ObfuzDynamicKeyPackageTransaction` 将文件暂存在
+`.buildpipeline/transactions/obfuz-dynamic-key-package`。Journal 只记录 Package
+长度和 SHA-256。Build Pipeline 的发布屏障决定提交或回滚暂存
+Package。`ObfuzDynamicKeyPackageRecoveryParticipant` 在正常 Build 开始前处理
+中断事务。
+
+运行时创建 `ObfuzDynamicSecretKeyResolver`，传入一个 Package Source、期望的
+Key ID、Target、Backend、Assembly Scope 和安装回调。
+`FileObfuzDynamicSecretKeyPackageSource` 读取本地 Package。
+`UnityWebRequestObfuzDynamicSecretKeyPackageSource` 将保留的响应数据限制在
+Resolver 上限内。
+
+加载受保护程序集时使用 `InitializeAndLoadAsync`。Package 校验和 Key 安装都
+成功后，Loader 回调才执行。Checksum、Identity、Size、Cancellation 或安装
+失败都会在回调前停止。重复调用共享同一个实例初始化 Task。
+
 ## 生命周期与日志
 
-Provisioner 在第一个 Invocation 前应用 Policy。Player Environment Guard 随后
-校验 Effective Enable。全部 Step 完成后恢复 Obfuz Settings 和 Key 文件。
+Provisioner 在第一个构建节点前应用 Policy。选择 Player Step 时，Player
+Environment Guard 随后校验 Effective Enable。全部 Step 完成后恢复 Obfuz
+Settings 和 Key 文件。
 
 构建日志应包含：
 
@@ -179,22 +238,28 @@ Provisioner 在第一个 Invocation 前应用 Policy。Player Environment Guard 
 [Obfuz] Effective plan '<policy>'. PlayerObfuscation=<bool>,
 HotUpdateObfuscation=<bool>, PassPreset=<preset>,
 EligibleForRelease=<bool>, Provisioning=<environment|persisted|manual>.
-StaticKeyFingerprint=<16-hex|none>, DynamicKeyFingerprint=<16-hex|none>.
+StaticKeyFingerprint=<16-hex|none>, DynamicKeyId=<64-hex|none>,
+DynamicAssemblyCount=<count>.
 ```
 
-指纹是运行时 Key 的 SHA-256 前 8 字节。Player Bootstrap 使用相同算法输出
-指纹，即可核对 Build 与运行时 Key，不需要输出 Seed。
+Static 指纹是运行时 Key 的 SHA-256 前 8 字节。Dynamic Key ID 是完整的
+SHA-256 Key 标识。两者都不输出 Key 字节。
 
 ## 故障排查
 
 | 现象 | 处理 |
 | --- | --- |
-| Preflight 提示缺少 `ObfuzBuildPolicy` | 给 Obfuz Marker 分配 Policy |
-| HotUpdate 使用 Obfuz 但 Build 被阻止 | 在 Player Selection 中添加 Obfuz Marker 和 Policy |
+| Preflight 提示缺少 `ObfuzBuildPolicy` | 给 Obfuz Player Marker 或 HybridCLR + Obfuz Configuration 分配 Policy |
+| HotUpdate-only Preflight 被阻止 | 在 `HybridCLRObfuzBuildConfiguration` 上分配 Policy |
+| Player 与 HotUpdate Policy 不同 | 两个配置引用同一份 `ObfuzBuildPolicy` 资产 |
 | Policy 与 HotUpdate Provider 不一致 | 检查 `HotUpdate Policy` 与 HotUpdate Step |
 | Release Policy 被拒绝 | 检查 `Eligible For Release` 和完整混淆范围 |
 | Encryption VM 不可用 | 执行 `Obfuz > GenerateEncryptionVM` 并等待编译 |
 | VM Source 与 Settings 不一致 | 重新生成 VM，再构建 Player 和全部 HotUpdate |
 | Release 缺少 Seed | 配置 `OBFUZ_KEY_PROFILE` 和所需 Secret 环境变量 |
+| Dynamic Key Package 路径被拒绝 | 选择 Unity 管理目录之外的项目相对 `.bin` 路径 |
+| Dynamic Key Package 校验失败 | 使用当前 Target、Backend、Key 和 Assembly Scope 重新生成 |
+| 受保护程序集未加载 | 检查下载上限、Checksum、Key ID、Target、Backend 和 Assembly Scope |
+| Resolver 返回缓存的失败结果 | 修正 Package 和期望 Identity 后创建新的 Resolver |
 | Provisioner 后仍提示 Enable 不一致 | 检查首个 Step 前是否执行了 Obfuz Provisioner |
 | Player 指纹与 Build 不同 | 检查是否使用了同一次构建的 Player 和 HotUpdate |

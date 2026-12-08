@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using Build.Pipeline.Integrations.Obfuz.Runtime;
 using UnityEditor;
 using UnityEngine;
 
@@ -71,6 +72,17 @@ namespace Build.Pipeline.Editor
                     context.Request.ProjectRoot,
                     settings,
                     requireExistingFiles: profile == null));
+                bool hasDynamicScope =
+                    settings.AssembliesUsingDynamicSecretKeys != null
+                    && settings.AssembliesUsingDynamicSecretKeys.Length > 0;
+                if (hasDynamicScope
+                    && string.IsNullOrWhiteSpace(
+                        plan.Policy.DynamicKeyPackageOutputPath))
+                {
+                    errors.Add(
+                        "Obfuz dynamic-key package output path is required " +
+                        "when dynamic secret assemblies are configured.");
+                }
 
                 if (profile != null)
                 {
@@ -134,6 +146,10 @@ namespace Build.Pipeline.Editor
                 buildSettings,
                 secretSettings,
                 files);
+            byte[] staticSecretKey = null;
+            byte[] dynamicSecretKey = null;
+            byte[] dynamicKeyPackage = null;
+            IBuildDeferredPublication packagePublication = null;
             try
             {
                 ObfuzIntegrator.ApplyBuildPipelineEnabled(
@@ -142,8 +158,17 @@ namespace Build.Pipeline.Editor
 
                 ObfuzProvisioningProfile profile = plan.ProvisioningProfile;
                 string provisioningSource = "manual";
-                byte[] staticSecretKey = null;
-                byte[] dynamicSecretKey = null;
+                string dynamicKeyId = "none";
+                if (plan.RequiresAnyObfuscation)
+                {
+                    secretSettings =
+                        ObfuzIntegrator.CaptureSecretSettingsSnapshot();
+                    scope = new ProvisioningScope(
+                        buildSettings,
+                        secretSettings,
+                        files);
+                }
+
                 if (plan.RequiresProvisioning)
                 {
                     if (!profile.TryResolveEnvironmentSecrets(
@@ -157,8 +182,6 @@ namespace Build.Pipeline.Editor
                         throw new InvalidOperationException(error);
                     }
 
-                    secretSettings =
-                        ObfuzIntegrator.CaptureSecretSettingsSnapshot();
                     files.Add(SecretFileBackup.Capture(
                         context.Request.ProjectRoot,
                         secretSettings.StaticSecretOutputPath));
@@ -193,6 +216,64 @@ namespace Build.Pipeline.Editor
                         ? "environment"
                         : "persisted";
                 }
+                else if (plan.RequiresAnyObfuscation
+                         && secretSettings != null
+                         && !string.IsNullOrWhiteSpace(
+                             secretSettings.DynamicSecretOutputPath)
+                         && secretSettings.AssembliesUsingDynamicSecretKeys
+                            .Length > 0)
+                {
+                    dynamicSecretKey = ImportAndValidateSecretKeyFile(
+                        context.Request.ProjectRoot,
+                        secretSettings.DynamicSecretOutputPath);
+                }
+
+                string[] dynamicAssemblies =
+                    secretSettings?.AssembliesUsingDynamicSecretKeys
+                    ?? Array.Empty<string>();
+                if (dynamicSecretKey != null
+                    && dynamicAssemblies.Length > 0)
+                {
+                    string target = context.Request.Target.ToString();
+                    string scriptingBackend =
+                        context.Request.ScriptingBackend.ToString();
+                    dynamicKeyId =
+                        ObfuzDynamicSecretKeyPackage.ComputeKeyId(
+                            dynamicSecretKey);
+                    dynamicKeyPackage =
+                        ObfuzDynamicSecretKeyPackage.Create(
+                            dynamicSecretKey,
+                            target,
+                            scriptingBackend,
+                            dynamicAssemblies);
+                    if (!ObfuzDynamicSecretKeyPackage.TryRead(
+                            new ArraySegment<byte>(dynamicKeyPackage),
+                            dynamicKeyId,
+                            target,
+                            scriptingBackend,
+                            dynamicAssemblies,
+                            out byte[] verifiedDynamicKey,
+                            out _,
+                            out string packageError))
+                    {
+                        throw new InvalidDataException(
+                            "Generated dynamic-key package failed validation: "
+                            + packageError);
+                    }
+
+                    Array.Clear(
+                        verifiedDynamicKey,
+                        0,
+                        verifiedDynamicKey.Length);
+                    packagePublication =
+                        ObfuzDynamicKeyPackageTransaction.Stage(
+                            context.Request.ProjectRoot,
+                            plan.Policy.DynamicKeyPackageOutputPath,
+                            dynamicKeyPackage);
+                    context.RegisterDeferredPublication(
+                        packagePublication);
+                    packagePublication = null;
+                }
 
                 Debug.Log(
                     $"{DebugFlag} Effective plan '{plan.PolicyId}'. " +
@@ -203,12 +284,19 @@ namespace Build.Pipeline.Editor
                     $"Provisioning={provisioningSource}. " +
                     $"StaticKeyFingerprint=" +
                     $"{ComputeFingerprint(staticSecretKey)}, " +
-                    $"DynamicKeyFingerprint=" +
-                    $"{ComputeFingerprint(dynamicSecretKey)}.");
+                    $"DynamicKeyId={dynamicKeyId}, " +
+                    $"DynamicAssemblyCount={dynamicAssemblies.Length}.");
+                Clear(staticSecretKey);
+                Clear(dynamicSecretKey);
+                Clear(dynamicKeyPackage);
                 return scope;
             }
             catch
             {
+                packagePublication?.Dispose();
+                Clear(dynamicKeyPackage);
+                Clear(dynamicSecretKey);
+                Clear(staticSecretKey);
                 scope.Dispose();
                 throw;
             }
@@ -424,6 +512,14 @@ namespace Build.Pipeline.Editor
                 }
 
                 return builder.ToString();
+            }
+        }
+
+        private static void Clear(byte[] bytes)
+        {
+            if (bytes != null)
+            {
+                Array.Clear(bytes, 0, bytes.Length);
             }
         }
 
