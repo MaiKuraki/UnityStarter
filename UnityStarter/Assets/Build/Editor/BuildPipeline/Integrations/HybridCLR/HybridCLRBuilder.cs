@@ -143,6 +143,7 @@ namespace Build.Pipeline.Editor
             BuildRequest request,
             BuildTarget target,
             HybridCLRBuildConfiguration config,
+            IHybridCLRHotUpdateProcessor processor,
             HybridCLRReleaseBaselineExpectation baselineExpectation,
             HybridCLRReleaseBaselineEvidenceSource baselineEvidenceSource,
             string playerInvocationId,
@@ -150,27 +151,27 @@ namespace Build.Pipeline.Editor
             out IBuildDeferredPublication baselinePublication)
         {
             baselinePublication = null;
-            bool obfuscateHotUpdateAssemblies = ValidateRequest(request, config);
+            ValidateRequest(request, config);
             HybridCLRGenerationTransaction generation =
                 HybridCLRGenerationTransaction.Begin(
                     HybridCLRGenerationPlanFactory.Create(
                         target,
                         fullGeneration: true,
-                        includeObfuz: obfuscateHotUpdateAssemblies));
+                        processor));
             try
             {
                 Build(target);
-                if (obfuscateHotUpdateAssemblies)
-                {
-                    RunObfuzPostProcessing(target);
-                }
+                processor?.ProcessCleanGeneration(request, target);
 
                 string aotSourceDirectory = GetAOTDllSourceDir(target);
+                string hotUpdateSourceDirectory =
+                    processor?.ResolveHotUpdateAssemblySourceDirectory(target)
+                    ?? GetHybridCLROutputDir(target);
                 IBuildDownstreamInputPublication publication = CopyHotUpdateDlls(
                     request,
-                    target,
                     config,
                     generation,
+                    hotUpdateSourceDirectory,
                     aotSourceDirectory);
                 generation = null;
                 if (baselineExpectation != null)
@@ -213,135 +214,73 @@ namespace Build.Pipeline.Editor
             HybridCLRBuildConfiguration config,
             HybridCLRReleaseBaseline baseline)
         {
-            if (baseline == null)
-            {
-                throw new ArgumentNullException(nameof(baseline));
-            }
-
-            bool obfuscateHotUpdateAssemblies = ValidateRequest(request, config);
-            if (obfuscateHotUpdateAssemblies)
-            {
-                throw new InvalidOperationException(
-                    "Incremental HybridCLR + Obfuz is fail-closed because the installed Obfuz4HybridCLR API cannot consume an explicit release-baseline AOT directory.");
-            }
-
-            HybridCLRGenerationTransaction generation =
-                HybridCLRGenerationTransaction.Begin(
-                    HybridCLRGenerationPlanFactory.Create(
-                        target,
-                        fullGeneration: false,
-                        includeObfuz: obfuscateHotUpdateAssemblies));
-            try
-            {
-                CompileDllOnly(target);
-                if (obfuscateHotUpdateAssemblies)
-                {
-                    RunObfuzPostProcessing(target);
-                }
-
-                IBuildDownstreamInputPublication publication = CopyHotUpdateDlls(
-                    request,
-                    target,
-                    config,
-                    generation,
-                    baseline.AOTDirectory);
-                generation = null;
-                return publication;
-            }
-            catch (Exception generationFailure)
-            {
-                RollbackGenerationAndRethrow(generationFailure, generation);
-                throw;
-            }
+            return CompileDllWithBaselineAndCopy(
+                request,
+                target,
+                config,
+                baseline,
+                processor: null);
         }
 
         internal static IBuildDownstreamInputPublication
-            CompileObfuzDllWithBaselineAndCopy(
+            CompileDllWithBaselineAndCopy(
                 BuildRequest request,
                 BuildTarget target,
                 HybridCLRBuildConfiguration config,
-                HybridCLRReleaseBaseline baseline)
+                HybridCLRReleaseBaseline baseline,
+                IHybridCLRHotUpdateProcessor processor)
         {
             if (baseline == null)
             {
                 throw new ArgumentNullException(nameof(baseline));
             }
 
-            if (!ValidateRequest(request, config))
-            {
-                throw new InvalidOperationException(
-                    "The validated AOT baseline path requires the HybridCLR + Obfuz provider.");
-            }
-
-            var trace = new HybridCLRObfuzIncrementalExecutionTrace();
+            ValidateRequest(request, config);
+            var trace = new HybridCLRIncrementalExecutionTrace();
             HybridCLRGenerationTransaction generation =
                 HybridCLRGenerationTransaction.Begin(
                     HybridCLRGenerationPlanFactory.Create(
                         target,
                         fullGeneration: false,
-                        includeObfuz: true,
-                        includeObfuzAotBinding: true));
+                        processor));
             try
             {
-                CompileDllOnly(target);
-                trace.Add("CompileDll");
-                string outputDirectory =
-                    ObfuzIntegrator.GetObfuscatedHotUpdateAssemblyOutputPath(
-                        target);
-                ObfuzPassContextSnapshot passContextSnapshot =
-                    ObfuzIntegrator.CapturePassContextSnapshot();
-                try
+                string implicitAotDirectory =
+                    GetAOTDllSourceDir(target);
+                // Compilation and integration processing must observe the same
+                // baseline AOT inputs used for compatibility fingerprint validation.
+                using (HybridCLRReleaseBaselineAotScope scope =
+                       HybridCLRReleaseBaselineAotScope.Bind(
+                           generation,
+                           implicitAotDirectory,
+                           baseline))
                 {
-                    ObfuzIntegrator.ObfuscateHotUpdateAssemblies(
-                        target,
-                        outputDirectory);
-                    trace.Add("ObfuscateHotUpdateAssemblies");
-
-                    string implicitAotDirectory =
-                        GetAOTDllSourceDir(target);
-                    using (HybridCLRObfuzVendorAotScope scope =
-                           HybridCLRObfuzVendorAotScope.Bind(
-                               generation,
-                               implicitAotDirectory,
-                               baseline))
+                    trace.Add("BindAotBaseline");
+                    if (processor == null)
                     {
-                        trace.Add("BindAotBaseline");
-                        ObfuzIntegrator
-                            .GenerateMethodBridgeAndReversePInvokeWrapper(
-                                target,
-                                outputDirectory);
-                        trace.Add("GenerateMethodBridge");
-                        ObfuzIntegrator.GenerateAOTGenericReference(
-                            target,
-                            outputDirectory);
-                        trace.Add("GenerateAOTGenericReferences");
-                        string projectRoot = Path.GetFullPath(
-                            request.ProjectRoot);
-                        ObfuzReleaseBaselineEvidence
-                            .ValidateIncrementalCompatibilityFingerprints(
-                                baseline.ProviderEvidence,
-                                projectRoot,
-                                HybridCLRObfuzReleaseBaselineEvidenceSource
-                                    .ResolveMethodBridgePath(),
-                                HybridCLRObfuzReleaseBaselineEvidenceSource
-                                    .ResolveAOTGenericReferencesPath(
-                                        projectRoot));
-                        trace.Add("VerifyBaselineFingerprints");
+                        CompileDllOnly(target);
+                        trace.Add("CompileDll");
                     }
-                }
-                finally
-                {
-                    ObfuzIntegrator.RestorePassContextSnapshot(
-                        passContextSnapshot);
+                    else
+                    {
+                        processor.ProcessIncrementalGeneration(
+                            request,
+                            target,
+                            baseline,
+                            trace);
+                    }
                 }
 
                 trace.Add("RestoreImplicitAotDirectory");
+                string hotUpdateSourceDirectory =
+                    processor?.ResolveHotUpdateAssemblySourceDirectory(target)
+                    ?? GetHybridCLROutputDir(target);
                 IBuildDownstreamInputPublication publication =
                     CopyHotUpdateDlls(
                         request,
-                        target,
                         config,
                         generation,
+                        hotUpdateSourceDirectory,
                         baseline.AOTDirectory);
                 trace.Add("StageHotUpdateOutputs");
                 generation = null;
@@ -385,7 +324,7 @@ namespace Build.Pipeline.Editor
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        private static bool ValidateRequest(
+        private static void ValidateRequest(
             BuildRequest request,
             HybridCLRBuildConfiguration config)
         {
@@ -400,57 +339,13 @@ namespace Build.Pipeline.Editor
             }
 
             ValidateHybridCLRSettings(request, config);
-
-            if (config.Variant != HybridCLRBuildVariant.Obfuz)
-            {
-                return false;
-            }
-
-            if (!ObfuzIntegrator.IsBaseObfuzAvailable() || !ObfuzIntegrator.IsHybridCLRObfuzAvailable())
-            {
-                throw new InvalidOperationException(
-                    "HybridCLR Obfuz requires compatible Obfuz and Obfuz4HybridCLR packages.");
-            }
-
-            if (!ObfuzIntegrator.VerifyEncryptionVMCompiled())
-            {
-                throw new InvalidOperationException(
-                    "Obfuz prerequisites are not compiled. Generate them in a separate provisioning step before building HybridCLR content.");
-            }
-
-            return true;
-        }
-
-        private static void RunObfuzPostProcessing(BuildTarget target)
-        {
-            ObfuzPassContextSnapshot snapshot =
-                ObfuzIntegrator.CapturePassContextSnapshot();
-            try
-            {
-                string outputDirectory =
-                    ObfuzIntegrator.GetObfuscatedHotUpdateAssemblyOutputPath(
-                        target);
-                ObfuzIntegrator.ObfuscateHotUpdateAssemblies(
-                    target,
-                    outputDirectory);
-                ObfuzIntegrator.GenerateMethodBridgeAndReversePInvokeWrapper(
-                    target,
-                    outputDirectory);
-                ObfuzIntegrator.GenerateAOTGenericReference(
-                    target,
-                    outputDirectory);
-            }
-            finally
-            {
-                ObfuzIntegrator.RestorePassContextSnapshot(snapshot);
-            }
         }
 
         private static IBuildDownstreamInputPublication CopyHotUpdateDlls(
             BuildRequest request,
-            BuildTarget target,
             HybridCLRBuildConfiguration config,
             HybridCLRGenerationTransaction generation,
+            string sourceDirectory,
             string aotSourceDirectory)
         {
             if (request == null)
@@ -464,19 +359,6 @@ namespace Build.Pipeline.Editor
             }
 
             generation.ValidateActive();
-            string sourceDirectory = GetHybridCLROutputDir(target);
-            if (config.Variant == HybridCLRBuildVariant.Obfuz)
-            {
-                sourceDirectory = ObfuzIntegrator.GetObfuscatedHotUpdateAssemblyOutputPath(target);
-                if (string.IsNullOrWhiteSpace(sourceDirectory) || !Directory.Exists(sourceDirectory))
-                {
-                    throw new DirectoryNotFoundException(
-                        $"HybridCLR hot-update obfuscation is enabled, but its output directory was not found: '{sourceDirectory}'.");
-                }
-
-                Debug.Log($"{DEBUG_FLAG} Using obfuscated assemblies from: {sourceDirectory}");
-            }
-
             if (string.IsNullOrWhiteSpace(sourceDirectory) || !Directory.Exists(sourceDirectory))
             {
                 throw new DirectoryNotFoundException(

@@ -111,7 +111,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void VendorAotScope_CopiesValidatedBaselineAndRestoresOriginal()
+        public void ReleaseBaselineAotScope_CopiesValidatedBaselineAndRestoresOriginal()
         {
             string projectRoot = CreateProjectRoot();
             string implicitDirectory = Path.Combine(
@@ -138,7 +138,7 @@ namespace Build.Pipeline.Tests.Editor
             using (HybridCLRGenerationTransaction transaction =
                    HybridCLRGenerationTransaction.Begin(plan))
             {
-                using (HybridCLRObfuzVendorAotScope.Bind(
+                using (HybridCLRReleaseBaselineAotScope.Bind(
                            transaction,
                            implicitDirectory,
                            baseline))
@@ -187,7 +187,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void VendorAotScope_RestoresOriginalAfterVendorException()
+        public void ReleaseBaselineAotScope_RestoresOriginalAfterVendorException()
         {
             string projectRoot = CreateProjectRoot();
             string implicitDirectory = Path.Combine(
@@ -210,7 +210,7 @@ namespace Build.Pipeline.Tests.Editor
             {
                 try
                 {
-                    using (HybridCLRObfuzVendorAotScope.Bind(
+                    using (HybridCLRReleaseBaselineAotScope.Bind(
                                transaction,
                                implicitDirectory,
                                baseline))
@@ -265,7 +265,7 @@ namespace Build.Pipeline.Tests.Editor
                        BuildWorkspaceOperation.Build))
             using (HybridCLRGenerationTransaction transaction =
                    HybridCLRGenerationTransaction.Begin(plan))
-            using (HybridCLRObfuzVendorAotScope.Bind(
+            using (HybridCLRReleaseBaselineAotScope.Bind(
                        transaction,
                        implicitDirectory,
                        baseline))
@@ -378,12 +378,16 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void IncrementalExecutionTrace_ReportsNoPlayerBuildCalls()
         {
-            var trace = new HybridCLRObfuzIncrementalExecutionTrace();
+            var trace = new HybridCLRIncrementalExecutionTrace();
+            trace.Add("BindAotBaseline");
             trace.Add("CompileDll");
             trace.Add("ObfuscateHotUpdateAssemblies");
-            trace.Add("BindAotBaseline");
             trace.Add("GenerateMethodBridge");
             trace.Add("GenerateAOTGenericReferences");
+            trace.Add("CompileDllForAotReferenceClosure");
+            trace.Add("ObfuscateForAotReferenceClosure");
+            trace.Add("GenerateMethodBridgeForAotReferenceClosure");
+            trace.Add("GenerateAOTGenericReferencesClosure");
             trace.Add("VerifyBaselineFingerprints");
             trace.Add("RestoreImplicitAotDirectory");
             trace.Add("StageHotUpdateOutputs");
@@ -391,7 +395,16 @@ namespace Build.Pipeline.Tests.Editor
                 LogType.Log,
                 new Regex(
                     "Incremental execution completed without " +
-                    "BuildPipeline\\.BuildPlayer calls=0"));
+                    "BuildPipeline\\.BuildPlayer calls=0 " +
+                    "operations=\\[BindAotBaseline,CompileDll," +
+                    "ObfuscateHotUpdateAssemblies,GenerateMethodBridge," +
+                    "GenerateAOTGenericReferences," +
+                    "CompileDllForAotReferenceClosure," +
+                    "ObfuscateForAotReferenceClosure," +
+                    "GenerateMethodBridgeForAotReferenceClosure," +
+                    "GenerateAOTGenericReferencesClosure," +
+                    "VerifyBaselineFingerprints," +
+                    "RestoreImplicitAotDirectory,StageHotUpdateOutputs\\]"));
             trace.LogCompleted();
         }
 

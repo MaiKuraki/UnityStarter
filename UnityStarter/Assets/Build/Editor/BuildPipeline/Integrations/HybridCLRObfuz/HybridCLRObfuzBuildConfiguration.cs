@@ -2,11 +2,10 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    // HybridCLR type names are resolved by HybridCLRPackageApi (they moved between
-    // package versions). Obfuz entries stay pinned; those packages have not
-    // changed their type locations.
+    // HybridCLR types are resolved through HybridCLRPackageApi. The Obfuz
+    // types are declared here for provider availability checks.
     [HotUpdateProviderAuthoring(
-        HybridCLRHotUpdateProviderIds.Obfuz,
+        HybridCLRObfuzProviderIds.ProviderId,
         "HybridCLR + Obfuz",
         Description = "Compile HybridCLR assemblies and obfuscate hot-update DLLs through Obfuz4HybridCLR.",
         RequiredEditorTypeNames = new[]
@@ -32,10 +31,7 @@ namespace Build.Pipeline.Editor
         [Tooltip("Obfuz build policy for this provider. When a Player Obfuz extension is also selected, both must reference the same policy asset.")]
         [SerializeField] private ObfuzBuildPolicy obfuzBuildPolicy;
 
-        public override string ProviderId => HybridCLRHotUpdateProviderIds.Obfuz;
+        public override string ProviderId => HybridCLRObfuzProviderIds.ProviderId;
         public ObfuzBuildPolicy ObfuzPolicy => obfuzBuildPolicy;
-
-        internal override HybridCLRBuildVariant Variant =>
-            HybridCLRBuildVariant.Obfuz;
     }
 }
