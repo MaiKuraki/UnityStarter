@@ -71,8 +71,8 @@ platform remains a `-buildTarget` value and is not part of the profile name.
 | Player-only starter | `Player.asset` |
 | Development Full Player | `Development_FullPlayer.asset` |
 | Release Full Player | `Release_FullPlayer.asset` |
-| Release content | `Release_Content.asset` |
-| Release Hot Update | `Release_HotUpdate.asset` |
+| Focused content validation | `Focused_Content.asset` |
+| Focused HotUpdate validation | `Focused_HotUpdate.asset` |
 | Release update bundle | `Release_UpdateBundle.asset` |
 
 Profiles used by CI must be persistent main assets. Do not place them in `Packages/` or create them only at runtime.

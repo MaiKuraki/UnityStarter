@@ -70,8 +70,8 @@ Assets/Settings/Build/Player.asset
 | 仅 Player 的起始 Profile | `Player.asset` |
 | Development Full Player | `Development_FullPlayer.asset` |
 | Release Full Player | `Release_FullPlayer.asset` |
-| Release 内容包 | `Release_Content.asset` |
-| Release HotUpdate 包 | `Release_HotUpdate.asset` |
+| 局部内容校验 | `Focused_Content.asset` |
+| 局部 HotUpdate 校验 | `Focused_HotUpdate.asset` |
 | Release Update Bundle | `Release_UpdateBundle.asset` |
 
 CI 使用的 Profile 必须是持久化 main asset，不能位于 `Packages/`，也不能只在运行时创建。

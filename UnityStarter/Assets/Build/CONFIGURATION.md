@@ -34,7 +34,7 @@ Configuration assets contain selection and policy. Vendor secrets and large rule
 `BuildProfile` is the neutral filename used before a build recipe is assigned. Rename
 the instance before saving it. Use `Player.asset` for a single starter Profile.
 For multiple environments, use `<Environment>_<BuildGoal>`, such as
-`Development_FullPlayer.asset` or `Release_Content.asset`. Keep the target
+`Development_FullPlayer.asset` or `Release_UpdateBundle.asset`. Keep the target
 platform in `-buildTarget`.
 
 Create the Build Profile first. It is the root asset for product identity and

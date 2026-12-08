@@ -32,7 +32,7 @@ Build 配置资产是 `BuildData` Profile 引用的持久化 `ScriptableObject`�
 
 `BuildProfile` 是分配构建定义前的中性文件名。实例保存前应改名：单一起始
 Profile 使用 `Player.asset`；存在多套环境时使用 `<Environment>_<BuildGoal>`，
-例如 `Development_FullPlayer.asset` 或 `Release_Content.asset`。目标平台保留在
+例如 `Development_FullPlayer.asset` 或 `Release_UpdateBundle.asset`。目标平台保留在
 `-buildTarget` 中。
 
 先创建 Build Profile。它是产品身份和构建定义的根资产。Step 配置资产只有被该
