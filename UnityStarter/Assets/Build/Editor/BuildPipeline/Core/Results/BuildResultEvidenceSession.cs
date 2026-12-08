@@ -637,6 +637,16 @@ namespace Build.Pipeline.Editor
                 "applicationVersion",
                 violations);
             RequireEqual(
+                manifest.contentVersion,
+                version?.ContentVersion ?? string.Empty,
+                "contentVersion",
+                violations);
+            RequireEqual(
+                manifest.packageVersionPattern,
+                request.PackageVersionPattern,
+                "packageVersionPattern",
+                violations);
+            RequireEqual(
                 manifest.integrationQualificationPolicy,
                 request.IntegrationQualificationPolicy.ToString(),
                 "integrationQualificationPolicy",

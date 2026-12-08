@@ -68,6 +68,7 @@ namespace Build.Pipeline.Tests.Editor
             BuildExecutionContext context = CreateContext();
             context.Version = new BuildVersionContext(
                 "0.1.0",
+                "42",
                 "0.1.0+42",
                 42,
                 "effective-revision",
@@ -153,6 +154,9 @@ namespace Build.Pipeline.Tests.Editor
                 Is.EqualTo(BuildIdentityOrigin.ExplicitOverride.ToString()));
             Assert.That(manifest.ciIdentity.provider, Is.EqualTo("teamcity"));
             Assert.That(manifest.ciIdentity.runId, Is.EqualTo("build-42"));
+            Assert.That(manifest.contentVersion, Is.EqualTo("42"));
+            Assert.That(manifest.packageVersionPattern, Is.EqualTo("{contentVersion}"));
+            Assert.That(manifest.packageVersion, Is.EqualTo("0.1.0+42"));
             Assert.That(manifest.sourceWorkspace.required, Is.True);
             Assert.That(manifest.sourceWorkspace.overallStatus, Is.EqualTo("Dirty"));
             Assert.That(manifest.sourceWorkspace.failureCode, Is.EqualTo("None"));
@@ -256,6 +260,7 @@ namespace Build.Pipeline.Tests.Editor
                 0);
             context.Version = new BuildVersionContext(
                 "0.1.0",
+                "42",
                 "0.1.0+42",
                 42,
                 "0123456789ab",
@@ -594,6 +599,7 @@ namespace Build.Pipeline.Tests.Editor
                     () => false,
                     buildRequest => new BuildVersionContext(
                         buildRequest.ApplicationVersion,
+                        "42",
                         buildRequest.ApplicationVersion + ".42",
                         42,
                         "0123456789ab",
@@ -1106,6 +1112,10 @@ namespace Build.Pipeline.Tests.Editor
             public bool exportAndroidProject = false;
             public bool allowExternalOutput = false;
             public bool outputIsFolder = false;
+            public string applicationVersion = string.Empty;
+            public string contentVersion = string.Empty;
+            public string packageVersionPattern = string.Empty;
+            public string packageVersion = string.Empty;
             public BuildIdentityDocument detectedIdentity = new BuildIdentityDocument();
             public BuildIdentityDocument effectiveIdentity = new BuildIdentityDocument();
             public string identityOrigin = string.Empty;

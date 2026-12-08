@@ -20,6 +20,7 @@ namespace Build.Pipeline.Tests.Editor
                 notApplicable);
             return new BuildVersionContext(
                 request.ApplicationVersion,
+                "1",
                 request.ApplicationVersion + ".1",
                 1,
                 "0123456789ab",

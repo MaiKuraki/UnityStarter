@@ -10,6 +10,10 @@ namespace Build.Pipeline.Editor
     [CustomEditor(typeof(VersionInfoData))]
     public sealed class VersionInfoDataEditor : UnityEditor.Editor
     {
+        private SerializedProperty applicationVersion;
+        private SerializedProperty contentVersion;
+        private SerializedProperty packageVersion;
+        private SerializedProperty packageVersionPattern;
         private SerializedProperty commitHash;
         private SerializedProperty commitCount;
         private SerializedProperty commitBranch;
@@ -23,6 +27,14 @@ namespace Build.Pipeline.Editor
 
         private void OnEnable()
         {
+            applicationVersion = serializedObject.FindProperty(
+                nameof(VersionInfoData.applicationVersion));
+            contentVersion = serializedObject.FindProperty(
+                nameof(VersionInfoData.contentVersion));
+            packageVersion = serializedObject.FindProperty(
+                nameof(VersionInfoData.packageVersion));
+            packageVersionPattern = serializedObject.FindProperty(
+                nameof(VersionInfoData.packageVersionPattern));
             commitHash = serializedObject.FindProperty("commitHash");
             commitCount = serializedObject.FindProperty("commitCount");
             commitBranch = serializedObject.FindProperty("commitBranch");
@@ -44,6 +56,13 @@ namespace Build.Pipeline.Editor
             }
             else
             {
+                AddMissingWarning(applicationVersion, "Application Version", warnings);
+                AddMissingWarning(contentVersion, "Content Version", warnings);
+                AddMissingWarning(packageVersion, "Package Version", warnings);
+                AddMissingWarning(
+                    packageVersionPattern,
+                    "Package Version Pattern",
+                    warnings);
                 AddMissingWarning(commitHash, "Commit Hash", warnings);
                 AddMissingWarning(commitCount, "Commit Count", warnings);
                 AddMissingWarning(commitBranch, "Commit Branch", warnings);
@@ -84,11 +103,15 @@ namespace Build.Pipeline.Editor
                 showProvenance,
                 BuildInspectorUi.SetupColor,
                 new BuildInspectorStatus(
-                    commitHash.stringValue.Length == 0
+                    contentVersion.stringValue.Length == 0
+                        || packageVersion.stringValue.Length == 0
                         ? BuildInspectorTone.Warning
                         : BuildInspectorTone.Info,
-                    commitHash.stringValue.Length == 0 ? "MISSING" : "CAPTURED"),
-                "Read-only source revision metadata captured when the Build pipeline authors this asset.");
+                    contentVersion.stringValue.Length == 0
+                        || packageVersion.stringValue.Length == 0
+                        ? "MISSING"
+                        : "CAPTURED"),
+                "Read-only versions and source revision captured when the Build pipeline authors this asset.");
             if (!showProvenance)
             {
                 return;
@@ -96,19 +119,35 @@ namespace Build.Pipeline.Editor
 
             BuildInspectorUi.BeginPanel();
             DrawReadOnlyValue(
-                "Commit Hash",
+                "Application Version",
+                applicationVersion.stringValue,
+                "Application version configured for this build.");
+            DrawReadOnlyValue(
+                "Content Version",
+                contentVersion.stringValue,
+                "Resolved ContentVersion used by the build pipeline.");
+            DrawReadOnlyValue(
+                "Package Version",
+                packageVersion.stringValue,
+                "Application Version and ContentVersion passed to the asset-content provider.");
+            DrawReadOnlyValue(
+                "Package Version Pattern",
+                packageVersionPattern.stringValue,
+                "Configured tokens used to resolve Package Version.");
+            DrawReadOnlyValue(
+                "Revision",
                 commitHash.stringValue,
-                "Git commit hash or Perforce changelist number captured for the build.");
+                "Git commit, Perforce changelist, or Subversion revision captured for the build.");
             DrawReadOnlyValue(
-                "Commit Count",
+                "Revision Number",
                 commitCount.stringValue,
-                "VCS commit count or changelist count.");
+                "Provider revision number.");
             DrawReadOnlyValue(
-                "Branch / Stream",
+                "Branch / Stream / URL",
                 commitBranch.stringValue,
-                "Git branch or Perforce stream.");
+                "Git branch, Perforce stream, or Subversion repository URL.");
             DrawReadOnlyValue(
-                "Commit Date",
+                "Revision Date",
                 commitDate.stringValue,
                 "Timestamp of the source revision used by this build.");
             BuildInspectorUi.EndPanel();
@@ -207,7 +246,11 @@ namespace Build.Pipeline.Editor
 
         private bool IsEmpty()
         {
-            return string.IsNullOrWhiteSpace(commitHash.stringValue)
+            return string.IsNullOrWhiteSpace(applicationVersion.stringValue)
+                   && string.IsNullOrWhiteSpace(contentVersion.stringValue)
+                   && string.IsNullOrWhiteSpace(packageVersion.stringValue)
+                   && string.IsNullOrWhiteSpace(packageVersionPattern.stringValue)
+                   && string.IsNullOrWhiteSpace(commitHash.stringValue)
                    && string.IsNullOrWhiteSpace(commitCount.stringValue)
                    && string.IsNullOrWhiteSpace(commitBranch.stringValue)
                    && string.IsNullOrWhiteSpace(commitDate.stringValue)

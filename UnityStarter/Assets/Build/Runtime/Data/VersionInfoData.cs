@@ -12,16 +12,28 @@ namespace Build.Data
     public sealed class VersionInfoData : ScriptableObject
     {
         [Header("Build Information")]
-        [Tooltip("The Git commit hash (or Perforce changelist number) at the time of the build.")]
+        [Tooltip("Application version configured for this build.")]
+        public string applicationVersion;
+
+        [Tooltip("Resolved ContentVersion used by the build pipeline.")]
+        public string contentVersion;
+
+        [Tooltip("Final PackageVersion passed to the configured asset-content provider.")]
+        public string packageVersion;
+
+        [Tooltip("Configured pattern used to resolve PackageVersion.")]
+        public string packageVersionPattern;
+
+        [Tooltip("The Git commit, Perforce changelist, or Subversion revision captured for the build.")]
         public string commitHash;
 
-        [Tooltip("The total number of commits (or changelist count) at the time of the build.")]
+        [Tooltip("The provider revision number captured for the build.")]
         public string commitCount;
 
-        [Tooltip("The branch name (Git) or stream name (Perforce) at the time of the build.")]
+        [Tooltip("The branch, stream, or repository URL associated with the build revision.")]
         public string commitBranch;
 
-        [Tooltip("The date and time of the commit/changelist used for this build.")]
+        [Tooltip("The date and time of the source revision used for this build.")]
         public string commitDate;
 
         [Tooltip("The date and time the build was created.")]

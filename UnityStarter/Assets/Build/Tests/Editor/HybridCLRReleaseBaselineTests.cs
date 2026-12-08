@@ -563,6 +563,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             return new BuildVersionContext(
                 "1.2.3",
+                "42",
                 "1.2.3.42",
                 42,
                 "0123456789abcdef",

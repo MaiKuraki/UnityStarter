@@ -17,6 +17,8 @@ namespace Build.Pipeline.Editor
         public const string OutputRoot = Prefix + "OutputRoot";
         public const string VersionInfo = Prefix + "VersionInfo";
         public const string BuildNumber = Prefix + "BuildNumber";
+        public const string ContentVersion = Prefix + "ContentVersion";
+        public const string ContentRevisionLength = Prefix + "ContentRevisionLength";
         public const string SourceProvider = Prefix + "SourceProvider";
         public const string SourceRevision = Prefix + "SourceRevision";
         public const string SourceBranch = Prefix + "SourceBranch";

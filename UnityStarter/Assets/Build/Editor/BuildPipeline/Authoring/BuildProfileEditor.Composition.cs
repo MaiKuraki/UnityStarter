@@ -31,6 +31,7 @@ namespace Build.Pipeline.Editor
         private SerializedProperty launchScene;
         private SerializedProperty additionalScenes;
         private SerializedProperty applicationVersion;
+        private SerializedProperty packageVersionPattern;
         private SerializedProperty outputBasePath;
         private SerializedProperty companyName;
         private SerializedProperty productName;
@@ -91,6 +92,8 @@ namespace Build.Pipeline.Editor
                 BuildProfileInspectorFieldNames.Profile.AdditionalScenes);
             applicationVersion = binding.GetRequired(
                 BuildProfileInspectorFieldNames.Profile.ApplicationVersion);
+            packageVersionPattern = binding.GetRequired(
+                BuildProfileInspectorFieldNames.Profile.PackageVersionPattern);
             outputBasePath = binding.GetRequired(
                 BuildProfileInspectorFieldNames.Profile.OutputBasePath);
             companyName = binding.GetRequired(
@@ -333,6 +336,11 @@ namespace Build.Pipeline.Editor
 
             BuildInspectorUi.BeginPanel();
             EditorGUILayout.PropertyField(applicationVersion);
+            EditorGUILayout.PropertyField(
+                packageVersionPattern,
+                new GUIContent(
+                    "Package Version Pattern",
+                    "Tokens: {applicationVersion}, {contentVersion}, {buildNumber}, {revision}. Default: {contentVersion}."));
             BuildAuthoringPathField.DrawProjectRelativeDirectory(
                 outputBasePath,
                 new GUIContent(

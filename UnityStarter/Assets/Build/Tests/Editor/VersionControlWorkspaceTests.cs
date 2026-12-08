@@ -271,7 +271,7 @@ namespace Build.Pipeline.Tests.Editor
                 typeof(BuildRequest).GetConstructors()[0].GetParameters()[24].ParameterType,
                 Is.EqualTo(typeof(BuildPurpose)));
             Assert.That(
-                typeof(BuildVersionContext).GetConstructors()[0].GetParameters()[8].ParameterType,
+                typeof(BuildVersionContext).GetConstructors()[0].GetParameters()[9].ParameterType,
                 Is.EqualTo(typeof(VersionControlWorkspaceEvidence)));
             Assert.That(
                 typeof(VersionControlMetadata).GetConstructors()[0].GetParameters()[5].ParameterType,
@@ -361,6 +361,49 @@ namespace Build.Pipeline.Tests.Editor
                 metadata.Workspace.FailureCode,
                 Is.EqualTo(VersionControlWorkspaceEvidence.IncoherentSnapshot));
             Assert.That(runner.AllowedExitCodeOne, Is.False);
+        }
+
+        [Test]
+        public void SubversionCapture_ReturnsRevisionAndUrlMetadata()
+        {
+            Directory.CreateDirectory(Path.Combine(sandboxRoot, ".svn"));
+            var runner = new FakeSubversionRunner();
+            var provider = new VersionControlProviderSubversion(
+                sandboxRoot,
+                runner);
+
+            VersionControlMetadata metadata = provider.Capture();
+
+            Assert.That(metadata.ProviderId, Is.EqualTo("Subversion"));
+            Assert.That(metadata.CommitHash, Is.EqualTo("123"));
+            Assert.That(metadata.CommitCount, Is.EqualTo("123"));
+            Assert.That(
+                metadata.BranchName,
+                Is.EqualTo("https://example.test/repository/trunk"));
+            Assert.That(metadata.CommitDate, Is.EqualTo("2026-08-11T00:00:00Z"));
+            Assert.That(metadata.Workspace.IsVerifiedClean, Is.True);
+        }
+
+        [Test]
+        public void SubversionWorkspaceParser_CountsTrackedAndUnversionedEntries()
+        {
+            const string StatusXml =
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                "<status><target path=\".\">" +
+                "<entry path=\"Assets/Modified.cs\"><wc-status item=\"modified\" props=\"none\" /></entry>" +
+                "<entry path=\"Assets/Unversioned.cs\"><wc-status item=\"unversioned\" props=\"none\" /></entry>" +
+                "<entry path=\"Library/Ignored.bin\"><wc-status item=\"ignored\" props=\"none\" /></entry>" +
+                "<entry path=\"Assets/Clean.cs\"><wc-status item=\"normal\" props=\"none\" /></entry>" +
+                "</target></status>";
+
+            bool parsed = VersionControlProviderSubversion.TryParseWorkspaceStatus(
+                StatusXml,
+                out int trackedCount,
+                out int untrackedCount);
+
+            Assert.That(parsed, Is.True);
+            Assert.That(trackedCount, Is.EqualTo(1));
+            Assert.That(untrackedCount, Is.EqualTo(1));
         }
 
         [Test]
@@ -625,6 +668,41 @@ namespace Build.Pipeline.Tests.Editor
 
                 throw new InvalidOperationException(
                     "Workspace-only Perforce capture invoked a metadata command.");
+            }
+        }
+
+        private sealed class FakeSubversionRunner : IVersionControlCommandRunner
+        {
+            public string Run(
+                string executable,
+                string arguments,
+                string workingDirectory,
+                IReadOnlyDictionary<string, string> environment,
+                int timeoutMilliseconds,
+                int maximumOutputCharacters,
+                bool allowExitCodeOne = false)
+            {
+                switch (arguments)
+                {
+                    case "info --xml":
+                        return
+                            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                            "<info><entry kind=\"dir\" path=\".\" revision=\"123\">" +
+                            "<url>https://example.test/repository/trunk</url>" +
+                            "<commit revision=\"123\">" +
+                            "<date>2026-08-11T00:00:00.000000Z</date>" +
+                            "</commit></entry></info>";
+                    case "status --xml --no-ignore":
+                        return
+                            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                            "<status><target path=\".\">" +
+                            "<entry path=\"Assets/Clean.cs\">" +
+                            "<wc-status item=\"normal\" props=\"none\" />" +
+                            "</entry></target></status>";
+                    default:
+                        throw new InvalidOperationException(
+                            "Unexpected fake Subversion command.");
+                }
             }
         }
     }
