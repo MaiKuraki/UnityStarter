@@ -4,7 +4,7 @@ using UnityEditor;
 
 namespace Build.Pipeline.Editor
 {
-    public sealed partial class BuildDataEditor
+    public sealed partial class BuildProfileEditor
     {
         private BuildRecipeAuthoringGraphSnapshot recipeGraphSnapshot;
         private readonly List<BuildStepRowPresentation>

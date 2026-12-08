@@ -81,12 +81,12 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(player.ConfigurationType, Is.Not.Null);
             Assert.That(player.ConfigurationRequired, Is.False);
             Assert.That(
-                BuildDataEditor.DescribeConfigurationState(
+                BuildProfileEditor.DescribeConfigurationState(
                     player,
                     hasConfiguration: false),
                 Is.EqualTo("Optional config not set"));
             Assert.That(
-                BuildDataEditor.DescribeConfigurationState(
+                BuildProfileEditor.DescribeConfigurationState(
                     player,
                     hasConfiguration: true),
                 Is.EqualTo("Config assigned"));
@@ -96,7 +96,7 @@ namespace Build.Pipeline.Tests.Editor
         public void ExecutionStepRole_UsesCompactTailForCustomSteps()
         {
             Assert.That(
-                BuildDataEditor.GetExecutionStepRole(
+                BuildProfileEditor.GetExecutionStepRole(
                     "data-table-validation",
                     "DataTable Validation"),
                 Is.EqualTo("VALIDATION"));

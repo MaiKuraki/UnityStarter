@@ -79,6 +79,10 @@ A successful Clean Release can publish a HybridCLR release baseline only when:
 - exactly one Player invocation directly depends on the hot-update invocation
 - all steps, publications, and terminal evidence succeed
 
+Local Release Preview and Local Update Preview never publish a baseline. Local
+Update Preview can consume an existing qualified Release baseline and cannot
+replace it.
+
 The baseline directory is:
 
 ```text
@@ -95,6 +99,11 @@ The baseline directory is:
 Incremental compiles hot-update DLLs against a validated pipeline-owned Release baseline. It never uses the current global stripped-AOT directory as a substitute.
 
 Missing, modified, incomplete, cross-target, or incompatible baseline evidence fails preflight.
+
+Incremental supports a qualified Release build without a Player invocation and
+also supports Local Update Preview. Local Update Preview resolves the baseline
+from the same Build Root. A dirty source workspace does not bypass baseline
+identity or compatibility validation.
 
 ## Provider limits
 

@@ -53,6 +53,9 @@ Provider 支持两个实现 Strategy：
 
 Baseline-backed Incremental Build 需要一次成功的合格 Release Player Build 先生成 Baseline。编译前，Provider 校验 Policy、Package、Active Assembly、Encryption VM、Static Key、Dynamic Key ID、Dynamic Key 的 Target/Backend/Assembly 兼容性和 Obfuscation Configuration Evidence。
 
+Local Update Preview 可使用相同的 Baseline Strategy。它只消费已验证
+Baseline，不发布或覆盖 Baseline，并使用 Shared Build 的持久化开发 Seed。
+
 当前 Obfuz4HybridCLR API 读取 HybridCLR 的隐式 Stripped-AOT Directory。Baseline Strategy 使用 Provider-local Scope：
 
 1. 通过 `HybridCLRGenerationTransaction` 快照现有隐式 Directory。

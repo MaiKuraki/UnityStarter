@@ -48,14 +48,14 @@ Build 不负责生成 Encryption VM，也不安装 Obfuz Package。
 5. 为 Marker 分配 `ObfuzBuildPolicy`。
 6. 需要环境变量 Provisioning 时，在 Policy 中引用
    `ObfuzProvisioningProfile`。
-7. 保存 BuildData、Selection、Marker、Policy 和 Obfuz Settings。
+7. 保存 Build Profile、Selection、Marker、Policy 和 Obfuz Settings。
 
 ### 无 Player 的 HotUpdate
 
 1. 创建或选择 `HybridCLRObfuzBuildConfiguration`。
 2. 在 **Obfuz Build Policy** 中分配 `ObfuzBuildPolicy`。
 3. 将该配置分配给 `hot-update` 构建节点。
-4. 保存配置资产和 BuildData。
+4. 保存配置资产和 Build Profile。
 
 如果同一 Build 还选择了 Player Obfuz Extension，两个配置必须引用同一份
 `ObfuzBuildPolicy` 资产。来源不一致，或 Obfuz 来源没有 Policy 时，Preflight
@@ -90,7 +90,7 @@ Player 路径负责 Player 程序集混淆，HotUpdate 路径负责热更新 DLL
 Pass Preset 在构建进程内覆盖 Obfuz Pass、加密等级、Call Proxy 和 Control Flow
 阈值。`VendorSettings` 使用 `ProjectSettings/Obfuz.asset` 中的原始 Pass 配置。
 
-推荐策略：
+字段组合示例：
 
 | Policy | Player | HotUpdate | Preset | Provisioning | Release |
 | --- | --- | --- | --- | --- | --- |
@@ -118,13 +118,14 @@ Profile 只保存环境变量名：
 
 1. 在内存中替换 Obfuz Secret Seed。
 2. 调用 `GenerateSecretKeyFile`。
-3. 同步导入生成的 `.bytes` 文件。
+3. 对 `Assets` 下的 Static Key 同步调用 `AssetDatabase.ImportAsset`；`Assets` 外的 Dynamic Key 不执行 AssetDatabase 导入。
 4. 存在 Dynamic Assembly 时编码并暂存 Dynamic Key Package。
 5. 执行完整 Build。
 6. 恢复 Obfuz 内存设置和原始 Key 文件字节。
 
-Key 输出目录、`.bytes` 文件和相邻 `.meta` 必须已在版本控制中。缺少文件时构建
-会失败，AssetDatabase 自动修复不会修改工作区。
+Static Key 必须位于 `Assets` 下、使用 `.bytes`，并与相邻 `.meta` 一起提交。
+Dynamic Key 默认配置为 `.bytes`，但共享代码不强制该后缀。只有配置在 `Assets`
+下的 Key 才需要相邻 `.meta`。
 
 ## Seed 生成
 
@@ -154,14 +155,38 @@ finally {
 
 | 入口 | Secret 来源 | 工作区要求 |
 | --- | --- | --- |
-| Editor Development | 持久化开发 Seed | 遵循所选 BuildData |
+| Editor Development | 持久化开发 Seed | 遵循所选 Build Profile |
 | Local Release Preview | 持久化开发 Seed | 不要求 Verified Clean |
+| Local Update Preview | 持久化开发 Seed | 不要求 Verified Clean |
 | Formal Release | Profile 激活值和必需 Secret | Verified Clean |
 | Batch Mode | 与所选 Build Purpose 相同 | Verified Clean |
 
+`Local Update Preview` 可从 Inspector 或菜单启动：
+
+```text
+Build Profile Inspector
+  > Build Actions
+  > Run Saved Recipe
+  > Local Validation
+  > Local Update Preview
+```
+
+```text
+Build
+  > Pipeline
+  > Run Selected Recipe
+  > Local Update Preview
+```
+
+选择没有 Player 节点、同时包含 Update 或 Content 节点的 Profile。该入口使用
+持久化开发 Seed，不要求 Release 激活环境变量，输出到
+`Build/LocalPreview/UpdateBundle`。当 HotUpdate 使用 Incremental 时，必须存在
+兼容的 HybridCLR Release Baseline；该入口只消费 Baseline，不发布或覆盖它。
+产物仅供本地验证，不能作为正式 Release。
+
 CI 的通用流程：
 
-1. 恢复 Unity、Packages、VM Source、Key 目录及其 `.meta`。
+1. 恢复 Unity、Packages、VM Source、Static Key 及其 `.meta`；本地持久化模式还要准备 Dynamic Key 文件。
 2. 为 Release Policy 配置受保护环境变量。
 3. 使用一次性工作区启动 Unity Batch Build。
 4. 检查 Effective Plan 日志和 Key 指纹。
@@ -196,6 +221,24 @@ withCredentials([
 Dynamic 加密的程序集。该列表非空时，Policy 的 `Dynamic-Key Package` 路径必须
 位于 `Assets`、`ProjectSettings`、`Packages` 和 `.buildpipeline` 之外，并使用
 `.bin` 扩展名。
+
+项目需要配置两个独立的项目相对路径：
+
+```text
+<secrets-root>/<dynamic-secret-file>
+<packages-root>/DynamicKeyPackage.bin
+```
+
+路径由项目在 `ProjectSettings/Obfuz.asset` 和 `ObfuzBuildPolicy` 中配置。
+共享模块不要求使用固定的目录名。项目应将原始 Dynamic Secret 文件放在
+`Assets` 外，并确保项目 `.gitignore` 忽略该目录；不要提交原始 Key 文件。
+项目的默认配置使用 `.bytes`。Shared Build 不限制 Dynamic Secret 的后缀，
+`.bin`、`.key`、其他安全文件名和无后缀文件名都可使用。Static Key 固定使用
+`.bytes`。Dynamic Secret 路径仍按可移植文件名规则校验，非法字符、Windows
+保留设备名、首尾空格或句点、控制字符和 `.`/`..` 路径段都会被拒绝。
+
+`<packages-root>/DynamicKeyPackage.bin` 是可分发的 Dynamic Key Package，不是
+原始 Key 文件。
 
 `ObfuzDynamicSecretKeyPackage.Create` 写入以下字段：
 

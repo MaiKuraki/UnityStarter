@@ -455,6 +455,20 @@ namespace Build.Pipeline.Tests.Editor
                         out _,
                         out _),
                 Is.False);
+
+            BuildExecutionContext localUpdate = CreateContext(
+                BuildPurpose.LocalUpdatePreview,
+                hot);
+            Assert.That(localUpdate.Request.CanPublishReleaseBaseline, Is.False);
+            Assert.That(localUpdate.Request.CanConsumeReleaseBaseline, Is.True);
+            Assert.That(
+                HybridCLRReleaseBaselineEligibility
+                    .TryGetExplicitReleasePlayerConsumer(
+                        localUpdate,
+                        hot,
+                        out _,
+                        out _),
+                Is.False);
         }
 
         [Test]
@@ -595,7 +609,8 @@ namespace Build.Pipeline.Tests.Editor
                 exportAndroidProject: false,
                 allowExternalOutput: false,
                 cheatOverride: null,
-                batchMode: purpose != BuildPurpose.LocalReleasePreview,
+                batchMode: purpose != BuildPurpose.LocalReleasePreview
+                    && purpose != BuildPurpose.LocalUpdatePreview,
                 applicationVersion: "1.2.3",
                 identityOverride: BuildIdentityOverride.Empty,
                 steps: invocations,

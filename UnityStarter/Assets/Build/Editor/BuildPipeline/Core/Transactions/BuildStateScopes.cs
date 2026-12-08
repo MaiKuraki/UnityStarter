@@ -996,7 +996,8 @@ namespace Build.Pipeline.Editor
             BuildIdentityOverride identityOverride = request.IdentityOverride;
             bool allowLocalFallback = !request.BatchMode
                 && (request.Purpose == BuildPurpose.Development
-                    || request.Purpose == BuildPurpose.LocalReleasePreview);
+                    || request.Purpose == BuildPurpose.LocalReleasePreview
+                    || request.Purpose == BuildPurpose.LocalUpdatePreview);
             VersionControlMetadata metadata = null;
             long detectedCommitCount = 0L;
             string detectionFailure = null;
@@ -1020,15 +1021,14 @@ namespace Build.Pipeline.Editor
                 }
             }
 
-            // Interactive local iterations (local release previews and non-batch
-            // development builds) never consume the version-controlled commit-count
-            // version namespace. Route them to the stable local version even when VC
-            // metadata is available, so repeated local builds in the same workspace
-            // reuse a dedicated, overwritable version instead of colliding with an
-            // existing commit-count directory. An explicit source-identity override
-            // still wins because it intentionally pins a specific version.
+            // Interactive local iterations (local release/update previews and
+            // non-batch development builds) never consume the version-controlled
+            // commit-count namespace. Route them to a stable local version even when
+            // version-control metadata is available. An explicit source-identity
+            // override still wins because it intentionally pins a specific version.
             if (!request.BatchMode
                 && (request.Purpose == BuildPurpose.LocalReleasePreview
+                    || request.Purpose == BuildPurpose.LocalUpdatePreview
                     || request.Purpose == BuildPurpose.Development)
                 && !identityOverride.HasSourceIdentity)
             {
@@ -1107,40 +1107,65 @@ namespace Build.Pipeline.Editor
         // They are intentionally placed far above any realistic version-control
         // commit count so a repeated local build can never collide with a committed
         // release/CI package directory, and each local purpose gets its own stable
-        // slot so Development and LocalReleasePreview output never overwrite each other.
+        // slot so Development, Local Release Preview, and Local Update Preview output
+        // never overwrite each other.
         private const long LocalDevelopmentBuildNumber = 9000001L;
-        private const long LocalPreviewBuildNumber = 9000002L;
+        private const long LocalReleasePreviewBuildNumber = 9000002L;
+        private const long LocalUpdatePreviewBuildNumber = 9000003L;
 
         private static BuildVersionContext CreateLocalVersion(
             BuildRequest request,
             BuildIdentityOverride identityOverride,
             string reason)
         {
-            bool localPreview = request.Purpose == BuildPurpose.LocalReleasePreview;
-            string displayName = localPreview
-                ? "Local Release Preview"
-                : "local Development";
+            bool localPreview =
+                request.Purpose == BuildPurpose.LocalReleasePreview;
+            bool localUpdatePreview =
+                request.Purpose == BuildPurpose.LocalUpdatePreview;
+            string displayName = localUpdatePreview
+                ? "Local Update Preview"
+                : localPreview
+                    ? "Local Release Preview"
+                    : "local Development";
             Debug.LogWarning(
                 "[BuildPipeline] Using explicit " + displayName +
                 " version metadata. " + reason);
             const string CommitCount = "0";
             long buildNumber = identityOverride.BuildNumber
-                ?? (localPreview ? LocalPreviewBuildNumber : LocalDevelopmentBuildNumber);
+                ?? (localUpdatePreview
+                    ? LocalUpdatePreviewBuildNumber
+                    : localPreview
+                        ? LocalReleasePreviewBuildNumber
+                        : LocalDevelopmentBuildNumber);
             ValidateNativeBuildNumber(request.Target, buildNumber);
             return new BuildVersionContext(
                 request.ApplicationVersion,
                 CreatePackageVersion(request.ApplicationVersion, buildNumber),
                 buildNumber,
-                localPreview ? "local-preview" : "local",
+                localUpdatePreview
+                    ? "local-update-preview"
+                    : localPreview
+                        ? "local-preview"
+                        : "local",
                 CommitCount,
-                localPreview ? "local-preview" : "local-development",
+                localUpdatePreview
+                    ? "local-update-preview"
+                    : localPreview
+                        ? "local-preview"
+                        : "local-development",
                 "unversioned",
-                localPreview ? "LocalPreview" : "LocalDevelopment",
+                localUpdatePreview
+                    ? "LocalUpdatePreview"
+                    : localPreview
+                        ? "LocalPreview"
+                        : "LocalDevelopment",
                 VersionControlWorkspaceEvidence.Unknown(
                     VersionControlWorkspaceEvidence.MetadataUnavailable),
-                localPreview
-                    ? BuildIdentityOrigin.LocalPreview
-                    : BuildIdentityOrigin.LocalDevelopment,
+                localUpdatePreview
+                    ? BuildIdentityOrigin.LocalUpdatePreview
+                    : localPreview
+                        ? BuildIdentityOrigin.LocalPreview
+                        : BuildIdentityOrigin.LocalDevelopment,
                 ciProvider: identityOverride.CiProvider,
                 ciRunId: identityOverride.CiRunId);
         }

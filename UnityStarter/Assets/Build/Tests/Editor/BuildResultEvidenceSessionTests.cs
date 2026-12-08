@@ -43,7 +43,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         private string sandboxRoot;
-        private BuildData profile;
+        private BuildProfile profile;
 
         [SetUp]
         public void SetUp()
@@ -54,7 +54,7 @@ namespace Build.Pipeline.Tests.Editor
                 Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(sandboxRoot, "Assets"));
             Directory.CreateDirectory(Path.Combine(sandboxRoot, "ProjectSettings"));
-            profile = ScriptableObject.CreateInstance<BuildData>();
+            profile = ScriptableObject.CreateInstance<BuildProfile>();
         }
 
         [TearDown]
@@ -567,12 +567,12 @@ namespace Build.Pipeline.Tests.Editor
 
         private sealed class FakeOperations : IBuildEntryPointOperations
         {
-            private readonly BuildData profile;
+            private readonly BuildProfile profile;
             private readonly BuildRequest request;
             private readonly FakeFailureStage failureStage;
 
             public FakeOperations(
-                BuildData profile,
+                BuildProfile profile,
                 BuildRequest request,
                 FakeFailureStage failureStage)
             {
@@ -597,7 +597,7 @@ namespace Build.Pipeline.Tests.Editor
                     ?? new BuildCommandLineOptions { RecoverOnly = RecoverOnly };
             }
 
-            public BuildData ResolveCommandLineProfile(string profilePath)
+            public BuildProfile ResolveCommandLineProfile(string profilePath)
             {
                 ThrowIf(FakeFailureStage.Profile);
                 ResolvedProfilePath = profilePath;
@@ -605,7 +605,7 @@ namespace Build.Pipeline.Tests.Editor
             }
 
             public BuildRequest CreateCommandLineRequest(
-                BuildData resolvedProfile,
+                BuildProfile resolvedProfile,
                 BuildCommandLineOptions options)
             {
                 ThrowIf(FakeFailureStage.Factory);
@@ -614,7 +614,7 @@ namespace Build.Pipeline.Tests.Editor
             }
 
             public BuildRequest CreateInteractiveRequest(
-                BuildData resolvedProfile,
+                BuildProfile resolvedProfile,
                 BuildTarget target,
                 bool debug,
                 bool exportAndroidProject,
@@ -625,7 +625,16 @@ namespace Build.Pipeline.Tests.Editor
             }
 
             public BuildRequest CreateLocalReleasePreviewRequest(
-                BuildData resolvedProfile,
+                BuildProfile resolvedProfile,
+                BuildTarget target,
+                IReadOnlyList<string> invocationIdsOverride)
+            {
+                ThrowIf(FakeFailureStage.Factory);
+                return request;
+            }
+
+            public BuildRequest CreateLocalUpdatePreviewRequest(
+                BuildProfile resolvedProfile,
                 BuildTarget target,
                 IReadOnlyList<string> invocationIdsOverride)
             {

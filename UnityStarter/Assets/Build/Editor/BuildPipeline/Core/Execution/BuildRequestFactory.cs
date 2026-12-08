@@ -10,21 +10,21 @@ namespace Build.Pipeline.Editor
     public static class BuildRequestFactory
     {
         public static BuildRequest CreateInteractive(
-            BuildData buildData,
+            BuildProfile buildProfile,
             BuildTarget target,
             bool debugBuild,
             bool exportAndroidProject = false,
             IReadOnlyList<string> invocationIdsOverride = null)
         {
-            if (buildData == null)
+            if (buildProfile == null)
             {
-                throw new ArgumentNullException(nameof(buildData));
+                throw new ArgumentNullException(nameof(buildProfile));
             }
 
             IReadOnlyList<string> effectiveInvocationIds = invocationIdsOverride;
             if (invocationIdsOverride != null
                 && !BuildRecipeSelection.TryExpandRequiredClosure(
-                    buildData.RecipeInvocations,
+                    buildProfile.RecipeInvocations,
                     invocationIdsOverride,
                     out effectiveInvocationIds,
                     out string selectionError))
@@ -32,18 +32,18 @@ namespace Build.Pipeline.Editor
                 throw new BuildFailedException(selectionError);
             }
 
-            BuildAuthoringAssetGuard.EnsureSaved(buildData, effectiveInvocationIds);
+            BuildAuthoringAssetGuard.EnsureSaved(buildProfile, effectiveInvocationIds);
             ValidateAndroidExport(target, exportAndroidProject);
             NamedBuildTarget namedTarget = GetNamedBuildTarget(target);
             bool outputIsFolder = IsFolderOutput(target, null, exportAndroidProject);
             string output = GetDefaultRelativeOutput(
                 target,
-                buildData.ProductName,
+                buildProfile.ProductName,
                 debugBuild,
                 exportAndroidProject);
 
             return Create(
-                buildData,
+                buildProfile,
                 target,
                 namedTarget,
                 PlayerSettings.GetScriptingBackend(namedTarget),
@@ -67,22 +67,22 @@ namespace Build.Pipeline.Editor
         }
 
         internal static BuildRequest CreateLocalReleasePreview(
-            BuildData buildData,
+            BuildProfile buildProfile,
             BuildTarget target,
             IReadOnlyList<string> invocationIdsOverride)
         {
-            if (buildData == null)
+            if (buildProfile == null)
             {
-                throw new ArgumentNullException(nameof(buildData));
+                throw new ArgumentNullException(nameof(buildProfile));
             }
 
             IReadOnlyList<string> effectiveInvocationIds = invocationIdsOverride;
             if (effectiveInvocationIds == null)
             {
-                effectiveInvocationIds = ResolveLocalPreviewPlayerSelection(buildData);
+                effectiveInvocationIds = ResolveLocalPreviewPlayerSelection(buildProfile);
             }
             else if (!BuildRecipeSelection.TryExpandRequiredClosure(
-                         buildData.RecipeInvocations,
+                         buildProfile.RecipeInvocations,
                          effectiveInvocationIds,
                          out effectiveInvocationIds,
                          out string selectionError))
@@ -90,7 +90,7 @@ namespace Build.Pipeline.Editor
                 throw new BuildFailedException(selectionError);
             }
 
-            BuildAuthoringAssetGuard.EnsureSaved(buildData, effectiveInvocationIds);
+            BuildAuthoringAssetGuard.EnsureSaved(buildProfile, effectiveInvocationIds);
             NamedBuildTarget namedTarget = GetNamedBuildTarget(target);
             bool outputIsFolder = IsFolderOutput(
                 target,
@@ -98,11 +98,11 @@ namespace Build.Pipeline.Editor
                 exportAndroidProject: false);
             string requestedOutput = GetDefaultRelativeOutput(
                 target,
-                buildData.ProductName,
+                buildProfile.ProductName,
                 debugBuild: false,
                 exportAndroidProject: false);
             return Create(
-                buildData,
+                buildProfile,
                 target,
                 namedTarget,
                 PlayerSettings.GetScriptingBackend(namedTarget),
@@ -116,7 +116,7 @@ namespace Build.Pipeline.Editor
                 cheatOverride: null,
                 applicationVersionOverride: null,
                 outputBasePathOverride: Path.Combine(
-                    buildData.OutputBasePath,
+                    buildProfile.OutputBasePath,
                     "LocalPreview"),
                 versionInfoAssetPathOverride: null,
                 effectiveInvocationIds,
@@ -128,8 +128,61 @@ namespace Build.Pipeline.Editor
                 purpose: BuildPurpose.LocalReleasePreview);
         }
 
+        internal static BuildRequest CreateLocalUpdatePreview(
+            BuildProfile buildProfile,
+            BuildTarget target,
+            IReadOnlyList<string> invocationIdsOverride)
+        {
+            if (buildProfile == null)
+            {
+                throw new ArgumentNullException(nameof(buildProfile));
+            }
+
+            IReadOnlyList<string> effectiveInvocationIds = invocationIdsOverride;
+            if (effectiveInvocationIds == null)
+            {
+                effectiveInvocationIds = ResolveLocalUpdatePreviewSelection(buildProfile);
+            }
+            else if (!BuildRecipeSelection.TryExpandRequiredClosure(
+                         buildProfile.RecipeInvocations,
+                         effectiveInvocationIds,
+                         out effectiveInvocationIds,
+                         out string selectionError))
+            {
+                throw new BuildFailedException(selectionError);
+            }
+
+            BuildAuthoringAssetGuard.EnsureSaved(buildProfile, effectiveInvocationIds);
+            NamedBuildTarget namedTarget = GetNamedBuildTarget(target);
+            return Create(
+                buildProfile,
+                target,
+                namedTarget,
+                PlayerSettings.GetScriptingBackend(namedTarget),
+                requestedOutput: "LocalPreview/UpdateBundle",
+                outputRelativeToBuildRoot: true,
+                outputIsFolder: true,
+                deleteDebugFiles: true,
+                debugBuild: false,
+                exportAndroidProject: false,
+                allowExternalOutput: false,
+                cheatOverride: null,
+                applicationVersionOverride: null,
+                outputBasePathOverride: null,
+                versionInfoAssetPathOverride: null,
+                effectiveInvocationIds,
+                commandLineRecipeOverride: null,
+                stepConfigurationPathOverrides: null,
+                stepIncrementalityOverrides: null,
+                stepDependencyOverrides: null,
+                identityOverride: BuildIdentityOverride.Empty,
+                purpose: BuildPurpose.LocalUpdatePreview,
+                sourceCleanlinessPolicyOverride:
+                    BuildSourceCleanlinessPolicy.AllowDirtyLocalRelease);
+        }
+
         public static BuildRequest CreateForCommandLine(
-            BuildData buildData,
+            BuildProfile buildProfile,
             BuildCommandLineOptions options)
         {
             if (options == null)
@@ -147,13 +200,13 @@ namespace Build.Pipeline.Editor
             string requestedOutput = outputRelativeToBuildRoot
                 ? GetDefaultRelativeOutput(
                     options.BuildTarget,
-                    buildData?.ProductName,
+                    buildProfile?.ProductName,
                     options.DebugBuild,
                     options.ExportAndroidProject)
                 : options.OutputPath;
 
             return Create(
-                buildData,
+                buildProfile,
                 options.BuildTarget,
                 namedTarget,
                 options.ScriptingBackend ?? PlayerSettings.GetScriptingBackend(namedTarget),
@@ -180,7 +233,7 @@ namespace Build.Pipeline.Editor
         }
 
         private static BuildRequest Create(
-            BuildData buildData,
+            BuildProfile buildProfile,
             BuildTarget target,
             NamedBuildTarget namedTarget,
             ScriptingImplementation scriptingBackend,
@@ -204,7 +257,7 @@ namespace Build.Pipeline.Editor
             bool replaceExactVersion = false)
         {
             return Create(
-                buildData,
+                buildProfile,
                 target,
                 namedTarget,
                 scriptingBackend,
@@ -230,7 +283,7 @@ namespace Build.Pipeline.Editor
         }
 
         private static BuildRequest Create(
-            BuildData buildData,
+            BuildProfile buildProfile,
             BuildTarget target,
             NamedBuildTarget namedTarget,
             ScriptingImplementation scriptingBackend,
@@ -252,18 +305,19 @@ namespace Build.Pipeline.Editor
             IReadOnlyDictionary<string, IReadOnlyList<BuildInvocationDependency>> stepDependencyOverrides,
             BuildIdentityOverride identityOverride,
             BuildPurpose purpose,
-            bool replaceExactVersion = false)
+            bool replaceExactVersion = false,
+            BuildSourceCleanlinessPolicy? sourceCleanlinessPolicyOverride = null)
         {
-            if (buildData == null)
+            if (buildProfile == null)
             {
-                throw new ArgumentNullException(nameof(buildData));
+                throw new ArgumentNullException(nameof(buildProfile));
             }
 
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string buildRoot = BuildPathPolicy.ResolveBuildRoot(
                 projectRoot,
                 string.IsNullOrWhiteSpace(outputBasePathOverride)
-                    ? buildData.OutputBasePath
+                    ? buildProfile.OutputBasePath
                     : outputBasePathOverride.Trim());
             string outputPath = BuildPathPolicy.ResolveOutputPath(
                 projectRoot,
@@ -279,10 +333,10 @@ namespace Build.Pipeline.Editor
                 allowExternalOutput);
 
             string applicationVersion = string.IsNullOrWhiteSpace(applicationVersionOverride)
-                ? buildData.ApplicationVersion
+                ? buildProfile.ApplicationVersion
                 : applicationVersionOverride.Trim();
             IReadOnlyList<BuildStepInvocation> invocations = ResolveStepInvocations(
-                buildData,
+                buildProfile,
                 invocationIdsOverride,
                 commandLineRecipeOverride,
                 stepConfigurationPathOverrides,
@@ -293,18 +347,22 @@ namespace Build.Pipeline.Editor
             {
                 ValidateLocalReleasePreview(invocations);
             }
+            else if (purpose == BuildPurpose.LocalUpdatePreview)
+            {
+                ValidateLocalUpdatePreview(invocations);
+            }
 
             ValidateAndroidExportRecipe(invocations, exportAndroidProject);
             string versionInfoAssetPath = string.IsNullOrWhiteSpace(versionInfoAssetPathOverride)
-                ? buildData.VersionInfoAssetPath
+                ? buildProfile.VersionInfoAssetPath
                 : versionInfoAssetPathOverride.Trim().Replace('\\', '/');
             return new BuildRequest(
-                buildData.CompanyName,
-                buildData.ProductName,
-                buildData.ApplicationIdentifier,
+                buildProfile.CompanyName,
+                buildProfile.ProductName,
+                buildProfile.ApplicationIdentifier,
                 versionInfoAssetPath,
-                buildData.GetBuildScenePaths(),
-                buildData.CheatBuildMode,
+                buildProfile.GetBuildScenePaths(),
+                buildProfile.CheatBuildMode,
                 target,
                 namedTarget,
                 scriptingBackend,
@@ -322,17 +380,18 @@ namespace Build.Pipeline.Editor
                 applicationVersion,
                 identityOverride ?? throw new ArgumentNullException(nameof(identityOverride)),
                 invocations,
-                buildData.SourceCleanlinessPolicy,
+                sourceCleanlinessPolicyOverride
+                    ?? buildProfile.SourceCleanlinessPolicy,
                 purpose,
                 replaceExactVersion,
-                buildData.IntegrationQualificationPolicy);
+                buildProfile.IntegrationQualificationPolicy);
         }
 
         private static IReadOnlyList<string> ResolveLocalPreviewPlayerSelection(
-            BuildData buildData)
+            BuildProfile buildProfile)
         {
             if (TryResolveLocalReleasePreviewSelection(
-                    buildData,
+                    buildProfile,
                     out IReadOnlyList<string> selected,
                     out string error))
             {
@@ -342,21 +401,70 @@ namespace Build.Pipeline.Editor
             throw new BuildFailedException(error);
         }
 
-        internal static bool TryResolveLocalReleasePreviewSelection(
-            BuildData buildData,
+        private static IReadOnlyList<string> ResolveLocalUpdatePreviewSelection(
+            BuildProfile buildProfile)
+        {
+            if (TryResolveLocalUpdatePreviewSelection(
+                    buildProfile,
+                    out IReadOnlyList<string> selected,
+                    out string error))
+            {
+                return selected;
+            }
+
+            throw new BuildFailedException(error);
+        }
+
+        internal static bool TryResolveLocalUpdatePreviewSelection(
+            BuildProfile buildProfile,
             out IReadOnlyList<string> selected,
             out string error)
         {
             selected = Array.Empty<string>();
             error = string.Empty;
-            if (buildData == null)
+            if (buildProfile == null)
+            {
+                error = "Local Update Preview requires a build profile.";
+                return false;
+            }
+
+            IReadOnlyList<string> roots = buildProfile.EnabledInvocationIds;
+            if (roots == null || roots.Count == 0)
+            {
+                error = "Local Update Preview requires at least one enabled invocation.";
+                return false;
+            }
+
+            if (!BuildRecipeSelection.TryExpandRequiredClosure(
+                    buildProfile.RecipeInvocations,
+                    roots,
+                    out selected,
+                    out error))
+            {
+                return false;
+            }
+
+            return ValidateLocalUpdatePreviewSelection(
+                buildProfile.RecipeInvocations,
+                selected,
+                out error);
+        }
+
+        internal static bool TryResolveLocalReleasePreviewSelection(
+            BuildProfile buildProfile,
+            out IReadOnlyList<string> selected,
+            out string error)
+        {
+            selected = Array.Empty<string>();
+            error = string.Empty;
+            if (buildProfile == null)
             {
                 error = "Local Release Preview requires a build profile.";
                 return false;
             }
 
             string playerInvocationId = null;
-            IReadOnlyList<BuildRecipeInvocation> authored = buildData.RecipeInvocations;
+            IReadOnlyList<BuildRecipeInvocation> authored = buildProfile.RecipeInvocations;
             for (int index = 0; index < authored.Count; index++)
             {
                 BuildRecipeInvocation invocation = authored[index];
@@ -385,7 +493,7 @@ namespace Build.Pipeline.Editor
                 return false;
             }
 
-            var roots = new List<string>(buildData.EnabledInvocationIds);
+            var roots = new List<string>(buildProfile.EnabledInvocationIds);
             if (roots.Count == 0)
             {
                 error = "Local Release Preview requires at least one enabled invocation.";
@@ -508,6 +616,117 @@ namespace Build.Pipeline.Editor
             }
         }
 
+        private static void ValidateLocalUpdatePreview(
+            IReadOnlyList<BuildStepInvocation> invocations)
+        {
+            if (invocations == null || invocations.Count == 0)
+            {
+                throw new BuildFailedException(
+                    "Local Update Preview requires at least one invocation.");
+            }
+
+            int playerCount = 0;
+            bool hasContentOrHotUpdate = false;
+            for (int index = 0; index < invocations.Count; index++)
+            {
+                BuildStepInvocation invocation = invocations[index];
+                if (invocation == null)
+                {
+                    throw new BuildFailedException(
+                        "Local Update Preview contains an invalid invocation.");
+                }
+
+                if (string.Equals(
+                        invocation.StepTypeId,
+                        BuildStepTypeIds.Player,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    playerCount++;
+                }
+
+                hasContentOrHotUpdate |=
+                    string.Equals(
+                        invocation.StepTypeId,
+                        BuildStepTypeIds.AssetContent,
+                        StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(
+                        invocation.StepTypeId,
+                        BuildStepTypeIds.HotUpdate,
+                        StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (playerCount != 0)
+            {
+                throw new BuildFailedException(
+                    "Local Update Preview must not contain a Player invocation.");
+            }
+
+            if (!hasContentOrHotUpdate)
+            {
+                throw new BuildFailedException(
+                    "Local Update Preview requires an AssetContent or HotUpdate invocation.");
+            }
+        }
+
+        private static bool ValidateLocalUpdatePreviewSelection(
+            IReadOnlyList<BuildRecipeInvocation> authored,
+            IReadOnlyList<string> selected,
+            out string error)
+        {
+            error = string.Empty;
+            var selectedIds = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            for (int index = 0; index < selected.Count; index++)
+            {
+                string invocationId = selected[index];
+                if (!string.IsNullOrWhiteSpace(invocationId))
+                {
+                    selectedIds.Add(invocationId.Trim());
+                }
+            }
+
+            bool hasContentOrHotUpdate = false;
+            for (int index = 0; index < authored.Count; index++)
+            {
+                BuildRecipeInvocation invocation = authored[index];
+                string invocationId = invocation?.InvocationId?.Trim();
+                if (string.IsNullOrWhiteSpace(invocationId)
+                    || !selectedIds.Contains(invocationId))
+                {
+                    continue;
+                }
+
+                if (string.Equals(
+                        invocation.StepTypeId,
+                        BuildStepTypeIds.Player,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    error =
+                        "Local Update Preview must use a profile without a Player invocation.";
+                    return false;
+                }
+
+                hasContentOrHotUpdate |=
+                    string.Equals(
+                        invocation.StepTypeId,
+                        BuildStepTypeIds.AssetContent,
+                        StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(
+                        invocation.StepTypeId,
+                        BuildStepTypeIds.HotUpdate,
+                        StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (!hasContentOrHotUpdate)
+            {
+                error =
+                    "Local Update Preview requires an AssetContent or HotUpdate invocation.";
+                return false;
+            }
+
+            return true;
+        }
+
         internal static void ValidateLocalReleasePreviewRequest(BuildRequest request)
         {
             if (request == null)
@@ -539,15 +758,65 @@ namespace Build.Pipeline.Editor
             ValidateLocalReleasePreview(request.Steps);
         }
 
+        internal static void ValidateLocalUpdatePreviewRequest(BuildRequest request)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+
+            if (request.Purpose != BuildPurpose.LocalUpdatePreview)
+            {
+                return;
+            }
+
+            if (request.BatchMode
+                || request.DebugBuild
+                || !request.DeleteDebugFiles
+                || request.ExportAndroidProject
+                || request.AllowExternalOutput
+                || request.CanPublishReleaseBaseline
+                || !IsLocalUpdatePreviewOutput(request))
+            {
+                throw new BuildFailedException(
+                    "Local Update Preview must remain an interactive, optimized, " +
+                    "isolated, non-distributable request with output below " +
+                    "LocalPreview/UpdateBundle.");
+            }
+
+            ValidateLocalUpdatePreview(request.Steps);
+        }
+
+        private static bool IsLocalUpdatePreviewOutput(BuildRequest request)
+        {
+            string expected = Path.GetFullPath(Path.Combine(
+                request.BuildRoot,
+                "LocalPreview",
+                "UpdateBundle"));
+            string actual = Path.GetFullPath(request.OutputDirectory);
+            StringComparison comparison =
+                Path.DirectorySeparatorChar == '\\'
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal;
+            return string.Equals(
+                actual.TrimEnd(
+                    Path.DirectorySeparatorChar,
+                    Path.AltDirectorySeparatorChar),
+                expected.TrimEnd(
+                    Path.DirectorySeparatorChar,
+                    Path.AltDirectorySeparatorChar),
+                comparison);
+        }
+
         private static IReadOnlyList<BuildStepInvocation> ResolveStepInvocations(
-            BuildData buildData,
+            BuildProfile buildProfile,
             IReadOnlyList<string> invocationIdsOverride,
             IReadOnlyList<BuildCommandLineRecipeInvocation> commandLineRecipeOverride,
             IReadOnlyDictionary<string, string> configurationPathOverrides,
             IReadOnlyDictionary<string, BuildIncrementality> incrementalityOverrides,
             IReadOnlyDictionary<string, IReadOnlyList<BuildInvocationDependency>> dependencyOverrides)
         {
-            IReadOnlyList<BuildRecipeInvocation> authored = buildData.RecipeInvocations;
+            IReadOnlyList<BuildRecipeInvocation> authored = buildProfile.RecipeInvocations;
             var authoredByInvocation = new Dictionary<string, BuildRecipeInvocation>(
                 StringComparer.OrdinalIgnoreCase);
             for (int index = 0; index < authored.Count; index++)
@@ -586,7 +855,7 @@ namespace Build.Pipeline.Editor
             IReadOnlyList<string> selectedIds;
             if (invocationIdsOverride == null)
             {
-                selectedIds = buildData.EnabledInvocationIds;
+                selectedIds = buildProfile.EnabledInvocationIds;
             }
             else if (!BuildRecipeSelection.TryExpandRequiredClosure(
                          authored,

@@ -143,7 +143,8 @@ public partial class DebugWorldCheatHandler : MonoBehaviour
 | `CheatCommandClass<T>` | 一个引用类型 payload。热路径优先使用 struct payload。 |
 | `CheatCommandIdClass` | `CheatCommand` 的 class 变体。热路径优先使用 `CheatCommand`。 |
 
-稳定生产工作流建议定义实现 `ICheatCommand` 的专用 command struct，而不是用字符串分支处理所有操作。专用类型让 VitalRouter 提供更强的路由，并减少 handler 内部分支。
+每个操作定义实现 `ICheatCommand` 的专用 command struct 后，VitalRouter
+可按具体类型路由，不需要在一个 handler 中按字符串处理所有操作。
 
 struct 与 class 变体是不同的 VitalRouter command 类型。订阅方映射到某个变体后只会收到该确切类型；并且由于 command 类型参与重复判定，`CheatCommand("X")` 与 `CheatCommandIdClass("X")` 会被视为不同命令。同一 command ID 应选定一种变体，并在 publisher 与 subscriber 两侧保持一致。
 
@@ -343,7 +344,7 @@ Integration 使用 `CycloneGames.Logging.ILogWriter`：可通过 `CheatCommandRu
 
 ### Build 与 CI
 
-`BuildData` 暴露 `Cheat Build Mode`：
+`BuildProfile` 暴露 `Cheat Build Mode`：
 
 | 模式 | 行为 |
 | --- | --- |
@@ -353,7 +354,7 @@ Integration 使用 `CycloneGames.Logging.ILogWriter`：可通过 `CheatCommandRu
 
 CI 可以用 `-pipelineEnableCheat` 或 `-pipelineDisableCheat` 覆盖资产设置。Build 支持位于本包之外：Build 模块通过字符串 symbol、反射和 Unity 编译元数据检测 `CycloneGames.Cheat.Runtime` assembly 契约，而不是任何 package 路径。模块可以位于 `Assets`、嵌入式 UPM package、package cache 或其他 Unity 支持的源码位置。如果 runtime assembly 缺失且没有请求 Cheat，普通构建会继续且不应用 `ENABLE_CHEAT`；如果 Profile 或命令行请求了 Cheat，preflight 会失败，而不会生成标记错误的构建。
 
-Cheat 构建模式归 `BuildData` 所有，与 `HybridCLRBuildConfig` 无关；Player recipe 不需要仅为了启用 Cheat 而经过 `hot-update` step。普通 Player 构建通过 `BuildPlayerOptions.extraScriptingDefines` 传入 `ENABLE_CHEAT`，不会修改 PlayerSettings 全局 defines。HybridCLR 8.12 没有等价的单次调用 define 输入，因此同时启用 HybridCLR 和有效 Cheat 的 Player recipe 会在 preflight 失败；不构建 Player 的 hot-update 或 content-only recipe 仍保持独立。
+Cheat 构建模式归 `BuildProfile` 所有，与 `HybridCLRBuildConfig` 无关；Player recipe 不需要仅为了启用 Cheat 而经过 `hot-update` step。普通 Player 构建通过 `BuildPlayerOptions.extraScriptingDefines` 传入 `ENABLE_CHEAT`，不会修改 PlayerSettings 全局 defines。HybridCLR 8.12 没有等价的单次调用 define 输入，因此同时启用 HybridCLR 和有效 Cheat 的 Player recipe 会在 preflight 失败；不构建 Player 的 hot-update 或 content-only recipe 仍保持独立。
 
 ## 常见场景
 

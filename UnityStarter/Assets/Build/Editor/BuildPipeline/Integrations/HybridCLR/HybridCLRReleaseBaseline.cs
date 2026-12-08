@@ -352,11 +352,12 @@ namespace Build.Pipeline.Editor
             }
 
             BuildRequest request = context.Request;
-            if (!request.CanPublishReleaseBaseline)
+            if (!request.CanConsumeReleaseBaseline)
             {
                 throw new InvalidOperationException(
-                    "Incremental HybridCLR builds require a qualified Release request. " +
-                    "Development and Local Release Preview builds cannot consume or publish a release baseline.");
+                    "Incremental HybridCLR builds require a qualified Release request " +
+                    "or a Local Update Preview request. Development and Local Release " +
+                    "Preview builds cannot consume a release baseline.");
             }
 
             string projectRoot = Path.GetFullPath(request.ProjectRoot);

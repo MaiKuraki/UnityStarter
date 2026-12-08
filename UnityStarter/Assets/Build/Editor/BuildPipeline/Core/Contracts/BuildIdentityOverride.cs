@@ -97,6 +97,7 @@ namespace Build.Pipeline.Editor
         VersionControl = 0,
         ExplicitOverride = 1,
         LocalDevelopment = 2,
-        LocalPreview = 3
+        LocalPreview = 3,
+        LocalUpdatePreview = 4
     }
 }

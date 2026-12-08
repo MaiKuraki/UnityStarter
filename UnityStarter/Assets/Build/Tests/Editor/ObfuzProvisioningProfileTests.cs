@@ -13,6 +13,7 @@ namespace Build.Pipeline.Tests.Editor
     {
         private readonly List<UnityEngine.Object> transientObjects =
             new List<UnityEngine.Object>();
+        private readonly List<string> transientAssetPaths = new List<string>();
 
         [TearDown]
         public void TearDownTransientObjects()
@@ -27,6 +28,15 @@ namespace Build.Pipeline.Tests.Editor
             }
 
             transientObjects.Clear();
+
+            for (int index = transientAssetPaths.Count - 1;
+                 index >= 0;
+                 index--)
+            {
+                AssetDatabase.DeleteAsset(transientAssetPaths[index]);
+            }
+
+            transientAssetPaths.Clear();
         }
 
         [Test]
@@ -161,6 +171,154 @@ namespace Build.Pipeline.Tests.Editor
                     "Test secret key",
                     out _),
                 Throws.ArgumentException);
+        }
+
+        [Test]
+        public void SecretKeyPath_AllowsConfiguredDynamicPathOutsideAssets()
+        {
+            string projectRoot = Path.GetFullPath(
+                Path.Combine(Application.dataPath, ".."));
+            const string relativePath =
+                "Build/Obfuz/Secrets/Dynamic-ObfusKey.custom";
+
+            string resolved = ObfuzBuildProvisioner.ResolveSecretKeyPath(
+                projectRoot,
+                relativePath,
+                "Obfuz dynamic secret key",
+                out string normalized,
+                allowOutsideAssets: true,
+                requiredExtension: null);
+
+            Assert.That(normalized, Is.EqualTo(relativePath));
+            Assert.That(
+                resolved,
+                Is.EqualTo(Path.GetFullPath(
+                    Path.Combine(projectRoot, relativePath))));
+        }
+
+        [Test]
+        public void SecretKeyPath_AllowsAlternateOutsideAssetsDirectory()
+        {
+            string projectRoot = Path.GetFullPath(
+                Path.Combine(Application.dataPath, ".."));
+            const string relativePath =
+                "Artifacts/Obfuz/Secrets/Dynamic-ObfusKey.key";
+
+            string resolved = ObfuzBuildProvisioner.ResolveSecretKeyPath(
+                projectRoot,
+                relativePath,
+                "Obfuz dynamic secret key",
+                out string normalized,
+                allowOutsideAssets: true,
+                requiredExtension: null);
+
+            Assert.That(normalized, Is.EqualTo(relativePath));
+            Assert.That(
+                resolved,
+                Is.EqualTo(Path.GetFullPath(
+                    Path.Combine(projectRoot, relativePath))));
+        }
+
+        [Test]
+        public void SecretKeyPath_AllowsExtensionlessDynamicFile()
+        {
+            string projectRoot = Path.GetFullPath(
+                Path.Combine(Application.dataPath, ".."));
+            const string relativePath =
+                "Artifacts/Obfuz/Secrets/DynamicObfusKey";
+
+            string resolved = ObfuzBuildProvisioner.ResolveSecretKeyPath(
+                projectRoot,
+                relativePath,
+                "Obfuz dynamic secret key",
+                out string normalized,
+                allowOutsideAssets: true,
+                requiredExtension: null);
+
+            Assert.That(normalized, Is.EqualTo(relativePath));
+            Assert.That(
+                resolved,
+                Is.EqualTo(Path.GetFullPath(
+                    Path.Combine(projectRoot, relativePath))));
+        }
+
+        [TestCase("Build/Obfuz/Secrets/CON.bytes")]
+        [TestCase("Build/Obfuz/Secrets/DynamicObfusKey.")]
+        [TestCase("Build/Obfuz/Secrets/Dynamic:ObfusKey.bytes")]
+        [TestCase("Build/Obfuz/Secrets/.DynamicObfusKey")]
+        public void SecretKeyPath_RejectsNonPortableDynamicFileNames(
+            string relativePath)
+        {
+            string projectRoot = Path.GetFullPath(
+                Path.Combine(Application.dataPath, ".."));
+
+            Assert.Throws<ArgumentException>(
+                () => ObfuzBuildProvisioner.ResolveSecretKeyPath(
+                    projectRoot,
+                    relativePath,
+                    "Obfuz dynamic secret key",
+                    out _,
+                    allowOutsideAssets: true,
+                    requiredExtension: null));
+        }
+
+        [Test]
+        public void SecretKeyPath_DefaultExtensionRemainsBytes()
+        {
+            string projectRoot = Path.GetFullPath(
+                Path.Combine(Application.dataPath, ".."));
+
+            string resolved = ObfuzBuildProvisioner.ResolveSecretKeyPath(
+                projectRoot,
+                "Assets/Obfuz/Static-ObfusKey.bytes",
+                "Obfuz static secret key",
+                out string normalized);
+
+            Assert.That(normalized, Is.EqualTo(
+                "Assets/Obfuz/Static-ObfusKey.bytes"));
+            Assert.That(
+                resolved,
+                Is.EqualTo(Path.GetFullPath(Path.Combine(
+                    projectRoot,
+                    "Assets/Obfuz/Static-ObfusKey.bytes"))));
+            Assert.Throws<InvalidOperationException>(
+                () => ObfuzBuildProvisioner.ResolveSecretKeyPath(
+                    projectRoot,
+                    "Assets/Obfuz/Static-ObfusKey.key",
+                    "Obfuz static secret key",
+                    out _));
+        }
+
+        [Test]
+        public void SecretKeyPath_DefaultsToAssetsOnly()
+        {
+            string projectRoot = Path.GetFullPath(
+                Path.Combine(Application.dataPath, ".."));
+
+            Assert.That(
+                () => ObfuzBuildProvisioner.ResolveSecretKeyPath(
+                    projectRoot,
+                    "Build/Obfuz/Secrets/Dynamic-ObfusKey.bytes",
+                    "Obfuz dynamic secret key",
+                    out _),
+                Throws.InvalidOperationException);
+        }
+
+        [Test]
+        public void SecretKeyPath_OutsideAssetsRejectsProtectedProjectDirectories()
+        {
+            string projectRoot = Path.GetFullPath(
+                Path.Combine(Application.dataPath, ".."));
+
+            Assert.That(
+                () => ObfuzBuildProvisioner.ResolveSecretKeyPath(
+                    projectRoot,
+                    "ProjectSettings/Dynamic-ObfusKey.bin",
+                    "Obfuz dynamic secret key",
+                    out _,
+                    allowOutsideAssets: true,
+                    requiredExtension: null),
+                Throws.InvalidOperationException);
         }
 
         [Test]
@@ -558,6 +716,9 @@ namespace Build.Pipeline.Tests.Editor
                 hotUpdatePolicy: ObfuzHotUpdatePolicy.Required,
                 passPreset: ObfuzPassPreset.Standard,
                 eligibleForRelease: true));
+            ObfuzProvisioningProfile provisioningProfile =
+                CreatePersistentProfile(requireDynamicSecret: true);
+            SetProvisioningProfile(policy, provisioningProfile);
             HybridCLRObfuzBuildConfiguration configuration =
                 CreateObfuzHotUpdateConfiguration(policy);
             BuildExecutionContext context = CreatePlanContext(
@@ -570,10 +731,41 @@ namespace Build.Pipeline.Tests.Editor
                 },
                 BuildPurpose.Release);
 
-            IReadOnlyList<string> errors =
-                new ObfuzBuildProvisioner().Validate(context);
+            string previousProfile =
+                Environment.GetEnvironmentVariable("OBFUZ_KEY_PROFILE");
+            string previousStatic =
+                Environment.GetEnvironmentVariable("OBFUZ_STATIC_SECRET_SEED");
+            string previousDynamic =
+                Environment.GetEnvironmentVariable("OBFUZ_DYNAMIC_SECRET_SEED");
+            try
+            {
+                Environment.SetEnvironmentVariable(
+                    "OBFUZ_KEY_PROFILE",
+                    "release");
+                Environment.SetEnvironmentVariable(
+                    "OBFUZ_STATIC_SECRET_SEED",
+                    "test-static-seed");
+                Environment.SetEnvironmentVariable(
+                    "OBFUZ_DYNAMIC_SECRET_SEED",
+                    "test-dynamic-seed");
 
-            Assert.That(errors, Is.Empty);
+                IReadOnlyList<string> errors =
+                    new ObfuzBuildProvisioner().Validate(context);
+
+                Assert.That(errors, Is.Empty);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(
+                    "OBFUZ_KEY_PROFILE",
+                    previousProfile);
+                Environment.SetEnvironmentVariable(
+                    "OBFUZ_STATIC_SECRET_SEED",
+                    previousStatic);
+                Environment.SetEnvironmentVariable(
+                    "OBFUZ_DYNAMIC_SECRET_SEED",
+                    previousDynamic);
+            }
         }
 
         private static ObfuzBuildPolicy CreateBuildPolicy(
@@ -642,6 +834,16 @@ namespace Build.Pipeline.Tests.Editor
             var serialized = new SerializedObject(configuration);
             serialized.FindProperty("buildPolicy").objectReferenceValue =
                 policy;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetProvisioningProfile(
+            ObfuzBuildPolicy policy,
+            ObfuzProvisioningProfile profile)
+        {
+            var serialized = new SerializedObject(policy);
+            serialized.FindProperty("provisioningProfile").objectReferenceValue =
+                profile;
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
@@ -742,6 +944,20 @@ namespace Build.Pipeline.Tests.Editor
             serialized.FindProperty("requireDynamicSecret").boolValue =
                 requireDynamicSecret;
             serialized.ApplyModifiedPropertiesWithoutUndo();
+            return profile;
+        }
+
+        private ObfuzProvisioningProfile CreatePersistentProfile(
+            bool requireDynamicSecret)
+        {
+            ObfuzProvisioningProfile profile =
+                CreateProfile(requireDynamicSecret);
+            string assetPath =
+                "Assets/Build/Tests/Editor/ObfuzProvisioningProfile-" +
+                Guid.NewGuid().ToString("N") +
+                ".asset";
+            AssetDatabase.CreateAsset(profile, assetPath);
+            transientAssetPaths.Add(assetPath);
             return profile;
         }
 

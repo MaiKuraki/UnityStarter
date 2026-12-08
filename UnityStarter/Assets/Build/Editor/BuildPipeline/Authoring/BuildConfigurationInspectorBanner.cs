@@ -217,9 +217,9 @@ namespace Build.Pipeline.Editor
             else
             {
                 string detail = usage.DirectReferences.Count == 0
-                    ? "No BuildData profile references this asset. It has no effect on builds."
+                    ? "No Build Profile references this asset. It has no effect on builds."
                     : "Held by " + directDescription
-                      + ", but that container is not assigned to any BuildData profile.";
+                      + ", but that container is not assigned to any Build Profile.";
                 EditorGUILayout.HelpBox(detail, MessageType.Warning);
             }
 

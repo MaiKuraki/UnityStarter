@@ -11,13 +11,13 @@ namespace Build.Pipeline.Tests.Editor
 {
     public sealed class BuildRequestFactoryTests
     {
-        private BuildData buildData;
+        private BuildProfile buildProfile;
 
         [SetUp]
         public void SetUp()
         {
-            buildData = ScriptableObject.CreateInstance<BuildData>();
-            var serialized = new SerializedObject(buildData);
+            buildProfile = ScriptableObject.CreateInstance<BuildProfile>();
+            var serialized = new SerializedObject(buildProfile);
             serialized.FindProperty("companyName").stringValue = "TestCompany";
             serialized.FindProperty("productName").stringValue = "TestProduct";
             serialized.FindProperty("applicationIdentifier").stringValue = "com.example.test";
@@ -27,9 +27,9 @@ namespace Build.Pipeline.Tests.Editor
         [TearDown]
         public void TearDown()
         {
-            if (buildData != null)
+            if (buildProfile != null)
             {
-                UnityEngine.Object.DestroyImmediate(buildData);
+                UnityEngine.Object.DestroyImmediate(buildProfile);
             }
         }
 
@@ -57,10 +57,10 @@ namespace Build.Pipeline.Tests.Editor
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string expected = Path.GetFullPath(Path.Combine(
                 projectRoot,
-                buildData.OutputBasePath,
+                buildProfile.OutputBasePath,
                 "Windows",
                 "Release",
-                buildData.ProductName + ".exe"));
+                buildProfile.ProductName + ".exe"));
 
             Assert.That(request.OutputPath, Is.EqualTo(expected));
             Assert.That(request.OutputDirectory, Is.EqualTo(Path.GetDirectoryName(expected)));
@@ -82,7 +82,7 @@ namespace Build.Pipeline.Tests.Editor
                 externalOutput);
 
             Assert.Throws<InvalidOperationException>(
-                () => BuildRequestFactory.CreateForCommandLine(buildData, denied));
+                () => BuildRequestFactory.CreateForCommandLine(buildProfile, denied));
 
             BuildRequest allowed = CreateCommandLineRequest(
                 BuildCommandLineOptionNames.Output,
@@ -105,7 +105,7 @@ namespace Build.Pipeline.Tests.Editor
             });
 
             ArgumentException exception = Assert.Throws<ArgumentException>(
-                () => BuildRequestFactory.CreateForCommandLine(buildData, options));
+                () => BuildRequestFactory.CreateForCommandLine(buildProfile, options));
             StringAssert.Contains(BuildStepTypeIds.Player, exception.Message);
         }
 
@@ -199,7 +199,7 @@ namespace Build.Pipeline.Tests.Editor
                     "content-base=Incremental"
                 });
                 BuildRequest request = BuildRequestFactory.CreateForCommandLine(
-                    buildData,
+                    buildProfile,
                     options);
 
                 Assert.That(request.Steps.Count, Is.EqualTo(3));
@@ -236,7 +236,7 @@ namespace Build.Pipeline.Tests.Editor
             });
 
             BuildFailedException exception = Assert.Throws<BuildFailedException>(() =>
-                BuildRequestFactory.CreateForCommandLine(buildData, options));
+                BuildRequestFactory.CreateForCommandLine(buildProfile, options));
 
             StringAssert.Contains("unknown invocation", exception.Message);
         }
@@ -268,7 +268,7 @@ namespace Build.Pipeline.Tests.Editor
                     "dlc-content=Required:base-content"
                 });
 
-                BuildRequest request = BuildRequestFactory.CreateForCommandLine(buildData, options);
+                BuildRequest request = BuildRequestFactory.CreateForCommandLine(buildProfile, options);
                 BuildStepInvocation first = request.GetInvocation("base-content");
                 BuildStepInvocation second = request.GetInvocation("dlc-content");
 
@@ -332,7 +332,7 @@ namespace Build.Pipeline.Tests.Editor
                 "content=Incremental");
 
             BuildFailedException exception = Assert.Throws<BuildFailedException>(() =>
-                BuildRequestFactory.CreateForCommandLine(buildData, options));
+                BuildRequestFactory.CreateForCommandLine(buildProfile, options));
             StringAssert.Contains("does not target a selected recipe invocation", exception.Message);
         }
 
@@ -379,7 +379,7 @@ namespace Build.Pipeline.Tests.Editor
                 EditorUtility.SetDirty(configuration);
 
                 BuildRequest request = BuildRequestFactory.CreateInteractive(
-                    buildData,
+                    buildProfile,
                     BuildTarget.StandaloneWindows64,
                     debugBuild: false,
                     invocationIdsOverride: new[] { "player-client" });
@@ -423,7 +423,7 @@ namespace Build.Pipeline.Tests.Editor
 
                 InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
                     BuildRequestFactory.CreateInteractive(
-                        buildData,
+                        buildProfile,
                         BuildTarget.StandaloneWindows64,
                         debugBuild: false,
                         invocationIdsOverride: new[] { "player-client" }));
@@ -503,7 +503,7 @@ namespace Build.Pipeline.Tests.Editor
             string overrideOption,
             bool expected)
         {
-            var serialized = new SerializedObject(buildData);
+            var serialized = new SerializedObject(buildProfile);
             serialized.FindProperty("cheatBuildMode").enumValueIndex = (int)mode;
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
@@ -519,7 +519,7 @@ namespace Build.Pipeline.Tests.Editor
             }
 
             BuildRequest request = BuildRequestFactory.CreateForCommandLine(
-                buildData,
+                buildProfile,
                 ParseCommandLine(extra.ToArray()));
 
             Assert.That(request.CheatEnabled, Is.EqualTo(expected));
@@ -541,7 +541,7 @@ namespace Build.Pipeline.Tests.Editor
             bool debugBuild,
             bool expected)
         {
-            var serialized = new SerializedObject(buildData);
+            var serialized = new SerializedObject(buildProfile);
             serialized.FindProperty("sourceCleanlinessPolicy").enumValueIndex = (int)policy;
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
@@ -552,7 +552,7 @@ namespace Build.Pipeline.Tests.Editor
             }
 
             BuildRequest request = BuildRequestFactory.CreateForCommandLine(
-                buildData,
+                buildProfile,
                 ParseCommandLine(extra.ToArray()));
 
             Assert.That(request.SourceCleanlinessPolicy, Is.EqualTo(policy));
@@ -577,13 +577,13 @@ namespace Build.Pipeline.Tests.Editor
         public void IntegrationQualificationPolicy_ComesFromProfile(
             IntegrationQualificationPolicy policy)
         {
-            var serialized = new SerializedObject(buildData);
+            var serialized = new SerializedObject(buildProfile);
             serialized.FindProperty("integrationQualificationPolicy").enumValueIndex =
                 (int)policy;
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
             BuildRequest request = BuildRequestFactory.CreateForCommandLine(
-                buildData,
+                buildProfile,
                 ParseCommandLine());
 
             Assert.That(request.IntegrationQualificationPolicy, Is.EqualTo(policy));
@@ -613,6 +613,7 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That((int)BuildIdentityOrigin.ExplicitOverride, Is.EqualTo(1));
             Assert.That((int)BuildIdentityOrigin.LocalDevelopment, Is.EqualTo(2));
             Assert.That((int)BuildIdentityOrigin.LocalPreview, Is.EqualTo(3));
+            Assert.That((int)BuildIdentityOrigin.LocalUpdatePreview, Is.EqualTo(4));
         }
 
         [Test]
@@ -627,7 +628,7 @@ namespace Build.Pipeline.Tests.Editor
             });
 
             BuildRequest request = BuildRequestFactory.CreateLocalReleasePreview(
-                buildData,
+                buildProfile,
                 BuildTarget.StandaloneWindows64,
                 invocationIdsOverride: null);
 
@@ -666,7 +667,7 @@ namespace Build.Pipeline.Tests.Editor
             });
 
             BuildRequest request = BuildRequestFactory.CreateLocalReleasePreview(
-                buildData,
+                buildProfile,
                 BuildTarget.StandaloneWindows64,
                 invocationIdsOverride: null);
 
@@ -702,7 +703,7 @@ namespace Build.Pipeline.Tests.Editor
             });
 
             BuildRequest request = BuildRequestFactory.CreateLocalReleasePreview(
-                buildData,
+                buildProfile,
                 BuildTarget.StandaloneWindows64,
                 invocationIdsOverride: null);
 
@@ -758,7 +759,7 @@ namespace Build.Pipeline.Tests.Editor
             });
 
             BuildRequest request = BuildRequestFactory.CreateLocalReleasePreview(
-                buildData,
+                buildProfile,
                 BuildTarget.StandaloneWindows64,
                 invocationIdsOverride: null);
 
@@ -796,17 +797,59 @@ namespace Build.Pipeline.Tests.Editor
 
             BuildFailedException exception = Assert.Throws<BuildFailedException>(() =>
                 BuildRequestFactory.CreateLocalReleasePreview(
-                    buildData,
+                    buildProfile,
                     BuildTarget.StandaloneWindows64,
                     invocationIdsOverride: null));
 
             StringAssert.Contains("requires one Player invocation", exception.Message);
         }
 
+        [Test]
+        public void TryResolveLocalUpdatePreview_NoPlayerUpdateRecipe_Succeeds()
+        {
+            SetRecipe(new[]
+            {
+                new BuildRecipeInvocation(
+                    "content",
+                    BuildStepTypeIds.AssetContent,
+                    incrementality: BuildIncrementality.Incremental)
+            });
+
+            bool resolved =
+                BuildRequestFactory.TryResolveLocalUpdatePreviewSelection(
+                    buildProfile,
+                    out IReadOnlyList<string> selected,
+                    out string error);
+
+            Assert.That(resolved, Is.True, error);
+            Assert.That(selected, Is.EquivalentTo(new[] { "content" }));
+        }
+
+        [Test]
+        public void TryResolveLocalUpdatePreview_PlayerRecipe_FailsClosed()
+        {
+            SetRecipe(new[]
+            {
+                new BuildRecipeInvocation(
+                    "player-client",
+                    BuildStepTypeIds.Player,
+                    incrementality: BuildIncrementality.Clean)
+            });
+
+            bool resolved =
+                BuildRequestFactory.TryResolveLocalUpdatePreviewSelection(
+                    buildProfile,
+                    out _,
+                    out string error);
+
+            Assert.That(resolved, Is.False);
+            StringAssert.Contains("without a Player invocation", error);
+        }
+
         private BuildRequest CreateCommandLineRequest(params string[] extraArguments)
         {
             return BuildRequestFactory.CreateForCommandLine(
-                buildData,
+                buildProfile,
                 ParseCommandLine(extraArguments));
         }
 
@@ -830,7 +873,7 @@ namespace Build.Pipeline.Tests.Editor
 
         private void SetRecipe(IReadOnlyList<BuildRecipeInvocation> entries)
         {
-            var serialized = new SerializedObject(buildData);
+            var serialized = new SerializedObject(buildProfile);
             SerializedProperty recipe = serialized.FindProperty("recipeInvocations");
             recipe.arraySize = entries.Count;
             for (int index = 0; index < entries.Count; index++)

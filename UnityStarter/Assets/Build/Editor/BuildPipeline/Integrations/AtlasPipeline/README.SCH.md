@@ -115,7 +115,7 @@ public sealed class StudioAtlasBuildAdapter : IAtlasPipelineBuildAdapter
 
 `AtlasPipelineProviderAuthoring` 应标记具体配置类型，不要标记抽象基类。配置
 类型和 Adapter 应位于 Editor-only 程序集；Adapter 所在程序集必须引用配置
-类型所在程序集。通过 Package 类型控制 BuildData 配置界面可用性时，设置
+类型所在程序集。通过 Package 类型控制 Build Profile 配置界面可用性时，设置
 `RequiredEditorTypeNames`。
 
 Provider 会写入互斥的绝对输出路径时，还可以实现

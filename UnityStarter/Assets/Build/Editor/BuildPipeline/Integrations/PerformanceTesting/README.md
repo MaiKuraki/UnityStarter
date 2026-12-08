@@ -2,27 +2,39 @@
 
 English | [简体中文](README.SCH.md)
 
-The project pins `com.unity.test-framework.performance` to 3.6.0 in `Packages/manifest.json`. Do not lower this version.
+This integration mounts a build-asset guard according to the installed
+`com.unity.test-framework.performance` version. Projects without that package
+mount no guard and require no qualification catalog.
 
-## 3.6.0 requirement
+## Compatibility rules
 
-In 3.5.x, test Player builds write temporary JSON files below `Assets/Resources`
-and store cleanup state in the `PT_ResourcesCleanup` Editor preference. If that
-preference survives an aborted build, the next cleanup can recursively delete
-`Assets/Resources` and its user files. Batch builds therefore require agent
-qualification before `PerformanceTestingBuildAssetTransaction` runs.
+`PerformanceTestingIntegrationContract` defines these version ranges:
 
-3.6.0 skips the JSON files for builds without test assemblies, moves cleanup state to `SessionState`, removes the legacy preference, deletes only an empty session-created `Assets/Resources` directory, and caches `.meta` files in `Library/PerformanceTesting/MetaCache`. The compatibility decision is `Inert`, so no qualification catalog is needed.
+| Package version | Decision | Guard |
+| --- | --- | --- |
+| `3.5.0 <= version < 3.6.0` | `Active` | `PerformanceTestingBuildAssetTransaction` owns temporary Resources assets and `PT_ResourcesCleanup` |
+| `3.6.0 <= version < 4.0.0` | `Inert` | No guard |
+| `6.0.0 <= version < 7.0.0` | `Inert` | Core package; no guard |
+| `version < 3.5.0` | `Passive` | No guard |
 
-## Reserved files
+The `Active` rule requires agent qualification when the profile uses
+`RequireQualifiedInBatch`. See
+[Integration Compatibility](../../../../COMPATIBILITY.md) for the other policies and the
+behavior when a catalog entry is absent.
 
-Test Player builds use these paths:
+## Paths managed by the guard
+
+The `Active` rule uses these targets:
 
 ```text
 Assets/Resources/PerformanceTestRunInfo.json
 Assets/Resources/PerformanceTestRunInfo.json.meta
 Assets/Resources/PerformanceTestRunSettings.json
 Assets/Resources/PerformanceTestRunSettings.json.meta
+Assets/Resources.meta
 ```
 
-Do not use these filenames for project assets. The package does not access `Assets/UnityStarter/Resources`.
+The transaction snapshots, writes, and restores these paths. Its journal is
+stored below `.buildpipeline/transactions/performance-testing`. After an
+interruption, use **Build > Pipeline > Workspace Health** or token-bound
+recovery.
