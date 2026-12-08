@@ -148,6 +148,11 @@ Inspector 操作：
 - **Exact Invocation**（精确构建节点）：只执行一个构建节点，并展开其 `Required` 闭包；
   `If Selected` 依赖仍保持可选。
 
+**Local Release Preview** 执行 Profile 中所有已启用的构建节点，并展开各自的
+`Required` 闭包。参与本地构建的 Step 由 Profile 配置决定，不按 Step 类型写死。
+它与 CI Release 的区别是本地输出目录、Local Preview 版本身份和源码清洁策略；
+Batch CI 仍要求 verified-clean 源码。
+
 未保存的 Profile 或配置资产会阻止所有构建操作，应先保存这些 Authoring 资产。
 
 命令行和 CI Runner 配置见 [CI.SCH.md](CI.SCH.md)。首次本地构建可在 Inspector

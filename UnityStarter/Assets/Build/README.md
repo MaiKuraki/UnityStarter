@@ -151,6 +151,12 @@ Inspector actions:
 - **Focused Builds** is collapsed by default and runs a bounded output without modifying the profile.
 - **Exact Invocation** expands its `Required` closure and leaves `If Selected` dependencies optional.
 
+**Local Release Preview** runs every enabled invocation in the profile and expands
+their `Required` closures. Step membership comes from the profile rather than
+hardcoded step types. Local output directory, Local Preview identity, and source
+cleanliness policy distinguish it from CI Release; Batch CI still requires
+verified-clean source.
+
 Unsaved profile or configuration assets block every build action. Save those authoring assets first.
 
 Command-line and CI runner configuration lives in [CI.md](CI.md). Use the
