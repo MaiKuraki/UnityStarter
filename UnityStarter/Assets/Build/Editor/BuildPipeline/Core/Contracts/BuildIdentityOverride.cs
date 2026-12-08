@@ -23,7 +23,8 @@ namespace Build.Pipeline.Editor
             string sourceRevision,
             string sourceBranch,
             string ciProvider,
-            string ciRunId)
+            string ciRunId,
+            string contentVersion = null)
         {
             if (buildNumber.HasValue
                 && (buildNumber.Value < 1L || buildNumber.Value > int.MaxValue))
@@ -43,6 +44,12 @@ namespace Build.Pipeline.Editor
                 "CI provenance",
                 (ciProvider, nameof(ciProvider), MaximumCiProviderCharacters),
                 (ciRunId, nameof(ciRunId), MaximumCiRunIdCharacters));
+            if (!string.IsNullOrEmpty(contentVersion))
+            {
+                BuildIdentityPolicy.ValidateBuildIdentifier(
+                    contentVersion,
+                    "Content version");
+            }
 
             BuildNumber = buildNumber;
             SourceProvider = sourceProvider ?? string.Empty;
@@ -50,6 +57,7 @@ namespace Build.Pipeline.Editor
             SourceBranch = sourceBranch ?? string.Empty;
             CiProvider = ciProvider ?? string.Empty;
             CiRunId = ciRunId ?? string.Empty;
+            ContentVersion = contentVersion ?? string.Empty;
         }
 
         public long? BuildNumber { get; }
@@ -58,11 +66,16 @@ namespace Build.Pipeline.Editor
         public string SourceBranch { get; }
         public string CiProvider { get; }
         public string CiRunId { get; }
+        public string ContentVersion { get; }
 
         public bool HasSourceIdentity => SourceProvider.Length != 0;
         public bool HasCiProvenance => CiProvider.Length != 0;
+        public bool HasContentVersion => ContentVersion.Length != 0;
         public bool IsEmpty =>
-            !BuildNumber.HasValue && !HasSourceIdentity && !HasCiProvenance;
+            !BuildNumber.HasValue
+            && !HasSourceIdentity
+            && !HasCiProvenance
+            && !HasContentVersion;
 
         private static void ValidateOptionalGroup(
             string displayName,

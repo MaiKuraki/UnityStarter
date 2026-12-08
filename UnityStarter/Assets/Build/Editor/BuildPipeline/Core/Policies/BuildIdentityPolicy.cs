@@ -12,6 +12,12 @@ namespace Build.Pipeline.Editor
         public const int MaximumApplicationIdentifierCharacters = 255;
         public const int MaximumApplicationVersionCharacters = 64;
         public const int MaximumBuildIdentifierCharacters = 64;
+        public const int MinimumContentRevisionCharacters = 7;
+        public const int DefaultContentRevisionCharacters = 8;
+        public const int MaximumContentRevisionCharacters = 40;
+        public const string DefaultPackageVersionPattern = "{contentVersion}";
+        public const int MaximumPackageVersionCharacters = 128;
+        public const int MaximumPackageVersionPatternCharacters = 512;
 
         public static void ValidateBuildIdentifier(
             string value,
@@ -174,6 +180,63 @@ namespace Build.Pipeline.Editor
                     }
                 }
             }
+        }
+
+        public static void ValidateContentRevisionLength(int value)
+        {
+            if (value < MinimumContentRevisionCharacters
+                || value > MaximumContentRevisionCharacters)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(value),
+                    value,
+                    $"Content revision length must be between {MinimumContentRevisionCharacters} and {MaximumContentRevisionCharacters} characters.");
+            }
+        }
+
+        public static string FormatPackageVersion(
+            string pattern,
+            string applicationVersion,
+            string contentVersion,
+            long buildNumber,
+            string revision)
+        {
+            string effectivePattern = string.IsNullOrWhiteSpace(pattern)
+                ? DefaultPackageVersionPattern
+                : pattern.Trim();
+            ValidatePlainText(
+                effectivePattern,
+                "Package version pattern",
+                MaximumPackageVersionPatternCharacters);
+            string result = effectivePattern
+                .Replace("{applicationVersion}", applicationVersion ?? string.Empty)
+                .Replace("{contentVersion}", contentVersion ?? string.Empty)
+                .Replace(
+                    "{buildNumber}",
+                    buildNumber.ToString(CultureInfo.InvariantCulture))
+                .Replace("{revision}", revision ?? string.Empty);
+            if (result.IndexOf('{') >= 0 || result.IndexOf('}') >= 0)
+            {
+                throw new ArgumentException(
+                    "Package version pattern contains an unknown token.",
+                    nameof(pattern));
+            }
+
+            ValidatePlainText(
+                result,
+                "Package version",
+                MaximumPackageVersionCharacters);
+            return result;
+        }
+
+        public static void ValidatePackageVersionPattern(string pattern)
+        {
+            FormatPackageVersion(
+                pattern,
+                applicationVersion: "1.2.3",
+                contentVersion: "42-abcdef12",
+                buildNumber: 42L,
+                revision: "abcdef12");
         }
 
         private static bool IsAsciiLetter(char value)

@@ -760,6 +760,11 @@ namespace Build.Pipeline.Editor
                 return "Perforce";
             }
 
+            if (typeName.IndexOf("Subversion", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "Subversion";
+            }
+
             return typeName;
         }
 

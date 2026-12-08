@@ -30,6 +30,16 @@ namespace Build.Pipeline.Editor
                 errors.Add(exception.Message);
             }
 
+            try
+            {
+                BuildIdentityPolicy.ValidatePackageVersionPattern(
+                    packageVersionPattern.stringValue);
+            }
+            catch (ArgumentException exception)
+            {
+                errors.Add(exception.Message);
+            }
+
             ValidateOutputRoot(outputBasePath.stringValue, errors);
             if (recipe.IncludesPlayer || recipe.IncludesHotUpdate)
             {

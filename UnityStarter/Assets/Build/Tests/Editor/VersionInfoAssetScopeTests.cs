@@ -66,9 +66,15 @@ namespace Build.Pipeline.Editor.Tests
                     Assert.That(File.Exists(ToAbsolutePath(nestedAssetPath) + ".meta"), Is.True);
                     Assert.That(Directory.Exists(ToAbsolutePath(resourcesAssetPath)), Is.True);
                     Assert.That(File.Exists(ToAbsolutePath(resourcesAssetPath) + ".meta"), Is.True);
+                    VersionInfoData installed =
+                        AssetDatabase.LoadAssetAtPath<VersionInfoData>(versionInfoAssetPath);
+                    Assert.That(installed, Is.Not.Null);
+                    Assert.That(installed.applicationVersion, Is.EqualTo("1.2.3"));
+                    Assert.That(installed.contentVersion, Is.EqualTo("42"));
+                    Assert.That(installed.packageVersion, Is.EqualTo("1.2.3.42"));
                     Assert.That(
-                        AssetDatabase.LoadAssetAtPath<VersionInfoData>(versionInfoAssetPath),
-                        Is.Not.Null);
+                        installed.packageVersionPattern,
+                        Is.EqualTo("{applicationVersion}.{contentVersion}"));
                 }
                 finally
                 {
@@ -278,6 +284,7 @@ namespace Build.Pipeline.Editor.Tests
         {
             return new BuildVersionContext(
                 "1.2.3",
+                "42",
                 "1.2.3.42",
                 42,
                 commitHash,
@@ -286,7 +293,8 @@ namespace Build.Pipeline.Editor.Tests
                 "2026-01-02T03:04:05Z",
                 "test",
                 Build.VersionControl.Editor.VersionControlWorkspaceEvidence.Unknown(
-                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable));
+                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable),
+                packageVersionPattern: "{applicationVersion}.{contentVersion}");
         }
 
         private static void CreateFolder(string parentAssetPath, string folderName)

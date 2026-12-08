@@ -222,6 +222,9 @@ namespace Build.Pipeline.Editor
                 allowExternalOutput = context.Request.AllowExternalOutput,
                 outputIsFolder = context.Request.OutputIsFolder,
                 applicationVersion = context.Request.ApplicationVersion,
+                contentVersion = version?.ContentVersion ?? string.Empty,
+                packageVersionPattern = version?.PackageVersionPattern
+                    ?? context.Request.PackageVersionPattern,
                 packageVersion = version?.PackageVersion ?? string.Empty,
                 detectedIdentity = new BuildIdentityEntry
                 {
