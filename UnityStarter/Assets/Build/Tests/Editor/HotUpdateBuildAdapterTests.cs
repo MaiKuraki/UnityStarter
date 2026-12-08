@@ -166,7 +166,7 @@ namespace Build.Pipeline.Tests.Editor
                               HybridCLRHotUpdateProviderIds.Standard);
             HotUpdateProviderDescriptor hybridClrObfuz = descriptors.Single(
                 descriptor => descriptor.ProviderId ==
-                              HybridCLRHotUpdateProviderIds.Obfuz);
+                              HybridCLRObfuzProviderIds.ProviderId);
 
             Assert.That(
                 hybridClr.ConfigurationType,

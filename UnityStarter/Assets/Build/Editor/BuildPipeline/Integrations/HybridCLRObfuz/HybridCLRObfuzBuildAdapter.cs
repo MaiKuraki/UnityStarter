@@ -12,7 +12,7 @@ using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 namespace Build.Pipeline.Editor
 {
     [HotUpdateAdapterRegistration(
-        HybridCLRHotUpdateProviderIds.Obfuz,
+        HybridCLRObfuzProviderIds.ProviderId,
         typeof(HybridCLRObfuzBuildConfiguration))]
     public sealed class HybridCLRObfuzBuildAdapter : HybridCLRBuildAdapter
     {
@@ -21,7 +21,7 @@ namespace Build.Pipeline.Editor
         private HybridCLRObfuzIncrementalCapability incrementalCapability;
 
         public override string ProviderId =>
-            HybridCLRHotUpdateProviderIds.Obfuz;
+            HybridCLRObfuzProviderIds.ProviderId;
 
         public override Type ConfigurationType =>
             typeof(HybridCLRObfuzBuildConfiguration);
@@ -931,7 +931,10 @@ namespace Build.Pipeline.Editor
             {
                 throw new InvalidDataException(
                     $"Obfuz incremental compatibility fingerprint changed for " +
-                    $"'{displayName}' ({identity}). Full Player rebuild required.");
+                    $"'{displayName}' ({identity}). " +
+                    $"Expected byteLength={expected.byteLength}, sha256={expected.sha256}; " +
+                    $"actual byteLength={info.Length}, sha256={sha256}. " +
+                    "Full Player rebuild required.");
             }
         }
 

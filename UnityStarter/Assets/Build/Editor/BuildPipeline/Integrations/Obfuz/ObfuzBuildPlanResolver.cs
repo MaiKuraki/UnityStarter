@@ -38,7 +38,7 @@ namespace Build.Pipeline.Editor
                 hotUpdateConfiguration != null
                 && string.Equals(
                     hotUpdateConfiguration.ProviderId,
-                    HybridCLRHotUpdateProviderIds.Obfuz,
+                    HybridCLRObfuzProviderIds.ProviderId,
                     StringComparison.OrdinalIgnoreCase);
             ObfuzBuildPolicy hotUpdatePolicy = null;
             if (hotUpdateObfuscated)

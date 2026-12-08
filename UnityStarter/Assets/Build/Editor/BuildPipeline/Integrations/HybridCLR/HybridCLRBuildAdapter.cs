@@ -345,6 +345,7 @@ namespace Build.Pipeline.Editor
                         request.Context.Request,
                         request.Context.Request.Target,
                         configuration,
+                        null,
                         expectation,
                         baselineEvidenceSource,
                         playerInvocationId,

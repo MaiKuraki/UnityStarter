@@ -8,20 +8,23 @@ namespace Build.Pipeline.Editor
 {
     internal static class HybridCLRGenerationPlanFactory
     {
-        private const BindingFlags PublicStatic = BindingFlags.Public | BindingFlags.Static;
-        private const BindingFlags PublicInstance = BindingFlags.Public | BindingFlags.Instance;
+        internal const BindingFlags PublicStatic = BindingFlags.Public | BindingFlags.Static;
+        internal const BindingFlags PublicInstance = BindingFlags.Public | BindingFlags.Instance;
 
         internal static HybridCLRGenerationPlan Create(
             BuildTarget target,
             bool fullGeneration,
-            bool includeObfuz,
-            bool includeObfuzAotBinding = false)
+            IHybridCLRHotUpdateProcessor processor)
         {
-            if (includeObfuzAotBinding
-                && (fullGeneration || !includeObfuz))
+            bool includeVendorOutputPaths =
+                processor?.IncludeVendorOutputPaths ?? false;
+            bool includeVendorAotBinding =
+                processor?.IncludeVendorAotBinding ?? false;
+            if (includeVendorAotBinding
+                && (fullGeneration || !includeVendorOutputPaths))
             {
                 throw new ArgumentException(
-                    "Obfuz AOT binding is only available for incremental Obfuz generation.");
+                    "Vendor AOT binding is only available for incremental vendor generation.");
             }
 
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
@@ -60,13 +63,13 @@ namespace Build.Pipeline.Editor
                 plan.AddSnapshotFile(Path.Combine(generatedCppDirectory, "AssemblyManifest.cpp"));
                 plan.AddSnapshotFile(Path.Combine(generatedCppDirectory, "MethodBridge.cpp"));
             }
-            else if (includeObfuz)
+            else if (includeVendorOutputPaths)
             {
                 plan.AddGeneratedAssetFile(GetConfiguredGeneratedAssetFile(
                     projectRoot,
                     "outputAOTGenericReferenceFile"));
                 plan.AddSnapshotFile(Path.Combine(generatedCppDirectory, "MethodBridge.cpp"));
-                if (includeObfuzAotBinding)
+                if (includeVendorAotBinding)
                 {
                     string strippedAotDirectory = GetHybridCLRTargetDirectory(
                         target,
@@ -79,147 +82,16 @@ namespace Build.Pipeline.Editor
                 }
             }
 
-            if (includeObfuz)
+            if (includeVendorOutputPaths)
             {
-                AddObfuzPaths(plan, projectRoot, target, fullGeneration);
+                processor.ConfigureGenerationPlan(
+                    plan,
+                    projectRoot,
+                    target,
+                    fullGeneration);
             }
 
             return plan;
-        }
-
-        private static void AddObfuzPaths(
-            HybridCLRGenerationPlan plan,
-            string projectRoot,
-            BuildTarget target,
-            bool fullGeneration)
-        {
-            plan.AddReplaceDirectory(ResolveProjectPath(
-                projectRoot,
-                ObfuzIntegrator.GetObfuscatedHotUpdateAssemblyOutputPath(target)));
-
-            Type settingsType = RequireType("Obfuz.Settings.ObfuzSettings");
-            PropertyInfo instanceProperty = RequireProperty(
-                settingsType,
-                "Instance",
-                PublicStatic);
-            object settings = instanceProperty.GetValue(null)
-                ?? throw new InvalidOperationException("ObfuzSettings.Instance returned null.");
-            AddSymbolMappingFiles(plan, projectRoot, settingsType, settings);
-            MethodInfo getTempOutput = ReflectionCache.GetMethod(
-                settingsType,
-                "GetObfuscatedAssemblyTempOutputPath",
-                PublicInstance,
-                new[] { typeof(BuildTarget) });
-            if (getTempOutput == null || getTempOutput.ReturnType != typeof(string))
-            {
-                throw new MissingMethodException(
-                    settingsType.FullName,
-                    "GetObfuscatedAssemblyTempOutputPath(BuildTarget)");
-            }
-
-            string tempOutput = InvokeString(
-                getTempOutput,
-                settings,
-                new object[] { target },
-                "Obfuz temporary output path");
-            plan.AddReplaceDirectory(ResolveProjectPath(projectRoot, tempOutput));
-
-            if (!fullGeneration)
-            {
-                return;
-            }
-
-            string localIl2CppDirectory = ResolveProjectPath(
-                projectRoot,
-                GetSettingsUtilStringProperty("LocalIl2CppDir"));
-            string metadataDirectory = Path.Combine(
-                localIl2CppDirectory,
-                "libil2cpp",
-                "hybridclr",
-                "metadata");
-            string[] polymorphicOverlayFiles =
-            {
-                "MetadataReader.h",
-                "PolymorphicDefs.h",
-                "PolymorphicDatas.h",
-                "PolymorphicRawImage.h",
-                "PolymorphicRawImage.cpp",
-                "Image.cpp"
-            };
-            for (int index = 0; index < polymorphicOverlayFiles.Length; index++)
-            {
-                plan.AddSnapshotFile(Path.Combine(
-                    metadataDirectory,
-                    polymorphicOverlayFiles[index]));
-            }
-        }
-
-        private static void AddSymbolMappingFiles(
-            HybridCLRGenerationPlan plan,
-            string projectRoot,
-            Type settingsType,
-            object settings)
-        {
-            object symbolSettings = RequireField(
-                    settingsType,
-                    settings,
-                    "symbolObfusSettings")
-                ?? throw new InvalidOperationException(
-                    "Obfuz symbol obfuscation settings are unavailable.");
-            Type symbolSettingsType = symbolSettings.GetType();
-            AddConfiguredSnapshotFile(
-                plan,
-                projectRoot,
-                symbolSettingsType,
-                symbolSettings,
-                "symbolMappingFile");
-            AddConfiguredSnapshotFile(
-                plan,
-                projectRoot,
-                symbolSettingsType,
-                symbolSettings,
-                "debugSymbolMappingFile");
-        }
-
-        private static void AddConfiguredSnapshotFile(
-            HybridCLRGenerationPlan plan,
-            string projectRoot,
-            Type settingsType,
-            object settings,
-            string fieldName)
-        {
-            FieldInfo field = ReflectionCache.GetField(
-                settingsType,
-                fieldName,
-                PublicInstance);
-            if (field == null || field.FieldType != typeof(string))
-            {
-                throw new MissingFieldException(
-                    settingsType.FullName,
-                    fieldName);
-            }
-
-            string configured = field.GetValue(settings) as string;
-            if (string.IsNullOrWhiteSpace(configured))
-            {
-                return;
-            }
-
-            plan.AddSnapshotFile(ResolveProjectPath(
-                projectRoot,
-                configured));
-        }
-
-        private static object RequireField(
-            Type type,
-            object instance,
-            string fieldName)
-        {
-            return ReflectionCache.GetField(
-                    type,
-                    fieldName,
-                    PublicInstance)
-                ?.GetValue(instance);
         }
 
         private static string GetHybridCLRTargetDirectory(
@@ -250,7 +122,7 @@ namespace Build.Pipeline.Editor
                 $"HybridCLR {methodName} result");
         }
 
-        private static string GetSettingsUtilStringProperty(string propertyName)
+        internal static string GetSettingsUtilStringProperty(string propertyName)
         {
             Type settingsUtilType = HybridCLRPackageApi.SettingsUtil;
             if (settingsUtilType == null)
@@ -324,7 +196,7 @@ namespace Build.Pipeline.Editor
             return output;
         }
 
-        private static Type RequireType(string typeName)
+        internal static Type RequireType(string typeName)
         {
             Type type = ReflectionCache.GetType(typeName);
             if (type == null)
@@ -336,7 +208,7 @@ namespace Build.Pipeline.Editor
             return type;
         }
 
-        private static PropertyInfo RequireProperty(
+        internal static PropertyInfo RequireProperty(
             Type type,
             string propertyName,
             BindingFlags bindingFlags)
@@ -353,7 +225,7 @@ namespace Build.Pipeline.Editor
             return property;
         }
 
-        private static string InvokeString(
+        internal static string InvokeString(
             MethodInfo method,
             object instance,
             object[] arguments,
@@ -378,7 +250,7 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        private static string ResolveProjectPath(string projectRoot, string path)
+        internal static string ResolveProjectPath(string projectRoot, string path)
         {
             string resolved = Path.IsPathRooted(path)
                 ? Path.GetFullPath(path)
@@ -386,7 +258,7 @@ namespace Build.Pipeline.Editor
             if (!BuildPathPolicy.IsStrictDescendant(projectRoot, resolved))
             {
                 throw new InvalidOperationException(
-                    $"HybridCLR/Obfuz generation path must remain inside the Unity project: '{resolved}'.");
+                    $"HybridCLR generation path must remain inside the Unity project: '{resolved}'.");
             }
 
             return resolved;
