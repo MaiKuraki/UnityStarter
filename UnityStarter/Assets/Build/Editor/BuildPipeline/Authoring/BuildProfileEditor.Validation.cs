@@ -30,14 +30,17 @@ namespace Build.Pipeline.Editor
                 errors.Add(exception.Message);
             }
 
-            try
+            if (!string.IsNullOrWhiteSpace(applicationDisplayVersion.stringValue))
             {
-                BuildIdentityPolicy.ValidatePackageVersionPattern(
-                    packageVersionPattern.stringValue);
-            }
-            catch (ArgumentException exception)
-            {
-                errors.Add(exception.Message);
+                try
+                {
+                    BuildIdentityPolicy.ValidateApplicationDisplayVersion(
+                        applicationDisplayVersion.stringValue);
+                }
+                catch (ArgumentException exception)
+                {
+                    errors.Add(exception.Message);
+                }
             }
 
             ValidateOutputRoot(outputBasePath.stringValue, errors);

@@ -121,9 +121,8 @@ namespace Build.Pipeline.Editor
         [Tooltip("Cross-platform native application version in major.minor.patch form.")]
         [SerializeField] private string applicationVersion = "0.1.0";
 
-        [Tooltip("Package Version pattern. Available tokens: {applicationVersion}, {contentVersion}, {buildNumber}, {revision}. Defaults to {contentVersion}.")]
-        [SerializeField] private string packageVersionPattern =
-            BuildIdentityPolicy.DefaultPackageVersionPattern;
+        [Tooltip("Optional version shown in the game UI, store page, or support report. Empty uses Application Version. This value does not change PlayerSettings.bundleVersion.")]
+        [SerializeField] private string applicationDisplayVersion = string.Empty;
 
         [Tooltip("Base output directory for build results. Relative to project root.")]
         [SerializeField] private string outputBasePath = "Build";
@@ -215,7 +214,7 @@ namespace Build.Pipeline.Editor
         }
 
         public string ApplicationVersion => applicationVersion;
-        public string PackageVersionPattern => packageVersionPattern;
+        public string ApplicationDisplayVersion => applicationDisplayVersion;
         public string OutputBasePath => outputBasePath;
         public string CompanyName => companyName;
         public string ProductName => productName;

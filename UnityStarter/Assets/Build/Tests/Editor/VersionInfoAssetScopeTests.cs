@@ -70,11 +70,11 @@ namespace Build.Pipeline.Editor.Tests
                         AssetDatabase.LoadAssetAtPath<VersionInfoData>(versionInfoAssetPath);
                     Assert.That(installed, Is.Not.Null);
                     Assert.That(installed.applicationVersion, Is.EqualTo("1.2.3"));
-                    Assert.That(installed.contentVersion, Is.EqualTo("42"));
-                    Assert.That(installed.packageVersion, Is.EqualTo("1.2.3.42"));
                     Assert.That(
-                        installed.packageVersionPattern,
-                        Is.EqualTo("{applicationVersion}.{contentVersion}"));
+                        installed.applicationDisplayVersion,
+                        Is.EqualTo("6.0.0.8249"));
+                    Assert.That(installed.contentVersion, Is.EqualTo("42"));
+                    Assert.That(installed.packageVersion, Is.EqualTo("42"));
                 }
                 finally
                 {
@@ -285,7 +285,7 @@ namespace Build.Pipeline.Editor.Tests
             return new BuildVersionContext(
                 "1.2.3",
                 "42",
-                "1.2.3.42",
+                "42",
                 42,
                 commitHash,
                 "42",
@@ -294,7 +294,7 @@ namespace Build.Pipeline.Editor.Tests
                 "test",
                 Build.VersionControl.Editor.VersionControlWorkspaceEvidence.Unknown(
                     Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable),
-                packageVersionPattern: "{applicationVersion}.{contentVersion}");
+                applicationDisplayVersion: "6.0.0.8249");
         }
 
         private static void CreateFolder(string parentAssetPath, string folderName)

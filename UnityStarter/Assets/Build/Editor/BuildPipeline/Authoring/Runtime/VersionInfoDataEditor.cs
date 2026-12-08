@@ -11,9 +11,9 @@ namespace Build.Pipeline.Editor
     public sealed class VersionInfoDataEditor : UnityEditor.Editor
     {
         private SerializedProperty applicationVersion;
+        private SerializedProperty applicationDisplayVersion;
         private SerializedProperty contentVersion;
         private SerializedProperty packageVersion;
-        private SerializedProperty packageVersionPattern;
         private SerializedProperty commitHash;
         private SerializedProperty commitCount;
         private SerializedProperty commitBranch;
@@ -29,12 +29,12 @@ namespace Build.Pipeline.Editor
         {
             applicationVersion = serializedObject.FindProperty(
                 nameof(VersionInfoData.applicationVersion));
+            applicationDisplayVersion = serializedObject.FindProperty(
+                nameof(VersionInfoData.applicationDisplayVersion));
             contentVersion = serializedObject.FindProperty(
                 nameof(VersionInfoData.contentVersion));
             packageVersion = serializedObject.FindProperty(
                 nameof(VersionInfoData.packageVersion));
-            packageVersionPattern = serializedObject.FindProperty(
-                nameof(VersionInfoData.packageVersionPattern));
             commitHash = serializedObject.FindProperty("commitHash");
             commitCount = serializedObject.FindProperty("commitCount");
             commitBranch = serializedObject.FindProperty("commitBranch");
@@ -57,12 +57,12 @@ namespace Build.Pipeline.Editor
             else
             {
                 AddMissingWarning(applicationVersion, "Application Version", warnings);
+                AddMissingWarning(
+                    applicationDisplayVersion,
+                    "Application Display Version",
+                    warnings);
                 AddMissingWarning(contentVersion, "Content Version", warnings);
                 AddMissingWarning(packageVersion, "Package Version", warnings);
-                AddMissingWarning(
-                    packageVersionPattern,
-                    "Package Version Pattern",
-                    warnings);
                 AddMissingWarning(commitHash, "Commit Hash", warnings);
                 AddMissingWarning(commitCount, "Commit Count", warnings);
                 AddMissingWarning(commitBranch, "Commit Branch", warnings);
@@ -121,7 +121,11 @@ namespace Build.Pipeline.Editor
             DrawReadOnlyValue(
                 "Application Version",
                 applicationVersion.stringValue,
-                "Application version configured for this build.");
+                "Native application version written to PlayerSettings.bundleVersion.");
+            DrawReadOnlyValue(
+                "Application Display Version",
+                applicationDisplayVersion.stringValue,
+                "Version shown in the game UI, store page, or support report.");
             DrawReadOnlyValue(
                 "Content Version",
                 contentVersion.stringValue,
@@ -129,11 +133,7 @@ namespace Build.Pipeline.Editor
             DrawReadOnlyValue(
                 "Package Version",
                 packageVersion.stringValue,
-                "Application Version and ContentVersion passed to the asset-content provider.");
-            DrawReadOnlyValue(
-                "Package Version Pattern",
-                packageVersionPattern.stringValue,
-                "Configured tokens used to resolve Package Version.");
+                "Default PackageVersion passed to the asset-content provider. Per-package overrides are recorded in the build result.");
             DrawReadOnlyValue(
                 "Revision",
                 commitHash.stringValue,
@@ -197,7 +197,7 @@ namespace Build.Pipeline.Editor
             BuildInspectorUi.DrawMutedText(
                 "Unity Application.version represents the native Player version from PlayerSettings.bundleVersion.");
             BuildInspectorUi.DrawMutedText(
-                "This asset describes the source revision and content-build inputs. It is not a replacement for application versioning.");
+                "Application Display Version is display text. Content Version identifies the built content. Package Version is the default provider version and may be overridden per package.");
             BuildInspectorUi.EndPanel();
         }
 
@@ -247,9 +247,9 @@ namespace Build.Pipeline.Editor
         private bool IsEmpty()
         {
             return string.IsNullOrWhiteSpace(applicationVersion.stringValue)
+                   && string.IsNullOrWhiteSpace(applicationDisplayVersion.stringValue)
                    && string.IsNullOrWhiteSpace(contentVersion.stringValue)
                    && string.IsNullOrWhiteSpace(packageVersion.stringValue)
-                   && string.IsNullOrWhiteSpace(packageVersionPattern.stringValue)
                    && string.IsNullOrWhiteSpace(commitHash.stringValue)
                    && string.IsNullOrWhiteSpace(commitCount.stringValue)
                    && string.IsNullOrWhiteSpace(commitBranch.stringValue)

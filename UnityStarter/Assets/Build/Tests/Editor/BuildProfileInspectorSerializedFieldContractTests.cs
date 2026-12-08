@@ -27,7 +27,7 @@ namespace Build.Pipeline.Tests.Editor
                 {
                     "launchScene",
                     "applicationVersion",
-                    "packageVersionPattern",
+                    "applicationDisplayVersion",
                     "outputBasePath",
                     "companyName",
                     "productName",

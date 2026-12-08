@@ -85,6 +85,7 @@ Required Player fields:
 | --- | --- |
 | `Launch Scene` | First scene in a Player build |
 | `Application Version` | Three numeric components, for example `1.2.3` |
+| `Application Display Version` | Optional display text; empty uses `Application Version` |
 | `Output Base Directory` | Portable project-relative Build Root; default `Build` |
 | `Company Name` | Non-empty product identity |
 | `Product Name` | Portable artifact name |
@@ -333,14 +334,25 @@ Do not delete journals, ownership markers, backups, or output sidecars manually.
 
 Optional providers live in separate Editor assemblies. They may use direct assembly references with `versionDefines`, or reflection when the package is optional. The shared contracts contain no vendor types.
 
-## BuildNumber, ContentVersion, and PackageVersion
+## Application, content, and package versions
 
-The build pipeline resolves three separate values:
+The Build Profile contains two application version values:
+
+| Field | Use |
+| --- | --- |
+| `Application Version` | Native Player version in `major.minor.patch` form; written to `PlayerSettings.bundleVersion` |
+| `Application Display Version` | Optional text for game UI, store pages, and support reports; empty uses `Application Version` |
+
+`Application Display Version` does not change the native Player version. The
+pipeline stores the configured text without parsing or joining it with another
+version value. The project's release policy owns the display format.
+
+The pipeline resolves build and content identity separately:
 
 ```text
 BuildNumber = CI build number or detected revision number
 ContentVersion = <revision-number>[-<short-revision>]
-PackageVersion = Build Profile Package Version Pattern
+PackageVersion = ContentVersion by default
 ```
 
 Provider behavior:
@@ -358,21 +370,36 @@ and Subversion revisions are not truncated.
 For Git commit count `42` and commit `abcdef123456`:
 
 ```text
-ContentVersion: 42-abcdef12
-Default PackageVersion: 42-abcdef12
+ContentVersion: <resolved-content-version>
+PackageVersion: <same-as-content-version>
 ```
 
-`PackageVersion` is not assembled automatically. Set the Build Profile
-`Package Version Pattern` or leave the default `{contentVersion}`. Supported
-tokens are `{applicationVersion}`, `{contentVersion}`, `{buildNumber}`, and
-`{revision}`. For example, `{applicationVersion}.{contentVersion}` produces:
+The pipeline does not join these values into a new version string. A package configuration may override `PackageVersion` when that package has its own release cadence:
 
 ```text
-0.1.0.42-abcdef12
+BasePackage:      PackageVersion = <run-content-version>
+EventPackage:     PackageVersion = <package-owned-version>
+CharacterPackage: PackageVersion = <another-package-owned-version>
 ```
 
-Repeated builds of the same clean revision use the same `ContentVersion` even
-when their `BuildNumber` values differ. Use `-pipelineContentVersion` to set the
+A release policy may explicitly assign a value such as
+`0.1.0.42-abcdef12` to a package override. The pipeline stores that configured
+value. It does not derive the string by joining Application, Content, and
+revision values.
+
+YooAsset stores the override on each `YooAssetPackageProfile`.
+Addressables stores one override on `AddressablesBuildConfiguration`. An empty
+override uses the run's `ContentVersion`. Package overrides must be portable
+path segments: ASCII letters, digits, `.`, `_`, or `-`, with an alphanumeric
+first and last character.
+
+`VersionInfoData.packageVersion` records the run default. Each content result
+records the package name and PackageVersion actually used by that provider.
+The HybridCLR Release Baseline does not use PackageVersion because package
+naming does not determine AOT compatibility.
+
+Repeated builds of one clean revision use the same `ContentVersion` even when
+their `BuildNumber` values differ. Use `-pipelineContentVersion` to set the
 content version explicitly. An explicit content version is required when VCS
 metadata is unavailable and source values are supplied through command-line
 overrides.
