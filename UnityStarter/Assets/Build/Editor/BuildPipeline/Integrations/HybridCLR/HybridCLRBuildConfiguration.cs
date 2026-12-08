@@ -182,15 +182,8 @@ namespace Build.Pipeline.Editor
         }
     }
 
-    internal enum HybridCLRBuildVariant
-    {
-        Standard,
-        Obfuz
-    }
-
-    // No RequiredEditorTypeNames: the HybridCLR type names moved between package
-    // versions and the static list cannot express alternates. Availability is
-    // resolved by HybridCLRPackageApi at validation time.
+    // RequiredEditorTypeNames is unset because HybridCLRPackageApi resolves
+    // HybridCLR Editor types at validation time.
     [HotUpdateProviderAuthoring(
         HybridCLRHotUpdateProviderIds.Standard,
         "HybridCLR",
@@ -230,9 +223,6 @@ namespace Build.Pipeline.Editor
         [SerializeField] private bool autoProvisionToolchain = false;
 
         public override string ProviderId => HybridCLRHotUpdateProviderIds.Standard;
-
-        internal virtual HybridCLRBuildVariant Variant =>
-            HybridCLRBuildVariant.Standard;
 
         public IReadOnlyList<HybridCLRAssemblyOutputGroup> AssemblyOutputGroups
         {

@@ -2,9 +2,11 @@
 
 English | [简体中文](README.SCH.md)
 
-This provider combines HybridCLR assembly generation with Obfuz4HybridCLR hot-update DLL processing. It implements the generic `hot-update` step and inherits the standard HybridCLR output ownership, recovery, and publication contract.
+This provider combines HybridCLR assembly generation with
+Obfuz4HybridCLR hot-update DLL processing. It implements
+`IHybridCLRHotUpdateProcessor`.
 
-Requirements:
+## Requirements
 
 - `com.code-philosophy.hybridclr` `9.1.0`
 - `com.code-philosophy.obfuz` `4.0.0`
@@ -17,99 +19,99 @@ Requirements:
 
 Create `CycloneGames/Build/Hot Update/HybridCLR + Obfuz`.
 
-The asset extends `HybridCLRBuildConfiguration` and uses the same assembly output groups, AOT directory, toolchain provisioning, and output safety rules.
+The asset extends `HybridCLRBuildConfiguration`. Assign an `ObfuzBuildPolicy`
+in **Obfuz Build Policy**. A HotUpdate-only recipe does not require a Player
+invocation.
 
-Assign `ObfuzBuildPolicy` in **Obfuz Build Policy**. A HotUpdate-only build
-recipe does not require a Player invocation.
+## Integration boundary
 
-## Execution
+HybridCLR owns:
+
+- assembly group validation
+- generation transactions
+- Baseline AOT directory binding and restoration
+- output staging
+- baseline publication coordination
+
+Obfuz owns:
+
+- Obfuz and Obfuz4HybridCLR API validation
+- Obfuz generation paths in `HybridCLRGenerationPlan`
+- DLL obfuscation
+- MethodBridge and AOTGenericReferences generation
+- Obfuz compatibility fingerprint validation
+- Obfuz Editor configuration controls
+
+## Clean
 
 ```mermaid
 flowchart LR
-    A["Strategy factory"] --> B["Clean or baseline-backed implementation"]
-    B --> C["Obfuz4HybridCLR processing"]
-    C --> D["Verify DLL, manifests, and compatibility fingerprints"]
-    D --> E["Stage output for publication"]
-    E --> F["Unified publication decision"]
+    A["HybridCLR generation"] --> B["Obfuz DLL processing"]
+    B --> C["MethodBridge and AOT references"]
+    C --> D["Verify output"]
+    D --> E["Stage publication"]
 ```
 
-The provider:
+## Baseline
 
-1. Validates HybridCLR, Obfuz, and Obfuz4HybridCLR Editor APIs.
-2. Verifies the generated Encryption VM.
-3. Selects a run-local Clean or Baseline strategy.
-4. Generates HybridCLR output and runs Obfuz4HybridCLR post-processing.
-5. Verifies each configured group and shared AOT metadata.
-6. Registers the output as a staged publication.
+The Baseline strategy runs two compilation and processing passes:
 
-## Incrementality
+1. Compile hot-update DLLs.
+2. Obfuscate DLLs.
+3. Generate `MethodBridge.inc` and `AOTGenericReferences.cs`.
+4. Synchronously import the generated source.
+5. Repeat compilation and Obfuz processing.
+6. Compare `MethodBridge.inc` and `AOTGenericReferences.cs` with the Player
+   baseline.
 
-The provider supports two implementation strategies:
+The second pass is required because the first generated
+`AOTGenericReferences.cs` contributes to the final reference closure.
 
-| Strategy | Input | Player build |
-| --- | --- | --- |
-| `Clean` | Current HybridCLR generation and Obfuz settings | The existing Clean generation path may invoke its internal Player build |
-| `Baseline` | A validated Release baseline plus HotUpdate-only compilation | No `BuildPipeline.BuildPlayer` call |
-
-Baseline-backed Incremental builds require a baseline created by a successful qualified Release Player build. Before compilation, the provider checks policy, package, active assembly, Encryption VM, static key, Dynamic Key ID, Dynamic Key target/backend/assembly compatibility, and obfuscation configuration evidence.
-
-Local Update Preview can use the same Baseline strategy. It consumes a validated
-baseline without publishing or replacing it and uses the shared Build persisted
-development seed mode.
-
-The audited Obfuz4HybridCLR API reads HybridCLR's implicit stripped-AOT directory. The Baseline strategy therefore uses a provider-local Scope that:
-
-1. snapshots the existing implicit directory through `HybridCLRGenerationTransaction`;
-2. replaces its contents only for the Scope lifetime with the manifest-validated baseline AOT assemblies;
-3. restores the original directory on success, exception, cancellation, and recorded recovery paths;
-4. never permanently copies baseline files into the implicit directory and never writes `ProjectSettings`.
-
-After generation, `MethodBridge.inc` and `AOTGenericReferences.cs` must match the Player baseline fingerprints. A mismatch fails with `Full Player rebuild required`.
-
-If the installed HybridCLR or Obfuz4HybridCLR layout does not expose the required incremental seam, the provider logs the incompatibility and falls back to Clean generation. Clean must remain supported by the installed packages.
+The validated AOT directory remains active through both passes. It is restored
+after the processor exits.
 
 ## Player assembly obfuscation
 
-This provider obtains its Obfuz scope from the policy assigned to `HybridCLRObfuzBuildConfiguration`. Player assembly obfuscation is emitted only when a Player invocation also selects `ObfuzPlayerBuildExtensionConfiguration`.
+Player assembly obfuscation is emitted only when a Player invocation selects
+`ObfuzPlayerBuildExtensionConfiguration`.
 
 | Hot-update provider | Player Obfuz extension | Result |
 | --- | --- | --- |
-| HybridCLR + Obfuz | Not selected | Hot-update DLLs obfuscated; HotUpdate-only build allowed |
+| HybridCLR + Obfuz | Not selected | Hot-update DLLs obfuscated |
 | HybridCLR + Obfuz | Selected with the same policy | Hot-update DLLs and Player assemblies obfuscated |
 
-If both sources select an `ObfuzBuildPolicy`, they must reference the same policy asset.
+Both policy sources must reference the same policy asset.
 
-## Build recipe guidance
+## Limits
 
-- Select one HybridCLR-family invocation per run.
-- Use Assembly Output Groups for multiple deployment identities.
-- A `player` invocation is optional for HotUpdate-only build recipes.
-- When a `player` invocation is present, keep its configuration for Player extension selection only.
-- Do not combine this provider with another HybridCLR provider in the same run.
-- Do not enable per-build Cheat when HybridCLR generation participates in the Player build.
+- One HybridCLR-family invocation is supported per run.
+- A HotUpdate-only recipe may omit the Player invocation.
+- Per-build Cheat cannot be combined with a HybridCLR Player build.
+- Incremental generation requires a matching qualified Release baseline.
 
 ## CI
 
 1. Restore all three locked packages.
-2. Restore Obfuz settings and generated Encryption VM source.
-3. Run provisioning before Unity compilation.
+2. Restore Obfuz settings and the generated Encryption VM source.
+3. Run provisioning before compilation.
 4. Publish a Clean Release baseline from a qualified Player build.
-5. Run the canonical batch-mode build with the HotUpdate invocation.
-6. Archive runtime DLLs, AOT metadata, terminal evidence, and required vendor reports.
+5. Run the batch-mode HotUpdate build.
+6. Archive DLLs, AOT metadata, result evidence, and required vendor reports.
 
 ## Recovery
 
-After interruption, use **Workspace Health** and explicit recovery. Do not delete journals, ownership markers, generated Encryption VM code, vendor settings, or staged package output while recovery is pending.
+Use **Workspace Health** and explicit recovery. Do not delete journals, ownership
+markers, generated Encryption VM code, vendor settings, or staged output.
 
 ## Troubleshooting
 
 | Symptom | Action |
 | --- | --- |
-| Provider unavailable | Verify all three required Editor types are present |
-| Encryption VM missing | Run Obfuz provisioning and wait for compilation |
-| Incremental baseline missing | Run a qualified Clean Release Player build first |
-| Incremental fingerprint changed | Run a Full Player rebuild and publish a new baseline |
-| Obfuz policy missing | Assign `ObfuzBuildPolicy` on this provider |
-| Player and HotUpdate policies differ | Reference the same policy asset from both configurations |
-| Player remains unobfuscated in a Player build | Add the Obfuz Player extension marker |
-| Output ownership mismatch | Recover `HybridCLROutputTransaction` or choose a new output root |
+| Provider unavailable | Verify the three required packages are installed |
+| Encryption VM missing | Run Obfuz provisioning |
+| Baseline missing | Run a qualified Clean Release Player build |
+| Fingerprint changed | Rebuild the Full Player and publish its baseline |
+| Policy missing | Assign `ObfuzBuildPolicy` |
+| HotUpdate and Player policies differ | Reference the same policy asset |
+| Player assemblies remain unobfuscated | Add the Obfuz Player extension |
+| Output ownership mismatch | Recover `HybridCLROutputTransaction` or use a new output root |

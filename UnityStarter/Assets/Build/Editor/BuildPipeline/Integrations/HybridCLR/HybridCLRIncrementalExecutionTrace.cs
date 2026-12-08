@@ -5,9 +5,9 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    internal sealed class HybridCLRObfuzIncrementalExecutionTrace
+    internal sealed class HybridCLRIncrementalExecutionTrace
     {
-        private const string DebugFlag = "<color=cyan>[Obfuz]</color>";
+        private const string DebugFlag = "<color=cyan>[HybridCLR]</color>";
 
         private readonly List<string> operations = new List<string>(8);
 

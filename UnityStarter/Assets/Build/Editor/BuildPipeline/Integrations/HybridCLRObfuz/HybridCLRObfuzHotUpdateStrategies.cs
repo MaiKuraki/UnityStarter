@@ -74,6 +74,7 @@ namespace Build.Pipeline.Editor
                     request.Context.Request,
                     request.Context.Request.Target,
                     configuration,
+                    new HybridCLRObfuzHotUpdateProcessor(),
                     expectation,
                     baselineEvidenceSource,
                     playerInvocationId,
@@ -109,11 +110,12 @@ namespace Build.Pipeline.Editor
                     configuration,
                     baselineEvidenceSource);
             IBuildDownstreamInputPublication publication =
-                HybridCLRBuilder.CompileObfuzDllWithBaselineAndCopy(
+                HybridCLRBuilder.CompileDllWithBaselineAndCopy(
                     request.Context.Request,
                     request.Context.Request.Target,
                     configuration,
-                    baseline);
+                    baseline,
+                    new HybridCLRObfuzHotUpdateProcessor());
             return new HybridCLRObfuzBuildOutcome(
                 publication,
                 baselinePublication: null);
