@@ -4,11 +4,9 @@ using System.Reflection;
 namespace Build.Pipeline.Editor
 {
     /// <summary>
-    /// Reflective access to the HybridCLR editor API. Type names moved between
-    /// package versions (8.x <c>HybridCLR.Editor.*</c> vs 9.x
-    /// <c>HybridCLR.Commands/Installer</c>); resolve them here so upgrades do not
-    /// touch call sites. Batch-mode Unity may not load unreferenced asmdef
-    /// assemblies, so resolution force-loads <c>HybridCLR.Editor</c> first.
+    /// Reflective access to the HybridCLR Editor API. Alternate type names are
+    /// resolved here. Batch-mode resolution force-loads <c>HybridCLR.Editor</c>
+    /// before reading its types.
     /// </summary>
     internal static class HybridCLRPackageApi
     {

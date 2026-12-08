@@ -1507,7 +1507,7 @@ namespace Build.Pipeline.Editor
         {
             var builder = new StringBuilder(2048);
             Append(builder, "hybridclr-authoring");
-            Append(builder, configuration.Variant.ToString());
+            Append(builder, configuration.ProviderId);
             Append(builder, configuration.AOTDllOutputDirectoryPath);
             foreach (string assemblyName in assemblyNames)
             {

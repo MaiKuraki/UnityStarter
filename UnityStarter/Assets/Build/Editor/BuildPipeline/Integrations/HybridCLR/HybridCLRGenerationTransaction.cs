@@ -201,7 +201,7 @@ namespace Build.Pipeline.Editor
     }
 
     /// <summary>
-    /// Durable lease around the mutable source/cache surface used by HybridCLR and Obfuz generation.
+    /// Durable lease around the mutable source/cache surface used by HybridCLR generation and selected provider extensions.
     /// It deliberately remains separate from final runtime-content publication: generation inputs are
     /// protected before third-party commands run, while the existing output transaction still owns the
     /// Assets that are published to downstream content/player steps.

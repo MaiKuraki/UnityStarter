@@ -5,15 +5,15 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    internal sealed class HybridCLRObfuzVendorAotScope : IDisposable
+    internal sealed class HybridCLRReleaseBaselineAotScope : IDisposable
     {
-        private const string DebugFlag = "<color=cyan>[Obfuz]</color>";
+        private const string DebugFlag = "<color=cyan>[HybridCLR]</color>";
 
         private HybridCLRGenerationTransaction generation;
         private readonly string implicitAotDirectory;
         private bool restored;
 
-        private HybridCLRObfuzVendorAotScope(
+        private HybridCLRReleaseBaselineAotScope(
             HybridCLRGenerationTransaction generation,
             string implicitAotDirectory)
         {
@@ -21,7 +21,7 @@ namespace Build.Pipeline.Editor
             this.implicitAotDirectory = implicitAotDirectory;
         }
 
-        internal static HybridCLRObfuzVendorAotScope Bind(
+        internal static HybridCLRReleaseBaselineAotScope Bind(
             HybridCLRGenerationTransaction generation,
             string implicitAotDirectory,
             HybridCLRReleaseBaseline baseline)
@@ -46,7 +46,7 @@ namespace Build.Pipeline.Editor
             string normalizedDirectory =
                 Path.GetFullPath(implicitAotDirectory);
             generation.ReplaceMirroredDirectoryForScope(normalizedDirectory);
-            var scope = new HybridCLRObfuzVendorAotScope(
+            var scope = new HybridCLRReleaseBaselineAotScope(
                 generation,
                 normalizedDirectory);
             try
@@ -69,7 +69,7 @@ namespace Build.Pipeline.Editor
                 catch (Exception restoreFailure)
                 {
                     throw new AggregateException(
-                        "Obfuz AOT binding failed and restoration did not complete.",
+                        "HybridCLR baseline AOT binding failed and restoration did not complete.",
                         bindingFailure,
                         restoreFailure);
                 }
@@ -141,7 +141,7 @@ namespace Build.Pipeline.Editor
                     sourcePath,
                     destinationPath,
                     identity,
-                    "temporary Obfuz AOT binding");
+                    "temporary HybridCLR baseline AOT binding");
             }
         }
     }

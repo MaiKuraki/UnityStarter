@@ -6,30 +6,39 @@ using UnityEngine;
 namespace Build.Pipeline.Editor
 {
     [CustomEditor(typeof(HybridCLRBuildConfiguration), editorForChildClasses: true)]
-    public sealed class HybridCLRBuildConfigurationEditor : UnityEditor.Editor
+    public sealed partial class HybridCLRBuildConfigurationEditor :
+        UnityEditor.Editor
     {
-        private static readonly HashSet<string> ExplicitlyDrawnProperties =
+        private readonly HashSet<string> ExplicitlyDrawnProperties =
             new HashSet<string>(StringComparer.Ordinal)
             {
                 "m_Script",
                 HybridCLRBuildConfiguration.AssemblyOutputGroupsPropertyName,
                 HybridCLRBuildConfiguration.AOTDllOutputDirectoryPropertyName,
-                HybridCLRBuildConfiguration.AutoProvisionToolchainPropertyName,
-                HybridCLRObfuzBuildConfiguration.ObfuzBuildPolicyPropertyName
+                HybridCLRBuildConfiguration.AutoProvisionToolchainPropertyName
             };
 
         private SerializedProperty assemblyOutputGroups;
         private SerializedProperty aotDllOutputDirectory;
         private SerializedProperty autoProvisionToolchain;
-        private SerializedProperty obfuzBuildPolicy;
         private bool showAssemblyGroups = true;
         private bool showAotMetadata = true;
-        private bool showObfuzPolicy = true;
         private bool showProvisioning = true;
         private bool showAdditionalFields = true;
         private bool showProviderDetails;
         private bool showAdvanced;
         private bool showValidation = true;
+        private string providerDisplayName = "HybridCLR";
+        private string providerMode = "Standard HybridCLR";
+        private string providerDetailsStatus = "STANDARD";
+        private string providerDescription =
+            "Publishes HybridCLR assembly outputs and shared AOT metadata.";
+
+        partial void InitializeProviderEditor();
+        partial void DrawProviderConfiguration();
+        partial void AppendProviderValidationIssues(
+            HybridCLRBuildConfiguration configuration,
+            ICollection<string> issues);
 
         private void OnEnable()
         {
@@ -39,11 +48,7 @@ namespace Build.Pipeline.Editor
                 HybridCLRBuildConfiguration.AOTDllOutputDirectoryPropertyName);
             autoProvisionToolchain = Find(
                 HybridCLRBuildConfiguration.AutoProvisionToolchainPropertyName);
-            if (target is HybridCLRObfuzBuildConfiguration)
-            {
-                obfuzBuildPolicy = Find(
-                    HybridCLRObfuzBuildConfiguration.ObfuzBuildPolicyPropertyName);
-            }
+            InitializeProviderEditor();
         }
 
         public override void OnInspectorGUI()
@@ -53,7 +58,7 @@ namespace Build.Pipeline.Editor
             DrawInspectorHeader();
             DrawAotMetadata();
             DrawAssemblyGroups();
-            DrawObfuzPolicy();
+            DrawProviderConfiguration();
             DrawProvisioning();
             DrawAdditionalFields();
             DrawProviderDetails();
@@ -65,12 +70,11 @@ namespace Build.Pipeline.Editor
 
         private void DrawInspectorHeader()
         {
-            bool obfuz = target is HybridCLRObfuzBuildConfiguration;
             int groupCount = ((HybridCLRBuildConfiguration)target)
                 .AssemblyOutputGroups
                 .Count;
             BuildInspectorUi.DrawInspectorTitle(
-                obfuz ? "HybridCLR + Obfuz" : "HybridCLR",
+                providerDisplayName,
                 "Assembly output groups  •  shared AOT metadata",
                 BuildInspectorUi.HotUpdateColor,
                 new BuildInspectorStatus(
@@ -185,54 +189,15 @@ namespace Build.Pipeline.Editor
             BuildInspectorUi.EndPanel();
         }
 
-        private void DrawObfuzPolicy()
-        {
-            if (!(target is HybridCLRObfuzBuildConfiguration))
-            {
-                return;
-            }
-
-            bool assigned = obfuzBuildPolicy.objectReferenceValue != null;
-            showObfuzPolicy = BuildInspectorUi.DrawFoldoutHeader(
-                "Obfuz Build Policy",
-                showObfuzPolicy,
-                BuildInspectorUi.SafetyColor,
-                new BuildInspectorStatus(
-                    assigned
-                        ? BuildInspectorTone.Ready
-                        : BuildInspectorTone.Warning,
-                    assigned ? "ASSIGNED" : "REQUIRED"),
-                "Policy source for this HotUpdate provider. A Player Obfuz extension is optional, but both sources must reference the same policy asset.");
-            if (!showObfuzPolicy)
-            {
-                return;
-            }
-
-            BuildInspectorUi.BeginPanel();
-            using (BuildInspectorUi.BeginResponsiveLabelWidth())
-            {
-                EditorGUILayout.PropertyField(
-                    obfuzBuildPolicy,
-                    new GUIContent(
-                        "Obfuz Build Policy",
-                        "Assign the same policy asset used by a selected Obfuz Player extension."));
-            }
-
-            BuildInspectorUi.DrawMutedText(
-                "HotUpdate-only builds can resolve their Obfuz policy from this field without a Player invocation.");
-            BuildInspectorUi.EndPanel();
-        }
-
         private void DrawProviderDetails()
         {
-            bool obfuz = target is HybridCLRObfuzBuildConfiguration;
             showProviderDetails = BuildInspectorUi.DrawFoldoutHeader(
                 "Provider Details",
                 showProviderDetails,
                 BuildInspectorUi.ContentColor,
                 new BuildInspectorStatus(
                     BuildInspectorTone.Info,
-                    obfuz ? "OBFUZ" : "STANDARD"),
+                    providerDetailsStatus),
                 "Provider behavior and limitations.");
             if (!showProviderDetails)
             {
@@ -325,24 +290,12 @@ namespace Build.Pipeline.Editor
 
         private void DrawProviderNotice()
         {
-            if (target is HybridCLRObfuzBuildConfiguration)
-            {
-                BuildInspectorUi.DrawStatusRow(
-                    "Mode",
-                    "HybridCLR + Obfuz",
-                    BuildInspectorTone.Info);
-                BuildInspectorUi.DrawNotice(
-                    "HybridCLR + Obfuz reads Obfuz scope from this provider's policy. If an Obfuz Player extension is selected, it must use the same policy asset. Incremental mode consumes a matching Release baseline; incompatible Vendor layouts fall back to Clean.",
-                    BuildInspectorTone.Info);
-                return;
-            }
-
             BuildInspectorUi.DrawStatusRow(
                 "Mode",
-                "Standard HybridCLR",
+                providerMode,
                 BuildInspectorTone.Neutral);
             BuildInspectorUi.DrawMutedText(
-                "This provider publishes assembly outputs without Obfuz hot-update DLL processing.");
+                providerDescription);
         }
 
         private IReadOnlyList<string> ValidateConfiguration()
@@ -359,32 +312,7 @@ namespace Build.Pipeline.Editor
                 config.AssemblyOutputGroups,
                 aotPath,
                 issues);
-
-            if (target is HybridCLRObfuzBuildConfiguration)
-            {
-                ObfuzBuildPolicy policy =
-                    ((HybridCLRObfuzBuildConfiguration)target).ObfuzPolicy;
-                if (policy == null)
-                {
-                    issues.Add(
-                        "HybridCLR + Obfuz requires an ObfuzBuildPolicy.");
-                }
-                else
-                {
-                    issues.AddRange(policy.ValidateConfiguration());
-                }
-
-                if (!ObfuzIntegrator.IsBaseObfuzAvailable()
-                    || !ObfuzIntegrator.IsHybridCLRObfuzAvailable())
-                {
-                    issues.Add(
-                        "The HybridCLR + Obfuz provider requires compatible HybridCLR, Obfuz, and Obfuz4HybridCLR packages.");
-                }
-                else if (!ObfuzIntegrator.VerifyEncryptionVMCompiled())
-                {
-                    issues.Add("Obfuz Encryption VM is not compiled.");
-                }
-            }
+            AppendProviderValidationIssues(config, issues);
 
             return issues;
         }
