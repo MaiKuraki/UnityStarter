@@ -3,7 +3,8 @@
 [English](README.md) | 简体中文
 
 Addressables Provider 实现 `asset-content` Step。它调用 Unity Addressables
-Editor API 构建内容，把输出绑定到当前构建的 Content Version，并登记暂存发布项。`AddressablesSettingsTransaction` 负责保存和恢复
+Editor API 构建内容，把输出绑定到当前构建的 `ContentVersion`，并登记暂存
+发布项。`AddressablesSettingsTransaction` 负责保存和恢复
 Settings；`AddressablesPublicationTransaction` 负责暂存输出和中断恢复。
 
 核心 `Build.Pipeline.Editor` 没有 Addressables 编译期依赖。可用性由 `UnityEditor.AddressableAssets.Settings.AddressableAssetSettings` 和 Adapter 使用的 Editor API 形状决定。
@@ -23,6 +24,7 @@ Settings；`AddressablesPublicationTransaction` 负责暂存输出和中断恢�
 | 字段 | 约定 |
 | --- | --- |
 | `Build Remote Catalog` | 生成 Remote Catalog；两个 Remote Catalog Path 必须可解析 |
+| `Package Version Override` | 可选的内容包版本；留空继承 `ContentVersion` |
 | `Copy To Output Directory` | 发布 Artifact Tree；Incremental 必须开启 |
 | `Publication Root` | 项目相对输出根；留空使用构建节点隔离的默认目录 |
 | `Baseline Asset` | `Assets/` 下已导入的 `addressables_content_state.bin` |
@@ -31,6 +33,10 @@ Settings；`AddressablesPublicationTransaction` 负责暂存输出和中断恢�
 | `Additional Publication Roots` | 将项目相对 Source Root 映射到安全的目标文件夹 |
 
 `Baseline Asset` 与 `Baseline Path` 只能设置一个。附加目标不能使用 `PlayerData`、`RemoteContent`、`BuildMetadata` 或 `AddressablesArtifacts.json`。
+
+`Package Version Override` 只作用于当前 Addressables 内容包。构建结果清单
+会记录实际使用的 `PackageVersion`。该值必须能作为可移植路径段，只允许
+ASCII 字母、数字、`.`、`_` 和 `-`，首尾必须是字母或数字。
 
 ## Capability 隔离
 
@@ -79,7 +85,7 @@ Incremental 构建要求：
 
 直接消费 Clean Addressables 构建节点的 Player 会打开独占 `addressables-player-session`：
 
-1. 验证 Package 支持与 Content Version。
+1. 验证 Package 支持情况和 `ContentVersion`。
 2. 快照 Addressables Settings。
 3. 临时选择 `DoNotBuildWithPlayer`，防止隐式二次内容构建。
 4. 使用已构建的 Addressables Data 构建 Player。
@@ -99,9 +105,9 @@ Incremental 构建要求：
   .buildpipeline-owner.json
 ```
 
-`AddressablesArtifacts.json` 记录 Target、Content Version、Incrementality、
-Unity Version、Active Profile、Player Version、Remote Catalog Path、文件大小
-和 SHA-256。Ownership Document 记录 Publication Transaction ID。
+`AddressablesArtifacts.json` 记录目标平台、内容基线版本、增量模式、
+Unity 版本、当前 Profile、Player 版本、远程 Catalog 路径、文件大小和
+SHA-256。所有权文档记录发布事务 ID。
 
 ## 恢复
 

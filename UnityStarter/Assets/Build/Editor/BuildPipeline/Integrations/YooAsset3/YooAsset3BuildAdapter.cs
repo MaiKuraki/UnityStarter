@@ -201,6 +201,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                     request.InvocationId);
             var stagedPackages = new List<StagedPackageResult>(plan.Packages.Length);
             string activePackageName = string.Empty;
+            string activePackageVersion = request.PackageVersion;
             var activeWarnings = new List<string>(plan.Warnings);
             try
             {
@@ -209,6 +210,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 {
                     YooAsset3PackageBuildPlan finalPlan = transaction.GetFinalPlan(publication);
                     activePackageName = finalPlan.PackageName;
+                    activePackageVersion = finalPlan.PackageVersion;
                     activeWarnings = new List<string>(plan.Warnings);
                     YooAsset3PackageBuildPlan executionPlan = transaction.CreateExecutionPlan(request, publication);
                     executionPlan.Parameters.CheckBuildParameters();
@@ -356,7 +358,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                         AssetContentBuildResult.Failure(
                             ProviderId,
                             buildFailure.PackageName,
-                            request.PackageVersion,
+                            activePackageVersion,
                             buildFailure.FailedTask,
                             buildFailure.Message,
                             string.IsNullOrWhiteSpace(buildFailure.ErrorStack)
@@ -369,7 +371,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                     AssetContentBuildResult.Failure(
                         ProviderId,
                         activePackageName,
-                        request.PackageVersion,
+                        activePackageVersion,
                         "TransactionalPublication",
                         failure.Message,
                         failure.ToString(),
@@ -501,7 +503,13 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                         profile,
                         collectorPackageNames,
                         configuredPackageNames);
-                    ValidateGeneratedArtifactFileNames(profile.packageName, request.PackageVersion);
+                    string packageVersion =
+                        YooAssetBuildTokenPolicy.ResolvePackageVersion(
+                            request.PackageVersion,
+                            profile);
+                    ValidateGeneratedArtifactFileNames(
+                        profile.packageName,
+                        packageVersion);
                     YooAsset3PackageBuildPlan packagePlan = YooAsset3BuildParameterFactory.Create(
                         request,
                         profile,

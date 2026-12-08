@@ -29,6 +29,7 @@ Package profile fields:
 | Field | Values |
 | --- | --- |
 | `Package Name` | Unique package identity |
+| `Package Version Override` | Optional version for this package; empty uses the run `ContentVersion` |
 | `Capability Gate` | Optional `Always`, `Enabled`, or `Disabled` condition |
 | `Build Pipeline` | `Scriptable`, `RawFile`, `ArchiveFile` |
 | `Compression` | Provider-supported Scriptable compression |
@@ -40,7 +41,13 @@ Package profile fields:
 | `Verify Building Result` | Runs provider result verification |
 | `Version Collision Policy` | `FailIfVersionExists` or `ReplaceExactVersion` |
 
-Package and version tokens are 1-128 portable ASCII characters. They start and end with an alphanumeric character and reject reserved Windows names.
+Package names and effective PackageVersion values are 1-128 portable ASCII
+characters. They start and end with an alphanumeric character and reject
+reserved Windows names.
+
+`Package Version Override` applies only to the package profile that contains
+it. Two YooAsset packages in one build can use different PackageVersion values.
+The build result records each package's actual value.
 
 ## Capability-based isolation
 

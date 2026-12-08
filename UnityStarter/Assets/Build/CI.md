@@ -225,12 +225,13 @@ Use the same profile family and compatible provider configuration for a Full
 Player and its later update. Provider-specific baseline rules are owned by the
 matching integration README.
 
-## CI parameters and PackageVersion
+## CI parameters and content versions
 
 Provide `-pipelineCiProvider` and `-pipelineCiRunId` together. Supply
 `-pipelineBuildNumber` when the CI system owns the native build number.
 
-`-pipelineBuildNumber` does not define the Package Version.
+`-pipelineBuildNumber` identifies the CI build. It does not change
+`ContentVersion` or `PackageVersion`.
 
 | VCS | Default ContentVersion |
 | --- | --- |
@@ -238,11 +239,15 @@ Provide `-pipelineCiProvider` and `-pipelineCiRunId` together. Supply
 | Perforce | `<submitted-changelist>` |
 | Subversion | `<working-copy-revision>` |
 
-`PackageVersion` is resolved from the Build Profile `Package Version Pattern`.
-The default `{contentVersion}` does not prepend the application version.
-Available tokens are `{applicationVersion}`, `{contentVersion}`,
-`{buildNumber}`, and `{revision}`. Repeated builds of one clean revision keep
-the same content version.
+`PackageVersion` defaults to `ContentVersion`. Configure a per-package override
+only when that content set has its own release cadence. YooAsset stores the
+override on `YooAssetPackageProfile`; Addressables stores it on
+`AddressablesBuildConfiguration`. The terminal Result Manifest records the
+actual version for every content result.
+
+Repeated builds of one clean revision keep the same `ContentVersion`. The
+HybridCLR Release Baseline checks Player and AOT compatibility. It does not
+reject a later UpdateBundle because `ContentVersion` changed.
 
 `-pipelineContentRevisionLength` accepts `7` through `40` and defaults to `8`.
 It applies to Git short hashes. Perforce changelists and Subversion revisions

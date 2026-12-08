@@ -15,6 +15,25 @@ namespace Build.Pipeline.Editor
         public string ProviderId => AddressablesBuildConfiguration.ProviderIdValue;
         public string ExclusivePlayerSessionKey => PlayerSessionKey;
 
+        internal static string ResolvePackageVersion(
+            string defaultPackageVersion,
+            AddressablesBuildConfiguration configuration)
+        {
+            if (configuration == null)
+            {
+                throw new ArgumentNullException(nameof(configuration));
+            }
+
+            string packageVersion = string.IsNullOrWhiteSpace(
+                configuration.packageVersionOverride)
+                ? defaultPackageVersion
+                : configuration.packageVersionOverride.Trim();
+            BuildIdentityPolicy.ValidatePackageVersion(
+                packageVersion,
+                "Addressables PackageVersion");
+            return packageVersion;
+        }
+
         public IReadOnlyList<string> GetExclusiveOutputPaths(
             AssetContentBuildRequest request)
         {
@@ -51,12 +70,29 @@ namespace Build.Pipeline.Editor
                 return AssetContentBuildResult.Failure(ProviderId, "Addressables", request.PackageVersion, "Preflight", "AddressablesBuildConfiguration is required.");
             }
 
-            if (ReflectionCache.GetType("UnityEditor.AddressableAssets.Settings.AddressableAssetSettings") == null)
+            string packageVersion;
+            try
+            {
+                packageVersion = ResolvePackageVersion(
+                    request.PackageVersion,
+                    config);
+            }
+            catch (ArgumentException exception)
             {
                 return AssetContentBuildResult.Failure(
                     ProviderId,
                     "Addressables",
                     request.PackageVersion,
+                    "Preflight",
+                    exception.Message);
+            }
+
+            if (ReflectionCache.GetType("UnityEditor.AddressableAssets.Settings.AddressableAssetSettings") == null)
+            {
+                return AssetContentBuildResult.Failure(
+                    ProviderId,
+                    "Addressables",
+                    packageVersion,
                     "Preflight",
                     "Addressables package is not installed or its supported editor API is unavailable.");
             }
@@ -68,7 +104,7 @@ namespace Build.Pipeline.Editor
                 return AssetContentBuildResult.Failure(
                     ProviderId,
                     "Addressables",
-                    request.PackageVersion,
+                    packageVersion,
                     "Preflight",
                     integrationError);
             }
@@ -81,7 +117,7 @@ namespace Build.Pipeline.Editor
                 return AssetContentBuildResult.Failure(
                     ProviderId,
                     "Addressables",
-                    request.PackageVersion,
+                    packageVersion,
                     "Preflight",
                     contentBuildError);
             }
@@ -95,24 +131,31 @@ namespace Build.Pipeline.Editor
                 return AssetContentBuildResult.Failure(
                     ProviderId,
                     "Addressables",
-                    request.PackageVersion,
+                    packageVersion,
                     "Preflight",
                     $"Addressables publication configuration is unsafe: {publicationError}");
             }
 
-            return AssetContentBuildResult.Success(ProviderId, "Addressables", request.PackageVersion);
+            return AssetContentBuildResult.Success(
+                ProviderId,
+                "Addressables",
+                packageVersion);
         }
 
         public AssetContentBuildOperation Build(AssetContentBuildRequest request)
         {
             var config = (AddressablesBuildConfiguration)request.Configuration;
+            string packageVersion = request.PackageVersion;
             IBuildDeferredPublication publication = null;
             try
             {
+                packageVersion = ResolvePackageVersion(
+                    request.PackageVersion,
+                    config);
                 publication = AddressablesBuilder.Build(
                     request.InvocationId,
                     request.BuildTarget,
-                    request.PackageVersion,
+                    packageVersion,
                     config,
                     request.Incrementality);
 
@@ -146,7 +189,7 @@ namespace Build.Pipeline.Editor
                         AssetContentBuildResult.Success(
                             ProviderId,
                             "Addressables",
-                            request.PackageVersion,
+                            packageVersion,
                             outputDirectory,
                             reportPath: reportPath,
                             producedArtifacts: artifacts)
@@ -177,7 +220,7 @@ namespace Build.Pipeline.Editor
                         AssetContentBuildResult.Failure(
                             ProviderId,
                             "Addressables",
-                            request.PackageVersion,
+                            packageVersion,
                             "AddressablesBuilder.Build",
                             failure.Message,
                             failure.ToString())
@@ -194,10 +237,19 @@ namespace Build.Pipeline.Editor
                 return errors;
             }
 
-            if (!(request.Configuration is AddressablesBuildConfiguration))
+            if (!(request.Configuration is AddressablesBuildConfiguration config))
             {
                 errors.Add("AddressablesBuildConfiguration is required for the Player build session.");
                 return errors;
+            }
+
+            try
+            {
+                ResolvePackageVersion(request.PackageVersion, config);
+            }
+            catch (ArgumentException exception)
+            {
+                errors.Add(exception.Message);
             }
 
             if (request.Incrementality == BuildIncrementality.Incremental)
@@ -226,9 +278,14 @@ namespace Build.Pipeline.Editor
                     "Addressables Player build preflight failed: " + string.Join("; ", errors));
             }
 
+            AddressablesBuildConfiguration configuration =
+                (AddressablesBuildConfiguration)request.Configuration;
+            string packageVersion = ResolvePackageVersion(
+                request.PackageVersion,
+                configuration);
             return AddressablesVersionBuildProcessor.BeginSession(
                 request.BuildTarget,
-                request.PackageVersion);
+                packageVersion);
         }
     }
 }

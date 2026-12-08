@@ -45,6 +45,9 @@ namespace Build.Pipeline.Editor
         [HideInInspector]
         public bool copyToOutputDirectory = true;
 
+        [Tooltip("Optional PackageVersion for the Addressables content set. Empty uses the build ContentVersion.")]
+        public string packageVersionOverride = string.Empty;
+
         // An empty value selects the invocation-isolated default layout
         // (see DefaultBuildOutputBaseDirectory). The initializer runs at creation only.
         [HideInInspector]

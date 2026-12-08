@@ -15,14 +15,14 @@ namespace Build.Data
         [Tooltip("Application version configured for this build.")]
         public string applicationVersion;
 
+        [Tooltip("Version shown in the game UI, store page, or support report.")]
+        public string applicationDisplayVersion;
+
         [Tooltip("Resolved ContentVersion used by the build pipeline.")]
         public string contentVersion;
 
-        [Tooltip("Final PackageVersion passed to the configured asset-content provider.")]
+        [Tooltip("Default PackageVersion passed to the asset-content provider. A package override replaces this value for that package.")]
         public string packageVersion;
-
-        [Tooltip("Configured pattern used to resolve PackageVersion.")]
-        public string packageVersionPattern;
 
         [Tooltip("The Git commit, Perforce changelist, or Subversion revision captured for the build.")]
         public string commitHash;
