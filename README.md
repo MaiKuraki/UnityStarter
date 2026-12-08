@@ -151,7 +151,7 @@ flowchart TD
 
 ## Module Map
 
-Recommended first pass: `GameplayFramework`, `AssetManagement`, `GameplayAbilities`, `GameplayTags`, `DataTable`, and `Build`.
+For a first pass, start with `GameplayFramework`, `AssetManagement`, `GameplayAbilities`, `GameplayTags`, `DataTable`, and `Build`.
 
 ### Gameplay
 
@@ -258,7 +258,7 @@ When a developer derives a new game from UnityStarter and runs `rename_project`,
 
 The Build module includes:
 
-- Build Profile configuration, stored as a `BuildData` ScriptableObject.
+- Build Profile configuration, serialized by the `BuildProfile` ScriptableObject type.
 - Git or Perforce revision metadata through `Build.VersionControl.Editor`; batch-mode and release builds require one, while only an interactive Development build may use the explicit `LocalDevelopment` fallback.
 - Editor menu items and command-line player build entry points.
 - Optional integrations for HybridCLR, Obfuz, YooAsset 3, and Addressables; missing packages do not break the core build assembly.
@@ -376,7 +376,7 @@ Unity -batchmode -nographics -projectPath UnityStarter -runTests   -testPlatform
 
 ## Reference Project: GameJamTemplate_Unity
 
-**[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)** is a standalone, gameplay-free game framework for Game Jams and mid-size to large commercial projects. It is also the worked example for this repository: a complete, runnable game flow assembled from `CycloneGames` packages installed as UPM Git dependencies pinned to a UnityStarter revision. 
+**[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)** is a standalone, gameplay-free Unity project assembled from `CycloneGames` packages installed as UPM Git dependencies pinned to a UnityStarter revision. It serves as the worked example for this repository.
 
 | Composition | Packages and integrations | Where to read |
 | --- | --- | --- |
@@ -390,7 +390,7 @@ The template runs end to end: Play Mode reaches the title screen, then the gamep
 
 ## Related Projects
 
-- **[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)** - A complete game framework composed from CycloneGames UPM packages; the reference for combining modules into a runnable startup flow.
+- **[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)** - A reference project composed from CycloneGames UPM packages with a runnable startup flow.
 - **[Rhythm Pulse](https://github.com/MaiKuraki/RhythmPulse)** - Rhythm game mechanics collection
 - **[Unity GAS Sample](https://github.com/MaiKuraki/UnityGameplayAbilitySystemSample)** - GAS demonstration project
 

@@ -2,14 +2,14 @@
 
 [English](CONFIGURATION.md) | 简体中文
 
-Build 配置资产是 `BuildData` Profile 引用的持久化 `ScriptableObject`。Profile
+Build 配置资产是 Build Profile 引用的持久化 `ScriptableObject`。Build Profile
 拥有构建定义；每个构建节点拥有由 Step 或 Provider 声明的一份强类型配置。
 
 ## 所有权
 
 | 层级 | Owner | 数据 |
 | --- | --- | --- |
-| Profile | `BuildData` | 产品身份、Scene、构建定义、Incrementality |
+| Build Profile | `BuildProfile` | 产品身份、Scene、构建定义、Incrementality |
 | Step 配置 | `BuildRecipeInvocation.configuration` | Step 或 Provider 设置 |
 | Player Extension Selection | `PlayerBuildExtensionSelection` | 有序 Extension Marker |
 | Vendor Settings | `ProjectSettings` 或 Provider 自有资产 | 算法、Key、Package Rule、平台设置 |
@@ -20,11 +20,14 @@ Build 配置资产是 `BuildData` Profile 引用的持久化 `ScriptableObject`�
 
 | 菜单 | 类型 | 默认资产名 |
 | --- | --- | --- |
-| `CycloneGames/Build/Build Profile` | `BuildData` | `BuildProfile` |
+| `CycloneGames/Build/Build Profile` | `BuildProfile` | `BuildProfile` |
 | `CycloneGames/Build/Content/Addressables` | `AddressablesBuildConfiguration` | `AddressablesBuildConfiguration` |
 | `CycloneGames/Build/Content/YooAsset` | `YooAssetBuildConfiguration` | `YooAssetBuildConfiguration` |
 | `CycloneGames/Build/Hot Update/HybridCLR` | `HybridCLRBuildConfiguration` | `HybridCLRBuildConfiguration` |
 | `CycloneGames/Build/Hot Update/HybridCLR + Obfuz` | `HybridCLRObfuzBuildConfiguration` | `HybridCLRObfuzBuildConfiguration` |
+| `CycloneGames/Build/Atlas/CycloneGames Atlas Pipeline` | `CycloneGamesAtlasPipelineBuildConfiguration` | `CycloneGamesAtlasPipelineBuildConfiguration` |
+| `CycloneGames/Build/Obfuz/Build Policy` | `ObfuzBuildPolicy` | `ObfuzBuildPolicy` |
+| `CycloneGames/Build/Obfuz/Provisioning Profile` | `ObfuzProvisioningProfile` | `ObfuzProvisioningProfile` |
 | `CycloneGames/Build/Validation/Asset Path Audit` | `AssetPathAuditConfiguration` | `AssetPathAuditConfiguration` |
 | `CycloneGames/Build/Validation/Data Table` | `DataTableValidationConfiguration` | `DataTableValidationConfiguration` |
 | `CycloneGames/Build/Player Extensions/Selection` | `PlayerBuildExtensionSelection` | `PlayerBuildExtensionSelection` |
@@ -115,7 +118,7 @@ Build > Pipeline > Configuration Assets
 
 | 状态 | 含义 |
 | --- | --- |
-| `ROOT` | `BuildData` Profile |
+| `ROOT` | Build Profile |
 | `WIRED` | 至少被一个 Profile 引用 |
 | `ORPHAN` | 没有 Profile 引用 |
 | `BROKEN` | `MonoScript` 引用缺失或无效 |

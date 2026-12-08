@@ -56,12 +56,18 @@ namespace Build.Pipeline.Tests.Editor
         public void HasResolvableScriptReference_DistinguishesGuidFromClassIdentifierFallback()
         {
             string healthyPath = assetFolder + "/Healthy.asset";
+            string unity6Path = assetFolder + "/Unity6.asset";
             string brokenPath = assetFolder + "/Broken.asset";
 
             WriteAsset(
                 healthyPath,
                 "  m_Script: {fileID: 11500000, guid: 0123456789abcdef0123456789abcdef, type: 3}\n" +
                 "  m_EditorClassIdentifier: \n" +
+                "  extensions: []\n");
+            WriteAsset(
+                unity6Path,
+                "  m_Script: {fileID: 11500000, guid: 0123456789abcdef0123456789abcdef, type: 3}\n" +
+                "  m_EditorClassIdentifier: Build.Pipeline.Editor::Build.Pipeline.Editor.PlayerBuildExtensionSelection\n" +
                 "  extensions: []\n");
             WriteAsset(
                 brokenPath,
@@ -72,6 +78,10 @@ namespace Build.Pipeline.Tests.Editor
                 BuildConfigurationAuthoringIndex.HasResolvableScriptReference(healthyPath),
                 Is.True,
                 "A healthy asset must not be mistaken for a class-identifier fallback.");
+            Assert.That(
+                BuildConfigurationAuthoringIndex.HasResolvableScriptReference(unity6Path),
+                Is.True,
+                "Unity 6 may write a class identifier together with a valid script GUID.");
             Assert.That(
                 BuildConfigurationAuthoringIndex.HasResolvableScriptReference(brokenPath),
                 Is.False);
@@ -155,7 +165,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void ReverseIndex_FindsProfileThatAssignsPlayerConfiguration()
         {
-            var profile = ScriptableObject.CreateInstance<BuildData>();
+            var profile = ScriptableObject.CreateInstance<BuildProfile>();
             string profilePath = assetFolder + "/Profile.asset";
             AssetDatabase.CreateAsset(profile, profilePath);
 
@@ -197,13 +207,13 @@ namespace Build.Pipeline.Tests.Editor
                     profilePath,
                     StringComparison.Ordinal)),
                 Is.True,
-                "The reverse graph must connect the marker container back to its BuildData profile.");
+                "The reverse graph must connect the marker container back to its BuildProfile profile.");
         }
 
         [Test]
         public void DescribeAll_TreatsProfilesAsRootsNotOrphans()
         {
-            var profile = ScriptableObject.CreateInstance<BuildData>();
+            var profile = ScriptableObject.CreateInstance<BuildProfile>();
             string path = assetFolder + "/RootProfile.asset";
             AssetDatabase.CreateAsset(profile, path);
             AssetDatabase.SaveAssets();
@@ -222,7 +232,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [TestCase(
-            typeof(BuildData),
+            typeof(BuildProfile),
             "CycloneGames/Build/Build Profile",
             "BuildProfile",
             -1000)]

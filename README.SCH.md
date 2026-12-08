@@ -151,7 +151,7 @@ flowchart TD
 
 ## 模块地图
 
-建议先看 `GameplayFramework`、`AssetManagement`、`GameplayAbilities`、`GameplayTags`、`DataTable` 和 `Build`。
+第一次查看时可从 `GameplayFramework`、`AssetManagement`、`GameplayAbilities`、`GameplayTags`、`DataTable` 和 `Build` 开始。
 
 ### Gameplay
 
@@ -258,7 +258,7 @@ Networking layer 是 experimental foundation。生产接入必须使用选定的
 
 Build 模块包含：
 
-- Build Profile 配置，保存为 `BuildData` ScriptableObject。
+- Build Profile 配置，由 `BuildProfile` ScriptableObject 序列化。
 - 通过 `Build.VersionControl.Editor` 获取 Git 或 Perforce revision metadata；batch mode 和 release 构建必须具备其中之一，只有交互式 Development 构建可以使用显式 `LocalDevelopment` fallback。
 - Editor menu items 与 command-line player build entry points。
 - HybridCLR、Obfuz、YooAsset 3 和 Addressables 可选集成；缺少可选包不会破坏核心构建程序集。
@@ -377,7 +377,7 @@ Unity -batchmode -nographics -projectPath UnityStarter -runTests \
 
 ## 完整示例项目 GameJamTemplate_Unity
 
-**[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)** 是一个独立、不包含玩法的完整游戏框架，面向 Game Jam 与中大型商业项目。它同时也是本仓库的实战示例：把所需的 `CycloneGames` 包以 UPM Git 依赖的形式固定到 UnityStarter 的某个 revision，组合出一条完整可运行的游戏流程。
+**[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)** 是一个独立、不包含玩法的 Unity 工程。它把所需的 `CycloneGames` 包以 UPM Git 依赖的形式固定到 UnityStarter 的某个 revision，并作为本仓库的组合示例。
 
 | 组合方式 | 包与集成 | 对应源码 |
 | --- | --- | --- |
@@ -391,7 +391,7 @@ Unity -batchmode -nographics -projectPath UnityStarter -runTests \
 
 ## 相关项目
 
-- **[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)** - 由 CycloneGames UPM 包组合出的完整游戏框架，展示多个模块如何拼成可运行的启动流程。
+- **[GameJamTemplate_Unity](https://github.com/MaiKuraki/GameJamTemplate_Unity)** - 由 CycloneGames UPM 包组合出的参考工程，包含可运行的启动流程。
 - **[Rhythm Pulse](https://github.com/MaiKuraki/RhythmPulse)** - Rhythm game mechanics collection
 - **[Unity GAS Sample](https://github.com/MaiKuraki/UnityGameplayAbilitySystemSample)** - GAS demonstration project
 

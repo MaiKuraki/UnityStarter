@@ -10,10 +10,10 @@ The Editor integration assembly is gated by `BUILD_PIPELINE_HAS_YOOASSET_3`. Whe
 
 1. Install and lock a supported `com.tuyoogame.yooasset` version.
 2. Create and save one valid Bundle Collector Settings asset.
-3. Add every package used by BuildData to the collector catalog.
+3. Add every package used by the Build Profile to the collector catalog.
 4. Create `CycloneGames/Build/Content/YooAsset`.
 5. Assign the configuration to an enabled `asset-content` invocation.
-6. Save the YooAsset settings and BuildData profile.
+6. Save the YooAsset settings and Build Profile.
 
 ## Configuration
 
@@ -44,7 +44,10 @@ Package and version tokens are 1-128 portable ASCII characters. They start and e
 
 ## Capability-based isolation
 
-`Capability Gate` defaults to `Always`, so existing configurations keep their current behavior. To isolate content for the active `BuildData`, set the package profile to `Enabled` or `Disabled` and enter a Capability ID supplied by the `BuildRequest`. Cheat package example:
+`Capability Gate` defaults to `Always`, so existing configurations keep their
+current behavior. To isolate content for the active Build Profile, set the
+package profile to `Enabled` or `Disabled` and enter a Capability ID supplied by
+the `BuildRequest`. Cheat package example:
 
 ```text
 Capability Gate: Enabled
@@ -94,7 +97,7 @@ The current code defines one capability:
 BuildCapabilityIds.Cheat = "cheat"
 ```
 
-`BuildRequest` includes `cheat` according to `BuildData.CheatBuildMode` and command-line overrides. An arbitrary Inspector string does not create a new capability.
+`BuildRequest` includes `cheat` according to `BuildProfile.CheatBuildMode` and command-line overrides. An arbitrary Inspector string does not create a new capability.
 
 Capability IDs follow the Build Identifier rules:
 
@@ -123,7 +126,11 @@ Validation currently checks the ID format, not whether the ID exists in a capabi
 | Add a package | No Build Profile is added automatically |
 | Remove or rename a package | Existing profile strings are not migrated |
 
-After adding a package, create a profile in `BuildStep_YooAsset` and select the name. Removing a referenced package fails preflight for active profiles. Profiles disabled by `enabled=false` or skipped by their capability gate do not require the package to exist.
+After adding a package, add a package profile in the assigned
+`YooAssetBuildConfiguration` and select the name. Removing a referenced package
+fails preflight for active package profiles. Package profiles disabled by
+`enabled=false` or skipped by their capability gate do not require the package
+to exist.
 
 Deleting and recreating a package with the same name is treated as a configuration change to the same logical package. The pipeline does not store a YooAsset object identity or package-definition fingerprint, so the new groups and collectors are used without an identity warning. Reusing an existing package version is guarded by `FailIfVersionExists`; publish a new version, or use `ReplaceExactVersion` only when the replacement is intentional.
 
@@ -200,7 +207,7 @@ Do not delete journals, backups, staged package folders, or `.yoo-pub.json` owne
 | Cryptography unavailable | Restore the provider adapter and matching runtime decryptor |
 | Recovery blocked | Restore the package version that created the journal |
 | Cheat bundle still exists | Set the Cheat collector filter to `Build Capability Gate` and verify `UserData` |
-| Capability gate never skips | Verify that the active BuildData supplies the expected capability |
+| Capability gate never skips | Verify that the active Build Profile supplies the expected capability |
 | Capability ID typo | Use a code-defined ID; the current provider only supplies `cheat` |
 | Package Name shows Missing | Restore the package in Bundle Collector or select a valid name |
 | Same-name package reuses a version | Publish a new package version; Release rejects replacement by default |

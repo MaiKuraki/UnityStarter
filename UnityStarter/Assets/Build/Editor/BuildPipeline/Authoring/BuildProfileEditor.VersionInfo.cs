@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    public sealed partial class BuildDataEditor
+    public sealed partial class BuildProfileEditor
     {
         internal static bool IsAssetCreationPathOccupied(string assetPath)
         {
@@ -47,7 +47,7 @@ namespace Build.Pipeline.Editor
 
             bool usesDefault = string.Equals(
                 path,
-                BuildData.DefaultVersionInfoAssetPath,
+                BuildProfile.DefaultVersionInfoAssetPath,
                 StringComparison.Ordinal);
             BuildInspectorUi.DrawStatusRow(
                 "Runtime Version Info",
@@ -124,7 +124,7 @@ namespace Build.Pipeline.Editor
 
                 if (destinationResult.CommandId == 1)
                 {
-                    versionInfoAssetPath.stringValue = BuildData.DefaultVersionInfoAssetPath;
+                    versionInfoAssetPath.stringValue = BuildProfile.DefaultVersionInfoAssetPath;
                 }
 
                 using (new EditorGUI.DisabledScope(true))

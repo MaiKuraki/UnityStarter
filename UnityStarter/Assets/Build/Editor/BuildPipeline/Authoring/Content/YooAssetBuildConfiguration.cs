@@ -229,7 +229,7 @@ namespace Build.Pipeline.Editor
         OwnerStepTypeId = "asset-content",
         Purpose = "Defines the package, version, compression and cryptography policy for one asset-content invocation using YooAsset.",
         ParameterSource = "Bundle collection rules are defined in the YooAsset settings.",
-        WiringHint = "Assign this asset to an enabled 'asset-content' invocation in a BuildData profile.")]
+        WiringHint = "Assign this asset to an enabled 'asset-content' invocation in a Build Profile.")]
     [CreateAssetMenu(
         menuName = "CycloneGames/Build/Content/YooAsset",
         fileName = "YooAssetBuildConfiguration")]

@@ -17,7 +17,7 @@ namespace Build.Pipeline.Tests.Editor
     public sealed class BuildResultAndPublicationFailureTests
     {
         private string sandboxRoot;
-        private BuildData buildData;
+        private BuildProfile buildProfile;
         private readonly List<string> createdAssetPaths = new List<string>();
 
         [SetUp]
@@ -33,8 +33,8 @@ namespace Build.Pipeline.Tests.Editor
             string resourcesDirectory = Path.Combine(sandboxRoot, "Assets", "Resources");
             Directory.CreateDirectory(resourcesDirectory);
             File.WriteAllText(resourcesDirectory + ".meta", "test-owned-folder-meta");
-            buildData = ScriptableObject.CreateInstance<BuildData>();
-            var serialized = new SerializedObject(buildData);
+            buildProfile = ScriptableObject.CreateInstance<BuildProfile>();
+            var serialized = new SerializedObject(buildProfile);
             serialized.FindProperty("companyName").stringValue = "TestCompany";
             serialized.FindProperty("productName").stringValue = "TestProduct";
             serialized.FindProperty("applicationIdentifier").stringValue = "com.example.test";
@@ -50,9 +50,9 @@ namespace Build.Pipeline.Tests.Editor
             }
 
             createdAssetPaths.Clear();
-            if (buildData != null)
+            if (buildProfile != null)
             {
-                UnityEngine.Object.DestroyImmediate(buildData);
+                UnityEngine.Object.DestroyImmediate(buildProfile);
             }
 
             if (Directory.Exists(sandboxRoot))
@@ -238,7 +238,7 @@ namespace Build.Pipeline.Tests.Editor
                     incrementality: BuildIncrementality.Clean)
             });
             BuildRequest request = BuildRequestFactory.CreateLocalReleasePreview(
-                buildData,
+                buildProfile,
                 BuildTarget.StandaloneWindows64,
                 invocationIdsOverride: null);
             var context = new BuildExecutionContext(
@@ -846,7 +846,7 @@ namespace Build.Pipeline.Tests.Editor
         private BuildExecutionContext CreateContext()
         {
             BuildRequest request = BuildRequestFactory.CreateInteractive(
-                buildData,
+                buildProfile,
                 BuildTarget.StandaloneWindows64,
                 debugBuild: false);
             return new BuildExecutionContext(request, "test-run", new NoOpEventSink());
@@ -881,7 +881,7 @@ namespace Build.Pipeline.Tests.Editor
 
         private void SetRecipe(IReadOnlyList<BuildRecipeInvocation> entries)
         {
-            var serialized = new SerializedObject(buildData);
+            var serialized = new SerializedObject(buildProfile);
             SerializedProperty recipe = serialized.FindProperty("recipeInvocations");
             recipe.arraySize = entries.Count;
             for (int index = 0; index < entries.Count; index++)

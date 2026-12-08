@@ -48,14 +48,14 @@ The Build module does not install Obfuz or generate the Encryption VM.
 5. Assign an `ObfuzBuildPolicy` to the marker.
 6. Reference an `ObfuzProvisioningProfile` from the policy when environment
    provisioning is required.
-7. Save the BuildData, selection, marker, policy, and Obfuz settings.
+7. Save the Build Profile, selection, marker, policy, and Obfuz settings.
 
 ### HotUpdate without a Player invocation
 
 1. Select or create a `HybridCLRObfuzBuildConfiguration`.
 2. Assign the `ObfuzBuildPolicy` in **Obfuz Build Policy**.
 3. Assign the configuration to the `hot-update` invocation.
-4. Save the asset and BuildData.
+4. Save the asset and Build Profile.
 
 When the build also selects the Player Obfuz extension, both configurations
 must reference the same `ObfuzBuildPolicy` asset. Preflight fails when the two
@@ -93,7 +93,7 @@ The pass preset overrides Obfuz passes, encryption levels, call proxy mode, and
 control-flow thresholds for the build process. `VendorSettings` uses the pass
 configuration saved in `ProjectSettings/Obfuz.asset`.
 
-Recommended policies:
+Policy field examples:
 
 | Policy | Player | HotUpdate | Preset | Provisioning | Release |
 | --- | --- | --- | --- | --- | --- |
@@ -122,14 +122,15 @@ When activation matches and the plan needs Obfuz, the provisioner:
 
 1. Replaces Obfuz secret seeds in memory.
 2. Calls `GenerateSecretKeyFile`.
-3. Imports the generated `.bytes` files.
+3. Calls `AssetDatabase.ImportAsset` for the Static Key below `Assets`; a Dynamic Key outside `Assets` is not imported by AssetDatabase.
 4. Encodes and stages the dynamic-key package when dynamic assemblies exist.
 5. Runs the complete build.
 6. Restores Obfuz memory settings and the original key file bytes.
 
-Key output directories, `.bytes` files, and adjacent `.meta` files must be
-source-controlled. Missing files block the build so that AssetDatabase repairs
-cannot modify the workspace.
+The Static Key must be below `Assets`, use `.bytes`, and be committed with its
+adjacent `.meta` file. Dynamic Key paths use `.bytes` by default, but the shared
+code does not require that suffix. Only keys located below `Assets` require an
+adjacent `.meta` file.
 
 ## Generate seeds
 
@@ -162,14 +163,39 @@ hash them again.
 
 | Route | Secret source | Workspace |
 | --- | --- | --- |
-| Editor Development | Persisted development seed | Follows BuildData |
+| Editor Development | Persisted development seed | Follows the Build Profile |
 | Local Release Preview | Persisted development seed | Verified clean not required |
+| Local Update Preview | Persisted development seed | Verified clean not required |
 | Formal Release | Activated profile and required secrets | Verified clean required |
 | Batch Mode | Same as the selected build purpose | Verified clean required |
 
+`Local Update Preview` is available from the Inspector or menu:
+
+```text
+Build Profile Inspector
+  > Build Actions
+  > Run Saved Recipe
+  > Local Validation
+  > Local Update Preview
+```
+
+```text
+Build
+  > Pipeline
+  > Run Selected Recipe
+  > Local Update Preview
+```
+
+Select a profile with no Player invocation and at least one Update or Content
+invocation. This entry uses persisted development seeds, does not require
+Release activation variables, and writes below
+`Build/LocalPreview/UpdateBundle`. Incremental HotUpdate requires a compatible
+HybridCLR Release Baseline. The entry consumes that Baseline and never publishes
+or replaces it. Its output is local-only and is not a formal Release.
+
 CI should:
 
-1. Restore Unity, packages, VM source, key directories, and `.meta` files.
+1. Restore Unity, packages, VM source, the Static Key and its `.meta` file. For persisted local builds, also prepare the Dynamic Key file.
 2. Configure protected environment variables for the Release policy.
 3. Start a Unity batch build in an ephemeral workspace.
 4. Check the effective plan and key fingerprints in the log.
@@ -203,6 +229,27 @@ When dynamic scope is enabled, add `OBFUZ_DYNAMIC_SECRET_SEED` and enable
 `assembliesUsingDynamicSecretKeys`. When that list is not empty, the policy's
 `Dynamic-Key Package` path must be outside `Assets`, `ProjectSettings`,
 `Packages`, and `.buildpipeline`. The path uses the `.bin` extension.
+
+Each project must configure two project-relative paths:
+
+```text
+<secrets-root>/<dynamic-secret-file>
+<packages-root>/DynamicKeyPackage.bin
+```
+
+The project configures these paths in `ProjectSettings/Obfuz.asset` and
+`ObfuzBuildPolicy`. The shared module does not require fixed directory names.
+Keep the raw Dynamic Secret file outside `Assets` and exclude its directory in
+the project `.gitignore`. Do not commit the raw key file. The project default
+uses `.bytes`. Shared Build does not constrain the Dynamic Secret suffix:
+`.bin`, `.key`, other safe file names, and extensionless names are supported.
+The Static Key continues to use `.bytes`. Dynamic Secret paths still use the
+portable file-name rules; invalid characters, Windows reserved device names,
+leading or trailing spaces or periods, control characters, and `.`/`..` path
+segments are rejected.
+
+`<packages-root>/DynamicKeyPackage.bin` is the distributable Dynamic Key
+Package, not the raw key file.
 
 `ObfuzDynamicSecretKeyPackage.Create` encodes:
 

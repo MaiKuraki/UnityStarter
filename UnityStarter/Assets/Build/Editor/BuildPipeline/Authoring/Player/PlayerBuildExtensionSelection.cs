@@ -7,13 +7,13 @@ namespace Build.Pipeline.Editor
 {
     /// <summary>
     /// Persistent ordered selection of Player build extension markers. This asset selects
-    /// and orders extensions; Player-wide build settings remain on BuildData.
+    /// and orders extensions; Player-wide build settings remain on BuildProfile.
     /// </summary>
     [BuildConfigurationAuthoring(
         BuildConfigurationRole.PlayerExtensionSelection,
         Purpose = "Persistent ordered selection of Player build extension markers. A player invocation with no selection still builds a normal, unextended Player.",
         ParameterSource = "Vendor-owned settings. This asset records selection and order only.",
-        WiringHint = "Assign to a BuildData 'player' invocation. Add provider markers from the extension list. Leave the invocation configuration empty when no extension is needed.")]
+        WiringHint = "Assign to a Build Profile 'player' invocation. Add provider markers from the extension list. Leave the invocation configuration empty when no extension is needed.")]
     [CreateAssetMenu(
         menuName = "CycloneGames/Build/Player Extensions/Selection",
         fileName = "PlayerBuildExtensionSelection")]

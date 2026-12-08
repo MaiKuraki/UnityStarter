@@ -394,7 +394,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void AuthoringGuard_ReportsDirtyReferencedPlayerExtension()
         {
-            BuildData profile = CreateAsset<BuildData>("Player.asset");
+            BuildProfile profile = CreateAsset<BuildProfile>("Player.asset");
             PlayerBuildExtensionSelection playerExtensionSelection = CreateAsset<PlayerBuildExtensionSelection>(
                 "PlayerBuildExtensionSelection.asset");
             FakePlayerExtensionConfiguration extension =
@@ -529,7 +529,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         private static void SetPlayerExtensionSelection(
-            BuildData profile,
+            BuildProfile profile,
             PlayerBuildExtensionSelection configuration)
         {
             var serialized = new SerializedObject(profile);

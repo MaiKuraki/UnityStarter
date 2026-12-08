@@ -3,14 +3,14 @@
 English | [简体中文](CONFIGURATION.SCH.md)
 
 Build configuration assets are persistent `ScriptableObject` assets referenced by
-a `BuildData` profile. The profile owns the build recipe; each build node owns
+a Build Profile. The Build Profile owns the build recipe; each build node owns
 one typed configuration supplied by its registered step or provider.
 
 ## Ownership
 
 | Level | Owner | Data |
 | --- | --- | --- |
-| Profile | `BuildData` | Product identity, scenes, build recipe, incrementality |
+| Build Profile | `BuildProfile` | Product identity, scenes, build recipe, incrementality |
 | Step configuration | `BuildRecipeInvocation.configuration` | Provider or step settings |
 | Player extension selection | `PlayerBuildExtensionSelection` | Ordered extension markers |
 | Vendor settings | `ProjectSettings` or provider-owned assets | Algorithms, keys, package rules, platform settings |
@@ -21,11 +21,14 @@ Configuration assets contain selection and policy. Vendor secrets and large rule
 
 | Menu | Type | Default asset name |
 | --- | --- | --- |
-| `CycloneGames/Build/Build Profile` | `BuildData` | `BuildProfile` |
+| `CycloneGames/Build/Build Profile` | `BuildProfile` | `BuildProfile` |
 | `CycloneGames/Build/Content/Addressables` | `AddressablesBuildConfiguration` | `AddressablesBuildConfiguration` |
 | `CycloneGames/Build/Content/YooAsset` | `YooAssetBuildConfiguration` | `YooAssetBuildConfiguration` |
 | `CycloneGames/Build/Hot Update/HybridCLR` | `HybridCLRBuildConfiguration` | `HybridCLRBuildConfiguration` |
 | `CycloneGames/Build/Hot Update/HybridCLR + Obfuz` | `HybridCLRObfuzBuildConfiguration` | `HybridCLRObfuzBuildConfiguration` |
+| `CycloneGames/Build/Atlas/CycloneGames Atlas Pipeline` | `CycloneGamesAtlasPipelineBuildConfiguration` | `CycloneGamesAtlasPipelineBuildConfiguration` |
+| `CycloneGames/Build/Obfuz/Build Policy` | `ObfuzBuildPolicy` | `ObfuzBuildPolicy` |
+| `CycloneGames/Build/Obfuz/Provisioning Profile` | `ObfuzProvisioningProfile` | `ObfuzProvisioningProfile` |
 | `CycloneGames/Build/Validation/Asset Path Audit` | `AssetPathAuditConfiguration` | `AssetPathAuditConfiguration` |
 | `CycloneGames/Build/Validation/Data Table` | `DataTableValidationConfiguration` | `DataTableValidationConfiguration` |
 | `CycloneGames/Build/Player Extensions/Selection` | `PlayerBuildExtensionSelection` | `PlayerBuildExtensionSelection` |
@@ -122,7 +125,7 @@ The audit reports:
 
 | State | Meaning |
 | --- | --- |
-| `ROOT` | A `BuildData` profile |
+| `ROOT` | A Build Profile |
 | `WIRED` | Reachable from at least one profile |
 | `ORPHAN` | No profile reaches the asset |
 | `BROKEN` | Missing or invalid `MonoScript` reference |

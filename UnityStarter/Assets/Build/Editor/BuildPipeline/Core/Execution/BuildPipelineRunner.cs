@@ -726,6 +726,7 @@ namespace Build.Pipeline.Editor
             }
 
             BuildRequestFactory.ValidateLocalReleasePreviewRequest(request);
+            BuildRequestFactory.ValidateLocalUpdatePreviewRequest(request);
 
             NamedBuildTarget expectedNamedTarget =
                 BuildRequestFactory.GetNamedBuildTarget(request.Target);

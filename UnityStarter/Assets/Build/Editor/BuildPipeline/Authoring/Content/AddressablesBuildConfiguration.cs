@@ -24,7 +24,7 @@ namespace Build.Pipeline.Editor
         BuildConfigurationRole.StepConfiguration,
         OwnerStepTypeId = "asset-content",
         Purpose = "Configures how Unity Addressables content is built and published for one asset-content invocation.",
-        WiringHint = "Assign this asset to an enabled 'asset-content' invocation in a BuildData profile.")]
+        WiringHint = "Assign this asset to an enabled 'asset-content' invocation in a Build Profile.")]
     [CreateAssetMenu(
         menuName = "CycloneGames/Build/Content/Addressables",
         fileName = "AddressablesBuildConfiguration")]

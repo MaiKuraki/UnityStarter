@@ -124,7 +124,7 @@ public sealed class StudioAtlasBuildAdapter : IAtlasPipelineBuildAdapter
 Apply the authoring attribute to the concrete configuration type. Do not apply
 it to the abstract base type. Compile both types in Editor-only assemblies; the adapter
 assembly must reference the assembly that declares the configuration type.
-`RequiredEditorTypeNames` controls package availability in the BuildData
+`RequiredEditorTypeNames` controls package availability in the Build Profile
 configuration UI.
 
 Providers that write mutually exclusive absolute output paths may also

@@ -95,7 +95,7 @@ Manifest 与目录路径通过 Inspector 选择。路径同时保存 GUID 和项
 
 ### 选择图集策略
 
-| 内容 | 推荐路径 |
+| 内容 | 默认路径 |
 | --- | --- |
 | 构建期已知的静态 UI | 构建期 `SpriteAtlas`，使用默认设置（rotation、tight packing、压缩） |
 | 运行时下载或 Live Service 图片 | 运行时把松散或远程纹理直接喂给 `DynamicAtlasService`（`CycloneGames.DynamicAtlas` 包） |
@@ -122,7 +122,7 @@ Assets/Build/Editor/BuildPipeline/Integrations/AtlasPipeline/
 ```
 
 它为通用 `atlas-pipeline` 步骤注册 CycloneGames Provider。Adapter 通过反射解析本包，因此
-集成程序集不引用 `CycloneGames.AtlasPipeline.Editor`。在 `BuildData.asset` 中添加 Invocation，
+集成程序集不引用 `CycloneGames.AtlasPipeline.Editor`。在 Build Profile 中添加 Invocation，
 并让消费 Atlas 输出的 `asset-content` 或 `player` Invocation 依赖它。
 
 ## 测试

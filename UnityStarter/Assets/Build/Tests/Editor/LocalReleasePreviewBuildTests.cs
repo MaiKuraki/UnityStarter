@@ -44,6 +44,62 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void LocalUpdatePreview_ResolvesDistinctStableLocalVersion()
+        {
+            BuildRequest preview = CreateRequest(
+                "0.1.0",
+                BuildPurpose.LocalUpdatePreview);
+            BuildVersionContext context = BuildVersionResolver.Resolve(
+                preview,
+                new StubVersionControlProvider());
+
+            Assert.That(
+                context.IdentityOrigin,
+                Is.EqualTo(BuildIdentityOrigin.LocalUpdatePreview));
+            Assert.That(context.PackageVersion, Is.EqualTo("0.1.0.9000003"));
+            Assert.That(context.BuildNumber, Is.EqualTo(9000003L));
+            Assert.That(
+                context.CommitHash,
+                Is.EqualTo("local-update-preview"));
+            Assert.That(context.PackageVersion, Is.Not.EqualTo("0.1.0.22"));
+        }
+
+        [Test]
+        public void LocalUpdatePreview_KeepsSharedBuildRootAndIsolatesOutput()
+        {
+            string projectRoot = Path.GetTempPath();
+            string buildRoot = Path.Combine(projectRoot, "Build");
+            BuildRequest request = CreateLocalUpdateRequest(
+                projectRoot,
+                buildRoot,
+                Path.Combine(
+                    buildRoot,
+                    "LocalPreview",
+                    "UpdateBundle"));
+
+            Assert.That(request.CanPublishReleaseBaseline, Is.False);
+            Assert.That(request.CanConsumeReleaseBaseline, Is.True);
+            Assert.DoesNotThrow(
+                () => BuildRequestFactory.ValidateLocalUpdatePreviewRequest(
+                    request));
+        }
+
+        [Test]
+        public void LocalUpdatePreview_RejectsOutputOutsideLocalPreviewDirectory()
+        {
+            string projectRoot = Path.GetTempPath();
+            string buildRoot = Path.Combine(projectRoot, "Build");
+            BuildRequest request = CreateLocalUpdateRequest(
+                projectRoot,
+                buildRoot,
+                Path.Combine(buildRoot, "UpdateBundle"));
+
+            Assert.Throws<BuildFailedException>(
+                () => BuildRequestFactory.ValidateLocalUpdatePreviewRequest(
+                    request));
+        }
+
+        [Test]
         public void InteractiveDevelopment_ResolvesStableLocalVersionIgnoringVersionControl()
         {
             BuildRequest development = CreateRequest("0.1.0", BuildPurpose.Development);
@@ -132,8 +188,21 @@ namespace Build.Pipeline.Tests.Editor
                 BuildPurpose.Release);
 
             Assert.That(preview.IsLocalPreview, Is.True);
+            Assert.That(preview.IsLocalUpdatePreview, Is.False);
             Assert.That(preview.Purpose, Is.EqualTo(BuildPurpose.LocalReleasePreview));
             Assert.That(release.IsLocalPreview, Is.False);
+
+            var updatePreview = new AssetContentBuildRequest(
+                "id",
+                BuildTarget.StandaloneWindows64,
+                "0.1.0.1",
+                Path.GetTempPath(),
+                null,
+                BuildIncrementality.Clean,
+                false,
+                BuildPurpose.LocalUpdatePreview);
+            Assert.That(updatePreview.IsLocalPreview, Is.True);
+            Assert.That(updatePreview.IsLocalUpdatePreview, Is.True);
         }
 
         [Test]
@@ -217,11 +286,51 @@ namespace Build.Pipeline.Tests.Editor
                 identityOverride: BuildIdentityOverride.Empty,
                 steps: Array.Empty<BuildStepInvocation>(),
                 sourceCleanlinessPolicy: purpose == BuildPurpose.LocalReleasePreview
+                    || purpose == BuildPurpose.LocalUpdatePreview
                     ? BuildSourceCleanlinessPolicy.AllowDirtyLocalRelease
                     : purpose == BuildPurpose.Development
                         ? BuildSourceCleanlinessPolicy.AllowDirtyDevelopment
                         : BuildSourceCleanlinessPolicy.RequireClean,
                 purpose: purpose);
+        }
+
+        private static BuildRequest CreateLocalUpdateRequest(
+            string projectRoot,
+            string buildRoot,
+            string outputDirectory)
+        {
+            return new BuildRequest(
+                "TestCompany",
+                "TestProduct",
+                "com.example.test",
+                "Assets/Build/Runtime/Resources/VersionInfoData.asset",
+                Array.Empty<string>(),
+                CheatBuildMode.Disabled,
+                BuildTarget.StandaloneWindows64,
+                NamedBuildTarget.Standalone,
+                ScriptingImplementation.IL2CPP,
+                projectRoot,
+                buildRoot,
+                outputDirectory,
+                outputDirectory,
+                outputIsFolder: true,
+                deleteDebugFiles: true,
+                debugBuild: false,
+                exportAndroidProject: false,
+                allowExternalOutput: false,
+                cheatOverride: null,
+                batchMode: false,
+                applicationVersion: "0.1.0",
+                identityOverride: BuildIdentityOverride.Empty,
+                steps: new[]
+                {
+                    new BuildStepInvocation(
+                        "content",
+                        BuildStepTypeIds.AssetContent)
+                },
+                sourceCleanlinessPolicy:
+                    BuildSourceCleanlinessPolicy.AllowDirtyLocalRelease,
+                purpose: BuildPurpose.LocalUpdatePreview);
         }
 
         private sealed class StubVersionControlProvider : IVersionControlProvider
