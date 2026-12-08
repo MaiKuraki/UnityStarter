@@ -69,6 +69,36 @@ Do not repeat runner-owned arguments such as `-batchmode`, `-projectPath`,
 `-buildTarget`, `-executeMethod`, `-nographics`, or `-logFile`. Use a custom log
 path only when the runner requires one.
 
+### Artifact paths
+
+TeamCity resolves artifact sources relative to the build checkout directory.
+Listed paths are included by default; do not prefix them with a bare `+`. Use
+`+:` and `-:` only when one configuration combines include and exclude rules.
+
+The right side of `=>` is a target directory. If the source is one file, name
+the target directory and let TeamCity preserve the source file name:
+
+```text
+<FILE_PATH> => <ARTIFACT_ROOT>/<CATEGORY>
+```
+
+Keep accumulated build history outside the artifact. Stage the current run's
+evidence into a dedicated directory, then publish that directory:
+
+```text
+<STAGED_EVIDENCE_GLOB> => <ARTIFACT_ROOT>/evidence
+```
+
+If an artifact contains key material or another secret, do not publish it as an
+ordinary build attachment. TeamCity
+[roles and permissions](https://www.jetbrains.com/help/teamcity/managing-roles-and-permissions.html)
+are assigned by project and inherited by subprojects. Members who can view a
+build result can download its files from the Artifacts tab. Review project-group
+and inherited parent-project permissions before publishing. The ordinary
+development project group should not have view access to that build result;
+keep sensitive files in a controlled secret store or another access-restricted
+publication path.
+
 ## Jenkins pipeline template
 
 This is a reference template for a Windows Jenkins agent. Run it on the target

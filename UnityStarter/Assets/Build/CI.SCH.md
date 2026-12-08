@@ -62,6 +62,32 @@ Runner 的 Command line arguments 只填写管线自有参数：
 `-buildTarget`、`-executeMethod`、`-nographics` 或 `-logFile`。仅当 Runner
 要求自定义日志路径时设置 Custom log path。
 
+### Artifact Paths
+
+TeamCity 按 Build Checkout 根目录解析 Artifact 源路径。列出的路径默认就是
+包含规则，不要添加裸 `+`。只有同一配置同时使用包含与排除规则时，才使用
+`+:` 和 `-:`。
+
+`=>` 右侧是目标目录。源为单个文件时，右侧填写目标目录，由 TeamCity 保留源
+文件名：
+
+```text
+<FILE_PATH> => <ARTIFACT_ROOT>/<CATEGORY>
+```
+
+不要把长期累积的构建历史放进 Artifact。先把当前 Run 的 Evidence 收集到独立
+目录，再发布该目录：
+
+```text
+<STAGED_EVIDENCE_GLOB> => <ARTIFACT_ROOT>/evidence
+```
+
+Artifact 含密钥或其他 Secret 时，不要作为普通构建附件发布。TeamCity 的
+[项目角色和权限](https://www.jetbrains.com/help/teamcity/managing-roles-and-permissions.html)
+按项目分配并继承到子项目；拥有构建结果查看权限的成员可以在 Artifacts 页下载
+文件。发布前核对项目组和父项目继承权限；普通开发项目组不应取得该构建结果的
+查看权限，并应把敏感文件放入受控 Secret Store 或其他受限发布通道。
+
 ## Jenkins Pipeline 模板
 
 以下是 Windows Jenkins Agent 的参考模板。接入项目应在目标 Agent 上执行验证，
