@@ -90,7 +90,7 @@ Player 构建的必要字段：
 | `Application Identifier` | 点分隔的 Application Identifier |
 | `Runtime Version Info` | `Assets/.../Resources/` 下的临时 `VersionInfoData` 路径 |
 
-`Source Cleanliness Policy` 只放宽本地 Development 构建；Batch Mode 和 Qualified Release 始终要求源码干净。
+`Require Clean` 要求源码 Workspace 干净。`Allow Dirty Development` 只允许交互式 Development 构建使用 Dirty 或无法验证的 Workspace。`Allow Dirty Local Release` 还会允许交互式 Local Release Preview 使用 Dirty 或无法验证的 Workspace。Batch Mode 和 Qualified Release 始终要求源码干净。
 
 `Cheat Build Mode` 控制单次构建的 `ENABLE_CHEAT` define。当前 HybridCLR Provider 拒绝在 Player 构建中启用该 define；Cheat 内容组仍由对应的 Capability Gate 控制。
 
@@ -147,6 +147,11 @@ Inspector 操作：
 - **Focused Builds**：默认折叠，运行有界输出且不修改 Profile。
 - **Exact Invocation**（精确构建节点）：只执行一个构建节点，并展开其 `Required` 闭包；
   `If Selected` 依赖仍保持可选。
+
+**Local Release Preview** 执行 Profile 中所有已启用的构建节点，并展开各自的
+`Required` 闭包。参与本地构建的 Step 由 Profile 配置决定，不按 Step 类型写死。
+它与 CI Release 的区别是本地输出目录、Local Preview 版本身份和源码清洁策略；
+Batch CI 仍要求 verified-clean 源码。
 
 未保存的 Profile 或配置资产会阻止所有构建操作，应先保存这些 Authoring 资产。
 

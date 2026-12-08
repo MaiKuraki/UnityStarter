@@ -385,44 +385,21 @@ namespace Build.Pipeline.Editor
                 return false;
             }
 
+            var roots = new List<string>(buildData.EnabledInvocationIds);
+            if (roots.Count == 0)
+            {
+                error = "Local Release Preview requires at least one enabled invocation.";
+                return false;
+            }
+
             if (!BuildRecipeSelection.TryExpandRequiredClosure(
                     authored,
-                    new[] { playerInvocationId },
+                    roots,
                     out selected,
                     out error))
             {
                 return false;
             }
-
-            // A local Release Player still needs its content baked in so the Player can load
-            // offline bundles from StreamingAssets. Include every enabled asset-content invocation;
-            // hot-update and custom invocations stay excluded from this isolated preview.
-            var selectedSet = new HashSet<string>(selected, StringComparer.OrdinalIgnoreCase);
-            for (int index = 0; index < authored.Count; index++)
-            {
-                BuildRecipeInvocation invocation = authored[index];
-                if (invocation != null
-                    && invocation.Enabled
-                    && string.Equals(
-                        invocation.StepTypeId,
-                        BuildStepTypeIds.AssetContent,
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    selectedSet.Add(invocation.InvocationId);
-                }
-            }
-
-            var ordered = new List<string>(selectedSet.Count);
-            for (int index = 0; index < authored.Count; index++)
-            {
-                BuildRecipeInvocation invocation = authored[index];
-                if (invocation != null && selectedSet.Contains(invocation.InvocationId))
-                {
-                    ordered.Add(invocation.InvocationId);
-                }
-            }
-
-            selected = ordered;
 
             if (!ValidateLocalReleasePreviewSelection(authored, selected, out error))
             {
@@ -478,19 +455,6 @@ namespace Build.Pipeline.Editor
                     continue;
                 }
 
-                if (string.Equals(
-                        invocation.StepTypeId,
-                        BuildStepTypeIds.AssetContent,
-                        StringComparison.OrdinalIgnoreCase)
-                    && invocation.Enabled)
-                {
-                    continue;
-                }
-
-                error =
-                    "Local Release Preview can only include the Player and its enabled asset-content dependencies. " +
-                    "Disabled content, hot-update, and custom invocations are not allowed.";
-                return false;
             }
 
             if (playerCount != 1)
@@ -535,18 +499,6 @@ namespace Build.Pipeline.Editor
 
                     continue;
                 }
-
-                if (string.Equals(
-                        invocation.StepTypeId,
-                        BuildStepTypeIds.AssetContent,
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                throw new BuildFailedException(
-                    "Local Release Preview can only include the Player and asset-content invocations. " +
-                    "Hot-update and custom invocations are not allowed.");
             }
 
             if (playerCount != 1)
