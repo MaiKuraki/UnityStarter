@@ -190,7 +190,7 @@ namespace Build.Pipeline.Editor
         }
 
         public static bool CanApply(
-            BuildData profile,
+            BuildProfile profile,
             BuildRecipePreset preset,
             out string reason)
         {
@@ -230,7 +230,7 @@ namespace Build.Pipeline.Editor
         }
 
         // Invocation IDs that a preset keeps in the recipe but disables, because no template produces them.
-        public static IReadOnlyList<string> GetNonStandardInvocationIds(BuildData profile)
+        public static IReadOnlyList<string> GetNonStandardInvocationIds(BuildProfile profile)
         {
             if (profile == null)
             {
@@ -552,7 +552,7 @@ namespace Build.Pipeline.Editor
         private const string IncrementalityPropertyName = "incrementality";
         private const string DependenciesPropertyName = "dependencies";
 
-        public static bool Apply(BuildData profile, BuildRecipePreset preset)
+        public static bool Apply(BuildProfile profile, BuildRecipePreset preset)
         {
             if (profile == null)
             {
@@ -623,7 +623,7 @@ namespace Build.Pipeline.Editor
                 SerializedProperty invocations = serializedProfile.FindProperty(
                     RecipeInvocationsPropertyName)
                     ?? throw new InvalidOperationException(
-                        $"BuildData serialized property '{RecipeInvocationsPropertyName}' was not found.");
+                        $"Build Profile serialized property '{RecipeInvocationsPropertyName}' was not found.");
                 invocations.arraySize = next.Count;
                 for (int index = 0; index < next.Count; index++)
                 {

@@ -289,7 +289,8 @@ namespace Build.Pipeline.Editor
     {
         Release = 0,
         Development = 1,
-        LocalReleasePreview = 2
+        LocalReleasePreview = 2,
+        LocalUpdatePreview = 3
     }
 
     public sealed class BuildRequest
@@ -358,14 +359,16 @@ namespace Build.Pipeline.Editor
             Steps = SnapshotSteps(steps, nameof(steps));
             if (purpose != BuildPurpose.Release
                 && purpose != BuildPurpose.Development
-                && purpose != BuildPurpose.LocalReleasePreview)
+                && purpose != BuildPurpose.LocalReleasePreview
+                && purpose != BuildPurpose.LocalUpdatePreview)
             {
                 throw new ArgumentOutOfRangeException(nameof(purpose), purpose, null);
             }
 
             if (purpose == BuildPurpose.Release && debugBuild
                 || purpose == BuildPurpose.Development && !debugBuild
-                || purpose == BuildPurpose.LocalReleasePreview
+                || (purpose == BuildPurpose.LocalReleasePreview
+                    || purpose == BuildPurpose.LocalUpdatePreview)
                    && (debugBuild || batchMode || exportAndroidProject || allowExternalOutput))
             {
                 throw new ArgumentException(
@@ -466,6 +469,9 @@ namespace Build.Pipeline.Editor
         public bool RequireCleanSource { get; }
         public bool CanPublishReleaseBaseline =>
             Purpose == BuildPurpose.Release && RequireCleanSource;
+        public bool CanConsumeReleaseBaseline =>
+            CanPublishReleaseBaseline
+            || Purpose == BuildPurpose.LocalUpdatePreview;
         public IReadOnlyList<BuildStepInvocation> Steps { get; }
         public IReadOnlyList<string> StepTypeIds { get; }
 

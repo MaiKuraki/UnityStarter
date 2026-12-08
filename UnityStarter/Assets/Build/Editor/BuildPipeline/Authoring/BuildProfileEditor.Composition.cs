@@ -9,16 +9,16 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    [CustomEditor(typeof(BuildData))]
-    public sealed partial class BuildDataEditor : UnityEditor.Editor
+    [CustomEditor(typeof(BuildProfile))]
+    public sealed partial class BuildProfileEditor : UnityEditor.Editor
     {
         private const string VersionInfoFileName = RuntimeVersionInfoPathPolicy.AssetFileName;
 
         private static readonly GUIContent SourceCleanlinessPolicyLabel = new GUIContent(
             "Source Cleanliness Policy",
-            "Controls local interactive source qualification. Allow Dirty Local Release lets the " +
-            "Inspector Release action use an isolated, non-distributable Local Release Player when " +
-            "source is not clean. Batch-mode and qualified Release builds always require verified-clean source.");
+            "Controls local interactive source qualification. Allow Dirty Local Release permits " +
+            "isolated Local Release Preview and no-Player Local Update Preview builds when source " +
+            "is not clean. Batch-mode and qualified Release builds always require verified-clean source.");
         private static readonly GUIContent IntegrationQualificationPolicyLabel = new GUIContent(
             "Integration Qualification",
             "Controls missing agent qualification. Require Qualified in Batch blocks CI while " +
@@ -40,7 +40,7 @@ namespace Build.Pipeline.Editor
         private SerializedProperty sourceCleanlinessPolicy;
         private SerializedProperty integrationQualificationPolicy;
         private SerializedProperty cheatBuildMode;
-        private BuildDataInspectorContractReport inspectorContractReport;
+        private BuildProfileInspectorContractReport inspectorContractReport;
 
         private IReadOnlyList<BuildStepDescriptor> stepDescriptors = Array.Empty<BuildStepDescriptor>();
         private IReadOnlyList<AssetContentProviderDescriptor> providerDescriptors =
@@ -77,8 +77,8 @@ namespace Build.Pipeline.Editor
         private void OnEnable()
         {
             InvalidateRecipeGraphSnapshot();
-            BuildDataInspectorPropertyBinding binding =
-                BuildDataInspectorSerializedFieldContract.Bind(serializedObject);
+            BuildProfileInspectorPropertyBinding binding =
+                BuildProfileInspectorSerializedFieldContract.Bind(serializedObject);
             inspectorContractReport = binding.Report;
             if (!inspectorContractReport.IsValid)
             {
@@ -86,29 +86,29 @@ namespace Build.Pipeline.Editor
             }
 
             launchScene = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.LaunchScene);
+                BuildProfileInspectorFieldNames.Profile.LaunchScene);
             additionalScenes = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.AdditionalScenes);
+                BuildProfileInspectorFieldNames.Profile.AdditionalScenes);
             applicationVersion = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.ApplicationVersion);
+                BuildProfileInspectorFieldNames.Profile.ApplicationVersion);
             outputBasePath = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.OutputBasePath);
+                BuildProfileInspectorFieldNames.Profile.OutputBasePath);
             companyName = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.CompanyName);
+                BuildProfileInspectorFieldNames.Profile.CompanyName);
             productName = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.ProductName);
+                BuildProfileInspectorFieldNames.Profile.ProductName);
             applicationIdentifier = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.ApplicationIdentifier);
+                BuildProfileInspectorFieldNames.Profile.ApplicationIdentifier);
             versionInfoAssetPath = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.VersionInfoAssetPath);
+                BuildProfileInspectorFieldNames.Profile.VersionInfoAssetPath);
             recipeInvocations = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.RecipeInvocations);
+                BuildProfileInspectorFieldNames.Profile.RecipeInvocations);
             sourceCleanlinessPolicy = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.SourceCleanlinessPolicy);
+                BuildProfileInspectorFieldNames.Profile.SourceCleanlinessPolicy);
             integrationQualificationPolicy = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.IntegrationQualificationPolicy);
+                BuildProfileInspectorFieldNames.Profile.IntegrationQualificationPolicy);
             cheatBuildMode = binding.GetRequired(
-                BuildDataInspectorFieldNames.Profile.CheatBuildMode);
+                BuildProfileInspectorFieldNames.Profile.CheatBuildMode);
 
             RefreshCatalog();
             InvalidateRecipeGraphSnapshot();
@@ -152,11 +152,11 @@ namespace Build.Pipeline.Editor
             RefreshVersionInfoTargetOccupation();
             IReadOnlyList<string> previewErrors = ValidateSerializedProfile(preview);
             IReadOnlyList<UnityEngine.Object> previewDirtyAssets =
-                BuildAuthoringAssetGuard.GetDirtyAssets((BuildData)target);
+                BuildAuthoringAssetGuard.GetDirtyAssets((BuildProfile)target);
             bool editorBusy = IsEditorBusy();
             bool localPreviewAvailable =
                 BuildRequestFactory.TryResolveLocalReleasePreviewSelection(
-                    (BuildData)target,
+                    (BuildProfile)target,
                     out _,
                     out _);
             BuildInspectorStatus overallStatus = GetOverallStatus(
@@ -199,7 +199,7 @@ namespace Build.Pipeline.Editor
 
             IReadOnlyList<string> errors = ValidateSerializedProfile(recipe);
             IReadOnlyList<UnityEngine.Object> dirtyAssets =
-                BuildAuthoringAssetGuard.GetDirtyAssets((BuildData)target);
+                BuildAuthoringAssetGuard.GetDirtyAssets((BuildProfile)target);
             DrawValidationSummary(errors);
             DrawRunActions(
                 errors,
@@ -292,7 +292,7 @@ namespace Build.Pipeline.Editor
                 new BuildInspectorStatus(BuildInspectorTone.Error, "BLOCKED"));
             BuildInspectorUi.BeginPanel();
             BuildInspectorUi.DrawNotice(
-                "The BuildData custom Inspector did not fall back to an unstructured default editor. " +
+                "The Build Profile custom Inspector did not fall back to an unstructured default editor. " +
                 "Update the serialized-field contract and its focused tests before editing or building this profile.",
                 BuildInspectorTone.Error);
 
@@ -304,7 +304,7 @@ namespace Build.Pipeline.Editor
             }
             else
             {
-                foreach (BuildDataInspectorContractIssue issue in inspectorContractReport.Issues)
+                foreach (BuildProfileInspectorContractIssue issue in inspectorContractReport.Issues)
                 {
                     BuildInspectorUi.DrawNotice(
                         issue.Message,

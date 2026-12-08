@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    internal static class BuildDataInspectorFieldNames
+    internal static class BuildProfileInspectorFieldNames
     {
         internal static class Profile
         {
@@ -76,7 +76,7 @@ namespace Build.Pipeline.Editor
         }
     }
 
-    internal enum BuildDataInspectorContractIssueKind
+    internal enum BuildProfileInspectorContractIssueKind
     {
         UnknownSerializedField,
         StaleFieldClaim,
@@ -85,10 +85,10 @@ namespace Build.Pipeline.Editor
         SerializedPropertyBindingMissing
     }
 
-    internal sealed class BuildDataInspectorContractIssue
+    internal sealed class BuildProfileInspectorContractIssue
     {
-        public BuildDataInspectorContractIssue(
-            BuildDataInspectorContractIssueKind kind,
+        public BuildProfileInspectorContractIssue(
+            BuildProfileInspectorContractIssueKind kind,
             Type declaringType,
             string fieldName,
             string message)
@@ -100,35 +100,35 @@ namespace Build.Pipeline.Editor
             Message = message ?? string.Empty;
         }
 
-        public BuildDataInspectorContractIssueKind Kind { get; }
+        public BuildProfileInspectorContractIssueKind Kind { get; }
         public Type DeclaringType { get; }
         public string FieldName { get; }
         public string Message { get; }
     }
 
-    internal sealed class BuildDataInspectorContractReport
+    internal sealed class BuildProfileInspectorContractReport
     {
-        internal BuildDataInspectorContractReport(
-            IEnumerable<BuildDataInspectorContractIssue> issues)
+        internal BuildProfileInspectorContractReport(
+            IEnumerable<BuildProfileInspectorContractIssue> issues)
         {
-            Issues = new ReadOnlyCollection<BuildDataInspectorContractIssue>(
-                (issues ?? Array.Empty<BuildDataInspectorContractIssue>()).ToArray());
+            Issues = new ReadOnlyCollection<BuildProfileInspectorContractIssue>(
+                (issues ?? Array.Empty<BuildProfileInspectorContractIssue>()).ToArray());
             Diagnostic = Issues.Count == 0
                 ? string.Empty
                 : string.Join("\n", Issues.Select(issue => issue.Message));
         }
 
         public bool IsValid => Issues.Count == 0;
-        public IReadOnlyList<BuildDataInspectorContractIssue> Issues { get; }
+        public IReadOnlyList<BuildProfileInspectorContractIssue> Issues { get; }
         public string Diagnostic { get; }
     }
 
-    internal sealed class BuildDataInspectorPropertyBinding
+    internal sealed class BuildProfileInspectorPropertyBinding
     {
         private readonly IReadOnlyDictionary<string, SerializedProperty> properties;
 
-        internal BuildDataInspectorPropertyBinding(
-            BuildDataInspectorContractReport report,
+        internal BuildProfileInspectorPropertyBinding(
+            BuildProfileInspectorContractReport report,
             IReadOnlyDictionary<string, SerializedProperty> properties)
         {
             Report = report ?? throw new ArgumentNullException(nameof(report));
@@ -136,7 +136,7 @@ namespace Build.Pipeline.Editor
                 ?? throw new ArgumentNullException(nameof(properties));
         }
 
-        public BuildDataInspectorContractReport Report { get; }
+        public BuildProfileInspectorContractReport Report { get; }
 
         public bool TryGet(
             string fieldName,
@@ -154,12 +154,12 @@ namespace Build.Pipeline.Editor
             }
 
             throw new InvalidOperationException(
-                $"BuildData serialized property '{fieldName}' was not bound. " +
+                $"Build Profile serialized property '{fieldName}' was not bound. " +
                 Report.Diagnostic);
         }
     }
 
-    internal static class BuildDataInspectorSerializedFieldContract
+    internal static class BuildProfileInspectorSerializedFieldContract
     {
         private const BindingFlags DeclaredInstanceFields =
             BindingFlags.Instance
@@ -167,25 +167,25 @@ namespace Build.Pipeline.Editor
             | BindingFlags.NonPublic
             | BindingFlags.DeclaredOnly;
 
-        public static BuildDataInspectorContractReport InspectDeclaredContract()
+        public static BuildProfileInspectorContractReport InspectDeclaredContract()
         {
-            var issues = new List<BuildDataInspectorContractIssue>();
+            var issues = new List<BuildProfileInspectorContractIssue>();
             AppendDeclaredTypeIssues(
-                typeof(BuildData),
-                BuildDataInspectorFieldNames.Profile.All,
+                typeof(BuildProfile),
+                BuildProfileInspectorFieldNames.Profile.All,
                 issues);
             AppendDeclaredTypeIssues(
                 typeof(BuildRecipeInvocation),
-                BuildDataInspectorFieldNames.Invocation.All,
+                BuildProfileInspectorFieldNames.Invocation.All,
                 issues);
             AppendDeclaredTypeIssues(
                 typeof(BuildInvocationDependency),
-                BuildDataInspectorFieldNames.Dependency.All,
+                BuildProfileInspectorFieldNames.Dependency.All,
                 issues);
-            return new BuildDataInspectorContractReport(issues);
+            return new BuildProfileInspectorContractReport(issues);
         }
 
-        public static BuildDataInspectorPropertyBinding Bind(
+        public static BuildProfileInspectorPropertyBinding Bind(
             SerializedObject serializedObject)
         {
             if (serializedObject == null)
@@ -193,23 +193,23 @@ namespace Build.Pipeline.Editor
                 throw new ArgumentNullException(nameof(serializedObject));
             }
 
-            if (!(serializedObject.targetObject is BuildData))
+            if (!(serializedObject.targetObject is BuildProfile))
             {
                 throw new ArgumentException(
-                    "The serialized-field contract can bind only BuildData targets.",
+                    "The serialized-field contract can bind only Build Profile targets.",
                     nameof(serializedObject));
             }
 
-            BuildDataInspectorContractReport declared = InspectDeclaredContract();
-            var issues = new List<BuildDataInspectorContractIssue>(declared.Issues);
+            BuildProfileInspectorContractReport declared = InspectDeclaredContract();
+            var issues = new List<BuildProfileInspectorContractIssue>(declared.Issues);
             var properties = new Dictionary<string, SerializedProperty>(
                 StringComparer.Ordinal);
-            foreach (string fieldName in BuildDataInspectorFieldNames.Profile.All)
+            foreach (string fieldName in BuildProfileInspectorFieldNames.Profile.All)
             {
                 SerializedProperty property = serializedObject.FindProperty(fieldName);
                 if (property == null)
                 {
-                    issues.Add(CreateBindingIssue(typeof(BuildData), fieldName));
+                    issues.Add(CreateBindingIssue(typeof(BuildProfile), fieldName));
                 }
                 else
                 {
@@ -220,17 +220,17 @@ namespace Build.Pipeline.Editor
                 }
             }
 
-            return new BuildDataInspectorPropertyBinding(
-                new BuildDataInspectorContractReport(issues),
+            return new BuildProfileInspectorPropertyBinding(
+                new BuildProfileInspectorContractReport(issues),
                 new ReadOnlyDictionary<string, SerializedProperty>(properties));
         }
 
-        internal static BuildDataInspectorContractReport InspectDeclaredType(
+        internal static BuildProfileInspectorContractReport InspectDeclaredType(
             Type declaringType,
             IReadOnlyList<string> handledFieldNames,
             Func<string, bool> propertyBindingProbe = null)
         {
-            var issues = new List<BuildDataInspectorContractIssue>();
+            var issues = new List<BuildProfileInspectorContractIssue>();
             AppendDeclaredTypeIssues(
                 declaringType,
                 handledFieldNames,
@@ -253,13 +253,13 @@ namespace Build.Pipeline.Editor
                 }
             }
 
-            return new BuildDataInspectorContractReport(issues);
+            return new BuildProfileInspectorContractReport(issues);
         }
 
         private static void AppendDeclaredTypeIssues(
             Type declaringType,
             IReadOnlyList<string> handledFieldNames,
-            ICollection<BuildDataInspectorContractIssue> issues)
+            ICollection<BuildProfileInspectorContractIssue> issues)
         {
             if (declaringType == null)
             {
@@ -286,7 +286,7 @@ namespace Build.Pipeline.Editor
                 if (string.IsNullOrEmpty(fieldName))
                 {
                     issues.Add(CreateIssue(
-                        BuildDataInspectorContractIssueKind.StaleFieldClaim,
+                        BuildProfileInspectorContractIssueKind.StaleFieldClaim,
                         declaringType,
                         string.Empty,
                         "declares an empty serialized-field claim"));
@@ -294,7 +294,7 @@ namespace Build.Pipeline.Editor
                 else if (!claims.Add(fieldName))
                 {
                     issues.Add(CreateIssue(
-                        BuildDataInspectorContractIssueKind.DuplicateFieldClaim,
+                        BuildProfileInspectorContractIssueKind.DuplicateFieldClaim,
                         declaringType,
                         fieldName,
                         "is claimed more than once"));
@@ -306,7 +306,7 @@ namespace Build.Pipeline.Editor
                 if (field.IsPublic)
                 {
                     issues.Add(CreateIssue(
-                        BuildDataInspectorContractIssueKind.PublicSerializedField,
+                        BuildProfileInspectorContractIssueKind.PublicSerializedField,
                         declaringType,
                         field.Name,
                         "must be private and explicitly marked with SerializeField"));
@@ -315,7 +315,7 @@ namespace Build.Pipeline.Editor
                 if (!claims.Contains(field.Name))
                 {
                     issues.Add(CreateIssue(
-                        BuildDataInspectorContractIssueKind.UnknownSerializedField,
+                        BuildProfileInspectorContractIssueKind.UnknownSerializedField,
                         declaringType,
                         field.Name,
                         "has no explicit Inspector owner"));
@@ -327,7 +327,7 @@ namespace Build.Pipeline.Editor
                 if (!serializedNames.Contains(claim))
                 {
                     issues.Add(CreateIssue(
-                        BuildDataInspectorContractIssueKind.StaleFieldClaim,
+                        BuildProfileInspectorContractIssueKind.StaleFieldClaim,
                         declaringType,
                         claim,
                         "is claimed but is not a declared Unity serialized field"));
@@ -335,28 +335,28 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        private static BuildDataInspectorContractIssue CreateBindingIssue(
+        private static BuildProfileInspectorContractIssue CreateBindingIssue(
             Type declaringType,
             string fieldName)
         {
             return CreateIssue(
-                BuildDataInspectorContractIssueKind.SerializedPropertyBindingMissing,
+                BuildProfileInspectorContractIssueKind.SerializedPropertyBindingMissing,
                 declaringType,
                 fieldName,
                 "cannot be bound through SerializedObject.FindProperty");
         }
 
-        private static BuildDataInspectorContractIssue CreateIssue(
-            BuildDataInspectorContractIssueKind kind,
+        private static BuildProfileInspectorContractIssue CreateIssue(
+            BuildProfileInspectorContractIssueKind kind,
             Type declaringType,
             string fieldName,
             string description)
         {
-            return new BuildDataInspectorContractIssue(
+            return new BuildProfileInspectorContractIssue(
                 kind,
                 declaringType,
                 fieldName,
-                $"BuildData Inspector contract '{declaringType.Name}.{fieldName}' {description}.");
+                $"Build Profile Inspector contract '{declaringType.Name}.{fieldName}' {description}.");
         }
 
         private static bool IsUnitySerializedField(FieldInfo field)

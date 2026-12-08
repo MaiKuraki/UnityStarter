@@ -3,11 +3,11 @@
   "workspaceRoot": ".",
   "targets": [
     {
-      "id": "build-data-identity",
+      "id": "build-profile-identity",
       "kind": "unityScriptAssets",
       "scope": "project",
       "availability": "required",
-      "path": "Assets/Build/Editor/BuildPipeline/Authoring/BuildData.cs",
+      "path": "Assets/Build/Editor/BuildPipeline/Authoring/BuildProfile.cs",
       "minimumMatches": 1,
       "fields": [
         { "name": "companyName", "valueTemplate": "${companyName}" },

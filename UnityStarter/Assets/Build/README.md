@@ -2,7 +2,7 @@
 
 English | [简体中文](README.SCH.md)
 
-`Assets/Build` is an Editor-only Unity build pipeline for Player builds, asset content, hot-update assemblies, and optional provider integrations. A saved `BuildData` profile supplies the build recipe and product identity. The pipeline validates the request, runs selected build nodes in dependency order, restores temporary Unity state, and makes one commit-or-rollback decision for registered staged publications. It then writes the Result Manifest.
+`Assets/Build` is an Editor-only Unity build pipeline for Player builds, asset content, hot-update assemblies, and optional provider integrations. A Build Profile (type `BuildProfile`) supplies the build recipe and product identity. The pipeline validates the request, runs selected build nodes in dependency order, restores temporary Unity state, and makes one commit-or-rollback decision for registered staged publications. It then writes the Result Manifest.
 
 The current project uses Unity `2022.3.62f3`. Package versions are defined by `Packages/manifest.json` and `Packages/packages-lock.json`; do not copy versions from this document into another project.
 
@@ -28,7 +28,7 @@ APIs.
 
 | Name | Meaning |
 | --- | --- |
-| Build Profile | A persistent `BuildData` asset containing product identity and a build recipe. |
+| Build Profile | A persistent asset of type `BuildProfile` containing product identity and a build recipe. |
 | Build Recipe | The authored build nodes, configurations, incrementality, and dependency edges in a Build Profile. |
 | Build Preset | A Quick Setup template used to select standard build nodes. Applying it changes the current build recipe; non-standard nodes are retained and may be disabled. A recipe may not match any preset. |
 | Build Step | A registered implementation of `IBuildStep` and `[BuildStepRegistration]`. |
@@ -46,7 +46,7 @@ APIs.
 3. Install only the optional integrations required by the selected build recipe.
 4. Switch Unity to the target platform. The pipeline validates the active target and does not change it during the build.
 5. Save all vendor settings and keep build profiles in version control.
-6. Use a clean worktree for Release and CI builds.
+6. Use a Clean Source Workspace verified by the VCS provider for Release and CI builds.
 
 ### 2. Create a build profile
 
@@ -91,7 +91,7 @@ Required Player fields:
 | `Application Identifier` | Dot-separated application identifier |
 | `Runtime Version Info` | Temporary `VersionInfoData` path below `Assets/.../Resources/` |
 
-`Require Clean` requires a clean source workspace. `Allow Dirty Development` permits a dirty or unverifiable workspace only for interactive Development builds. `Allow Dirty Local Release` also permits it for interactive Local Release Preview builds. Batch mode and qualified Release builds always require verified-clean source.
+`Require Clean` requires a clean source workspace. `Allow Dirty Development` permits a dirty or unverifiable workspace only for interactive Development builds. `Allow Dirty Local Release` also permits it for interactive Local Release Preview and Local Update Preview builds. Batch mode and qualified Release builds always require verified-clean source.
 
 `Cheat Build Mode` controls per-build `ENABLE_CHEAT`. The current HybridCLR provider rejects this define in a Player build. Cheat content groups are controlled separately by their Capability Gate.
 
@@ -147,7 +147,7 @@ creation, Inspector behavior, and validation.
 Inspector actions:
 
 - **Run Saved Recipe / Distributable** contains `Qualified Release` and platform export actions.
-- **Run Saved Recipe / Local Validation** contains `Development` and `Local Release Preview`.
+- **Run Saved Recipe / Local Validation** contains `Development`, `Local Release Preview`, and `Local Update Preview` for profiles without a Player invocation.
 - **Focused Builds** is collapsed by default and runs a bounded output without modifying the profile.
 - **Exact Invocation** expands its `Required` closure and leaves `If Selected` dependencies optional.
 
@@ -156,6 +156,13 @@ their `Required` closures. Step membership comes from the profile rather than
 hardcoded step types. Local output directory, Local Preview identity, and source
 cleanliness policy distinguish it from CI Release; Batch CI still requires
 verified-clean source.
+
+**Local Update Preview** runs an Update or Content profile with no Player
+invocation. It uses the same Build Root, writes to
+`Build/LocalPreview/UpdateBundle`, and never publishes or replaces a HybridCLR
+Release Baseline. Incremental HotUpdate requires a Baseline compatible with the
+current Application Version, target, backend, HybridCLR settings, Player
+settings, and assembly scope.
 
 Unsaved profile or configuration assets block every build action. Save those authoring assets first.
 
@@ -170,9 +177,10 @@ and exit codes are listed in [Outputs and evidence](#outputs-and-evidence).
 
 Standalone Player builds temporarily disable Unity's **Create Visual Studio Solution** setting and restore the previous value after the build. Publication fails if the declared executable or output folder is not produced.
 
-CI artifact rules should publish only the final Player output. If the server
-artifact-count limit is below the output file count, publish the output directory
-as one archive. Do not publish every file separately.
+CI artifact rules should publish only the outputs declared by the selected
+profile. Player profiles publish the final Player output; Update, Content, and
+HotUpdate profiles publish their own outputs. If the server artifact-count limit
+is below the output file count, publish the output directory as one archive.
 
 ## Build model
 
@@ -212,7 +220,7 @@ Multiple edges may reference the same build node, but that build node executes o
 
 ```mermaid
 flowchart LR
-    A["BuildData"] --> B["Selection and BuildRequest"]
+    A["Build Profile"] --> B["Selection and BuildRequest"]
     B --> C["Preflight"]
     C --> D["Compiled DAG"]
     D --> E["Execute selected build nodes"]
@@ -353,6 +361,7 @@ Optional providers live in separate Editor assemblies. They may use direct assem
 | `-pipelineDisableCheat` | Disable per-build `ENABLE_CHEAT` |
 | `-pipelineAllowExternalOutput` | Permit a validated external output |
 | `-pipelineRecoverOnly` | Run recovery without a normal build |
+| `-pipelineReplaceExactVersion` | Permit replacement of an existing exact Package Version |
 
 Unknown `-pipeline*` options, duplicate non-repeatable options, incomplete values, and conflicting options fail command-line parsing.
 

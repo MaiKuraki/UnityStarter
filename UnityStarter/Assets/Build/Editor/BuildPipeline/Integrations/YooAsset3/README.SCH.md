@@ -10,10 +10,10 @@ Editor Integration Assembly 由 `BUILD_PIPELINE_HAS_YOOASSET_3` 门控。Package
 
 1. 安装并锁定受支持的 `com.tuyoogame.yooasset` 版本。
 2. 创建并保存有效的 Bundle Collector Settings。
-3. 将 BuildData 使用的 Package 加入 Collector Catalog。
+3. 将 Build Profile 使用的 Package 加入 Collector Catalog。
 4. 创建 `CycloneGames/Build/Content/YooAsset`。
 5. 将配置分配给已启用的 `asset-content` 构建节点。
-6. 保存 YooAsset Settings 与 BuildData Profile。
+6. 保存 YooAsset Settings 与 Build Profile。
 
 ## 配置字段
 
@@ -44,7 +44,9 @@ Package 与 Version Token 必须为 1-128 个可移植 ASCII 字符，首尾为�
 
 ## Capability 资源隔离
 
-`Capability Gate` 默认是 `Always`，现有配置不会因升级改变行为。需要按当前 `BuildData` 隔离内容时，将 Package Profile 设为 `Enabled` 或 `Disabled`，并填写 `BuildRequest` 中存在的 Capability ID。例如 Cheat Package：
+`Capability Gate` 默认是 `Always`，现有配置不会因升级改变行为。需要按当前
+Build Profile 隔离内容时，将 Package Profile 设为 `Enabled` 或 `Disabled`，
+并填写 `BuildRequest` 中存在的 Capability ID。例如 Cheat Package：
 
 ```text
 Capability Gate: Enabled
@@ -84,7 +86,7 @@ Package 的 `enabled` 字段：
 Package 的 `enabled` 与 Capability Gate 不同：
 
 - `enabled=false` 永远不构建该 Package。
-- `cheat Disabled` 只在当前 BuildData 不提供 `cheat` 时构建。
+- `cheat Disabled` 只在当前 Build Profile 不提供 `cheat` 时构建。
 - 所有 Package 都被 Gate 排除时，`asset-content` Step 会失败。空内容构建不视为成功。
 
 ### Capability ID
@@ -95,7 +97,7 @@ Package 的 `enabled` 与 Capability Gate 不同：
 BuildCapabilityIds.Cheat = "cheat"
 ```
 
-`BuildRequest` 根据当前 `BuildData.CheatBuildMode` 和命令行覆盖项决定是否包含 `cheat`。当前不能通过只修改 Inspector 字符串来增加一个新能力。
+`BuildRequest` 根据当前 `BuildProfile.CheatBuildMode` 和命令行覆盖项决定是否包含 `cheat`。当前不能通过只修改 Inspector 字符串来增加一个新能力。
 
 Capability ID 必须符合 Build Identifier 规则：
 
@@ -128,7 +130,9 @@ Unity 资产引用。Inspector 从项目唯一的 `BundleCollectorSetting` 读�
 | 新增 Package | 不会自动新增 Build Profile |
 | 删除或重命名 Package | 不会自动修改已有 Profile |
 
-新增 Package 后仍需在 `BuildStep_YooAsset` 中创建对应 Profile 并重新选择名称。删除 Package 后，Active Profile 会在预检失败；已被 `enabled=false` 或 Capability Gate 跳过的 Profile 不要求 Package 存在。
+新增 Package 后，在被引用的 `YooAssetBuildConfiguration` 中新增 Package
+Profile 并选择名称。删除 Package 后，Active Package Profile 会在预检失败；
+已被 `enabled=false` 或 Capability Gate 跳过的 Profile 不要求 Package 存在。
 
 删除后用相同名称重建 Package，会被视为同一个逻辑 Package 的配置变化。管线不保存 YooAsset Package 对象身份或定义指纹，因此不会报告“这是另一个 Package”。新的 Group 和 Collector 配置会用于下一次构建。若复用已有 Package Version，`FailIfVersionExists` 会阻止 Release 替换；需要新构建时使用新的 Package Version，只有明确允许时才使用 `ReplaceExactVersion`。
 
@@ -204,7 +208,7 @@ YooAsset Staging 与 Publication 使用 `.buildpipeline/transactions` 下的 Dur
 | Cryptography 不可用 | 恢复 Provider Adapter 与匹配的 Runtime Decryptor |
 | Recovery 被阻止 | 恢复创建 Journal 时使用的 Package Version |
 | Cheat Bundle 仍存在 | 将 Cheat Collector 的 Filter Rule 设为 `Build Capability Gate`，并检查 `UserData` |
-| 有 Capability Gate 但未跳过 | 检查当前 BuildData 是否提供对应 Capability |
+| 有 Capability Gate 但未跳过 | 检查当前 Build Profile 是否提供对应 Capability |
 | Capability ID 拼写错误 | 统一改回代码已提供的 ID；当前只提供 `cheat` |
 | Package Name 显示 Missing | 在 Bundle Collector 中恢复 Package，或重新选择有效名称 |
 | 同名 Package 重建后复用版本 | 使用新的 Package Version；Release 默认拒绝覆盖 |

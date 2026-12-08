@@ -144,7 +144,9 @@ Every payload implements `ICheatCommand`, which in turn implements `VitalRouter.
 | `CheatCommandClass<T>` | One reference-type payload. Prefer struct payloads on hot paths. |
 | `CheatCommandIdClass` | Class variant of `CheatCommand`. Prefer `CheatCommand` on hot paths. |
 
-For stable production workflows, prefer dedicated command structs implementing `ICheatCommand` over string-heavy catch-all handlers. Dedicated types give VitalRouter stronger routing and reduce handler-side branching.
+Define dedicated command structs implementing `ICheatCommand` for each operation.
+VitalRouter can then route by concrete type instead of a handler branching over
+all command strings.
 
 Struct and class variants are distinct VitalRouter command types. A subscriber mapped to one variant only receives that exact type, and duplicate admission treats `CheatCommand("X")` and `CheatCommandIdClass("X")` as different commands because the command type is part of the duplicate identity. Pick one variant per command ID and stay consistent across publisher and subscriber.
 
@@ -344,7 +346,7 @@ Integrations use `CycloneGames.Logging.ILogWriter`: inject one with `CheatComman
 
 ### Build and CI
 
-`BuildData` exposes `Cheat Build Mode`:
+`BuildProfile` exposes `Cheat Build Mode`:
 
 | Mode | Behavior |
 | --- | --- |
@@ -354,7 +356,7 @@ Integrations use `CycloneGames.Logging.ILogWriter`: inject one with `CheatComman
 
 CI can override the asset setting with `-pipelineEnableCheat` or `-pipelineDisableCheat`. Build support is implemented outside this package: the Build module detects the `CycloneGames.Cheat.Runtime` assembly contract through string symbols, reflection, and Unity compilation metadata, not by package path. The module can live under `Assets`, an embedded UPM package, the package cache, or another Unity-supported source location. If the runtime assembly is absent and Cheat is not requested, normal builds continue without applying `ENABLE_CHEAT`. If the profile or command line requests Cheat, preflight fails instead of producing a mislabeled build.
 
-The Cheat build mode belongs to `BuildData`, not `HybridCLRBuildConfig`, and a Player recipe does not need the `hot-update` step merely to enable Cheat. An ordinary Player build supplies `ENABLE_CHEAT` through `BuildPlayerOptions.extraScriptingDefines` without mutating global PlayerSettings defines. HybridCLR 8.12 does not expose an equivalent per-invocation define input, so a Player recipe combining HybridCLR with effective Cheat support fails preflight; a hot-update or content-only recipe that does not build a Player remains independent.
+The Cheat build mode belongs to `BuildProfile`, not `HybridCLRBuildConfig`, and a Player recipe does not need the `hot-update` step merely to enable Cheat. An ordinary Player build supplies `ENABLE_CHEAT` through `BuildPlayerOptions.extraScriptingDefines` without mutating global PlayerSettings defines. HybridCLR 8.12 does not expose an equivalent per-invocation define input, so a Player recipe combining HybridCLR with effective Cheat support fails preflight; a hot-update or content-only recipe that does not build a Player remains independent.
 
 ## Common Scenarios
 

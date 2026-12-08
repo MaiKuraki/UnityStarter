@@ -2,27 +2,37 @@
 
 [English](README.md) | 简体中文
 
-项目在 `Packages/manifest.json` 中将 `com.unity.test-framework.performance` 固定为 3.6.0。不要降低此版本。
+该集成由 `com.unity.test-framework.performance` 的 Package 版本决定是否挂载
+构建资产 Guard。未安装该 Package 的项目不挂载 Guard，也不要求 Qualification
+Catalog。
 
-## 3.6.0 版本要求
+## 兼容规则
 
-3.5.x 的 Test Player Build 会在 `Assets/Resources` 下写入临时 JSON，并把清理
-状态保存到 `PT_ResourcesCleanup` Editor Preference。若该 Preference 在构建
-中断后残留，下一次 Cleanup 会递归删除 `Assets/Resources` 及其中的用户文件。
-Batch Build 在 `PerformanceTestingBuildAssetTransaction` 运行前必须提供 Agent
-Qualification。
+`PerformanceTestingIntegrationContract` 当前定义以下版本范围：
 
-3.6.0 在未包含 Test Assembly 的构建中跳过 JSON，把 Cleanup 状态移到 `SessionState` 并删除旧 Preference，只删除当前 Session 创建且为空的 `Assets/Resources` 目录，同时把 `.meta` 缓存到 `Library/PerformanceTesting/MetaCache`。兼容 Decision 为 `Inert`，不需要 Qualification Catalog。
+| Package 版本 | Decision | Guard |
+| --- | --- | --- |
+| `3.5.0 <= version < 3.6.0` | `Active` | `PerformanceTestingBuildAssetTransaction` 管理临时 Resources 资产和 `PT_ResourcesCleanup` |
+| `3.6.0 <= version < 4.0.0` | `Inert` | 不挂载 Guard |
+| `6.0.0 <= version < 7.0.0` | `Inert` | 内置 Package，不挂载 Guard |
+| `version < 3.5.0` | `Passive` | 不挂载 Guard |
 
-## 保留文件
+`Active` 规则在 `RequireQualifiedInBatch` 策略下需要 Agent Qualification。
+其他策略和缺少 Catalog 时的行为由
+[Integration Compatibility](../../../../COMPATIBILITY.SCH.md)定义。
 
-Test Player Build 使用以下路径：
+## Guard 管理的路径
+
+`Active` 规则使用以下目标：
 
 ```text
 Assets/Resources/PerformanceTestRunInfo.json
 Assets/Resources/PerformanceTestRunInfo.json.meta
 Assets/Resources/PerformanceTestRunSettings.json
 Assets/Resources/PerformanceTestRunSettings.json.meta
+Assets/Resources.meta
 ```
 
-不要让项目资产使用这些文件名。Package 不访问 `Assets/UnityStarter/Resources`。
+构建事务 Snapshot、写入和恢复这些路径。Journal 位于
+`.buildpipeline/transactions/performance-testing`。中断后使用
+**Build > Pipeline > Workspace Health** 或 Token-bound Recovery。

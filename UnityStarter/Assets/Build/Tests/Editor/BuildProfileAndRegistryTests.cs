@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Build.Pipeline.Tests.Editor
 {
-    public sealed class BuildDataAndRegistryTests
+    public sealed class BuildProfileAndRegistryTests
     {
         private const string ProjectSandboxOwnerFileName = ".recovery-registry-test-owner";
 
@@ -22,21 +22,21 @@ namespace Build.Pipeline.Tests.Editor
             BuildStepTypeIds.Player
         };
 
-        private BuildData buildData;
+        private BuildProfile buildProfile;
 
         [SetUp]
         public void SetUp()
         {
-            buildData = ScriptableObject.CreateInstance<BuildData>();
-            ConfigureIdentity(buildData);
+            buildProfile = ScriptableObject.CreateInstance<BuildProfile>();
+            ConfigureIdentity(buildProfile);
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (buildData != null)
+            if (buildProfile != null)
             {
-                UnityEngine.Object.DestroyImmediate(buildData);
+                UnityEngine.Object.DestroyImmediate(buildProfile);
             }
         }
 
@@ -45,10 +45,10 @@ namespace Build.Pipeline.Tests.Editor
         {
             CollectionAssert.AreEqual(
                 DefaultStepTypeIds,
-                buildData.RecipeInvocations.Select(entry => entry.InvocationId));
+                buildProfile.RecipeInvocations.Select(entry => entry.InvocationId));
             CollectionAssert.AreEqual(
                 new[] { BuildStepTypeIds.Player },
-                buildData.EnabledInvocationIds);
+                buildProfile.EnabledInvocationIds);
         }
 
         [TestCase(true)]
@@ -57,10 +57,10 @@ namespace Build.Pipeline.Tests.Editor
         {
             SetSerializedRecipeInvocations(useNull ? null : Array.Empty<BuildRecipeInvocation>());
 
-            Assert.That(buildData.EnabledInvocationIds, Is.Empty);
+            Assert.That(buildProfile.EnabledInvocationIds, Is.Empty);
 
             BuildRequest request = BuildRequestFactory.CreateInteractive(
-                buildData,
+                buildProfile,
                 BuildTarget.StandaloneWindows64,
                 debugBuild: false);
             var context = new BuildExecutionContext(request, "test-run", new NoOpEventSink());
@@ -72,12 +72,12 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void RecipeInvocations_WhenReturnedSnapshotIsMutated_PreservesProfileState()
         {
-            BuildRecipeInvocation[] firstRead = buildData.RecipeInvocations.ToArray();
+            BuildRecipeInvocation[] firstRead = buildProfile.RecipeInvocations.ToArray();
             firstRead[0] = new BuildRecipeInvocation("mutated-by-test", "mutated-by-test");
 
             CollectionAssert.AreEqual(
                 DefaultStepTypeIds,
-                buildData.RecipeInvocations.Select(entry => entry.InvocationId));
+                buildProfile.RecipeInvocations.Select(entry => entry.InvocationId));
         }
 
         [Test]
@@ -303,11 +303,11 @@ namespace Build.Pipeline.Tests.Editor
         public void ProviderConfigurationCreation_NeverTreatsAnExistingPathAsAvailable()
         {
             Assert.That(
-                BuildDataEditor.IsAssetCreationPathOccupied(
-                    "Assets/Build/Editor/BuildPipeline/Authoring/BuildData.cs"),
+                BuildProfileEditor.IsAssetCreationPathOccupied(
+                    "Assets/Build/Editor/BuildPipeline/Authoring/BuildProfile.cs"),
                 Is.True);
             Assert.That(
-                BuildDataEditor.IsAssetCreationPathOccupied(
+                BuildProfileEditor.IsAssetCreationPathOccupied(
                     $"Assets/Build/Tests/Editor/{Guid.NewGuid():N}.asset"),
                 Is.False);
         }
@@ -316,7 +316,7 @@ namespace Build.Pipeline.Tests.Editor
         public void BuildRequest_SnapshotsProfileScalarsAndOrderedCollections()
         {
             BuildRequest request = BuildRequestFactory.CreateInteractive(
-                buildData,
+                buildProfile,
                 BuildTarget.StandaloneWindows64,
                 debugBuild: false);
 
@@ -324,7 +324,7 @@ namespace Build.Pipeline.Tests.Editor
             {
                 new BuildRecipeInvocation("mutated-after-request", "mutated-after-request")
             });
-            var serialized = new SerializedObject(buildData);
+            var serialized = new SerializedObject(buildProfile);
             serialized.FindProperty("companyName").stringValue = "MutatedCompany";
             serialized.FindProperty("productName").stringValue = "MutatedProduct";
             serialized.FindProperty("applicationIdentifier").stringValue = "com.mutated.product";
@@ -368,7 +368,7 @@ namespace Build.Pipeline.Tests.Editor
                         configuration: configuration)
                 });
                 BuildRequest request = BuildRequestFactory.CreateInteractive(
-                    buildData,
+                    buildProfile,
                     BuildTarget.StandaloneWindows64,
                     debugBuild: false);
                 var context = new BuildExecutionContext(request, "test-run", new NoOpEventSink());
@@ -689,7 +689,7 @@ namespace Build.Pipeline.Tests.Editor
                     SnapshotApplicabilityBuildStep.StepTypeIdValue)
             });
             BuildRequest request = BuildRequestFactory.CreateInteractive(
-                buildData,
+                buildProfile,
                 BuildTarget.StandaloneWindows64,
                 debugBuild: false);
             var context = new BuildExecutionContext(request, "test-run", new NoOpEventSink());
@@ -710,7 +710,7 @@ namespace Build.Pipeline.Tests.Editor
             AssetDatabase.CreateAsset(hybridConfig, configurationPath);
             try
             {
-                var serialized = new SerializedObject(buildData);
+                var serialized = new SerializedObject(buildProfile);
                 serialized.FindProperty("cheatBuildMode").enumValueIndex =
                     (int)CheatBuildMode.Enabled;
                 serialized.ApplyModifiedPropertiesWithoutUndo();
@@ -731,7 +731,7 @@ namespace Build.Pipeline.Tests.Editor
                 });
 
                 BuildRequest request = BuildRequestFactory.CreateInteractive(
-                    buildData,
+                    buildProfile,
                     BuildTarget.StandaloneWindows64,
                     debugBuild: false);
                 var context = new BuildExecutionContext(
@@ -999,11 +999,11 @@ namespace Build.Pipeline.Tests.Editor
 
         private void SetSerializedRecipeInvocations(BuildRecipeInvocation[] value)
         {
-            FieldInfo field = typeof(BuildData).GetField(
+            FieldInfo field = typeof(BuildProfile).GetField(
                 "recipeInvocations",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(field, Is.Not.Null);
-            field.SetValue(buildData, value);
+            field.SetValue(buildProfile, value);
         }
 
         private static string[] GetStepTypeIds(IReadOnlyList<IBuildStep> steps)
@@ -1219,7 +1219,7 @@ namespace Build.Pipeline.Tests.Editor
             }
         }
 
-        private static void ConfigureIdentity(BuildData profile)
+        private static void ConfigureIdentity(BuildProfile profile)
         {
             var serialized = new UnityEditor.SerializedObject(profile);
             serialized.FindProperty("companyName").stringValue = "TestCompany";

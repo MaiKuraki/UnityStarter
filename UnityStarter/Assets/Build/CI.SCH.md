@@ -9,13 +9,13 @@
 ## 进程契约
 
 Unity 以 Batch Mode 启动并加载目标 Unity 项目。调用方传入 `Assets/` 下的一份
-持久化 `BuildData` Profile、目标 Unity 平台和项目构建参数。
+持久化 Build Profile、目标 Unity 平台和项目构建参数。
 
 入口点在 Batch Mode 下调用 `EditorApplication.Exit`。不要添加 `-quit`。如果 CI
 Runner 自动添加 `-quit`，应关闭该 Runner 选项。管线返回的进程退出码见
 [README.SCH.md](README.SCH.md#输出与证据)。
 
-项目包含多个 `BuildData` 资产时，必须显式传入 `-pipelineProfile`。无法确定唯一
+项目包含多个 Build Profile 时，必须显式传入 `-pipelineProfile`。无法确定唯一
 Profile 时，Profile Resolver 会拒绝交互或 Batch 构建。
 
 ## 直接命令
@@ -149,7 +149,6 @@ windows_full_player:
   tags:
     - <windows-runner-tag>
     - <unity-runner-tag>
-  timeout: 1h
   variables:
     UNITY_EDITOR_PATH: "<absolute-unity-editor-path-on-agent>"
     UNITY_PROJECT_PATH: "$CI_PROJECT_DIR/<UnityProjectFolder>"
@@ -222,11 +221,12 @@ CI Provider、Run ID、Build Number 和 Source 值会写入终态 Evidence。整
 ## Clean Workspace
 
 Batch 和 Qualified Release 构建要求经过验证的 Clean Source Workspace。Preflight
-检查 tracked、untracked、submodule 和 Git LFS 状态。
+读取当前 VCS Provider 的 Workspace Evidence；Git Provider 检查 tracked、
+untracked、submodule 和 Git LFS 状态。
 
-普通版本控制更新不会清除持久 Agent Workspace 中被忽略的 Build Output。Release
-需要空 Build State 时，使用 Clean Checkout 或新的 Output Root。不得复用旧
-Player 目录、Baseline、Key Package 或待恢复的 Transaction State。
+持久 Agent Workspace 可能保留被忽略的 Build Output、Baseline、Key Package 或
+Transaction State。Release 需要空 Build State 时，使用 Clean Checkout 或新的
+Output Root。
 
 不得通过删除 Evidence 或修改 Result Manifest 绕过 Workspace Policy。
 
@@ -260,9 +260,9 @@ Checkout 相对路径，并为每类输出设置稳定目标目录。
 1. Terminal Result 中 `"succeeded": true`。
 2. Result Manifest 中的 `partial` 为 `false`。
 3. Player 或 Update 输出存在于请求路径。
-4. Provider Baseline、AOT、内容和 Key Artifact 全部存在。
-5. Player、Baseline、Update Output 和 Evidence 中的 Provider Identity 与 Key ID
-   一致。
+4. Artifact Rule 声明的 Provider Baseline、AOT、内容、Key 和其他产物全部存在。
+5. 当 Profile 使用 Dynamic Key 时，Player、Baseline、Update Output 和 Evidence
+   中的 Provider Identity 与 Key ID 一致。
 6. Workspace Health 未报告待恢复的 Transaction State。
 
 Provider 专用 Artifact 名称和兼容性检查由对应集成 README 定义。

@@ -48,6 +48,8 @@ namespace Build.Pipeline.Editor
             "LocalDirtyDevelopmentAllowed";
         internal const string LocalPreviewAllowedReason =
             "LocalPreviewAllowed";
+        internal const string LocalUpdatePreviewAllowedReason =
+            "LocalUpdatePreviewAllowed";
         internal const string VerifiedCleanRequiredReason = "VerifiedCleanRequired";
 
         internal static bool RequiresVerifiedClean(
@@ -67,12 +69,13 @@ namespace Build.Pipeline.Editor
             BuildSourceCleanlinessPolicy policy)
         {
             ValidatePolicy(policy);
-            if (purpose == BuildPurpose.LocalReleasePreview)
+            if (purpose == BuildPurpose.LocalReleasePreview
+                || purpose == BuildPurpose.LocalUpdatePreview)
             {
                 if (batchMode)
                 {
                     throw new ArgumentException(
-                        "Local Release Preview is available only in an interactive Editor.",
+                        "Local previews are available only in an interactive Editor.",
                         nameof(batchMode));
                 }
 
@@ -127,7 +130,9 @@ namespace Build.Pipeline.Editor
                     classification,
                     purpose == BuildPurpose.LocalReleasePreview
                         ? LocalPreviewAllowedReason
-                        : LocalDirtyDevelopmentAllowedReason,
+                        : purpose == BuildPurpose.LocalUpdatePreview
+                            ? LocalUpdatePreviewAllowedReason
+                            : LocalDirtyDevelopmentAllowedReason,
                     summary);
             }
 

@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    public sealed partial class BuildDataEditor
+    public sealed partial class BuildProfileEditor
     {
         private BuildStepDescriptor FindStepDescriptor(string stepTypeId)
         {

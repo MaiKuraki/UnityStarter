@@ -60,7 +60,7 @@ namespace Build.Pipeline.Editor
             EditorGUILayout.LabelField("Build configuration assets", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox(
                 "Lists each configuration asset's role, parameter source, script reference and "
-                + "reachable BuildData profiles. The window is read-only.",
+                + "reachable Build Profiles. The window is read-only.",
                 MessageType.None);
 
             using (new EditorGUILayout.HorizontalScope())

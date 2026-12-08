@@ -16,9 +16,6 @@ namespace Build.Pipeline.Editor
         private static readonly Regex MissingScriptPattern =
             new Regex(@"m_Script:[ \t]*\{fileID:[ \t]*0\b", RegexOptions.Compiled);
 
-        private static readonly Regex ClassIdentifierFallbackPattern =
-            new Regex(@"m_EditorClassIdentifier:[ \t]*\S+", RegexOptions.Compiled);
-
         private static readonly Regex ValidScriptPattern =
             new Regex(
                 @"m_Script:[ \t]*\{fileID:[ \t]*(?!0\b)\d+,[ \t]*guid:[ \t]*[0-9a-fA-F]{32}",
@@ -241,8 +238,7 @@ namespace Build.Pipeline.Editor
 
             string yaml = File.ReadAllText(fullPath);
             return ValidScriptPattern.IsMatch(yaml)
-                   && !MissingScriptPattern.IsMatch(yaml)
-                   && !ClassIdentifierFallbackPattern.IsMatch(yaml);
+                   && !MissingScriptPattern.IsMatch(yaml);
         }
 
         internal static string ResolveProjectPath(string assetPath)
@@ -516,17 +512,17 @@ namespace Build.Pipeline.Editor
             if (role == BuildConfigurationRole.PlayerExtensionSelection)
             {
                 return "Attach this asset to a PlayerBuildExtensionSelection, then assign that "
-                       + "configuration to the player invocation in a BuildData profile.";
+                       + "configuration to the player invocation in a Build Profile.";
             }
 
             if (role == BuildConfigurationRole.PlayerExtensionMarker)
             {
                 return "Add this marker to a PlayerBuildExtensionSelection, then assign that "
-                       + "selection to the player invocation in a BuildData profile.";
+                       + "selection to the player invocation in a Build Profile.";
             }
 
             return "Assign this asset to the matching " + roleLabel
-                   + " slot in a BuildData profile.";
+                   + " slot in a Build Profile.";
         }
     }
 }

@@ -36,7 +36,7 @@ namespace Build.Pipeline.Editor
             ObfuzPassPreset.VendorSettings;
         [SerializeField] private ObfuzProvisioningProfile provisioningProfile;
         [SerializeField] private string dynamicKeyPackageOutputPath =
-            "Build/Obfuz/DynamicKeyPackage.bin";
+            "Build/Obfuz/Packages/DynamicKeyPackage.bin";
         [SerializeField] private bool eligibleForRelease;
         [SerializeField] private bool allowReleaseWithoutObfuscation;
 
