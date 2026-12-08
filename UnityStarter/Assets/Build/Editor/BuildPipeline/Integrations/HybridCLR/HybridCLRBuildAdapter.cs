@@ -55,8 +55,10 @@ namespace Build.Pipeline.Editor
                 autoProvisionToolchain: config.AutoProvisionToolchain,
                 errors);
 
+            BuildIncrementality effectiveIncrementality =
+                ResolveEffectiveIncrementality(request, config);
             string supportFailure = HybridCLRVersionSupport.ValidateSupport(
-                request.Invocation.Incrementality);
+                effectiveIncrementality);
             if (supportFailure != null)
             {
                 errors.Add(
@@ -212,15 +214,18 @@ namespace Build.Pipeline.Editor
                 {
                     HybridCLRReleaseBaselineTransaction.EnsureNoPendingRecovery(
                         request.Context.Request.ProjectRoot);
-                    if (request.Invocation.Incrementality ==
+                    if (effectiveIncrementality ==
                         BuildIncrementality.Incremental)
                     {
                         HybridCLRReleaseBaselineExpectation expectation =
-                            HybridCLRReleaseBaselineStore.CreateExpectation(
+                            CreateReleaseBaselineExpectation(
                                 request.Context,
                                 request.Invocation,
                                 config);
-                        HybridCLRReleaseBaselineStore.ValidateAndResolve(expectation);
+                        ValidateIncrementalReleaseBaseline(
+                            request,
+                            config,
+                            expectation);
                     }
                     else if (HybridCLRReleaseBaselineEligibility
                              .TryGetExplicitReleasePlayerConsumer(
@@ -230,7 +235,7 @@ namespace Build.Pipeline.Editor
                                  out _))
                     {
                         HybridCLRReleaseBaselineExpectation expectation =
-                            HybridCLRReleaseBaselineStore.CreateExpectation(
+                            CreateReleaseBaselineExpectation(
                                 request.Context,
                                 request.Invocation,
                                 config);
@@ -283,18 +288,22 @@ namespace Build.Pipeline.Editor
                 request.BuildFilePaths);
         }
 
-        public void Execute(HotUpdateBuildRequest request)
+        public virtual void Execute(HotUpdateBuildRequest request)
         {
             HybridCLRBuildConfiguration configuration = RequireConfiguration(request);
+            BuildIncrementality effectiveIncrementality =
+                ResolveEffectiveIncrementality(request, configuration);
+            HybridCLRReleaseBaselineEvidenceSource baselineEvidenceSource =
+                CreateReleaseBaselineEvidenceSource(request, configuration);
             IBuildDownstreamInputPublication publication = null;
             IBuildDeferredPublication baselinePublication = null;
             try
             {
-                if (request.Invocation.Incrementality ==
+                if (effectiveIncrementality ==
                     BuildIncrementality.Incremental)
                 {
                     HybridCLRReleaseBaselineExpectation expectation =
-                        HybridCLRReleaseBaselineStore.CreateExpectation(
+                        CreateReleaseBaselineExpectation(
                             request.Context,
                             request.Invocation,
                             configuration);
@@ -319,7 +328,7 @@ namespace Build.Pipeline.Editor
                             out string ineligibleReason))
                     {
                         expectation =
-                            HybridCLRReleaseBaselineStore.CreateExpectation(
+                            CreateReleaseBaselineExpectation(
                                 request.Context,
                                 request.Invocation,
                                 configuration);
@@ -337,6 +346,7 @@ namespace Build.Pipeline.Editor
                         request.Context.Request.Target,
                         configuration,
                         expectation,
+                        baselineEvidenceSource,
                         playerInvocationId,
                         request.Context.Version,
                         out baselinePublication);
@@ -371,7 +381,47 @@ namespace Build.Pipeline.Editor
         {
         }
 
-        private HybridCLRBuildConfiguration RequireConfiguration(
+        internal virtual BuildIncrementality ResolveEffectiveIncrementality(
+            HotUpdateBuildRequest request,
+            HybridCLRBuildConfiguration configuration)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+
+            return request.Invocation.Incrementality;
+        }
+
+        internal virtual void ValidateIncrementalReleaseBaseline(
+            HotUpdateBuildRequest request,
+            HybridCLRBuildConfiguration configuration,
+            HybridCLRReleaseBaselineExpectation expectation)
+        {
+            HybridCLRReleaseBaselineStore.ValidateAndResolve(expectation);
+        }
+
+        internal virtual HybridCLRReleaseBaselineEvidenceSource
+            CreateReleaseBaselineEvidenceSource(
+                HotUpdateBuildRequest request,
+                HybridCLRBuildConfiguration configuration)
+        {
+            return new HybridCLRReleaseBaselineStandardEvidenceSource();
+        }
+
+        private static HybridCLRReleaseBaselineExpectation
+            CreateReleaseBaselineExpectation(
+                BuildExecutionContext context,
+                BuildStepInvocation invocation,
+                HybridCLRBuildConfiguration configuration)
+        {
+            return HybridCLRReleaseBaselineStore.CreateExpectation(
+                context,
+                invocation,
+                configuration);
+        }
+
+        protected HybridCLRBuildConfiguration RequireConfiguration(
             HotUpdateBuildRequest request)
         {
             if (request == null)
@@ -422,7 +472,7 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        private static void VerifyOutputs(
+        internal static void VerifyOutputs(
             BuildRequest request,
             HybridCLRBuildConfiguration config)
         {

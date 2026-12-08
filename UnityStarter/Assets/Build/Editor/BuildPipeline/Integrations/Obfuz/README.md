@@ -1,23 +1,30 @@
-# Obfuz Player Build Integration
+# Obfuz Build Integration
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `ObfuzPlayerBuildExtensionConfiguration` selects an `ObfuzBuildPolicy` for a
-Player build. Preflight combines the policy with the selected HotUpdate
-provider, applies a run-scoped build plan, and restores Obfuz settings and key
-files after the build.
+Player build. `HybridCLRObfuzBuildConfiguration` selects the policy for a
+HotUpdate build. Preflight resolves either source, applies a run-scoped build
+plan, and restores Obfuz settings and key files after the build.
 
 The HotUpdate step handles HybridCLR or HybridCLR + Obfuz DLLs. The policy's
-`HotUpdate Policy` validates which provider the build actually selected.
+`HotUpdate Policy` validates which provider the build actually selected. A
+HotUpdate-only build does not require a Player invocation.
 
 ## Ownership
 
 | Configuration | Responsibility |
 | --- | --- |
 | `ObfuzPlayerBuildExtensionConfiguration` | References one `ObfuzBuildPolicy` |
+| `HybridCLRObfuzBuildConfiguration` | References one `ObfuzBuildPolicy` for the combined HotUpdate provider |
 | `ObfuzBuildPolicy` | Player/HotUpdate scope, pass preset, release rules, provisioning |
 | `ObfuzProvisioningProfile` | Environment variable names and activation rules |
 | `ProjectSettings/Obfuz.asset` | Rules, assemblies, key paths, Encryption VM settings |
+
+The runtime assembly `Build.Pipeline.Integrations.Obfuz.Runtime` owns the
+dynamic-key package codec and resolver. It does not reference Obfuz package
+types. A project adapter supplies `ObfuzRuntimeBootstrap.InitializeDynamicSecret`
+or another implementation of the `Action<byte[]>` installation callback.
 
 The Build module does not install Obfuz or generate the Encryption VM.
 
@@ -32,6 +39,8 @@ The Build module does not install Obfuz or generate the Encryption VM.
 
 ## Authoring
 
+### Player
+
 1. Open the Player invocation.
 2. Create or select a `PlayerBuildExtensionSelection`.
 3. Add the **Obfuz** marker.
@@ -41,17 +50,29 @@ The Build module does not install Obfuz or generate the Encryption VM.
    provisioning is required.
 7. Save the BuildData, selection, marker, policy, and Obfuz settings.
 
+### HotUpdate without a Player invocation
+
+1. Select or create a `HybridCLRObfuzBuildConfiguration`.
+2. Assign the `ObfuzBuildPolicy` in **Obfuz Build Policy**.
+3. Assign the configuration to the `hot-update` invocation.
+4. Save the asset and BuildData.
+
+When the build also selects the Player Obfuz extension, both configurations
+must reference the same `ObfuzBuildPolicy` asset. Preflight fails when the two
+sources differ or when an Obfuz source has no policy.
+
 ```mermaid
 flowchart LR
     A["Player Invocation"] --> B["PlayerBuildExtensionSelection"]
     B --> C["Obfuz Marker"]
     C --> D["ObfuzBuildPolicy"]
-    D --> E["Effective Build Plan"]
-    E --> F["BuildPlayer"]
+    E["HybridCLR + Obfuz Configuration"] --> D
+    D --> F["Effective Build Plan"]
 ```
 
-The marker must reference a policy. A HybridCLR + Obfuz HotUpdate step also
-requires that policy, so preflight blocks Obfuz without one.
+The Player path applies Player assembly obfuscation. The HotUpdate path
+obfuscates HotUpdate DLLs. Either path can resolve the policy without the other
+invocation.
 
 ## Build policy
 
@@ -64,6 +85,7 @@ Create a policy with `Create > CycloneGames > Build > Obfuz > Build Policy`.
 | `HotUpdate Policy` | `Inherit`, `Required`, or `Forbidden` |
 | `Pass Preset` | `VendorSettings`, `SymbolOnly`, `Standard`, or `Disabled` |
 | `Provisioning Profile` | Optional environment-backed key provisioning |
+| `Dynamic-Key Package` | Project-relative `.bin` publication path |
 | `Eligible For Release` | Allows a Release build to use the policy |
 | `Allow Release Without Obfuscation` | Allows Release with Player or HotUpdate Obfuz disabled |
 
@@ -101,12 +123,13 @@ When activation matches and the plan needs Obfuz, the provisioner:
 1. Replaces Obfuz secret seeds in memory.
 2. Calls `GenerateSecretKeyFile`.
 3. Imports the generated `.bytes` files.
-4. Runs the complete build.
-5. Restores Obfuz memory settings and the original key file bytes.
+4. Encodes and stages the dynamic-key package when dynamic assemblies exist.
+5. Runs the complete build.
+6. Restores Obfuz memory settings and the original key file bytes.
 
 Key output directories, `.bytes` files, and adjacent `.meta` files must be
-source-controlled. Missing files block the build instead of allowing
-AssetDatabase repairs to modify the workspace.
+source-controlled. Missing files block the build so that AssetDatabase repairs
+cannot modify the workspace.
 
 ## Generate seeds
 
@@ -174,11 +197,49 @@ withCredentials([
 When dynamic scope is enabled, add `OBFUZ_DYNAMIC_SECRET_SEED` and enable
 `Require Dynamic Secret`. Do not pass seeds as Unity command-line arguments.
 
+## Dynamic-key package
+
+`ProjectSettings/Obfuz.asset` lists assemblies that use dynamic encryption in
+`assembliesUsingDynamicSecretKeys`. When that list is not empty, the policy's
+`Dynamic-Key Package` path must be outside `Assets`, `ProjectSettings`,
+`Packages`, and `.buildpipeline`. The path uses the `.bin` extension.
+
+`ObfuzDynamicSecretKeyPackage.Create` encodes:
+
+| Field | Content |
+| --- | --- |
+| Format | Magic bytes, version, reserved flags |
+| Identity | Key ID, target, scripting backend |
+| Scope | Sorted dynamic assembly names |
+| Payload | One 1024-byte dynamic key |
+| Integrity | SHA-256 over metadata and payload |
+
+The key ID is the lowercase SHA-256 of the 1024-byte key. The package never
+contains seeds, project paths, URLs, or log text.
+
+`ObfuzDynamicKeyPackageTransaction` stages the file below
+`.buildpipeline/transactions/obfuz-dynamic-key-package`. It records only package
+length and SHA-256 in its journal. The Build Pipeline Publication Barrier
+decides whether to commit or roll back the staged package.
+`ObfuzDynamicKeyPackageRecoveryParticipant` resolves an interrupted transaction
+before normal build work starts.
+
+At runtime, create `ObfuzDynamicSecretKeyResolver` with one package source, the
+expected key ID, target, backend, assembly scope, and installation callback.
+`FileObfuzDynamicSecretKeyPackageSource` reads local packages.
+`UnityWebRequestObfuzDynamicSecretKeyPackageSource` bounds retained response
+data to the resolver budget.
+
+Use `InitializeAndLoadAsync` for protected assemblies. The loader callback runs
+only after package validation and key installation succeed. Failed checksum,
+identity, size, cancellation, or installation stops before the callback.
+Repeated calls share one instance initialization task.
+
 ## Lifecycle and logs
 
-The provisioner applies the policy before the first invocation. The Player
-environment guard verifies the effective enable value. Obfuz settings and key
-files are restored after all steps finish.
+The provisioner applies the policy before the first invocation. When a Player
+step is selected, the Player environment guard verifies the effective enable
+value. Obfuz settings and key files are restored after all steps finish.
 
 The build log should contain:
 
@@ -186,22 +247,29 @@ The build log should contain:
 [Obfuz] Effective plan '<policy>'. PlayerObfuscation=<bool>,
 HotUpdateObfuscation=<bool>, PassPreset=<preset>,
 EligibleForRelease=<bool>, Provisioning=<environment|persisted|manual>.
-StaticKeyFingerprint=<16-hex|none>, DynamicKeyFingerprint=<16-hex|none>.
+StaticKeyFingerprint=<16-hex|none>, DynamicKeyId=<64-hex|none>,
+DynamicAssemblyCount=<count>.
 ```
 
-Fingerprints are the first eight bytes of the runtime key SHA-256. The Player
-bootstrap can emit the same value without exposing seeds.
+The static fingerprint is the first eight bytes of the runtime key SHA-256.
+The dynamic key ID is the complete SHA-256 key identity. Neither value exposes
+the key bytes.
 
 ## Troubleshooting
 
 | Symptom | Action |
 | --- | --- |
-| Preflight reports a missing `ObfuzBuildPolicy` | Assign a policy to the Obfuz marker |
-| Obfuz HotUpdate is blocked | Add an Obfuz marker and policy to the Player selection |
+| Preflight reports a missing `ObfuzBuildPolicy` | Assign a policy to the Obfuz Player marker or the HybridCLR + Obfuz configuration |
+| HotUpdate-only preflight is blocked | Assign the policy on `HybridCLRObfuzBuildConfiguration` |
+| Player and HotUpdate policies differ | Reference the same `ObfuzBuildPolicy` asset from both configurations |
 | Policy and HotUpdate provider disagree | Check `HotUpdate Policy` and the HotUpdate step |
 | Release policy is rejected | Check `Eligible For Release` and the full Obfuz scope |
 | Encryption VM is unavailable | Run `Obfuz > GenerateEncryptionVM` and wait for compilation |
 | VM source does not match settings | Regenerate the VM, then rebuild Player and HotUpdate |
 | Release secrets are missing | Set `OBFUZ_KEY_PROFILE` and the required secret variables |
+| Dynamic-key package path is rejected | Select a project-relative `.bin` path outside Unity-owned directories |
+| Dynamic-key package validation fails | Regenerate the package from the current target, backend, key, and assembly scope |
+| Protected assembly does not load | Check the download byte budget, checksum, key ID, target, backend, and assembly scope |
+| Resolver returns a cached failure | Create a new resolver only after the package and expected identity inputs are corrected |
 | Enable still differs after provisioning | Verify that the Obfuz provisioner ran before the first step |
 | Player fingerprint differs from the build | Verify that Player and HotUpdate came from the same build |

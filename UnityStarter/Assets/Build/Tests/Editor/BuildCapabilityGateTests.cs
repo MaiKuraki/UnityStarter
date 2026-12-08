@@ -116,12 +116,12 @@ namespace Build.Pipeline.Tests.Editor
                 groups.arraySize = 2;
                 ConfigureGroup(
                     groups.GetArrayElementAtIndex(0),
-                    "live-content",
+                    "example-content",
                     BuildCapabilityGateMode.Always,
                     string.Empty);
                 ConfigureGroup(
                     groups.GetArrayElementAtIndex(1),
-                    "live-content.cheat",
+                    "example-content.cheat",
                     BuildCapabilityGateMode.Enabled,
                     CapabilityId);
                 serialized.ApplyModifiedPropertiesWithoutUndo();
@@ -138,10 +138,10 @@ namespace Build.Pipeline.Tests.Editor
                         .ToArray();
 
                 CollectionAssert.AreEqual(
-                    new[] { "live-content" },
+                    new[] { "example-content" },
                     disabledIds);
                 CollectionAssert.AreEqual(
-                    new[] { "live-content", "live-content.cheat" },
+                    new[] { "example-content", "example-content.cheat" },
                     enabledIds);
             }
             finally

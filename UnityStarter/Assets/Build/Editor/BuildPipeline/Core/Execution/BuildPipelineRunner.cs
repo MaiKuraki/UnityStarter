@@ -150,8 +150,7 @@ namespace Build.Pipeline.Editor
                 recipeProvenance = preflightProvenance;
                 context.Version = versionResolver(request);
                 BuildSourceWorkspacePolicy.EnsureAllowed(request, context.Version);
-                plan = BuildPlanCompiler.Compile(context);
-                requirements = ResolveRequirements(context, plan);
+                plan = BuildPlanCompiler.PreparePlan(context);
                 preflightProvisioners =
                     BuildPreflightProvisionerRegistry.Resolve();
                 ValidatePreflightProvisioners(
@@ -161,6 +160,8 @@ namespace Build.Pipeline.Editor
                     context,
                     preflightProvisioners,
                     preflightProvisionerScopes);
+                BuildPlanCompiler.ValidatePlan(context, plan);
+                requirements = ResolveRequirements(context, plan);
                 ValidatePlanRequirements(request, requirements);
                 NotifyEventSink(
                     () => eventSink.RunStarted(context, plan),

@@ -223,44 +223,54 @@ namespace Build.Pipeline.Tests.Editor
 
         [TestCase(
             typeof(BuildData),
-            "CycloneGames/Build/Profiles/Build Profile",
-            "BuildData")]
+            "CycloneGames/Build/Build Profile",
+            "BuildProfile",
+            -1000)]
         [TestCase(
             typeof(PlayerBuildExtensionSelection),
             "CycloneGames/Build/Player Extensions/Selection",
-            "PlayerBuildExtensionSelection")]
+            "PlayerBuildExtensionSelection",
+            0)]
         [TestCase(
             typeof(AddressablesBuildConfiguration),
             "CycloneGames/Build/Content/Addressables",
-            "AddressablesBuildConfiguration")]
+            "AddressablesBuildConfiguration",
+            0)]
         [TestCase(
             typeof(YooAssetBuildConfiguration),
             "CycloneGames/Build/Content/YooAsset",
-            "YooAssetBuildConfiguration")]
+            "YooAssetBuildConfiguration",
+            0)]
         [TestCase(
             typeof(HybridCLRBuildConfiguration),
             "CycloneGames/Build/Hot Update/HybridCLR",
-            "HybridCLRBuildConfiguration")]
+            "HybridCLRBuildConfiguration",
+            0)]
         [TestCase(
             typeof(HybridCLRObfuzBuildConfiguration),
             "CycloneGames/Build/Hot Update/HybridCLR + Obfuz",
-            "HybridCLRObfuzBuildConfiguration")]
+            "HybridCLRObfuzBuildConfiguration",
+            0)]
         [TestCase(
             typeof(AssetPathAuditConfiguration),
             "CycloneGames/Build/Validation/Asset Path Audit",
-            "AssetPathAuditConfiguration")]
+            "AssetPathAuditConfiguration",
+            0)]
         [TestCase(
             typeof(DataTableValidationConfiguration),
             "CycloneGames/Build/Validation/Data Table",
-            "DataTableValidationConfiguration")]
+            "DataTableValidationConfiguration",
+            0)]
         [TestCase(
             typeof(VersionInfoData),
             "CycloneGames/Build/Runtime/Version Info Data",
-            "VersionInfoData")]
+            "VersionInfoData",
+            0)]
         public void CreateAssetMenu_UsesCanonicalPathAndMatchesScriptFile(
             Type configurationType,
             string expectedMenuName,
-            string expectedFileName)
+            string expectedFileName,
+            int expectedOrder)
         {
             var menu = (CreateAssetMenuAttribute)Attribute.GetCustomAttribute(
                 configurationType,
@@ -268,6 +278,7 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(menu, Is.Not.Null);
             Assert.That(menu.menuName, Is.EqualTo(expectedMenuName));
             Assert.That(menu.fileName, Is.EqualTo(expectedFileName));
+            Assert.That(menu.order, Is.EqualTo(expectedOrder));
 
             ScriptableObject instance =
                 ScriptableObject.CreateInstance(configurationType);

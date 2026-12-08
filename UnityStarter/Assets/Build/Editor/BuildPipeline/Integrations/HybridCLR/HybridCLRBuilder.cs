@@ -110,7 +110,7 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        private static void CompileDllOnly(BuildTarget target)
+        internal static void CompileDllOnly(BuildTarget target)
         {
             Debug.Log($"{DEBUG_FLAG} Start compiling DLLs for platform: {target}...");
             Type compileDllCommandType = HybridCLRPackageApi.CompileDllCommand;
@@ -144,6 +144,7 @@ namespace Build.Pipeline.Editor
             BuildTarget target,
             HybridCLRBuildConfiguration config,
             HybridCLRReleaseBaselineExpectation baselineExpectation,
+            HybridCLRReleaseBaselineEvidenceSource baselineEvidenceSource,
             string playerInvocationId,
             BuildVersionContext sourceVersion,
             out IBuildDeferredPublication baselinePublication)
@@ -176,6 +177,14 @@ namespace Build.Pipeline.Editor
                 {
                     try
                     {
+                        if (baselineEvidenceSource == null)
+                        {
+                            throw new InvalidOperationException(
+                                "A release baseline expectation requires its provider evidence source.");
+                        }
+
+                        baselineExpectation = baselineExpectation.WithProviderEvidence(
+                            baselineEvidenceSource.Capture());
                         baselinePublication = HybridCLRReleaseBaselineTransaction.Stage(
                             baselineExpectation,
                             playerInvocationId,
@@ -246,6 +255,109 @@ namespace Build.Pipeline.Editor
             }
         }
 
+        internal static IBuildDownstreamInputPublication
+            CompileObfuzDllWithBaselineAndCopy(
+                BuildRequest request,
+                BuildTarget target,
+                HybridCLRBuildConfiguration config,
+                HybridCLRReleaseBaseline baseline)
+        {
+            if (baseline == null)
+            {
+                throw new ArgumentNullException(nameof(baseline));
+            }
+
+            if (!ValidateRequest(request, config))
+            {
+                throw new InvalidOperationException(
+                    "The validated AOT baseline path requires the HybridCLR + Obfuz provider.");
+            }
+
+            var trace = new HybridCLRObfuzIncrementalExecutionTrace();
+            HybridCLRGenerationTransaction generation =
+                HybridCLRGenerationTransaction.Begin(
+                    HybridCLRGenerationPlanFactory.Create(
+                        target,
+                        fullGeneration: false,
+                        includeObfuz: true,
+                        includeObfuzAotBinding: true));
+            try
+            {
+                CompileDllOnly(target);
+                trace.Add("CompileDll");
+                string outputDirectory =
+                    ObfuzIntegrator.GetObfuscatedHotUpdateAssemblyOutputPath(
+                        target);
+                ObfuzPassContextSnapshot passContextSnapshot =
+                    ObfuzIntegrator.CapturePassContextSnapshot();
+                try
+                {
+                    ObfuzIntegrator.ObfuscateHotUpdateAssemblies(
+                        target,
+                        outputDirectory);
+                    trace.Add("ObfuscateHotUpdateAssemblies");
+
+                    string implicitAotDirectory =
+                        GetAOTDllSourceDir(target);
+                    using (HybridCLRObfuzVendorAotScope scope =
+                           HybridCLRObfuzVendorAotScope.Bind(
+                               generation,
+                               implicitAotDirectory,
+                               baseline))
+                    {
+                        trace.Add("BindAotBaseline");
+                        ObfuzIntegrator
+                            .GenerateMethodBridgeAndReversePInvokeWrapper(
+                                target,
+                                outputDirectory);
+                        trace.Add("GenerateMethodBridge");
+                        ObfuzIntegrator.GenerateAOTGenericReference(
+                            target,
+                            outputDirectory);
+                        trace.Add("GenerateAOTGenericReferences");
+                        string projectRoot = Path.GetFullPath(
+                            request.ProjectRoot);
+                        ObfuzReleaseBaselineEvidence
+                            .ValidateIncrementalCompatibilityFingerprints(
+                                baseline.ProviderEvidence,
+                                projectRoot,
+                                HybridCLRObfuzReleaseBaselineEvidenceSource
+                                    .ResolveMethodBridgePath(),
+                                HybridCLRObfuzReleaseBaselineEvidenceSource
+                                    .ResolveAOTGenericReferencesPath(
+                                        projectRoot));
+                        trace.Add("VerifyBaselineFingerprints");
+                    }
+                }
+                finally
+                {
+                    ObfuzIntegrator.RestorePassContextSnapshot(
+                        passContextSnapshot);
+                }
+
+                trace.Add("RestoreImplicitAotDirectory");
+                IBuildDownstreamInputPublication publication =
+                    CopyHotUpdateDlls(
+                        request,
+                        target,
+                        config,
+                        generation,
+                        baseline.AOTDirectory);
+                trace.Add("StageHotUpdateOutputs");
+                generation = null;
+                trace.LogCompleted();
+                return publication;
+            }
+            catch (Exception generationFailure)
+            {
+                trace.LogUnchangedBinding();
+                RollbackGenerationAndRethrow(
+                    generationFailure,
+                    generation);
+                throw;
+            }
+        }
+
         private static void RollbackGenerationAndRethrow(
             Exception generationFailure,
             HybridCLRGenerationTransaction generation)
@@ -311,10 +423,27 @@ namespace Build.Pipeline.Editor
 
         private static void RunObfuzPostProcessing(BuildTarget target)
         {
-            string outputDirectory = ObfuzIntegrator.GetObfuscatedHotUpdateAssemblyOutputPath(target);
-            ObfuzIntegrator.ObfuscateHotUpdateAssemblies(target, outputDirectory);
-            ObfuzIntegrator.GenerateMethodBridgeAndReversePInvokeWrapper(target, outputDirectory);
-            ObfuzIntegrator.GenerateAOTGenericReference(target, outputDirectory);
+            ObfuzPassContextSnapshot snapshot =
+                ObfuzIntegrator.CapturePassContextSnapshot();
+            try
+            {
+                string outputDirectory =
+                    ObfuzIntegrator.GetObfuscatedHotUpdateAssemblyOutputPath(
+                        target);
+                ObfuzIntegrator.ObfuscateHotUpdateAssemblies(
+                    target,
+                    outputDirectory);
+                ObfuzIntegrator.GenerateMethodBridgeAndReversePInvokeWrapper(
+                    target,
+                    outputDirectory);
+                ObfuzIntegrator.GenerateAOTGenericReference(
+                    target,
+                    outputDirectory);
+            }
+            finally
+            {
+                ObfuzIntegrator.RestorePassContextSnapshot(snapshot);
+            }
         }
 
         private static IBuildDownstreamInputPublication CopyHotUpdateDlls(

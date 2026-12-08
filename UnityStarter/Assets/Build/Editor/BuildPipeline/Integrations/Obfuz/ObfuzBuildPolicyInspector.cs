@@ -12,6 +12,7 @@ namespace Build.Pipeline.Editor
         private SerializedProperty hotUpdatePolicy;
         private SerializedProperty passPreset;
         private SerializedProperty provisioningProfile;
+        private SerializedProperty dynamicKeyPackageOutputPath;
         private SerializedProperty eligibleForRelease;
         private SerializedProperty allowReleaseWithoutObfuscation;
 
@@ -29,6 +30,8 @@ namespace Build.Pipeline.Editor
             passPreset = serializedObject.FindProperty("passPreset");
             provisioningProfile =
                 serializedObject.FindProperty("provisioningProfile");
+            dynamicKeyPackageOutputPath =
+                serializedObject.FindProperty("dynamicKeyPackageOutputPath");
             eligibleForRelease =
                 serializedObject.FindProperty("eligibleForRelease");
             allowReleaseWithoutObfuscation =
@@ -148,6 +151,11 @@ namespace Build.Pipeline.Editor
                 new GUIContent(
                     "Provisioning Profile",
                     "Optional project-owned profile that reads secret seeds from environment variables."));
+            BuildInspectorUi.DrawResponsivePropertyField(
+                dynamicKeyPackageOutputPath,
+                new GUIContent(
+                    "Dynamic-Key Package",
+                    "Project-relative .bin artifact published through the build transaction. Keep it outside Assets so Unity does not bundle or import it."));
             BuildInspectorUi.DrawMutedText(
                 "Without a profile, Obfuz uses the persisted development seeds and existing key files. Release builds should normally use a protected provisioning profile.");
             BuildInspectorUi.EndPanel();

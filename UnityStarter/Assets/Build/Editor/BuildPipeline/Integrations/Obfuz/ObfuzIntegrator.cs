@@ -34,6 +34,12 @@ namespace Build.Pipeline.Editor
         internal int ControlFlowMinimumInstructionCount { get; set; }
     }
 
+    internal sealed class ObfuzPassContextSnapshot
+    {
+        internal object ObfuscationPassContext { get; set; }
+        internal object CallObfuscationSettings { get; set; }
+    }
+
     /// <summary>
     /// Narrow reflection boundary for optional Obfuz integrations used by the build pipeline.
     /// </summary>
@@ -46,6 +52,10 @@ namespace Build.Pipeline.Editor
         private const string ObfuscateUtilTypeName = "Obfuz4HybridCLR.ObfuscateUtil";
         private const string PrebuildCommandExtTypeName = "Obfuz4HybridCLR.PrebuildCommandExt";
         private const string ObfuzMenuTypeName = "Obfuz.Unity.ObfuzMenu";
+        private const string ObfuscationPassContextTypeName =
+            "Obfuz.ObfuscationPassContext";
+        private const string CallObfusPassTypeName =
+            "Obfuz.ObfusPasses.CallObfus.CallObfusPass";
 
         internal static bool IsBaseObfuzAvailable()
         {
@@ -381,6 +391,66 @@ namespace Build.Pipeline.Editor
                     controlFlowSettings,
                     "minInstructionCountOfBasicBlockToObfuscate"),
             };
+        }
+
+        internal static ObfuzPassContextSnapshot CapturePassContextSnapshot()
+        {
+            Type contextType = RequireType(
+                ObfuscationPassContextTypeName);
+            PropertyInfo currentProperty = RequireProperty(
+                contextType,
+                "Current",
+                BindingFlags.Public | BindingFlags.Static);
+            Type callPassType = RequireType(CallObfusPassTypeName);
+            PropertyInfo settingsProperty = RequireProperty(
+                callPassType,
+                "CurrentSettings",
+                BindingFlags.Public | BindingFlags.Static);
+            return new ObfuzPassContextSnapshot
+            {
+                ObfuscationPassContext =
+                    currentProperty.GetValue(null),
+                CallObfuscationSettings =
+                    settingsProperty.GetValue(null)
+            };
+        }
+
+        internal static void RestorePassContextSnapshot(
+            ObfuzPassContextSnapshot snapshot)
+        {
+            if (snapshot == null)
+            {
+                throw new ArgumentNullException(nameof(snapshot));
+            }
+
+            Type contextType = RequireType(
+                ObfuscationPassContextTypeName);
+            PropertyInfo currentProperty = RequireProperty(
+                contextType,
+                "Current",
+                BindingFlags.Public | BindingFlags.Static);
+            MethodInfo currentSetter = currentProperty.GetSetMethod(
+                nonPublic: true)
+                ?? throw new MissingMethodException(
+                    contextType.FullName,
+                    "set_Current");
+            currentSetter.Invoke(
+                null,
+                new[] { snapshot.ObfuscationPassContext });
+
+            Type callPassType = RequireType(CallObfusPassTypeName);
+            PropertyInfo settingsProperty = RequireProperty(
+                callPassType,
+                "CurrentSettings",
+                BindingFlags.Public | BindingFlags.Static);
+            MethodInfo settingsSetter = settingsProperty.GetSetMethod(
+                nonPublic: true)
+                ?? throw new MissingMethodException(
+                    callPassType.FullName,
+                    "set_CurrentSettings");
+            settingsSetter.Invoke(
+                null,
+                new[] { snapshot.CallObfuscationSettings });
         }
 
         internal static void ApplyBuildPipelineEnabled(bool enabled)

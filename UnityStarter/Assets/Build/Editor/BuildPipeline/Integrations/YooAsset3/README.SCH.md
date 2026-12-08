@@ -1,6 +1,6 @@
 # YooAsset 3 集成
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 YooAsset 3 Provider 为 `com.tuyoogame.yooasset` `[3.0.6,4.0.0)` 实现 `asset-content` Step。
 
@@ -12,7 +12,7 @@ Editor Integration Assembly 由 `BUILD_PIPELINE_HAS_YOOASSET_3` 门控。Package
 2. 创建并保存有效的 Bundle Collector Settings。
 3. 将 BuildData 使用的 Package 加入 Collector Catalog。
 4. 创建 `CycloneGames/Build/Content/YooAsset`。
-5. 将配置分配给已启用的 `asset-content` Invocation。
+5. 将配置分配给已启用的 `asset-content` 构建节点。
 6. 保存 YooAsset Settings 与 BuildData Profile。
 
 ## 配置字段
@@ -66,11 +66,12 @@ capability=cheat;when=enabled
 
 `ClearAndCopyAll` 只控制 Package 构建完成后的 Bundle 复制。它看不到已经在 BuildMap 中被排除的资源，也不能删除 Manifest 中的资源引用。因此 Cheat 资源必须在 Collector 阶段排除，不能依赖复制完成后删除。
 
-HybridCLR 的 Assembly Output Group 也使用同一 Capability Gate。当前 NEGame 的 `live-content.cheat` 与 `PKG_NEGame.Cheat` 都绑定 `cheat Enabled`，Cheat 能力关闭时不会生成 Cheat DLL，也不会创建 Cheat Bundle。
+HybridCLR 的 Assembly Output Group 也使用同一 Capability Gate。Assembly Deployment Group 与对应的 YooAsset Package 可以都绑定 `cheat Enabled`；Cheat 能力关闭时不会生成 Cheat DLL，也不会创建 Cheat Bundle。
 
 ### Capability Gate 语义
 
-`Enabled` 和 `Disabled` 是条件，不是“启用或禁用这个 Package”的操作：
+`Enabled` 和 `Disabled` 只用于描述 `BuildRequest` 条件。它们不会直接修改
+Package 的 `enabled` 字段：
 
 | `Mode` | `BuildRequest` 包含 Capability | `BuildRequest` 不包含 Capability |
 | --- | --- | --- |
@@ -84,7 +85,7 @@ Package 的 `enabled` 与 Capability Gate 不同：
 
 - `enabled=false` 永远不构建该 Package。
 - `cheat Disabled` 只在当前 BuildData 不提供 `cheat` 时构建。
-- 所有 Package 都被 Gate 排除时，`asset-content` Step 会失败，不会把空内容构建当成成功。
+- 所有 Package 都被 Gate 排除时，`asset-content` Step 会失败。空内容构建不视为成功。
 
 ### Capability ID
 
@@ -105,8 +106,8 @@ Capability ID 必须符合 Build Identifier 规则：
 项目配置应统一使用 `cheat`：
 
 ```text
-PKG_NEGame.Cheat      → cheat Enabled
-live-content.cheat   → cheat Enabled
+PKG_Example.Cheat     → cheat Enabled
+example-content.cheat → cheat Enabled
 Cheat Collector      → capability=cheat;when=enabled
 ```
 
@@ -114,7 +115,9 @@ Cheat Collector      → capability=cheat;when=enabled
 
 ### Package Name
 
-`Package Name` 保存的是来自 YooAsset Bundle Collector Settings 的稳定名称，不是 Unity 资产引用。Inspector 从项目唯一的 `BundleCollectorSetting` 读取 Package 列表，并缓存约一秒。
+`Package Name` 保存 YooAsset Bundle Collector Settings 中的稳定名称，不保存
+Unity 资产引用。Inspector 从项目唯一的 `BundleCollectorSetting` 读取 Package
+列表，并缓存约一秒。
 
 自动同步范围：
 
@@ -147,7 +150,11 @@ flowchart LR
 <BuildOutputRoot>/<BuildTarget>/<Package>/<PackageVersion>/
 ```
 
-创建 Publication Journal 前，事务会比较当前配置的 Bundled Package 集合与 `Bundled File Root` 下的直接包子目录。当前 Build Plan 未声明的目录，只有在 `.yoo-pub.json` 能证明其归构建管线所有时，才会连同同级 `.meta` 一起删除。没有有效 Ownership Evidence 的非空目录会使构建失败，并保持原样。
+创建 Publication Journal 前，`YooAsset3PublicationTransaction` 会比较当前配置
+的 Bundled Package 集合与 `Bundled File Root` 下的直接包子目录。当前 Build
+Plan 未声明的目录，只有在 `.yoo-pub.json` 能证明其归构建管线所有时，才会连同
+同级 `.meta` 一起删除。没有有效 Ownership Evidence 的非空目录会使构建失败，
+并保持原样。
 
 该清理只修改 `Assets/StreamingAssets` 下的内置副本，不会删除 `Build Output Root` 下的历史版本。
 
@@ -181,7 +188,7 @@ YooAsset Staging 与 Publication 使用 `.buildpipeline/transactions` 下的 Dur
 
 1. 打开 **Build > Pipeline > Workspace Health**。
 2. 保持兼容 YooAsset Package 已安装。
-3. 在开始下一次构建前恢复 Pending Transaction。
+3. 在开始下一次构建前恢复待处理的 `YooAsset3PublicationTransaction`。
 
 不要手工删除 Journal、Backup、Staged Package Directory 或 `.yoo-pub.json`。
 

@@ -1,8 +1,10 @@
 # HybridCLR Integration
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
-The HybridCLR provider implements the `hot-update` step. It compiles configured assemblies, stages runtime DLLs and shared AOT metadata, and publishes output through the pipeline transaction barrier.
+The HybridCLR provider implements the `hot-update` step. It compiles configured
+assemblies, stages runtime DLLs and shared AOT metadata, and registers the
+staged output for publication.
 
 Current project package: `com.code-philosophy.hybridclr` `9.1.0`.
 
@@ -60,11 +62,13 @@ flowchart LR
     A["Validate groups"] --> B["Provision toolchain"]
     B --> C["Generate HybridCLR output"]
     C --> D["Verify manifests and DLLs"]
-    D --> E["Stage output transaction"]
+    D --> E["Stage output for publication"]
     E --> F["Unified terminal decision"]
 ```
 
-Clean calls the HybridCLR generation APIs and stages every enabled group. Output folders are activated for dependent content builds but remain transaction-owned until the full pipeline reaches its terminal decision.
+Clean calls the HybridCLR generation APIs and stages every enabled group.
+Output folders are available to dependent content builds and remain owned by
+`HybridCLROutputTransaction` until publication completes.
 
 ## Release baseline
 
@@ -96,7 +100,7 @@ Missing, modified, incomplete, cross-target, or incompatible baseline evidence f
 
 - One process-global HybridCLR generation session is supported per run.
 - Multiple HybridCLR-family invocations in one run are rejected.
-- Use Assembly Output Groups instead of separate HybridCLR invocations.
+- Use Assembly Output Groups for multiple deployment identities. Do not create separate HybridCLR invocations for that purpose.
 - HybridCLR and per-build `ENABLE_CHEAT` cannot be combined for a Player build with the current provider API.
 - `Auto-Provision Toolchain` requires Git and network access to the configured repositories.
 
@@ -116,7 +120,7 @@ After interruption, **Build > Pipeline > Workspace Health** blocks normal builds
 | Symptom | Action |
 | --- | --- |
 | Toolchain missing | Provision it or enable Auto-Provision |
-| Output ownership mismatch | Use a new output root or recover the owning transaction |
+| Output ownership mismatch | Use a new output root or recover `HybridCLROutputTransaction` |
 | Release baseline not published | Verify Clean Release and one direct Player consumer |
 | Incremental baseline rejected | Restore the matching complete baseline |
 | Multiple HybridCLR invocations | Consolidate into one invocation with output groups |

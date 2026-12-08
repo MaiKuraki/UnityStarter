@@ -1,0 +1,281 @@
+# Build 构建管线 CI
+
+[English](CI.md) | 简体中文
+
+本文说明如何从本地命令或 CI Runner 执行 Unity 构建管线。Batch CI 的构建契约是
+公开入口 `BuildEntryPoints.RunCommandLine`。项目或 CI Provider 可以增加包装器，
+但包装器必须保持相同的 Profile、退出码、Evidence 和发布规则。
+
+## 进程契约
+
+Unity 以 Batch Mode 启动并加载目标 Unity 项目。调用方传入 `Assets/` 下的一份
+持久化 `BuildData` Profile、目标 Unity 平台和项目构建参数。
+
+入口点在 Batch Mode 下调用 `EditorApplication.Exit`。不要添加 `-quit`。如果 CI
+Runner 自动添加 `-quit`，应关闭该 Runner 选项。管线返回的进程退出码见
+[README.SCH.md](README.SCH.md#输出与证据)。
+
+项目包含多个 `BuildData` 资产时，必须显式传入 `-pipelineProfile`。无法确定唯一
+Profile 时，Profile Resolver 会拒绝交互或 Batch 构建。
+
+## 直接命令
+
+CI Job 中的命令步骤直接启动 Unity 时，使用完整的进程命令：
+
+```powershell
+& "<UnityEditorPath>" `
+  -batchmode `
+  -nographics `
+  -projectPath "<UnityProjectPath>" `
+  -buildTarget Win64 `
+  -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine `
+  -pipelineProfile "<Assets/Settings/Build/Release_FullPlayer.asset>" `
+  -pipelineScriptingBackend IL2CPP `
+  -pipelineCiProvider TeamCity `
+  -pipelineCiRunId "%teamcity.build.id%" `
+  -pipelineBuildNumber "%build.counter%" `
+  -logFile "<RepositoryPath>/artifacts/unity-editor.log"
+```
+
+目标平台和 Profile 值由接入项目配置。命令中不得包含 `-quit`。
+
+## TeamCity Unity Runner
+
+TeamCity Unity Runner 负责启动 Unity 并生成基础进程参数。配置 Runner 字段；
+不要把完整进程命令粘贴到附加参数输入框。
+
+| Runner 字段 | 配置 |
+| --- | --- |
+| Project path | Checkout 内的 Unity 项目目录 |
+| Execute method | `Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine` |
+| Build target | 目标 Unity 平台，例如 `StandaloneWindows64` |
+| Do not initialize the graphics device | 勾选 |
+| Do not quit the Unity Editor after other commands have finished executing | 勾选 |
+
+Runner 的 Command line arguments 只填写管线自有参数：
+
+```text
+-pipelineProfile "<Assets/Settings/Build/Release_FullPlayer.asset>" -pipelineScriptingBackend IL2CPP -pipelineCiProvider TeamCity -pipelineCiRunId "%teamcity.build.id%" -pipelineBuildNumber "%build.counter%"
+```
+
+不要重复填写 Runner 已管理的参数，例如 `-batchmode`、`-projectPath`、
+`-buildTarget`、`-executeMethod`、`-nographics` 或 `-logFile`。仅当 Runner
+要求自定义日志路径时设置 Custom log path。
+
+### Artifact Paths
+
+TeamCity 按 Build Checkout 根目录解析 Artifact 源路径。列出的路径默认就是
+包含规则，不要添加裸 `+`。只有同一配置同时使用包含与排除规则时，才使用
+`+:` 和 `-:`。
+
+`=>` 右侧是目标目录。源为单个文件时，右侧填写目标目录，由 TeamCity 保留源
+文件名：
+
+```text
+<FILE_PATH> => <ARTIFACT_ROOT>/<CATEGORY>
+```
+
+不要把长期累积的构建历史放进 Artifact。先把当前 Run 的 Evidence 收集到独立
+目录，再发布该目录：
+
+```text
+<STAGED_EVIDENCE_GLOB> => <ARTIFACT_ROOT>/evidence
+```
+
+Artifact 含密钥或其他 Secret 时，不要作为普通构建附件发布。TeamCity 的
+[项目角色和权限](https://www.jetbrains.com/help/teamcity/managing-roles-and-permissions.html)
+按项目分配并继承到子项目；拥有构建结果查看权限的成员可以在 Artifacts 页下载
+文件。发布前核对项目组和父项目继承权限；普通开发项目组不应取得该构建结果的
+查看权限，并应把敏感文件放入受控 Secret Store 或其他受限发布通道。
+
+## Jenkins Pipeline 模板
+
+以下是 Windows Jenkins Agent 的参考模板。接入项目应在目标 Agent 上执行验证，
+再把它作为项目 Preset。
+
+```groovy
+pipeline {
+  agent { label '<windows-unity-agent-label>' }
+
+  environment {
+    UNITY_EDITOR_PATH = '<absolute-unity-editor-path-on-agent>'
+    UNITY_PROJECT_PATH = "${WORKSPACE}\\<UnityProjectFolder>"
+    PIPELINE_PROFILE = '<Assets/Settings/Build/Release_FullPlayer.asset>'
+    PIPELINE_BUILD_TARGET = '<buildTarget>'
+  }
+
+  stages {
+    stage('Unity build') {
+      steps {
+        withCredentials([
+          string(credentialsId: '<credential-id>', variable: '<ENV_NAME>')
+        ]) {
+          bat '''
+            "%UNITY_EDITOR_PATH%" -batchmode -nographics ^
+              -projectPath "%UNITY_PROJECT_PATH%" ^
+              -buildTarget "%PIPELINE_BUILD_TARGET%" ^
+              -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
+              -pipelineProfile "%PIPELINE_PROFILE%" ^
+              -pipelineScriptingBackend IL2CPP ^
+              -pipelineCiProvider Jenkins ^
+              -pipelineCiRunId "%BUILD_TAG%" ^
+              -pipelineBuildNumber "%BUILD_NUMBER%"
+          '''
+        }
+      }
+    }
+  }
+
+  post {
+    success {
+      archiveArtifacts artifacts: '<ARTIFACT_GLOB>', fingerprint: true
+    }
+  }
+}
+```
+
+为每个启用的集成环境变量添加一个 `string` Binding。接入项目需要替换 Agent
+Label、Unity 路径、项目目录、Profile、Target、Credential ID 和 Artifact Glob。
+不要添加 `-quit`。
+
+## GitLab CI 模板
+
+以下是使用 PowerShell 的 Windows Shell Runner 参考模板。接入项目应在目标
+Runner 上执行验证，再把它作为项目 Preset。
+
+```yaml
+windows_full_player:
+  stage: build
+  tags:
+    - <windows-runner-tag>
+    - <unity-runner-tag>
+  timeout: 1h
+  variables:
+    UNITY_EDITOR_PATH: "<absolute-unity-editor-path-on-agent>"
+    UNITY_PROJECT_PATH: "$CI_PROJECT_DIR/<UnityProjectFolder>"
+    PIPELINE_PROFILE: "<Assets/Settings/Build/Release_FullPlayer.asset>"
+    PIPELINE_BUILD_TARGET: "<buildTarget>"
+  script:
+    - >
+      & "$env:UNITY_EDITOR_PATH"
+      -batchmode -nographics
+      -projectPath "$env:UNITY_PROJECT_PATH"
+      -buildTarget "$env:PIPELINE_BUILD_TARGET"
+      -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine
+      -pipelineProfile "$env:PIPELINE_PROFILE"
+      -pipelineScriptingBackend IL2CPP
+      -pipelineCiProvider GitLab
+      -pipelineCiRunId "$env:CI_PIPELINE_ID"
+      -pipelineBuildNumber "$env:CI_PIPELINE_IID"
+  artifacts:
+    when: on_success
+    paths:
+      - "<ARTIFACT_GLOB>"
+      - "<EVIDENCE_GLOB>"
+```
+
+把集成所需环境变量配置为 Protected 且 Masked 的 CI/CD Variable。接入项目需要
+替换 Runner Tag、Unity 路径、项目目录、Profile、Target 和 Artifact 路径。
+不要添加 `-quit`。
+
+## 项目 CI Adapter
+
+项目可以保留一个薄 Adapter，用于映射项目 Profile 名称、在 Unity 启动前校验
+项目 Secret、提供本地默认日志路径，并原样传递 Unity 进程退出码。
+
+Adapter 可以从 CI 参数或环境变量读取机器相关值。Unity Editor 路径、Checkout
+根目录、Output Root 和日志路径属于执行环境。Adapter 不得硬编码开发机路径。
+
+项目 Adapter 保存在接入项目仓库。它必须调用共享入口，不得自行执行 Build Step。
+项目 Profile 名称、产品标识、Capability ID、项目 Secret 绑定和平台策略不进入
+本文或 UnityStarter 项目资产。
+
+## Profile 选择
+
+将完整 Player 和更新构建定义放在不同 Profile 中：
+
+| 构建定义 | 必需输出 |
+| --- | --- |
+| Full Player | HotUpdate、内容、Player、Release Baseline |
+| HotUpdate | 仅 HotUpdate |
+| Content | Atlas、校验和资源内容 |
+| Update Bundle | HotUpdate 和内容，不含 Player |
+
+更新或内容 Profile 不得包含启用的 Player 构建节点。内容与 HotUpdate 共用有序
+依赖时使用 `IfSelected`。`Required` 边会把 HotUpdate 拉入仅内容构建。
+
+Full Player 与后续更新应使用同一组 Profile 和兼容的 Provider 配置。
+Provider 专用 Baseline 规则由对应集成 README 定义。
+
+## CI 身份
+
+同时提供 `-pipelineCiProvider` 和 `-pipelineCiRunId`。CI 系统维护 Native
+Build Number 时，再传入 `-pipelineBuildNumber`。
+
+Source 覆盖值可选。`-pipelineSourceProvider`、`-pipelineSourceRevision` 和
+`-pipelineSourceBranch` 必须三项同时提供或全部省略。同时提供的值必须与检测到的
+VCS Workspace 一致。
+
+CI Provider、Run ID、Build Number 和 Source 值会写入终态 Evidence。整个 Unity
+进程生命周期内必须保持这些值稳定。
+
+## Clean Workspace
+
+Batch 和 Qualified Release 构建要求经过验证的 Clean Source Workspace。Preflight
+检查 tracked、untracked、submodule 和 Git LFS 状态。
+
+普通版本控制更新不会清除持久 Agent Workspace 中被忽略的 Build Output。Release
+需要空 Build State 时，使用 Clean Checkout 或新的 Output Root。不得复用旧
+Player 目录、Baseline、Key Package 或待恢复的 Transaction State。
+
+不得通过删除 Evidence 或修改 Result Manifest 绕过 Workspace Policy。
+
+## Secret 输入
+
+需要 Secret 的集成从 Unity 进程环境读取值。使用 CI Provider 的 Password 或
+Credential Binding，把值只暴露给启动 Unity 的进程。
+
+不得通过 Unity 命令行参数传递 Secret。不得把 Secret 写入 Profile、源码、日志、
+Result Manifest 或提交到源码的 CI 参数。变量名称、校验规则和轮换流程由对应
+集成 README 定义。
+
+## Artifact 发布
+
+CI Job 只在构建状态成功时发布 Artifact。失败时发布会从持久 Workspace 上传旧文件。
+
+Full Player 和 Update Bundle 使用不同规则：
+
+| 输出集 | 必需内容 |
+| --- | --- |
+| Full Player | Player 可执行文件和数据目录、Provider Baseline 与 Metadata、已配置的 Provider Key Artifact、终态 Evidence |
+| Update Bundle | HotUpdate Assembly、Provider AOT Metadata、构建后的内容、已配置的 Provider Key Artifact、终态 Evidence |
+
+Update Bundle Rule 不得匹配 Player 输出目录。Artifact Rule 的 Source 使用
+Checkout 相对路径，并为每类输出设置稳定目标目录。
+
+## 发布检查
+
+成功的 Result Manifest 只是发布校验的一项输入。发布前检查预期产物：
+
+1. Terminal Result 中 `"succeeded": true`。
+2. Result Manifest 中的 `partial` 为 `false`。
+3. Player 或 Update 输出存在于请求路径。
+4. Provider Baseline、AOT、内容和 Key Artifact 全部存在。
+5. Player、Baseline、Update Output 和 Evidence 中的 Provider Identity 与 Key ID
+   一致。
+6. Workspace Health 未报告待恢复的 Transaction State。
+
+Provider 专用 Artifact 名称和兼容性检查由对应集成 README 定义。
+
+## 失败处理
+
+退出码 `1` 表示构建失败。重试前读取终态 Evidence 和 Unity 日志。
+
+退出码 `2` 表示 Result Evidence 无法写入或确认。保留 Workspace，并检查磁盘
+容量、路径权限和 Evidence 目录。
+
+退出码 `3` 表示另一个构建持有 Workspace Lease。等待 Owner，或打开
+**Build > Pipeline > Workspace Health**。不要删除活动 Lease。
+
+Execute Method 返回后 Unity 进程仍不退出时，检查 Runner 的自动退出设置。Batch
+Mode 下的进程退出由管线负责。

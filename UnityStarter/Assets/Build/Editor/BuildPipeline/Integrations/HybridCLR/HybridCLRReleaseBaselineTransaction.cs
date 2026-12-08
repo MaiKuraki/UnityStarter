@@ -38,6 +38,8 @@ namespace Build.Pipeline.Editor
             public string scriptingBackend;
             public string unityVersion;
             public string hybridCLRPackageIdentity;
+            public string providerId;
+            public HybridCLRReleaseBaselineProviderEvidence[] providerEvidence;
             public string authoringConfigurationHash;
             public string hybridCLRSettingsHash;
             public string playerConfigurationHash;
@@ -65,7 +67,7 @@ namespace Build.Pipeline.Editor
         private const int MaximumJournalTemporaryFiles = 4;
         private const int MaximumDeleteEntries =
             HybridCLRReleaseBaselineStore.MaximumAOTAssemblyCount + 8;
-        private const long MaximumJournalBytes = 1024L * 1024L;
+        private const long MaximumJournalBytes = 4L * 1024L * 1024L;
         private const long MaximumJournalSequence = 64;
 
         private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
@@ -143,6 +145,8 @@ namespace Build.Pipeline.Editor
                     scriptingBackend = expectation.ScriptingBackend,
                     unityVersion = expectation.UnityVersion,
                     hybridCLRPackageIdentity = expectation.HybridCLRPackageIdentity,
+                    providerId = expectation.ProviderId,
+                    providerEvidence = expectation.ProviderEvidence.ToArray(),
                     authoringConfigurationHash = expectation.AuthoringConfigurationHash,
                     hybridCLRSettingsHash = expectation.HybridCLRSettingsHash,
                     playerConfigurationHash = expectation.PlayerConfigurationHash,
@@ -734,6 +738,8 @@ namespace Build.Pipeline.Editor
                 journal.scriptingBackend,
                 journal.unityVersion,
                 journal.hybridCLRPackageIdentity,
+                journal.providerId,
+                journal.providerEvidence ?? Array.Empty<HybridCLRReleaseBaselineProviderEvidence>(),
                 journal.authoringConfigurationHash,
                 journal.hybridCLRSettingsHash,
                 journal.playerConfigurationHash,
