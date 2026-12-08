@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Build.Pipeline.Editor;
+using Build.Pipeline.Integrations.Obfuz.Runtime;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEngine;
 
 namespace Build.Pipeline.Tests.Editor
 {
@@ -117,6 +120,206 @@ namespace Build.Pipeline.Tests.Editor
             InvalidDataException exception = Assert.Throws<InvalidDataException>(() =>
                 HybridCLRReleaseBaselineStore.ValidateAndResolve(expectation));
             StringAssert.Contains("not valid JSON", exception.Message);
+        }
+
+        [Test]
+        public void ValidateAndResolve_WhenManifestExceedsSizeBudget_FailsClosed()
+        {
+            HybridCLRReleaseBaselineExpectation expectation = PublishBaseline();
+            File.WriteAllBytes(
+                Path.Combine(
+                    expectation.FinalDirectory,
+                    HybridCLRReleaseBaselineStore.ManifestFileName),
+                new byte[
+                    (int)HybridCLRReleaseBaselineStore.MaximumManifestBytes + 1]);
+
+            InvalidDataException exception =
+                Assert.Throws<InvalidDataException>(() =>
+                    HybridCLRReleaseBaselineStore.ValidateAndResolve(
+                        expectation));
+            StringAssert.Contains("exceeds", exception.Message);
+        }
+
+        [Test]
+        public void ProviderEvidence_ManifestRoundTrip_ExcludesSecretPlaintext()
+        {
+            const string secretMarker = "DYNAMIC_SECRET_SENTINEL_7D9B";
+            HybridCLRReleaseBaselineProviderEvidence evidence =
+                CaptureObfuzEvidence(secretMarker);
+            HybridCLRReleaseBaselineExpectation expectation = CreateExpectation(
+                providerId: ObfuzReleaseBaselineEvidence.ProviderId,
+                providerEvidence: new[] { evidence });
+            PublishBaseline(expectation);
+
+            HybridCLRReleaseBaseline baseline =
+                HybridCLRReleaseBaselineStore.ValidateAndResolve(expectation);
+            Assert.That(baseline.ProviderEvidence.Count, Is.EqualTo(1));
+            Assert.That(
+                baseline.ProviderEvidence[0].providerId,
+                Is.EqualTo(ObfuzReleaseBaselineEvidence.ProviderId));
+            ObfuzReleaseBaselineEvidence.Validate(
+                baseline.ProviderEvidence[0],
+                new[] { "Game.HotUpdate" });
+            string dynamicKeyPath = Path.Combine(
+                projectRoot,
+                "Assets",
+                "Obfuz",
+                "DynamicKey.bytes");
+            string expectedDynamicKeyId =
+                ObfuzDynamicSecretKeyPackage.ComputeKeyId(
+                    File.ReadAllBytes(dynamicKeyPath));
+            HybridCLRReleaseBaselineEvidenceEntry dynamicKeyEntry = null;
+            for (int index = 0;
+                 index < baseline.ProviderEvidence[0].entries.Length;
+                 index++)
+            {
+                HybridCLRReleaseBaselineEvidenceEntry entry =
+                    baseline.ProviderEvidence[0].entries[index];
+                if (string.Equals(
+                        entry.kind,
+                        ObfuzReleaseBaselineEvidence.DynamicKeyIdKind,
+                        StringComparison.Ordinal))
+                {
+                    dynamicKeyEntry = entry;
+                    break;
+                }
+            }
+
+            Assert.That(dynamicKeyEntry, Is.Not.Null);
+            Assert.That(
+                dynamicKeyEntry.identity,
+                Is.EqualTo(expectedDynamicKeyId));
+
+            string manifest = File.ReadAllText(Path.Combine(
+                expectation.FinalDirectory,
+                HybridCLRReleaseBaselineStore.ManifestFileName));
+            StringAssert.Contains("\"providerEvidence\"", manifest);
+            StringAssert.Contains("\"dynamic-key-id\"", manifest);
+            StringAssert.Contains("\"dynamic-key-compatibility\"", manifest);
+            StringAssert.Contains("\"method-bridge\"", manifest);
+            StringAssert.Contains("\"aot-generic-references\"", manifest);
+            StringAssert.DoesNotContain(secretMarker, manifest);
+        }
+
+        [Test]
+        public void ProviderEvidence_WhenTampered_FailsClosed()
+        {
+            HybridCLRReleaseBaselineProviderEvidence evidence =
+                CaptureObfuzEvidence("tapersecret");
+            HybridCLRReleaseBaselineExpectation expectation = CreateExpectation(
+                providerId: ObfuzReleaseBaselineEvidence.ProviderId,
+                providerEvidence: new[] { evidence });
+            PublishBaseline(expectation);
+
+            HybridCLRReleaseBaselineStore.Manifest manifest = ReadManifest(expectation);
+            manifest.providerEvidence[0].entries[0].sha256 =
+                new string('0', 64);
+            manifest.providerEvidence[0].checksum =
+                HybridCLRReleaseBaselineStore.ComputeProviderEvidenceChecksum(
+                    manifest.providerEvidence[0]);
+            manifest.manifestChecksum =
+                HybridCLRReleaseBaselineStore.ComputeManifestChecksum(manifest);
+            WriteManifest(expectation, manifest);
+
+            InvalidDataException exception =
+                Assert.Throws<InvalidDataException>(() =>
+                    HybridCLRReleaseBaselineStore.ValidateAndResolve(
+                        expectation));
+            StringAssert.Contains("evidence does not match", exception.Message);
+        }
+
+        [Test]
+        public void ProviderEvidence_WhenMissing_FailsClosed()
+        {
+            HybridCLRReleaseBaselineProviderEvidence evidence =
+                CaptureObfuzEvidence("missingsecret");
+            HybridCLRReleaseBaselineExpectation expectation = CreateExpectation(
+                providerId: ObfuzReleaseBaselineEvidence.ProviderId,
+                providerEvidence: new[] { evidence });
+            PublishBaseline(expectation);
+
+            HybridCLRReleaseBaselineStore.Manifest manifest = ReadManifest(expectation);
+            manifest.providerEvidence = null;
+            manifest.manifestChecksum =
+                HybridCLRReleaseBaselineStore.ComputeManifestChecksum(manifest);
+            WriteManifest(expectation, manifest);
+
+            Assert.Throws<InvalidDataException>(() =>
+                HybridCLRReleaseBaselineStore.ValidateAndResolve(expectation));
+        }
+
+        [Test]
+        public void ProviderEvidence_WhenEntryCountExceedsBudget_FailsClosed()
+        {
+            HybridCLRReleaseBaselineProviderEvidence evidence =
+                CaptureObfuzEvidence("oversizedsecret");
+            HybridCLRReleaseBaselineExpectation expectation = CreateExpectation(
+                providerId: ObfuzReleaseBaselineEvidence.ProviderId,
+                providerEvidence: new[] { evidence });
+            PublishBaseline(expectation);
+
+            HybridCLRReleaseBaselineStore.Manifest manifest = ReadManifest(expectation);
+            int count =
+                HybridCLRReleaseBaselineStore.MaximumProviderEvidenceEntryCount + 1;
+            var entries =
+                new HybridCLRReleaseBaselineEvidenceEntry[count];
+            for (int index = 0; index < count; index++)
+            {
+                string identity = "assembly-" + index.ToString("D5");
+                entries[index] = new HybridCLRReleaseBaselineEvidenceEntry
+                {
+                    kind = ObfuzReleaseBaselineEvidence.ActiveAssemblyKind,
+                    identity = identity,
+                    byteLength = 0,
+                    sha256 = HybridCLRReleaseBaselineStore.ComputeTextSha256(
+                        identity)
+                };
+            }
+
+            manifest.providerEvidence[0].requiredKinds = new[]
+            {
+                ObfuzReleaseBaselineEvidence.ActiveAssemblyKind
+            };
+            manifest.providerEvidence[0].entries = entries;
+            manifest.manifestChecksum =
+                HybridCLRReleaseBaselineStore.ComputeManifestChecksum(manifest);
+            WriteManifest(expectation, manifest);
+
+            InvalidDataException exception =
+                Assert.Throws<InvalidDataException>(() =>
+                    HybridCLRReleaseBaselineStore.ValidateAndResolve(
+                        expectation));
+            StringAssert.Contains("must contain between", exception.Message);
+        }
+
+        [Test]
+        public void ProviderEvidence_WhenCompatibilityIdentityChanges_FailsClosed()
+        {
+            HybridCLRReleaseBaselineProviderEvidence original =
+                CaptureObfuzEvidence(
+                    "identity-same",
+                    policyIdentity: "Assets/Build/Policies/Release-A.asset|" +
+                                    new string('a', 32));
+            HybridCLRReleaseBaselineExpectation published = CreateExpectation(
+                providerId: ObfuzReleaseBaselineEvidence.ProviderId,
+                providerEvidence: new[] { original });
+            PublishBaseline(published);
+
+            HybridCLRReleaseBaselineProviderEvidence changed =
+                CaptureObfuzEvidence(
+                    "identity-same",
+                    policyIdentity: "Assets/Build/Policies/Release-B.asset|" +
+                                    new string('b', 32));
+            Assert.That(
+                changed.checksum,
+                Is.Not.EqualTo(original.checksum));
+            HybridCLRReleaseBaselineExpectation current = CreateExpectation(
+                finalDirectory: published.FinalDirectory,
+                providerId: ObfuzReleaseBaselineEvidence.ProviderId,
+                providerEvidence: new[] { changed });
+
+            Assert.Throws<InvalidDataException>(() =>
+                HybridCLRReleaseBaselineStore.ValidateAndResolve(current));
         }
 
         [TestCase("UnityVersion")]
@@ -283,9 +486,10 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(mono.FinalDirectory, Is.Not.EqualTo(windows.FinalDirectory));
         }
 
-        private HybridCLRReleaseBaselineExpectation PublishBaseline()
+        private HybridCLRReleaseBaselineExpectation PublishBaseline(
+            HybridCLRReleaseBaselineExpectation expectation = null)
         {
-            HybridCLRReleaseBaselineExpectation expectation = CreateExpectation();
+            expectation = expectation ?? CreateExpectation();
             using (HybridCLRReleaseBaselineTransaction transaction =
                    HybridCLRReleaseBaselineTransaction.Stage(
                        expectation,
@@ -304,7 +508,10 @@ namespace Build.Pipeline.Tests.Editor
             string buildTarget = "StandaloneWindows64",
             string scriptingBackend = "IL2CPP",
             string unityVersion = "test-editor-version",
-            string compatibilityHash = null)
+            string compatibilityHash = null,
+            string providerId = HybridCLRHotUpdateProviderIds.Standard,
+            IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence>
+                providerEvidence = null)
         {
             string releaseKey = new string('d', 64);
             string destination = finalDirectory ?? Path.Combine(
@@ -328,6 +535,9 @@ namespace Build.Pipeline.Tests.Editor
                 scriptingBackend,
                 unityVersion,
                 "HybridCLR.Editor|8.12.0|test",
+                providerId,
+                providerEvidence
+                    ?? Array.Empty<HybridCLRReleaseBaselineProviderEvidence>(),
                 new string('a', 64),
                 new string('b', 64),
                 new string('c', 64),
@@ -420,6 +630,141 @@ namespace Build.Pipeline.Tests.Editor
 
             context.SetPlan(plan);
             return context;
+        }
+
+        private HybridCLRReleaseBaselineProviderEvidence CaptureObfuzEvidence(
+            string secretMarker,
+            string policyIdentity = null)
+        {
+            string obfuzSettingsPath = Path.Combine(
+                projectRoot,
+                "ProjectSettings",
+                "Obfuz.asset");
+            string encryptionVmPath = Path.Combine(
+                projectRoot,
+                "Assets",
+                "Obfuz",
+                "GeneratedEncryptionVirtualMachine.cs");
+            string staticKeyPath = Path.Combine(
+                projectRoot,
+                "Assets",
+                "Obfuz",
+                "StaticKey.bytes");
+            string dynamicKeyPath = Path.Combine(
+                projectRoot,
+                "Assets",
+                "Obfuz",
+                "DynamicKey.bytes");
+            string methodBridgePath = Path.Combine(
+                projectRoot,
+                "Library",
+                "HybridCLR",
+                "MethodBridge.inc");
+            string aotReferencesPath = Path.Combine(
+                projectRoot,
+                "Assets",
+                "HybridCLR",
+                "Generate",
+                "AOTGenericReferences.cs");
+            Directory.CreateDirectory(Path.GetDirectoryName(obfuzSettingsPath));
+            Directory.CreateDirectory(Path.GetDirectoryName(encryptionVmPath));
+            Directory.CreateDirectory(Path.GetDirectoryName(methodBridgePath));
+            Directory.CreateDirectory(Path.GetDirectoryName(aotReferencesPath));
+            File.WriteAllText(
+                obfuzSettingsPath,
+                "secretSettings:\n  dynamicSecret: " + secretMarker,
+                new UTF8Encoding(false));
+            File.WriteAllText(
+                encryptionVmPath,
+                "// Encryption VM " + secretMarker,
+                new UTF8Encoding(false));
+            WritePaddedSecret(staticKeyPath, "static-" + secretMarker);
+            WritePaddedSecret(dynamicKeyPath, "dynamic-" + secretMarker);
+            File.WriteAllText(
+                methodBridgePath,
+                "// MethodBridge " + secretMarker,
+                new UTF8Encoding(false));
+            File.WriteAllText(
+                aotReferencesPath,
+                "// AOT references " + secretMarker,
+                new UTF8Encoding(false));
+
+            ObfuzBuildPolicy policy =
+                ScriptableObject.CreateInstance<ObfuzBuildPolicy>();
+            try
+            {
+                var input = new ObfuzReleaseBaselineEvidenceInput
+                {
+                    ProjectRoot = projectRoot,
+                    Policy = policy,
+                    PolicyIdentity = policyIdentity,
+                    HotUpdateObfuscationEnabled = true,
+                    ObfuzPackageVersion = "4.0.0",
+                    ObfuzPackageAssemblyIdentity =
+                        "com.code-philosophy.obfuz|4.0.0|test",
+                    Obfuz4HybridCLRVersion = "4.0.0",
+                    Obfuz4HybridCLRAssemblyIdentity =
+                        "com.code-philosophy.obfuz4hybridclr|4.0.0|test",
+                    ActiveAssemblyIds = new[] { "Game.HotUpdate" },
+                    EncryptionVirtualMachinePath = encryptionVmPath,
+                    StaticKeyPath = staticKeyPath,
+                    DynamicKeyPath = dynamicKeyPath,
+                    DynamicAssemblyIds = new[] { "Game.HotUpdate" },
+                    MethodBridgePath = methodBridgePath,
+                    AOTGenericReferencesPath = aotReferencesPath,
+                    ObfuzSettingsPath = obfuzSettingsPath,
+                    Target = "StandaloneWindows64",
+                    ScriptingBackend = "IL2CPP",
+                    BuildSettings = new ObfuzBuildSettingsSnapshot
+                    {
+                        BuildPipelineEnabled = true,
+                        EnabledPasses = 0x100F03,
+                        ConstEncryptionLevel = 1,
+                        FieldEncryptionLevel = 1,
+                        CallProxyMode = 0,
+                        CallObfuscationLevel = 1,
+                        ObfuscateMscorlibCalls = false,
+                        ControlFlowMinimumInstructionCount = 3
+                    }
+                };
+                return ObfuzReleaseBaselineEvidence.Capture(input);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(policy);
+            }
+        }
+
+        private HybridCLRReleaseBaselineStore.Manifest ReadManifest(
+            HybridCLRReleaseBaselineExpectation expectation)
+        {
+            return JsonUtility.FromJson<HybridCLRReleaseBaselineStore.Manifest>(
+                File.ReadAllText(Path.Combine(
+                    expectation.FinalDirectory,
+                    HybridCLRReleaseBaselineStore.ManifestFileName)));
+        }
+
+        private static void WriteManifest(
+            HybridCLRReleaseBaselineExpectation expectation,
+            HybridCLRReleaseBaselineStore.Manifest manifest)
+        {
+            File.WriteAllText(
+                Path.Combine(
+                    expectation.FinalDirectory,
+                    HybridCLRReleaseBaselineStore.ManifestFileName),
+                HybridCLRReleaseBaselineStore.SerializeManifest(
+                    manifest,
+                    prettyPrint: true),
+                new UTF8Encoding(false));
+        }
+
+        private static void WritePaddedSecret(string path, string value)
+        {
+            byte[] key = new byte[1024];
+            byte[] marker = new UTF8Encoding(false).GetBytes(value);
+            Assert.That(marker.Length, Is.LessThanOrEqualTo(key.Length));
+            Array.Copy(marker, key, marker.Length);
+            File.WriteAllBytes(path, key);
         }
 
         private void WriteAOT(string fileName, string content)

@@ -3,7 +3,8 @@
     "rootNamespace": "",
     "references": [
         "Build.Data",
-        "Build.VersionControl.Editor"
+        "Build.VersionControl.Editor",
+        "Build.Pipeline.Integrations.Obfuz.Runtime"
     ],
     "includePlatforms": [
         "Editor"

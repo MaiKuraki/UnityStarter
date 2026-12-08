@@ -17,8 +17,8 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
         {
             var collector = new BuildCapabilityGateCollector();
             var data = new YooAsset.Editor.AssetFilterRuleData(
-                "Assets/NEGame/LiveContent/Binary/CompiledDLL/Cheat/Cheat.dll.bytes",
-                "Assets/NEGame/LiveContent/Binary/CompiledDLL/Cheat",
+                "Assets/GameContent/Binary/CompiledDLL/Cheat/Cheat.dll.bytes",
+                "Assets/GameContent/Binary/CompiledDLL/Cheat",
                 "Cheat.Binary",
                 "capability=cheat;when=enabled");
 
@@ -43,8 +43,8 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
         {
             var collector = new BuildCapabilityGateCollector();
             var data = new YooAsset.Editor.AssetFilterRuleData(
-                "Assets/NEGame/LiveContent/Binary/CompiledDLL/Cheat/Cheat.dll.bytes",
-                "Assets/NEGame/LiveContent/Binary/CompiledDLL/Cheat",
+                "Assets/GameContent/Binary/CompiledDLL/Cheat/Cheat.dll.bytes",
+                "Assets/GameContent/Binary/CompiledDLL/Cheat",
                 "Cheat.Binary",
                 "capability=cheat;when=enabled");
 
@@ -69,7 +69,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
         {
             var profile = new YooAssetPackageProfile
             {
-                packageName = "PKG_NEGame.Cheat"
+                packageName = "PKG_Example.Cheat"
             };
             profile.capabilityGate.Configure(
                 BuildCapabilityIds.Cheat,
@@ -95,7 +95,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
         {
             var profile = new YooAssetPackageProfile
             {
-                packageName = "PKG_NEGame.Cheat"
+                packageName = "PKG_Example.Cheat"
             };
             profile.capabilityGate.Configure(
                 BuildCapabilityIds.Cheat,
@@ -116,7 +116,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
         {
             var profile = new YooAssetPackageProfile
             {
-                packageName = "PKG_NEGame"
+                packageName = "PKG_Example"
             };
 
             bool include = YooAsset3CapabilityPolicy.ShouldIncludePackage(

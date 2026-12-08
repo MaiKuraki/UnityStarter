@@ -1,10 +1,40 @@
 # Build 构建管线
 
-[English](README.md)
+[English](README.md) | 简体中文
 
-`Assets/Build` 是只运行在 Unity Editor 中的构建管线，用于 Player、资源内容、热更新程序集和可选 Provider 集成。一份已保存的 `BuildData` Profile 同时驱动 Inspector、命令行和 CI：管线在修改 Unity 状态前完成验证，按依赖顺序执行选中的 Invocation，通过统一发布屏障提交产物，并写入终态证据。
+`Assets/Build` 是只运行在 Unity Editor 中的构建管线，用于 Player、资源内容、热更新程序集和可选 Provider 集成。`BuildData` Profile 保存构建定义和产品身份。管线验证请求，按依赖顺序执行选中的构建节点，恢复临时 Unity 状态，再通过发布屏障对已登记的暂存发布项作出一次提交或回滚决定，最后写入 Result Manifest。
 
 当前项目使用 Unity `2022.3.62f3`。Package 版本以 `Packages/manifest.json` 和 `Packages/packages-lock.json` 为准，不应把这里的版本复制到其他项目。
+
+## 目录
+
+- [术语](#术语)
+- [快速开始](#快速开始)
+- [构建模型](#构建模型)
+- [执行模型](#执行模型)
+- [内置 Step](#内置-step)
+- [集成](#集成)
+- [输出与证据](#输出与证据)
+- [恢复](#恢复)
+- [命令行参数](#命令行参数)
+- [故障排查](#故障排查)
+- [文档索引](#文档索引)
+
+## 术语
+
+Unity 2022.3 的构建 API 包括 `BuildPipeline`、`BuildPlayerProcessor` 和构建回调。
+下表中的名称是本仓库的契约，不是 Unity API 的名称。
+
+| 名称 | 含义 |
+| --- | --- |
+| Build Profile | 保存产品身份和构建定义的持久化 `BuildData` 资产。 |
+| 构建定义（Build Recipe） | Build Profile 中已保存的构建节点、配置、Incrementality 和依赖边。 |
+| 构建预设（Preset） | Quick Setup 用来选择标准构建节点的模板。应用 Preset 会修改当前构建定义；非标准节点会保留，并可能被禁用。构建定义也可能不匹配任何 Preset。 |
+| Build Step | 通过 `IBuildStep` 和 `[BuildStepRegistration]` 注册的实现。 |
+| 构建节点（`Invocation`） | Build Profile 中引用 Step Type 和配置的节点。资产字段与 API 仍使用 `Invocation`。选中的构建节点每次构建最多执行一次。 |
+| 暂存发布项（`IBuildDeferredPublication`） | Step 暂存并交给 Runner 发布的持久化输出。并非每个 Step 都会产生。 |
+| Transaction / Journal | 特定操作使用的持久化状态，用于暂存文件、记录所有权、恢复中断进程以及提交或回滚。`Transaction` 不是 Unity API 对 Step 的分类，“事务型 Step”也不描述所有 Build Step。 |
+| 发布屏障（`BuildPublicationBarrier`） | Runner 对一次构建登记的全部暂存发布项作出统一提交或回滚决定的位置。 |
 
 ## 快速开始
 
@@ -12,8 +42,8 @@
 
 1. 使用 `ProjectSettings/ProjectVersion.txt` 中的 Unity 版本打开项目。
 2. 安装目标平台模块。
-3. 只安装当前 Recipe 需要的可选集成。
-4. 将 Unity 切换到目标平台。管线只验证 Active Target，不会在 transaction 内切换平台。
+3. 只安装当前构建定义需要的可选集成。
+4. 将 Unity 切换到目标平台。管线只验证 Active Target，不会在构建过程中切换平台。
 5. 保存 Vendor Settings，并将 Build Profile 纳入版本控制。
 6. Release 和 CI 构建使用干净的 Git worktree。
 
@@ -22,14 +52,27 @@
 选择：
 
 ```text
-Assets/Create/CycloneGames/Build/Profiles/Build Profile
+Assets/Create/CycloneGames/Build/Build Profile
 ```
 
 保存到 `Assets/` 下，例如：
 
 ```text
-Assets/Settings/Build/WindowsRelease.asset
+Assets/Settings/Build/Player.asset
 ```
+
+项目只有一个起始 Profile 时使用 `Player.asset`。存在多套环境时，按
+`<Environment>_<BuildGoal>` 命名。目标平台由 `-buildTarget` 指定，不写入 Profile
+名称。
+
+| Profile | 文件名示例 |
+| --- | --- |
+| 仅 Player 的起始 Profile | `Player.asset` |
+| Development Full Player | `Development_FullPlayer.asset` |
+| Release Full Player | `Release_FullPlayer.asset` |
+| 局部内容校验 | `Focused_Content.asset` |
+| 局部 HotUpdate 校验 | `Focused_HotUpdate.asset` |
+| Release Update Bundle | `Release_UpdateBundle.asset` |
 
 CI 使用的 Profile 必须是持久化 main asset，不能位于 `Packages/`，也不能只在运行时创建。
 
@@ -51,9 +94,9 @@ Player 构建的必要字段：
 
 `Cheat Build Mode` 控制单次构建的 `ENABLE_CHEAT` define。当前 HybridCLR Provider 拒绝在 Player 构建中启用该 define；Cheat 内容组仍由对应的 Capability Gate 控制。
 
-### 4. 选择 Recipe
+### 4. 选择构建定义
 
-Quick Setup 提供常用 Invocation 组合：
+Quick Setup 提供以下构建预设：
 
 | Preset | 输出 |
 | --- | --- |
@@ -64,75 +107,83 @@ Quick Setup 提供常用 Invocation 组合：
 | `Content + Hot Update` | Hot Update，然后 Content |
 | `Hot Update Only` | Hot Update |
 
-`Build Steps & Routing` 是唯一的 Invocation 编辑入口，用于分配配置，并处理自定义 Step Type、多个 Provider 实例或非标准依赖。
+`Build Steps & Routing` 是唯一的构建节点编辑入口，用于分配配置，并处理自定义 Step Type、多个 Provider 实例或非标准依赖。
+
+常用构建目标对应以下构建定义：
+
+| 目标 | Quick Setup 路径 | 最终成员 |
+| --- | --- | --- |
+| 仅 Player | `Player Only` | `player` |
+| Player 加当前内容 | `Player + Content` | `asset-content`、`player` |
+| Full Player Release | `Full Player` | `hot-update`、`asset-content`、`player` |
+| 内容包 | `Content Only` | `asset-content` |
+| HotUpdate 包 | `Hot Update Only` | `hot-update` |
+| Update Bundle | `Content + Hot Update` | `hot-update`、`asset-content`，不含 `player` |
+
+项目需要 Atlas 或 DataTable 校验时，再加入 `atlas-pipeline` 或
+`data-table-validation`。内容不得使用缺失或过期输出时，添加从 `asset-content`
+到该 Producer 的 `Required` Dependency。
 
 ### 5. 分配 Step 配置
 
-| Step | Configuration | 必需 |
+| Step | Configuration | 配置要求 |
 | --- | --- | --- |
-| `player` | `PlayerBuildExtensionSelection` | 否 |
-| `asset-content` | `AssetContentBuildConfiguration` 子类 | 是 |
-| `hot-update` | `HotUpdateBuildConfiguration` 子类 | 是 |
-| `asset-path-audit` | `AssetPathAuditConfiguration` | 否 |
+| `player` | `PlayerBuildExtensionSelection` | 可选；留空构建不带 Extension 的 Player |
+| `asset-content` | `AssetContentBuildConfiguration` 子类 | 启用时必需 |
+| `hot-update` | `HotUpdateBuildConfiguration` 子类 | 启用时必需 |
+| `atlas-pipeline` | `AtlasPipelineBuildConfiguration` 子类 | 启用时必需 |
+| `data-table-validation` | `DataTableValidationConfiguration` | 可选；留空使用默认值 |
+| `asset-path-audit` | `AssetPathAuditConfiguration` | 可选；留空使用默认范围 |
 
-从所属 Invocation 卡片创建配置资产，资产引用与配置一起提交。创建规则、Inspector 行为和验证见 [CONFIGURATION.SCH.md](CONFIGURATION.SCH.md)。
+从所属构建节点创建配置资产，资产引用与配置一起提交。创建规则、Inspector
+行为和验证见 [CONFIGURATION.SCH.md](CONFIGURATION.SCH.md)。
 
 ### 6. 运行
 
 Inspector 操作：
 
-- **Run Saved Recipe / Distributable**：包含 `Qualified Release` 与平台导出操作。
-- **Run Saved Recipe / Local Validation**：包含 `Development` 与 `Local Release Preview`。
+- **Run Saved Recipe / Distributable**（运行已保存的构建定义 / 可分发）：包含 `Qualified Release` 与平台导出操作。
+- **Run Saved Recipe / Local Validation**（运行已保存的构建定义 / 本地验证）：包含 `Development` 与 `Local Release Preview`。
 - **Focused Builds**：默认折叠，运行有界输出且不修改 Profile。
-- **Exact Invocation**：展开 `Required` 闭包，`If Selected` 依赖仍保持可选。
+- **Exact Invocation**（精确构建节点）：只执行一个构建节点，并展开其 `Required` 闭包；
+  `If Selected` 依赖仍保持可选。
 
 未保存的 Profile 或配置资产会阻止所有构建操作，应先保存这些 Authoring 资产。
 
-命令行入口：
+命令行和 CI Runner 配置见 [CI.SCH.md](CI.SCH.md)。首次本地构建可在 Inspector
+执行，再把同一份已保存 Profile 接到 CI Entry Point。
 
-```bat
-"<Unity.exe>" ^
-  -batchmode -nographics ^
-  -projectPath "<UnityProject>" ^
-  -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
-  -buildTarget Win64 ^
-  -pipelineProfile Assets/Settings/Build/WindowsRelease.asset ^
-  -pipelineScriptingBackend IL2CPP ^
-  -pipelineBuildNumber 1001 ^
-  -pipelineCiProvider TeamCity ^
-  -pipelineCiRunId "%teamcity.build.id%" ^
-  -logFile "<Repository>\artifacts\unity-editor.log"
-```
-
-`-buildTarget` 同时是 Unity 启动目标和管线目标。Entry Point 负责进程退出码，不需要附加 `-quit`。
+首次构建后检查 Result Manifest 和声明产物。文件路径与退出码见
+[输出与证据](#输出与证据)。
 
 ### Standalone 输出
 
 Standalone Player 构建期间会临时关闭 Unity 的 **Create Visual Studio Solution**，构建后恢复原值。如果声明的可执行文件或输出文件夹没有生成，发布阶段会失败。
 
-CI Artifact Rule 只应发布最终 Player 输出。如果输出文件数超过 Server 的 Artifact 数量限制，应把输出目录发布为单个压缩包，而不是逐个发布文件。
+CI Artifact Rule 只应发布最终 Player 输出。如果输出文件数超过 Server 的
+Artifact 数量限制，应把输出目录发布为单个压缩包。不要逐个文件发布。
 
-## 核心模型
+## 构建模型
 
-### Invocation
+### 构建节点（Invocation）
 
 | 字段 | 含义 |
 | --- | --- |
-| `Enabled` | 是否属于 Saved Recipe |
-| `Invocation ID` | 依赖、CI、状态路径和证据使用的稳定 ID |
+| `Enabled` | 是否属于已保存的构建定义 |
+| `Invocation ID` | 构建节点 ID；依赖、CI、状态路径和证据使用该值 |
 | `Step Type` | 已注册的 Step 实现 |
 | `Configuration` | 可选或必需的持久化 `ScriptableObject` |
 | `Incrementality` | `Clean` 或 `Incremental` |
 | `Dependencies` | Producer 到 Consumer 的有向边 |
 
-Invocation ID 不区分大小写且必须唯一，只允许小写 ASCII 字母、数字、`.`、`_`、`-`。
+`Invocation ID` 不区分大小写且必须唯一，只允许小写 ASCII 字母、数字、`.`、`_`、`-`。
 
 ### 依赖
 
 | 模式 | Focused Selection | Saved Selection | 目标缺失 |
 | --- | --- | --- | --- |
 | `Required` | 加入依赖及其 `Required` 闭包 | 依赖必须启用 | 验证失败 |
-| `IfSelected` | 不增加成员 | 双方都选中时只负责排序 | 忽略 |
+| `IfSelected` | 不增加成员 | 两个构建节点都选中时只负责排序 | 忽略 |
 
 列表位置只表示 Authoring 顺序，实际顺序由依赖边和稳定拓扑排序决定。
 
@@ -143,7 +194,7 @@ flowchart LR
     C -->|"IfSelected"| P
 ```
 
-多条 Edge 可以指向同一个 Invocation，但该 Invocation 只执行一次。
+多条 Edge 可以指向同一个构建节点，但该构建节点只执行一次。
 
 ## 执行模型
 
@@ -152,24 +203,31 @@ flowchart LR
     A["BuildData"] --> B["Selection 与 BuildRequest"]
     B --> C["Preflight"]
     C --> D["Compiled DAG"]
-    D --> E["事务型 Steps"]
-    E --> F["Publication Barrier"]
-    F --> G["Terminal Evidence"]
+    D --> E["执行选中的构建节点"]
+    E --> P["登记暂存发布项"]
+    E --> R["恢复临时 Unity 状态"]
+    P --> F["发布屏障"]
+    R --> F
+    F --> G["Result Manifest"]
 ```
 
 Runner 依次执行：
 
-1. 解析 Profile、Invocation Selection、Override 和不可变 BuildRequest。
+1. 解析 Profile、构建节点选择、Override 和不可变 BuildRequest。
 2. 获取项目 Lease，并检查 Workspace Recovery 状态。
 3. 捕获源码与 Authoring Provenance。
 4. 编译并验证依赖图。
 5. 只安装选中 Step 需要的临时 Unity 状态。
-6. 串行执行 applicable Invocation。
+6. 串行执行实际选中的构建节点。
 7. 恢复临时 Unity 状态。
-8. 通过一个统一决策提交或回滚 Deferred Publication。
+8. 通过发布屏障对已登记的暂存发布项作出一次统一决定。
 9. 写入并验证 Terminal Result Manifest。
 
 执行必须串行，因为 Unity Settings、`AssetDatabase`、PlayerSettings 和多数 Provider API 都属于进程级或 Editor 线程状态。平台和 Profile 矩阵应在独立 Unity Workspace 中并行。
+
+并非每个 Build Step 都会产生暂存发布项。Step 暂存持久化输出后，通过
+`BuildExecutionContext` 登记 `IBuildDeferredPublication`；临时 Unity 状态恢复
+后，Runner 再统一发布或回滚已登记的发布项。
 
 ## 内置 Step
 
@@ -179,6 +237,7 @@ Runner 依次执行：
 | `asset-content` | 通过 `AssetContentBuildConfiguration` 构建 Provider 内容 |
 | `hot-update` | 通过 `HotUpdateBuildConfiguration` 构建热更新程序集 |
 | `atlas-pipeline` | 通过 `AtlasPipelineBuildConfiguration` 准备 Atlas 内容 |
+| `data-table-validation` | 在依赖内容前运行 DataTable Pipeline 的 `check` 命令 |
 | `asset-path-audit` | 拒绝 Player、CDN 或 Windows 构建主机无法安全处理的路径 |
 
 Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相反顺序释放。
@@ -189,6 +248,7 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 | --- | --- | --- |
 | Addressables | `com.unity.addressables` | [Addressables](Editor/BuildPipeline/Integrations/Addressables/README.SCH.md) |
 | CycloneGames Atlas Pipeline | `com.cyclone-games.atlas-pipeline` | [Atlas Pipeline](Editor/BuildPipeline/Integrations/AtlasPipeline/README.SCH.md) |
+| DataTable Pipeline | 仓库 `DataTable/Luban` Launcher | [DataTable 校验](Editor/BuildPipeline/Integrations/DataTable/README.SCH.md) |
 | YooAsset 3 | `com.tuyoogame.yooasset` `[3.0.6,4.0.0)` | [YooAsset 3](Editor/BuildPipeline/Integrations/YooAsset3/README.SCH.md) |
 | HybridCLR | `com.code-philosophy.hybridclr` | [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.SCH.md) |
 | HybridCLR + Obfuz | HybridCLR、Obfuz、Obfuz4HybridCLR | [HybridCLR + Obfuz](Editor/BuildPipeline/Integrations/HybridCLRObfuz/README.SCH.md) |
@@ -226,7 +286,8 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 
 ## 恢复
 
-Pending Transaction 状态位于 `.buildpipeline/transactions`。进程中断会留下待恢复状态，下一次正常构建会失败，直到完成恢复。
+持久化 Transaction Journal 与恢复状态位于 `.buildpipeline/transactions`。进程
+中断可能留下待恢复状态；在下一次正常构建前，必须先完成恢复。
 
 使用：
 
@@ -248,7 +309,7 @@ Pending Transaction 状态位于 `.buildpipeline/transactions`。进程中断会
 | Player 全局不变量 | `IPlayerBuildEnvironmentGuard` |
 | Durable Recovery | `IBuildRecoveryParticipant` 与 `[BuildRecoveryRegistration]` |
 
-可选 Provider 使用独立 Editor Assembly。需要 Package 类型时可以使用显式引用和 `versionDefines`；Package 可选时也可以使用反射。核心 Contract 不暴露 Vendor 类型。
+可选 Provider 使用独立 Editor Assembly。需要 Package 类型时可以使用显式引用和 `versionDefines`；Package 可选时也可以使用反射。共享 Contract 不暴露 Vendor 类型。
 
 ## 命令行参数
 
@@ -267,9 +328,9 @@ Pending Transaction 状态位于 `.buildpipeline/transactions`。进程中断会
 | `-pipelineSourceBranch` | 显式 Source Branch |
 | `-pipelineCiProvider` | CI Provider 名称 |
 | `-pipelineCiRunId` | CI Run ID |
-| `-pipelineSelect` | 向 Focused Selection 添加 Invocation ID |
-| `-pipelineRecipe` | 以 `<id>=<step-type>` 定义 Invocation |
-| `-pipelineStepConfig` | 覆盖 Invocation Configuration |
+| `-pipelineSelect` | 向 Focused Selection 添加构建节点 ID |
+| `-pipelineRecipe` | 以 `<id>=<step-type>` 定义构建节点 |
+| `-pipelineStepConfig` | 覆盖构建节点 Configuration |
 | `-pipelineStepIncrementality` | 覆盖为 `Clean` 或 `Incremental` |
 | `-pipelineStepDependency` | 添加 `Required` 或 `IfSelected` 依赖 |
 | `-pipelineDevelopment` | 启用 Development Player 选项 |
@@ -299,9 +360,11 @@ Pending Transaction 状态位于 `.buildpipeline/transactions`。进程中断会
 ## 文档索引
 
 - [配置资产](CONFIGURATION.SCH.md)
+- [CI 命令与产物 Profile](CI.SCH.md)
 - [集成兼容](COMPATIBILITY.SCH.md)
 - [Addressables](Editor/BuildPipeline/Integrations/Addressables/README.SCH.md)
 - [Atlas Pipeline](Editor/BuildPipeline/Integrations/AtlasPipeline/README.SCH.md)
+- [DataTable 校验](Editor/BuildPipeline/Integrations/DataTable/README.SCH.md)
 - [YooAsset 3](Editor/BuildPipeline/Integrations/YooAsset3/README.SCH.md)
 - [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.SCH.md)
 - [HybridCLR + Obfuz](Editor/BuildPipeline/Integrations/HybridCLRObfuz/README.SCH.md)

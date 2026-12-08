@@ -1,6 +1,6 @@
 # YooAsset 3 Integration
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 The YooAsset 3 provider implements the `asset-content` step for `com.tuyoogame.yooasset` `[3.0.6,4.0.0)`.
 
@@ -66,7 +66,7 @@ capability=cheat;when=enabled
 
 `ClearAndCopyAll` runs after a package has been built. It never sees assets excluded from the BuildMap and cannot remove manifest references, so capability filtering must happen in the collector.
 
-HybridCLR assembly output groups use the same capability gate. In NEGame, both `live-content.cheat` and `PKG_NEGame.Cheat` require `cheat Enabled`; disabling that capability skips the Cheat DLL and both package and collector output.
+HybridCLR assembly output groups use the same capability gate. An assembly deployment group and its YooAsset package can both require `cheat Enabled`; disabling that capability skips the Cheat DLL and both package and collector output.
 
 ### Capability gate semantics
 
@@ -84,7 +84,7 @@ Package `enabled` and capability gating are separate:
 
 - `enabled=false` always disables the package.
 - `cheat Disabled` includes the package only when `cheat` is absent.
-- If every package is gated out, the `asset-content` step fails instead of treating an empty content build as success.
+- If every package is gated out, the `asset-content` step fails. An empty content build is not accepted as success.
 
 ### Capability IDs
 
@@ -105,8 +105,8 @@ Capability IDs follow the Build Identifier rules:
 Project configuration should use `cheat` consistently:
 
 ```text
-PKG_NEGame.Cheat      -> cheat Enabled
-live-content.cheat   -> cheat Enabled
+PKG_Example.Cheat     -> cheat Enabled
+example-content.cheat -> cheat Enabled
 Cheat Collector      -> capability=cheat;when=enabled
 ```
 
@@ -145,7 +145,12 @@ Output layout:
 <BuildOutputRoot>/<BuildTarget>/<Package>/<PackageVersion>/
 ```
 
-Before creating a publication journal, the transaction reconciles the configured bundled package set with the direct package directories below `Bundled File Root`. A directory omitted from the current plan is deleted with its sibling `.meta` only when its `.yoo-pub.json` marker proves build ownership. A non-empty directory without valid ownership evidence fails the build and is left untouched.
+Before creating a publication journal,
+`YooAsset3PublicationTransaction` reconciles the configured bundled package set
+with the direct package directories below `Bundled File Root`. A directory
+omitted from the current plan is deleted with its sibling `.meta` only when its
+`.yoo-pub.json` marker proves build ownership. A non-empty directory without
+valid ownership evidence fails the build and is left untouched.
 
 This reconciliation changes only built-in copies below `Assets/StreamingAssets`. It does not delete historical versions below `Build Output Root`.
 
@@ -179,7 +184,7 @@ YooAsset staging and publication use durable journals below `.buildpipeline/tran
 
 1. Run **Build > Pipeline > Workspace Health**.
 2. Keep the compatible YooAsset package installed.
-3. Recover the pending transaction before starting another build.
+3. Recover the pending `YooAsset3PublicationTransaction` before starting another build.
 
 Do not delete journals, backups, staged package folders, or `.yoo-pub.json` ownership files manually.
 

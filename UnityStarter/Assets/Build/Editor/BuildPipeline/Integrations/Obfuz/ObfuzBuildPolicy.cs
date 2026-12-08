@@ -35,6 +35,8 @@ namespace Build.Pipeline.Editor
         [SerializeField] private ObfuzPassPreset passPreset =
             ObfuzPassPreset.VendorSettings;
         [SerializeField] private ObfuzProvisioningProfile provisioningProfile;
+        [SerializeField] private string dynamicKeyPackageOutputPath =
+            "Build/Obfuz/DynamicKeyPackage.bin";
         [SerializeField] private bool eligibleForRelease;
         [SerializeField] private bool allowReleaseWithoutObfuscation;
 
@@ -43,6 +45,8 @@ namespace Build.Pipeline.Editor
         public ObfuzHotUpdatePolicy HotUpdatePolicy => hotUpdatePolicy;
         public ObfuzPassPreset PassPreset => passPreset;
         public ObfuzProvisioningProfile ProvisioningProfile => provisioningProfile;
+        public string DynamicKeyPackageOutputPath =>
+            dynamicKeyPackageOutputPath?.Trim() ?? string.Empty;
         public bool EligibleForRelease => eligibleForRelease;
         public bool AllowReleaseWithoutObfuscation =>
             allowReleaseWithoutObfuscation;
@@ -79,6 +83,28 @@ namespace Build.Pipeline.Editor
             {
                 errors.Add(
                     "Allow Release Without Obfuscation requires Eligible For Release to be enabled.");
+            }
+
+            if (!string.IsNullOrEmpty(DynamicKeyPackageOutputPath))
+            {
+                try
+                {
+                    BuildPathPolicy.ValidatePortableProjectRelativePath(
+                        DynamicKeyPackageOutputPath,
+                        "Obfuz dynamic-key package output path");
+                    if (!DynamicKeyPackageOutputPath.EndsWith(
+                            ".bin",
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        errors.Add(
+                            "Obfuz dynamic-key package output path must use " +
+                            "the .bin extension.");
+                    }
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(exception.Message);
+                }
             }
 
             return errors;

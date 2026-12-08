@@ -16,44 +16,79 @@ namespace Build.Pipeline.Editor
             var errors = new List<string>();
             ObfuzPlayerBuildExtensionConfiguration playerConfiguration =
                 ResolvePlayerConfiguration(context, errors);
-            bool? hotUpdateObfuscated =
-                ResolveHotUpdateObfuscation(context, errors);
+            HotUpdateBuildConfiguration hotUpdateConfiguration =
+                ResolveHotUpdateConfiguration(context, errors);
             if (errors.Count > 0)
             {
                 return new ObfuzBuildPlanResolution(null, errors);
             }
 
-            if (playerConfiguration == null)
+            ObfuzBuildPolicy playerPolicy = null;
+            if (playerConfiguration != null)
             {
-                if (hotUpdateObfuscated != true)
+                playerPolicy = playerConfiguration.BuildPolicy;
+                if (playerPolicy == null)
                 {
-                    return new ObfuzBuildPlanResolution(
-                        null,
-                        Array.Empty<string>());
+                    errors.Add(
+                        "The Obfuz Player extension requires an ObfuzBuildPolicy.");
                 }
-
-                return new ObfuzBuildPlanResolution(
-                    null,
-                    new[]
-                    {
-                        "The HotUpdate provider uses HybridCLR + Obfuz, but no Obfuz Player policy is selected. Add an Obfuz Player extension with an ObfuzBuildPolicy."
-                    });
             }
 
-            ObfuzBuildPolicy policy = playerConfiguration.BuildPolicy;
+            bool hotUpdateObfuscated =
+                hotUpdateConfiguration != null
+                && string.Equals(
+                    hotUpdateConfiguration.ProviderId,
+                    HybridCLRHotUpdateProviderIds.Obfuz,
+                    StringComparison.OrdinalIgnoreCase);
+            ObfuzBuildPolicy hotUpdatePolicy = null;
+            if (hotUpdateObfuscated)
+            {
+                var obfuzConfiguration =
+                    hotUpdateConfiguration as HybridCLRObfuzBuildConfiguration;
+                if (obfuzConfiguration == null)
+                {
+                    errors.Add(
+                        "The HybridCLR + Obfuz HotUpdate provider requires " +
+                        "a HybridCLRObfuzBuildConfiguration.");
+                }
+                else
+                {
+                    hotUpdatePolicy = obfuzConfiguration.ObfuzPolicy;
+                    if (hotUpdatePolicy == null)
+                    {
+                        errors.Add(
+                            "The HybridCLR + Obfuz HotUpdate provider requires " +
+                            "an ObfuzBuildPolicy on its configuration.");
+                    }
+                }
+            }
+
+            if (playerPolicy != null
+                && hotUpdatePolicy != null
+                && !ReferenceEquals(playerPolicy, hotUpdatePolicy))
+            {
+                errors.Add(
+                    "The Obfuz Player extension and the HybridCLR + Obfuz " +
+                    "HotUpdate provider must reference the same " +
+                    "ObfuzBuildPolicy asset.");
+            }
+
+            if (errors.Count > 0)
+            {
+                return new ObfuzBuildPlanResolution(null, errors);
+            }
+
+            ObfuzBuildPolicy policy = playerPolicy ?? hotUpdatePolicy;
             if (policy == null)
             {
                 return new ObfuzBuildPlanResolution(
                     null,
-                    new[]
-                    {
-                        "The Obfuz Player extension requires an ObfuzBuildPolicy."
-                    });
+                    Array.Empty<string>());
             }
 
             return ResolvePolicy(
                 policy,
-                hotUpdateObfuscated == true,
+                hotUpdateObfuscated,
                 context.Request.Purpose);
         }
 
@@ -192,7 +227,7 @@ namespace Build.Pipeline.Editor
             return selected;
         }
 
-        private static bool? ResolveHotUpdateObfuscation(
+        private static HotUpdateBuildConfiguration ResolveHotUpdateConfiguration(
             BuildExecutionContext context,
             ICollection<string> errors)
         {
@@ -221,17 +256,13 @@ namespace Build.Pipeline.Editor
                     errors.Add(
                         "The build plan selects more than one applicable " +
                         "HotUpdate provider configuration.");
-                    return null;
+                    return selected;
                 }
 
                 selected = configuration;
             }
 
-            return selected != null
-                && string.Equals(
-                    selected.ProviderId,
-                    HybridCLRHotUpdateProviderIds.Obfuz,
-                    StringComparison.OrdinalIgnoreCase);
+            return selected;
         }
     }
 }

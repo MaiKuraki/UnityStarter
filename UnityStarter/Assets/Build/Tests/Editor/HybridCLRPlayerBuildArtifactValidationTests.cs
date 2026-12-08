@@ -146,7 +146,7 @@ namespace Build.Pipeline.Tests.Editor
             string backupDirectory = Path.Combine(
                 fixture.OutputRoot,
                 "_BackUpThisFolder_ButDontShipItWithYourGame",
-                "NEGame_Data");
+                "Product_Data");
             Directory.CreateDirectory(backupDirectory);
             string backupPath = Path.Combine(
                 backupDirectory,
@@ -181,7 +181,7 @@ namespace Build.Pipeline.Tests.Editor
                     cheatEnabled: false);
             string root = Path.Combine(
                 Path.GetTempPath(),
-                "NEGameHybridCLRArtifactValidation",
+                "HybridCLRArtifactValidation",
                 Guid.NewGuid().ToString("N"));
             string outputRoot = Path.Combine(root, "Player");
             string dataDirectory = Path.Combine(outputRoot, "Product_Data");

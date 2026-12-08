@@ -1,14 +1,16 @@
 # Configuration Assets
 
-[简体中文](CONFIGURATION.SCH.md)
+English | [简体中文](CONFIGURATION.SCH.md)
 
-Build configuration assets are persistent `ScriptableObject` assets referenced by a `BuildData` profile. The profile owns the recipe; each invocation owns one typed configuration supplied by its registered step or provider.
+Build configuration assets are persistent `ScriptableObject` assets referenced by
+a `BuildData` profile. The profile owns the build recipe; each build node owns
+one typed configuration supplied by its registered step or provider.
 
 ## Ownership
 
 | Level | Owner | Data |
 | --- | --- | --- |
-| Profile | `BuildData` | Product identity, scenes, invocation graph, incrementality |
+| Profile | `BuildData` | Product identity, scenes, build recipe, incrementality |
 | Step configuration | `BuildRecipeInvocation.configuration` | Provider or step settings |
 | Player extension selection | `PlayerBuildExtensionSelection` | Ordered extension markers |
 | Vendor settings | `ProjectSettings` or provider-owned assets | Algorithms, keys, package rules, platform settings |
@@ -19,7 +21,7 @@ Configuration assets contain selection and policy. Vendor secrets and large rule
 
 | Menu | Type | Default asset name |
 | --- | --- | --- |
-| `CycloneGames/Build/Profiles/Build Profile` | `BuildData` | `BuildData` |
+| `CycloneGames/Build/Build Profile` | `BuildData` | `BuildProfile` |
 | `CycloneGames/Build/Content/Addressables` | `AddressablesBuildConfiguration` | `AddressablesBuildConfiguration` |
 | `CycloneGames/Build/Content/YooAsset` | `YooAssetBuildConfiguration` | `YooAssetBuildConfiguration` |
 | `CycloneGames/Build/Hot Update/HybridCLR` | `HybridCLRBuildConfiguration` | `HybridCLRBuildConfiguration` |
@@ -29,7 +31,15 @@ Configuration assets contain selection and policy. Vendor secrets and large rule
 | `CycloneGames/Build/Player Extensions/Selection` | `PlayerBuildExtensionSelection` | `PlayerBuildExtensionSelection` |
 | `CycloneGames/Build/Runtime/Version Info Data` | `VersionInfoData` | `VersionInfoData` |
 
-Default asset names match the primary type. Rename concrete instances by environment, for example `WindowsRelease.asset` or `WindowsContentUpdate.asset`.
+`BuildProfile` is the neutral filename used before a build recipe is assigned. Rename
+the instance before saving it. Use `Player.asset` for a single starter Profile.
+For multiple environments, use `<Environment>_<BuildGoal>`, such as
+`Development_FullPlayer.asset` or `Release_UpdateBundle.asset`. Keep the target
+platform in `-buildTarget`.
+
+Create the Build Profile first. It is the root asset for product identity and
+the build recipe. Step configuration assets participate in a build only after a
+build node in that Profile references them.
 
 ## Create from an invocation
 
@@ -55,6 +65,18 @@ The asset is created, validated, and assigned to the invocation in one operation
 
 Extension adapters begin in selection order and dispose in reverse order after `BuildPlayer`.
 
+### Optional DataTable validation
+
+1. Add a `data-table-validation` invocation.
+2. Create `DataTableValidationConfiguration` when the default launcher or
+   profile does not match the project.
+3. Add a `Required` dependency from `asset-content` to the validation invocation.
+4. Save the profile and configuration.
+
+Leaving the configuration empty selects the step defaults. The
+[DataTable validation guide](Editor/BuildPipeline/Integrations/DataTable/README.md)
+owns the default values, launcher resolution, and failure handling.
+
 ## Asset factory contract
 
 `BuildConfigurationAssetFactory` enforces:
@@ -69,7 +91,9 @@ Extension adapters begin in selection order and dispose in reverse order after `
 
 ## Inspector contract
 
-The most specific `[CustomEditor]` owns the layout. Open provider base types use fallback Editors, so a third-party configuration remains editable without modifying the Build package.
+The most specific `[CustomEditor]` owns the layout. Open provider base types
+use fallback Editors. A third-party configuration can therefore be edited
+without changing the Build package.
 
 | Contract | Inspector |
 | --- | --- |
@@ -80,6 +104,7 @@ The most specific `[CustomEditor]` owns the layout. Open provider base types use
 | `YooAssetCryptographyConfiguration` | Generic cryptography fallback |
 | `HybridCLRBuildConfiguration` | Specialized Inspector plus provider-specific fields |
 | `CycloneGamesAtlasPipelineBuildConfiguration` | Atlas mode, package API readiness, project assets, and processing guidance |
+| `DataTableValidationConfiguration` | Launcher resolution, profile, timeout, and validation status |
 
 Specialized Editors declare fields they draw. `BuildInspectorSerializedFields` draws every remaining visible serialized field once, including inherited and subclass `[SerializeField]` members. It ignores `[HideInInspector]` and `m_Script`.
 

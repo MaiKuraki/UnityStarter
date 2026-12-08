@@ -543,6 +543,82 @@ namespace Build.Pipeline.Editor
             }
         }
 
+        internal void ReplaceMirroredDirectoryForScope(string path)
+        {
+            ValidateActive();
+            Operation operation = RequireMirroredDirectoryOperation(
+                path,
+                "replace");
+            DisplaceCurrentTarget(operation);
+            Directory.CreateDirectory(operation.target);
+            Persist();
+        }
+
+        internal void RestoreMirroredDirectoryForScope(string path)
+        {
+            ValidateActive();
+            Operation operation = RequireMirroredDirectoryOperation(
+                path,
+                "restore");
+            if (!operation.originalExisted)
+            {
+                DisplaceCurrentTarget(operation);
+                Persist();
+                return;
+            }
+
+            RequireOriginalIdentity(
+                operation,
+                operation.backup,
+                "scope backup");
+            DisplaceCurrentTarget(operation);
+            CopyDirectoryExact(operation.backup, operation.target);
+            RequireOriginalIdentity(
+                operation,
+                operation.target,
+                "restored scope directory");
+            CleanupScopeDisplacementScratch(operation);
+            Persist();
+        }
+
+        private Operation RequireMirroredDirectoryOperation(
+            string path,
+            string action)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                throw new ArgumentException(
+                    $"A mirrored directory is required to {action} a scope.",
+                    nameof(path));
+            }
+
+            string normalized = Path.GetFullPath(path).TrimEnd(
+                Path.DirectorySeparatorChar,
+                Path.AltDirectorySeparatorChar);
+            for (int index = 0; index < journal.operations.Length; index++)
+            {
+                Operation operation = journal.operations[index];
+                if (!string.Equals(
+                        operation.mode,
+                        HybridCLRGenerationPathMode.MirrorDirectory.ToString(),
+                        StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string target = operation.target.TrimEnd(
+                    Path.DirectorySeparatorChar,
+                    Path.AltDirectorySeparatorChar);
+                if (PathsEqual(normalized, target))
+                {
+                    return operation;
+                }
+            }
+
+            throw new InvalidOperationException(
+                $"HybridCLR generation transaction does not own mirrored directory '{normalized}'.");
+        }
+
         internal IDisposable SuspendForSourceQualification()
         {
             return SuspendForSourceQualificationCore(crashPredicate: null);
@@ -1486,6 +1562,18 @@ namespace Build.Pipeline.Editor
                 Operation operation = value.operations[index];
                 if (operation.generatedIdentityCaptured)
                 {
+                    bool originalRestored = operation.originalExisted
+                        ? TryPathIdentityMatches(
+                            operation.target,
+                            operation.originalIdentity)
+                        : !File.Exists(operation.target)
+                          && !Directory.Exists(operation.target);
+                    if (originalRestored)
+                    {
+                        CleanupScopeDisplacementScratch(operation);
+                        continue;
+                    }
+
                     RequirePathIdentity(
                         operation.discard,
                         operation.generatedIdentity,
@@ -1551,13 +1639,13 @@ namespace Build.Pipeline.Editor
                     bool discardMatches = TryPathIdentityMatches(
                         operation.discard,
                         operation.generatedIdentity);
+                    RemoveRedundantGeneratedDiscard(
+                        operation,
+                        targetMatches,
+                        ref discardMatches);
                     if (targetMatches && !discardMatches)
                     {
-                        MovePathExact(
-                            operation.target,
-                            operation.discard,
-                            operation.generatedIdentity,
-                            "rollback newly-generated state");
+                        DisplaceCurrentTarget(operation);
                     }
                     else if (!targetMatches && discardMatches)
                     {
@@ -1635,13 +1723,13 @@ namespace Build.Pipeline.Editor
                     bool discardMatches = TryPathIdentityMatches(
                         operation.discard,
                         operation.generatedIdentity);
+                    RemoveRedundantGeneratedDiscard(
+                        operation,
+                        targetMatches,
+                        ref discardMatches);
                     if (targetMatches && !discardMatches)
                     {
-                        MovePathExact(
-                            operation.target,
-                            operation.discard,
-                            operation.generatedIdentity,
-                            "rollback generated state");
+                        DisplaceCurrentTarget(operation);
                     }
                     else if (!targetMatches && discardMatches)
                     {
@@ -1716,6 +1804,47 @@ namespace Build.Pipeline.Editor
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(discard));
                 Directory.Move(operation.target, discard);
+            }
+        }
+
+        private static void RemoveRedundantGeneratedDiscard(
+            Operation operation,
+            bool targetMatches,
+            ref bool discardMatches)
+        {
+            if (!targetMatches)
+            {
+                return;
+            }
+
+            CleanupScopeDisplacementScratch(operation);
+            discardMatches = false;
+        }
+
+        private static void CleanupScopeDisplacementScratch(
+            Operation operation)
+        {
+            DeleteScratchPathIfPresent(operation.discard);
+            for (int index = 1; index <= 64; index++)
+            {
+                DeleteScratchPathIfPresent(
+                    operation.discard
+                    + "-"
+                    + index.ToString("D2", CultureInfo.InvariantCulture));
+            }
+        }
+
+        private static void DeleteScratchPathIfPresent(string path)
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+                return;
+            }
+
+            if (Directory.Exists(path))
+            {
+                DeleteScratchTree(path);
             }
         }
 
@@ -2425,6 +2554,62 @@ namespace Build.Pipeline.Editor
                 // directory that the generator must overwrite.
                 File.SetAttributes(target, FileAttributes.Normal);
             }
+        }
+
+        private static void CopyDirectoryExact(
+            string source,
+            string destination)
+        {
+            if (!Directory.Exists(source))
+            {
+                throw new DirectoryNotFoundException(
+                    $"HybridCLR exact directory backup was not found: '{source}'.");
+            }
+
+            FileAttributes sourceAttributes = File.GetAttributes(source);
+            if ((sourceAttributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException(
+                    $"HybridCLR exact directory backup is a reparse point: '{source}'.");
+            }
+
+            Directory.CreateDirectory(destination);
+            foreach (string directory in Directory.GetDirectories(source))
+            {
+                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                {
+                    throw new IOException(
+                        $"HybridCLR exact directory backup contains a reparse point: '{directory}'.");
+                }
+
+                CopyDirectoryExact(
+                    directory,
+                    Path.Combine(destination, Path.GetFileName(directory)));
+            }
+
+            foreach (string file in Directory.GetFiles(source))
+            {
+                FileAttributes attributes = File.GetAttributes(file);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    throw new IOException(
+                        $"HybridCLR exact directory backup contains a reparse-point file: '{file}'.");
+                }
+
+                string target = Path.Combine(
+                    destination,
+                    Path.GetFileName(file));
+                File.Copy(file, target, overwrite: false);
+                File.SetLastWriteTimeUtc(
+                    target,
+                    File.GetLastWriteTimeUtc(file));
+                File.SetAttributes(target, attributes);
+            }
+
+            Directory.SetLastWriteTimeUtc(
+                destination,
+                Directory.GetLastWriteTimeUtc(source));
+            File.SetAttributes(destination, sourceAttributes);
         }
 
         private static bool IsKnownPhase(string phase)

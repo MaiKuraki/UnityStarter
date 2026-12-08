@@ -258,7 +258,7 @@ When a developer derives a new game from UnityStarter and runs `rename_project`,
 
 The Build module includes:
 
-- `BuildData` ScriptableObject configuration.
+- Build Profile configuration, stored as a `BuildData` ScriptableObject.
 - Git or Perforce revision metadata through `Build.VersionControl.Editor`; batch-mode and release builds require one, while only an interactive Development build may use the explicit `LocalDevelopment` fallback.
 - Editor menu items and command-line player build entry points.
 - Optional integrations for HybridCLR, Obfuz, YooAsset 3, and Addressables; missing packages do not break the core build assembly.
@@ -271,7 +271,7 @@ Minimal command shape:
 Unity -batchmode -quit -projectPath UnityStarter \
   -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine \
   -buildTarget Win64 \
-  -pipelineProfile Assets/UnityStarter/Editor/Build/BuildData.asset \
+  -pipelineProfile Assets/UnityStarter/Editor/Build/Player.asset \
   -pipelineOutput Build/Windows/Release/UnityStarter.exe \
   -pipelineClean
 ```
@@ -371,7 +371,7 @@ Unity -batchmode -nographics -projectPath UnityStarter -runTests   -testPlatform
   - `CoreSeamGuardTests` checks that engine-free Core assemblies stay free of Unity types, disk IO and host compilation symbols.
   - `PackageReferenceGuardTests` checks that every cross-package assembly reference is either declared in `package.json` or constrained by a `defineConstraints` symbol.
 - Build the analyzers with `dotnet build UnityStarter/Analyzers/CycloneGames.Analyzers/CycloneGames.Analyzers.csproj -c Release`.
-- Use `Build > Pipeline > Print Selected Profile` before changing BuildData or CI settings.
+- Use `Build > Pipeline > Print Selected Profile` before changing a Build Profile or CI settings.
 - Networking modules remain experimental; production use needs end-to-end validation against the chosen transport, serializer and authority model.
 
 ## Reference Project: GameJamTemplate_Unity
@@ -384,7 +384,7 @@ Unity -batchmode -nographics -projectPath UnityStarter -runTests   -testPlatform
 | Assets and config | `AssetManagement` (Addressables provider, runtime release labels) + `DataTable` (Luban backend) | `AssetPackageBootstrap.cs`, `GameJamAssetRuntimeLabels.cs`, `Services/Config/`, `DataTable/` |
 | UI, input and presentation | `UIFramework` + `InputSystem` (single local player, automatic keyboard/mouse and gamepad switching) + Unity Localization, with YarnSpinner dialogue and a skippable VideoPlayer cutscene | `UI/Window/`, `Input/`, `UIWindowDialogue.cs`, `UIWindowFullScreenMovie.cs` |
 | Project services | `Settings` + `Persistence` (SystemIO / VYaml) + `Logging` / `Logging.Pipeline` / `Logging.Unity` + `Cheat` + `FontAssets`, wired by an idempotent `GameBootstrap` on a pluggable `AssetResolver` prefab | `GameBootstrap.cs`, `Services/Settings/`, `_CHEAT/` |
-| Build and hot update | The project-owned `Assets/Build/` layer: a BuildData graph (Luban validation → Addressables content → Player), a `GameJam.AOT` / `GameJam.HotUpdate` assembly split, and optional HybridCLR / YooAsset / Obfuz adapters | `BuildData.asset`, `Assets/Build/Editor/BuildPipeline/Integrations/` |
+| Build and hot update | The project-owned `Assets/Build/` layer: a Build Profile graph (Luban validation → Addressables content → Player), a `GameJam.AOT` / `GameJam.HotUpdate` assembly split, and optional HybridCLR / YooAsset / Obfuz adapters | Build Profile assets, `Assets/Build/Editor/BuildPipeline/Integrations/` |
 
 The template runs end to end: Play Mode reaches the title screen, then the gameplay scene plays an intro video, opens HUD and BattleInfo windows, and runs the `Dialogue_Test` Yarn node. Its README has a `UnityStarter capabilities` table that maps each capability to source files and a `Key source files` section giving a reading order for one full launch. Several of the CycloneGames packages wired up there are also in production use in mid-size and large commercial games in mainland China.
 
