@@ -91,7 +91,7 @@ Required Player fields:
 | `Application Identifier` | Dot-separated application identifier |
 | `Runtime Version Info` | Temporary `VersionInfoData` path below `Assets/.../Resources/` |
 
-`Source Cleanliness Policy` controls interactive Development exceptions. Batch mode and qualified Release builds always require verified-clean source.
+`Require Clean` requires a clean source workspace. `Allow Dirty Development` permits a dirty or unverifiable workspace only for interactive Development builds. `Allow Dirty Local Release` also permits it for interactive Local Release Preview builds. Batch mode and qualified Release builds always require verified-clean source.
 
 `Cheat Build Mode` controls per-build `ENABLE_CHEAT`. The current HybridCLR provider rejects this define in a Player build. Cheat content groups are controlled separately by their Capability Gate.
 
