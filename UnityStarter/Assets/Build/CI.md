@@ -39,6 +39,7 @@ Use the complete process command when the CI job step starts Unity directly:
   -pipelineCiProvider TeamCity `
   -pipelineCiRunId "%teamcity.build.id%" `
   -pipelineBuildNumber "%build.counter%" `
+  -pipelineContentRevisionLength 8 `
   -logFile "<RepositoryPath>/artifacts/unity-editor.log"
 ```
 
@@ -62,7 +63,7 @@ additional-arguments field.
 Use only the pipeline-owned arguments in the runner's command-line field:
 
 ```text
--pipelineProfile "<Assets/Settings/Build/Release_FullPlayer.asset>" -pipelineScriptingBackend IL2CPP -pipelineCiProvider TeamCity -pipelineCiRunId "%teamcity.build.id%" -pipelineBuildNumber "%build.counter%"
+-pipelineProfile "<Assets/Settings/Build/Release_FullPlayer.asset>" -pipelineScriptingBackend IL2CPP -pipelineCiProvider TeamCity -pipelineCiRunId "%teamcity.build.id%" -pipelineBuildNumber "%build.counter%" -pipelineContentRevisionLength 8
 ```
 
 Do not repeat runner-owned arguments such as `-batchmode`, `-projectPath`,
@@ -224,17 +225,38 @@ Use the same profile family and compatible provider configuration for a Full
 Player and its later update. Provider-specific baseline rules are owned by the
 matching integration README.
 
-## CI identity
+## CI parameters and PackageVersion
 
 Provide `-pipelineCiProvider` and `-pipelineCiRunId` together. Supply
 `-pipelineBuildNumber` when the CI system owns the native build number.
+
+`-pipelineBuildNumber` does not define the Package Version.
+
+| VCS | Default ContentVersion |
+| --- | --- |
+| Git | `<commit-count>-<short-commit-hash>` |
+| Perforce | `<submitted-changelist>` |
+| Subversion | `<working-copy-revision>` |
+
+`PackageVersion` is resolved from the Build Profile `Package Version Pattern`.
+The default `{contentVersion}` does not prepend the application version.
+Available tokens are `{applicationVersion}`, `{contentVersion}`,
+`{buildNumber}`, and `{revision}`. Repeated builds of one clean revision keep
+the same content version.
+
+`-pipelineContentRevisionLength` accepts `7` through `40` and defaults to `8`.
+It applies to Git short hashes. Perforce changelists and Subversion revisions
+are numeric values and are not shortened.
+Use `-pipelineContentVersion` only when a release process owns a stable content
+version outside VCS detection. If VCS metadata is unavailable but explicit
+source overrides are supplied, `-pipelineContentVersion` is required.
 
 Source overrides are optional. Supply `-pipelineSourceProvider`,
 `-pipelineSourceRevision`, and `-pipelineSourceBranch` together, or omit all
 three. Values supplied together must agree with the detected VCS workspace.
 
-CI provider, run ID, build number, and source values are written to terminal
-evidence. Keep them stable for the entire Unity process.
+CI provider, run ID, build number, content version, and source values are
+written to terminal evidence. Keep them stable for the entire Unity process.
 
 ## Clean workspace
 

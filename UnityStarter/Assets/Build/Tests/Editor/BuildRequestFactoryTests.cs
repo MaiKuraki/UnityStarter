@@ -485,6 +485,16 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void CreateForCommandLine_WithContentRevisionLength_PreservesValue()
+        {
+            BuildRequest request = CreateCommandLineRequest(
+                BuildCommandLineOptionNames.ContentRevisionLength,
+                "12");
+
+            Assert.That(request.ContentRevisionLength, Is.EqualTo(12));
+        }
+
+        [Test]
         public void CreateForCommandLine_WithoutReplaceExactVersion_DefaultsToFalse()
         {
             BuildRequest request = CreateCommandLineRequest();

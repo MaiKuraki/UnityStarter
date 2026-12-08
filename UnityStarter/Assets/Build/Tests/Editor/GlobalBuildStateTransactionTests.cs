@@ -641,6 +641,7 @@ namespace Build.Pipeline.Editor.Tests
             BuildRequest request = CreateBuildRequest(requestedTarget, batchMode: true);
             var version = new BuildVersionContext(
                 "1.0.0",
+                "1",
                 "1.0.0.1",
                 1,
                 "commit",
@@ -726,6 +727,7 @@ namespace Build.Pipeline.Editor.Tests
                     : BuildPurpose.Release);
             var version = new BuildVersionContext(
                 applicationVersion,
+                "guard",
                 applicationVersion + ".guard",
                 buildNumber,
                 "guard",

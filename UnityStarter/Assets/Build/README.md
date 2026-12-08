@@ -153,9 +153,9 @@ Inspector actions:
 
 **Local Release Preview** runs every enabled invocation in the profile and expands
 their `Required` closures. Step membership comes from the profile rather than
-hardcoded step types. Local output directory, Local Preview identity, and source
-cleanliness policy distinguish it from CI Release; Batch CI still requires
-verified-clean source.
+hardcoded step types. Its local output directory, fixed local
+`BuildNumber`/`PackageVersion` namespace, and source cleanliness policy
+distinguish it from CI Release; Batch CI still requires verified-clean source.
 
 **Local Update Preview** runs an Update or Content profile with no Player
 invocation. It uses the same Build Root, writes to
@@ -333,6 +333,53 @@ Do not delete journals, ownership markers, backups, or output sidecars manually.
 
 Optional providers live in separate Editor assemblies. They may use direct assembly references with `versionDefines`, or reflection when the package is optional. The shared contracts contain no vendor types.
 
+## BuildNumber, ContentVersion, and PackageVersion
+
+The build pipeline resolves three separate values:
+
+```text
+BuildNumber = CI build number or detected revision number
+ContentVersion = <revision-number>[-<short-revision>]
+PackageVersion = Build Profile Package Version Pattern
+```
+
+Provider behavior:
+
+| Provider | ContentVersion |
+| --- | --- |
+| Git | `<commit-count>-<short-commit-hash>` |
+| Perforce | `<submitted-changelist>` |
+| Subversion | `<working-copy-revision>` |
+
+`-pipelineContentRevisionLength` controls the Git short-hash length. It accepts
+`7` through `40` characters and defaults to `8`. Numeric Perforce changelists
+and Subversion revisions are not truncated.
+
+For Git commit count `42` and commit `abcdef123456`:
+
+```text
+ContentVersion: 42-abcdef12
+Default PackageVersion: 42-abcdef12
+```
+
+`PackageVersion` is not assembled automatically. Set the Build Profile
+`Package Version Pattern` or leave the default `{contentVersion}`. Supported
+tokens are `{applicationVersion}`, `{contentVersion}`, `{buildNumber}`, and
+`{revision}`. For example, `{applicationVersion}.{contentVersion}` produces:
+
+```text
+0.1.0.42-abcdef12
+```
+
+Repeated builds of the same clean revision use the same `ContentVersion` even
+when their `BuildNumber` values differ. Use `-pipelineContentVersion` to set the
+content version explicitly. An explicit content version is required when VCS
+metadata is unavailable and source values are supplied through command-line
+overrides.
+
+An existing exact Package Version is not overwritten by default. Use
+`-pipelineReplaceExactVersion` only for an intentional replacement.
+
 ## Command-line reference
 
 | Option | Contract |
@@ -344,7 +391,9 @@ Optional providers live in separate Editor assemblies. They may use direct assem
 | `-pipelineOutputRoot` | Build Root override |
 | `-pipelineVersion` | `major.minor.patch` |
 | `-pipelineVersionInfo` | Temporary VersionInfo asset path |
-| `-pipelineBuildNumber` | Native build number |
+| `-pipelineBuildNumber` | Native build and CI build number |
+| `-pipelineContentVersion` | Explicit stable content version |
+| `-pipelineContentRevisionLength` | Git short-hash length from `7` to `40`; default `8` |
 | `-pipelineSourceProvider` | Explicit source provider |
 | `-pipelineSourceRevision` | Explicit source revision |
 | `-pipelineSourceBranch` | Explicit source branch |

@@ -151,4 +151,22 @@ namespace Build.VersionControl.Editor
             return new VersionControlProviderPerforce(projectRoot);
         }
     }
+
+    internal sealed class SubversionVersionControlProviderDetector :
+        IVersionControlProviderDetector
+    {
+        public string ProviderId => "Subversion";
+        public int Priority => 75;
+
+        public bool IsAvailable(string projectRoot)
+        {
+            return VersionControlProviderSubversion.FindSubversionRoot(
+                projectRoot) != null;
+        }
+
+        public IVersionControlProvider Create(string projectRoot)
+        {
+            return new VersionControlProviderSubversion(projectRoot);
+        }
+    }
 }
