@@ -91,7 +91,7 @@ Required Player fields:
 | `Application Identifier` | Dot-separated application identifier |
 | `Runtime Version Info` | Temporary `VersionInfoData` path below `Assets/.../Resources/` |
 
-`Source Cleanliness Policy` controls interactive Development exceptions. Batch mode and qualified Release builds always require verified-clean source.
+`Require Clean` requires a clean source workspace. `Allow Dirty Development` permits a dirty or unverifiable workspace only for interactive Development builds. `Allow Dirty Local Release` also permits it for interactive Local Release Preview builds. Batch mode and qualified Release builds always require verified-clean source.
 
 `Cheat Build Mode` controls per-build `ENABLE_CHEAT`. The current HybridCLR provider rejects this define in a Player build. Cheat content groups are controlled separately by their Capability Gate.
 
@@ -150,6 +150,12 @@ Inspector actions:
 - **Run Saved Recipe / Local Validation** contains `Development` and `Local Release Preview`.
 - **Focused Builds** is collapsed by default and runs a bounded output without modifying the profile.
 - **Exact Invocation** expands its `Required` closure and leaves `If Selected` dependencies optional.
+
+**Local Release Preview** runs every enabled invocation in the profile and expands
+their `Required` closures. Step membership comes from the profile rather than
+hardcoded step types. Local output directory, Local Preview identity, and source
+cleanliness policy distinguish it from CI Release; Batch CI still requires
+verified-clean source.
 
 Unsaved profile or configuration assets block every build action. Save those authoring assets first.
 
