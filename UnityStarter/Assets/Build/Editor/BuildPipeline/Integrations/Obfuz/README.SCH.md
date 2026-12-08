@@ -1,6 +1,6 @@
 # Obfuz 构建集成
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 `ObfuzPlayerBuildExtensionConfiguration` 为 Player Build 选择
 `ObfuzBuildPolicy`，`HybridCLRObfuzBuildConfiguration` 为 HotUpdate Build
@@ -9,7 +9,7 @@
 
 HotUpdate DLL 由独立的 HybridCLR 或 HybridCLR + Obfuz Step 处理。Policy 中的
 `HotUpdate Policy` 用来校验实际选择的 Provider。HotUpdate-only Build 不需要
-Player Invocation。
+Player 构建节点。
 
 ## 职责边界
 
@@ -41,10 +41,10 @@ Build 不负责生成 Encryption VM，也不安装 Obfuz Package。
 
 ### Player
 
-1. 打开 Player Invocation。
+1. 打开 Player 构建节点。
 2. 创建或选择 `PlayerBuildExtensionSelection`。
 3. 添加 **Obfuz** Marker。
-4. 将 Selection 分配给 Player Invocation。
+4. 将 Selection 分配给 Player 构建节点。
 5. 为 Marker 分配 `ObfuzBuildPolicy`。
 6. 需要环境变量 Provisioning 时，在 Policy 中引用
    `ObfuzProvisioningProfile`。
@@ -54,7 +54,7 @@ Build 不负责生成 Encryption VM，也不安装 Obfuz Package。
 
 1. 创建或选择 `HybridCLRObfuzBuildConfiguration`。
 2. 在 **Obfuz Build Policy** 中分配 `ObfuzBuildPolicy`。
-3. 将该配置分配给 `hot-update` Invocation。
+3. 将该配置分配给 `hot-update` 构建节点。
 4. 保存配置资产和 BuildData。
 
 如果同一 Build 还选择了 Player Obfuz Extension，两个配置必须引用同一份
@@ -63,15 +63,14 @@ Build 不负责生成 Encryption VM，也不安装 Obfuz Package。
 
 ```mermaid
 flowchart LR
-    A["Player Invocation"] --> B["PlayerBuildExtensionSelection"]
+    A["Player 构建节点"] --> B["PlayerBuildExtensionSelection"]
     B --> C["Obfuz Marker"]
     C --> D["ObfuzBuildPolicy"]
     E["HybridCLR + Obfuz Configuration"] --> D
     D --> F["Effective Build Plan"]
 ```
 
-Player 路径负责 Player 程序集混淆，HotUpdate 路径负责热更新 DLL 混淆。两个
-Invocation 可以单独存在，也可以共同引用同一份 Policy。
+Player 路径负责 Player 程序集混淆，HotUpdate 路径负责热更新 DLL 混淆。两个构建节点可以单独存在，也可以共同引用同一份 Policy。
 
 ## Build Policy
 
@@ -124,8 +123,8 @@ Profile 只保存环境变量名：
 5. 执行完整 Build。
 6. 恢复 Obfuz 内存设置和原始 Key 文件字节。
 
-Key 输出目录、`.bytes` 文件和相邻 `.meta` 必须已在版本控制中。缺少文件时会
-直接阻止构建，避免 AssetDatabase 自动修复工作区。
+Key 输出目录、`.bytes` 文件和相邻 `.meta` 必须已在版本控制中。缺少文件时构建
+会失败，AssetDatabase 自动修复不会修改工作区。
 
 ## Seed 生成
 
@@ -213,8 +212,9 @@ Key ID 是 1024 字节 Key 的小写 SHA-256。Package 不包含 Seed、项目�
 
 `ObfuzDynamicKeyPackageTransaction` 将文件暂存在
 `.buildpipeline/transactions/obfuz-dynamic-key-package`。Journal 只记录 Package
-长度和 SHA-256。共享 Terminal Publication Barrier 决定提交或回滚。
-`ObfuzDynamicKeyPackageRecoveryParticipant` 在正常 Build 开始前处理中断事务。
+长度和 SHA-256。Build Pipeline 的发布屏障决定提交或回滚暂存
+Package。`ObfuzDynamicKeyPackageRecoveryParticipant` 在正常 Build 开始前处理
+中断事务。
 
 运行时创建 `ObfuzDynamicSecretKeyResolver`，传入一个 Package Source、期望的
 Key ID、Target、Backend、Assembly Scope 和安装回调。
@@ -228,7 +228,7 @@ Resolver 上限内。
 
 ## 生命周期与日志
 
-Provisioner 在第一个 Invocation 前应用 Policy。选择 Player Step 时，Player
+Provisioner 在第一个构建节点前应用 Policy。选择 Player Step 时，Player
 Environment Guard 随后校验 Effective Enable。全部 Step 完成后恢复 Obfuz
 Settings 和 Key 文件。
 

@@ -1,6 +1,6 @@
 # 集成兼容
 
-[English](COMPATIBILITY.md)
+[English](COMPATIBILITY.md) | 简体中文
 
 可选集成在修改项目状态前解析兼容 Decision。Build Callback 进入受保护代码前必须检查 `BlocksBuild` 与 `AllowsStateMutation`。
 
@@ -13,7 +13,9 @@
 | `Passive` | 禁止 | 不挂载 Guard，继续 |
 | `Blocked` | 禁止 | 修改前失败 |
 
-未匹配环境解析为 `Passive`。`Active` 规则要求 Agent 资格目录中存在匹配 Contract、Unity Stream 和 Package Release。Batch Build 缺少资格时为 `Blocked`；交互式 Editor 使用 `Passive`，本地打包不依赖恢复 Agent 状态。
+未匹配环境解析为 `Passive`。`Active` 规则要求 Agent 资格目录中存在匹配
+Contract、Unity Stream 和 Package Release。Batch Build 缺少资格时为 `Blocked`；
+交互式 Editor 使用 `Passive`，构建会继续，但不挂载 Guard。
 
 Build Profile 选择执行策略：
 

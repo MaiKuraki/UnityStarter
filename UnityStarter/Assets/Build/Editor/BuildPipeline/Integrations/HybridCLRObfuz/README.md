@@ -1,6 +1,6 @@
 # HybridCLR + Obfuz Hot-Update Provider
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 This provider combines HybridCLR assembly generation with Obfuz4HybridCLR hot-update DLL processing. It implements the generic `hot-update` step and inherits the standard HybridCLR output ownership, recovery, and publication contract.
 
@@ -19,7 +19,8 @@ Create `CycloneGames/Build/Hot Update/HybridCLR + Obfuz`.
 
 The asset extends `HybridCLRBuildConfiguration` and uses the same assembly output groups, AOT directory, toolchain provisioning, and output safety rules.
 
-Assign `ObfuzBuildPolicy` in **Obfuz Build Policy**. The HotUpdate-only recipe does not require a Player invocation.
+Assign `ObfuzBuildPolicy` in **Obfuz Build Policy**. A HotUpdate-only build
+recipe does not require a Player invocation.
 
 ## Execution
 
@@ -28,7 +29,7 @@ flowchart LR
     A["Strategy factory"] --> B["Clean or baseline-backed implementation"]
     B --> C["Obfuz4HybridCLR processing"]
     C --> D["Verify DLL, manifests, and compatibility fingerprints"]
-    D --> E["Stage output transaction"]
+    D --> E["Stage output for publication"]
     E --> F["Unified publication decision"]
 ```
 
@@ -39,7 +40,7 @@ The provider:
 3. Selects a run-local Clean or Baseline strategy.
 4. Generates HybridCLR output and runs Obfuz4HybridCLR post-processing.
 5. Verifies each configured group and shared AOT metadata.
-6. Registers the output for deferred publication.
+6. Registers the output as a staged publication.
 
 ## Incrementality
 
@@ -54,7 +55,7 @@ Baseline-backed Incremental builds require a baseline created by a successful qu
 
 The audited Obfuz4HybridCLR API reads HybridCLR's implicit stripped-AOT directory. The Baseline strategy therefore uses a provider-local Scope that:
 
-1. snapshots the existing implicit directory through the generation transaction;
+1. snapshots the existing implicit directory through `HybridCLRGenerationTransaction`;
 2. replaces its contents only for the Scope lifetime with the manifest-validated baseline AOT assemblies;
 3. restores the original directory on success, exception, cancellation, and recorded recovery paths;
 4. never permanently copies baseline files into the implicit directory and never writes `ProjectSettings`.
@@ -74,11 +75,11 @@ This provider obtains its Obfuz scope from the policy assigned to `HybridCLRObfu
 
 If both sources select an `ObfuzBuildPolicy`, they must reference the same policy asset.
 
-## Recipe guidance
+## Build recipe guidance
 
 - Select one HybridCLR-family invocation per run.
 - Use Assembly Output Groups for multiple deployment identities.
-- A `player` invocation is optional for HotUpdate-only recipes.
+- A `player` invocation is optional for HotUpdate-only build recipes.
 - When a `player` invocation is present, keep its configuration for Player extension selection only.
 - Do not combine this provider with another HybridCLR provider in the same run.
 - Do not enable per-build Cheat when HybridCLR generation participates in the Player build.
@@ -107,4 +108,4 @@ After interruption, use **Workspace Health** and explicit recovery. Do not delet
 | Obfuz policy missing | Assign `ObfuzBuildPolicy` on this provider |
 | Player and HotUpdate policies differ | Reference the same policy asset from both configurations |
 | Player remains unobfuscated in a Player build | Add the Obfuz Player extension marker |
-| Output ownership mismatch | Recover the owning transaction or choose a new output root |
+| Output ownership mismatch | Recover `HybridCLROutputTransaction` or choose a new output root |

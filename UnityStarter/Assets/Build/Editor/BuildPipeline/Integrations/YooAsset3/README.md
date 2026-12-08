@@ -1,6 +1,6 @@
 # YooAsset 3 Integration
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 The YooAsset 3 provider implements the `asset-content` step for `com.tuyoogame.yooasset` `[3.0.6,4.0.0)`.
 
@@ -84,7 +84,7 @@ Package `enabled` and capability gating are separate:
 
 - `enabled=false` always disables the package.
 - `cheat Disabled` includes the package only when `cheat` is absent.
-- If every package is gated out, the `asset-content` step fails instead of treating an empty content build as success.
+- If every package is gated out, the `asset-content` step fails. An empty content build is not accepted as success.
 
 ### Capability IDs
 
@@ -145,7 +145,12 @@ Output layout:
 <BuildOutputRoot>/<BuildTarget>/<Package>/<PackageVersion>/
 ```
 
-Before creating a publication journal, the transaction reconciles the configured bundled package set with the direct package directories below `Bundled File Root`. A directory omitted from the current plan is deleted with its sibling `.meta` only when its `.yoo-pub.json` marker proves build ownership. A non-empty directory without valid ownership evidence fails the build and is left untouched.
+Before creating a publication journal,
+`YooAsset3PublicationTransaction` reconciles the configured bundled package set
+with the direct package directories below `Bundled File Root`. A directory
+omitted from the current plan is deleted with its sibling `.meta` only when its
+`.yoo-pub.json` marker proves build ownership. A non-empty directory without
+valid ownership evidence fails the build and is left untouched.
 
 This reconciliation changes only built-in copies below `Assets/StreamingAssets`. It does not delete historical versions below `Build Output Root`.
 
@@ -179,7 +184,7 @@ YooAsset staging and publication use durable journals below `.buildpipeline/tran
 
 1. Run **Build > Pipeline > Workspace Health**.
 2. Keep the compatible YooAsset package installed.
-3. Recover the pending transaction before starting another build.
+3. Recover the pending `YooAsset3PublicationTransaction` before starting another build.
 
 Do not delete journals, backups, staged package folders, or `.yoo-pub.json` ownership files manually.
 

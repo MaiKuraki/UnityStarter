@@ -1,8 +1,10 @@
 # Addressables 集成
 
-[English](README.md)
+[English](README.md) | 简体中文
 
-Addressables Provider 实现 `asset-content` Step。它通过 Unity Addressables Editor API 构建内容，把输出绑定到管线唯一的 Content Version，发布经过验证的 Artifact Tree，并使用事务保护 Addressables Settings 和 Publication Output。
+Addressables Provider 实现 `asset-content` Step。它调用 Unity Addressables
+Editor API 构建内容，把输出绑定到当前构建的 Content Version，并登记暂存发布项。`AddressablesSettingsTransaction` 负责保存和恢复
+Settings；`AddressablesPublicationTransaction` 负责暂存输出和中断恢复。
 
 核心 `Build.Pipeline.Editor` 没有 Addressables 编译期依赖。可用性由 `UnityEditor.AddressableAssets.Settings.AddressableAssetSettings` 和 Adapter 使用的 Editor API 形状决定。
 
@@ -13,7 +15,7 @@ Addressables Provider 实现 `asset-content` Step。它通过 Unity Addressables
 3. 配置 Active Profile 的 Local/Remote Build Path 与 Load Path。
 4. 启用 Remote Delivery 时配置 Remote Catalog Path。
 5. 创建 `CycloneGames/Build/Content/Addressables` 配置。
-6. 将配置分配给已启用的 `asset-content` Invocation。
+6. 将配置分配给已启用的 `asset-content` 构建节点。
 7. Preflight 前保存 Addressables 与 Build 资产。
 
 ## 配置字段
@@ -22,7 +24,7 @@ Addressables Provider 实现 `asset-content` Step。它通过 Unity Addressables
 | --- | --- |
 | `Build Remote Catalog` | 生成 Remote Catalog；两个 Remote Catalog Path 必须可解析 |
 | `Copy To Output Directory` | 发布 Artifact Tree；Incremental 必须开启 |
-| `Publication Root` | 项目相对输出根；留空使用 Invocation 隔离的默认目录 |
+| `Publication Root` | 项目相对输出根；留空使用构建节点隔离的默认目录 |
 | `Baseline Asset` | `Assets/` 下已导入的 `addressables_content_state.bin` |
 | `Baseline Path` | CI 恢复的项目相对 Baseline |
 | `Allow External Profile Sources` | 允许 CI 专用的项目外 Profile 输出 |
@@ -38,8 +40,9 @@ Addressables Label 是资源查询和加载元数据，不会阻止资源进入 
 
 使用 Addressables 时，Capability 隔离必须作为独立集成实现：
 
-- 整体内容开关：在 `AddressablesBuildConfiguration` 上增加 Capability Gate，跳过一个完整的 `asset-content` Invocation。
-- Group 级隔离：在 `BuildPlayerContent` 前按 Capability 禁用不满足条件的 Group，并通过现有 Settings Transaction 恢复配置。
+- 整体内容开关：在 `AddressablesBuildConfiguration` 上增加 Capability Gate，跳过一个完整的 `asset-content` 构建节点。
+- Group 级隔离：在 `BuildPlayerContent` 前按 Capability 禁用不满足条件的
+  Group，并通过 `AddressablesSettingsTransaction` 恢复配置。
 - 更细粒度过滤：实现地址版本对应的自定义 Build Script，必须在 Gather 和 Bundle 生成前排除资源。
 
 不要用标签代替构建前过滤。增加 Group 级或资源级隔离前，需要在目标 Addressables 版本上校验 API、Settings 修改范围和恢复测试。
@@ -63,18 +66,18 @@ Clean 构建创建新的 Content Baseline。Adapter 临时应用请求中的 Cat
 
 Incremental 构建要求：
 
-- Invocation 使用 `Incremental`
+- 构建节点使用 `Incremental`
 - 启用 Remote Catalog
 - 启用 Output Publication
 - 存在一份完整的、由管线所有的 `addressables_content_state.bin`
 - Target、Profile、Unity Version、Player Version、Load Path、Size 与 SHA-256 全部匹配
 - 不直接供 Player 使用
 
-验证后的 Baseline 会复制到 Invocation-local Scratch Directory，再交给 Vendor API 使用。Incremental 输出不能进入 Player Build。
+验证后的 Baseline 会复制到构建节点本地 Scratch Directory，再交给 Vendor API 使用。Incremental 输出不能进入 Player Build。
 
 ## Player 构建
 
-直接消费 Clean Addressables Invocation 的 Player 会打开独占 `addressables-player-session`：
+直接消费 Clean Addressables 构建节点的 Player 会打开独占 `addressables-player-session`：
 
 1. 验证 Package 支持与 Content Version。
 2. 快照 Addressables Settings。
@@ -82,7 +85,7 @@ Incremental 构建要求：
 4. 使用已构建的 Addressables Data 构建 Player。
 5. 恢复原始 Settings 与序列化文件。
 
-两个 Addressables Content Invocation 不能同时供一个 Player 使用，因为 Player Session 是进程级全局状态。
+两个 Addressables Content 构建节点不能同时供一个 Player 使用，因为 Player Session 是进程级全局状态。
 
 ## 发布布局
 
@@ -96,7 +99,9 @@ Incremental 构建要求：
   .buildpipeline-owner.json
 ```
 
-`AddressablesArtifacts.json` 记录 Target、Content Version、Incrementality、Unity Version、Active Profile、Player Version、Remote Catalog Path、文件大小和 SHA-256。Ownership Document 将 Publication 绑定到 Transaction。
+`AddressablesArtifacts.json` 记录 Target、Content Version、Incrementality、
+Unity Version、Active Profile、Player Version、Remote Catalog Path、文件大小
+和 SHA-256。Ownership Document 记录 Publication Transaction ID。
 
 ## 恢复
 
@@ -125,6 +130,6 @@ Pending Recovery State 位于：
 | Active Target 不匹配 | 在调用构建前切换 Unity Target |
 | Remote Catalog 缺失 | 验证两个 Remote Catalog Path 和生成的 Catalog Hash |
 | Incremental Baseline 被拒绝 | 恢复精确的管线发布物和匹配元数据 |
-| Multiple Player Content Sessions | Player 依赖闭包中只保留一个 Addressables Invocation |
+| Multiple Player Content Sessions | Player 依赖闭包中只保留一个 Addressables 构建节点 |
 | Cheat 资源仍进入 Bundle | Addressables 当前不支持 Capability Gate；Label 不能替代构建前过滤 |
 | 从 YooAsset 切换到 Addressables | YooAsset Capability 配置不会自动迁移，需要独立实现 Addressables Provider 过滤 |

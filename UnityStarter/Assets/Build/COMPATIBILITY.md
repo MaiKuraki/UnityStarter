@@ -1,6 +1,6 @@
 # Integration compatibility
 
-[简体中文](COMPATIBILITY.SCH.md)
+English | [简体中文](COMPATIBILITY.SCH.md)
 
 Optional integrations resolve a compatibility decision before they change project state. Every build callback must check `BlocksBuild` and `AllowsStateMutation` before entering guarded code.
 
@@ -13,7 +13,10 @@ Optional integrations resolve a compatibility decision before they change projec
 | `Passive` | None | Continues without the guard |
 | `Blocked` | None | Fails before mutation |
 
-Unmatched environments resolve to `Passive`. An `Active` rule requires a matching contract, Unity stream, and package release in the agent qualification catalog. Batch builds without qualification are `Blocked`; interactive Editor builds use `Passive`, so local packaging does not depend on restoring agent state.
+Unmatched environments resolve to `Passive`. An `Active` rule requires a
+matching contract, Unity stream, and package release in the agent qualification
+catalog. Batch builds without qualification are `Blocked`. An interactive
+Editor build uses `Passive` and continues without the guard.
 
 The Build Profile selects the enforcement policy:
 

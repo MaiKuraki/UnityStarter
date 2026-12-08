@@ -1,5 +1,7 @@
 # CycloneGames Atlas Pipeline Provider
 
+[English](README.md) | 简体中文
+
 Build 模块提供与 Provider 无关的 `atlas-pipeline` Step。本集成通过
 `CycloneGamesAtlasPipelineBuildConfiguration` 为该 Step 注册 CycloneGames
 Provider。
@@ -26,24 +28,23 @@ Build 程序集不引用 `CycloneGames.AtlasPipeline.Editor`。Provider Adapter
 Assets/Create/CycloneGames/Build/Atlas/CycloneGames Atlas Pipeline
 ```
 
-将其分配给 `atlas-pipeline` Invocation。Provider 由配置资产类型确定，
-Build Recipe 不保存单独的 Provider 字段。
+将其分配给 `atlas-pipeline` 构建节点。Provider 由配置资产类型确定，
+构建定义不保存单独的 Provider 字段。
 
 Atlas 输出由 YooAsset 或 Addressables 收集时，让对应的 `asset-content`
-Invocation 依赖 Atlas Invocation：
+构建节点依赖 Atlas 构建节点：
 
 ```text
 atlas -> asset-content -> player
 ```
 
-Atlas 直接烘入 Player 时，让 Player Invocation 依赖 Atlas。依赖按
-Invocation ID 连接，因此多内容包项目可按 Invocation 指定顺序。
+Atlas 直接烘入 Player 时，让 Player 构建节点依赖 Atlas。依赖按构建节点 ID 连接，因此多内容包项目可按构建节点指定顺序。
 
-通用 `atlas-pipeline` Step 支持多个 Invocation。项目通过不同 Provider 准备
-独立 Atlas 分组时，使用不同的配置资产和 Invocation ID。
+通用 `atlas-pipeline` Step 支持多个构建节点。项目通过不同 Provider 准备
+独立 Atlas 分组时，使用不同的配置资产和构建节点 ID。
 
 CycloneGames Provider 维护一份项目级 Manifest，因此每次构建只允许一个启用的
-CycloneGames Invocation。存在第二个启用 Invocation 时，预检会直接报错。
+CycloneGames 构建节点。存在第二个启用构建节点时，预检会直接报错。
 
 ## 项目资产
 
@@ -112,7 +113,7 @@ public sealed class StudioAtlasBuildAdapter : IAtlasPipelineBuildAdapter
 }
 ```
 
-`AtlasPipelineProviderAuthoring` 应标记具体配置类型，而不是抽象基类。配置
+`AtlasPipelineProviderAuthoring` 应标记具体配置类型，不要标记抽象基类。配置
 类型和 Adapter 应位于 Editor-only 程序集；Adapter 所在程序集必须引用配置
 类型所在程序集。通过 Package 类型控制 BuildData 配置界面可用性时，设置
 `RequiredEditorTypeNames`。

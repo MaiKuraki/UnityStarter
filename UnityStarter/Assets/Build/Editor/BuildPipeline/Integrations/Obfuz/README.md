@@ -1,6 +1,6 @@
 # Obfuz Build Integration
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
 `ObfuzPlayerBuildExtensionConfiguration` selects an `ObfuzBuildPolicy` for a
 Player build. `HybridCLRObfuzBuildConfiguration` selects the policy for a
@@ -128,8 +128,8 @@ When activation matches and the plan needs Obfuz, the provisioner:
 6. Restores Obfuz memory settings and the original key file bytes.
 
 Key output directories, `.bytes` files, and adjacent `.meta` files must be
-source-controlled. Missing files block the build instead of allowing
-AssetDatabase repairs to modify the workspace.
+source-controlled. Missing files block the build so that AssetDatabase repairs
+cannot modify the workspace.
 
 ## Generate seeds
 
@@ -219,9 +219,10 @@ contains seeds, project paths, URLs, or log text.
 
 `ObfuzDynamicKeyPackageTransaction` stages the file below
 `.buildpipeline/transactions/obfuz-dynamic-key-package`. It records only package
-length and SHA-256 in its journal. The shared terminal publication barrier
-selects commit or rollback. `ObfuzDynamicKeyPackageRecoveryParticipant` resolves
-an interrupted transaction before normal build work starts.
+length and SHA-256 in its journal. The Build Pipeline Publication Barrier
+decides whether to commit or roll back the staged package.
+`ObfuzDynamicKeyPackageRecoveryParticipant` resolves an interrupted transaction
+before normal build work starts.
 
 At runtime, create `ObfuzDynamicSecretKeyResolver` with one package source, the
 expected key ID, target, backend, assembly scope, and installation callback.

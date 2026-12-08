@@ -1,6 +1,6 @@
 # HybridCLR + Obfuz 热更新 Provider
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 该 Provider 组合 HybridCLR 程序集生成与 Obfuz4HybridCLR 热更新 DLL 处理，实现通用 `hot-update` Step，并复用 HybridCLR 的输出所有权、Recovery 和 Publication Contract。
 
@@ -19,8 +19,8 @@
 
 该资产继承 `HybridCLRBuildConfiguration`，使用相同的 Assembly Output Groups、AOT Directory、Toolchain Provisioning 和 Output Safety 规则。
 
-在 **Obfuz Build Policy** 中分配 `ObfuzBuildPolicy`。HotUpdate-only Recipe
-不需要 Player Invocation。
+在 **Obfuz Build Policy** 中分配 `ObfuzBuildPolicy`。仅 HotUpdate 的构建定义
+不需要 Player 构建节点。
 
 ## 执行
 
@@ -29,7 +29,7 @@ flowchart LR
     A["Strategy Factory"] --> B["Clean 或 Baseline 实现"]
     B --> C["Obfuz4HybridCLR Processing"]
     C --> D["验证 DLL、Manifest 与兼容指纹"]
-    D --> E["Stage Output Transaction"]
+    D --> E["暂存待发布的输出"]
     E --> F["统一发布决策"]
 ```
 
@@ -40,7 +40,7 @@ Provider 依次：
 3. 选择 Run 内实例化的 Clean 或 Baseline Strategy。
 4. 生成 HybridCLR Output 并执行 Obfuz4HybridCLR Post-processing。
 5. 验证每个 Group 和共享 AOT Metadata。
-6. 注册 Deferred Publication。
+6. 注册暂存发布项。
 
 ## Incrementality
 
@@ -55,7 +55,7 @@ Baseline-backed Incremental Build 需要一次成功的合格 Release Player Bui
 
 当前 Obfuz4HybridCLR API 读取 HybridCLR 的隐式 Stripped-AOT Directory。Baseline Strategy 使用 Provider-local Scope：
 
-1. 通过 Generation Transaction 快照现有隐式 Directory。
+1. 通过 `HybridCLRGenerationTransaction` 快照现有隐式 Directory。
 2. 仅在 Scope 生命周期内替换为 Manifest 已验证的 Baseline AOT Assembly。
 3. 在成功、异常、取消和已记录 Recovery 路径恢复原 Directory。
 4. 不把 Baseline 永久复制到隐式 Directory，也不写 `ProjectSettings`。
@@ -67,7 +67,7 @@ Baseline-backed Incremental Build 需要一次成功的合格 Release Player Bui
 ## Player 程序集混淆
 
 该 Provider 从 `HybridCLRObfuzBuildConfiguration` 上分配的 Policy 获取 Obfuz
-范围。只有 Player Invocation 同时选择
+范围。只有 Player 构建节点同时选择
 `ObfuzPlayerBuildExtensionConfiguration` 时，构建才会生成 Player 程序集混淆。
 
 | Hot Update Provider | Player Obfuz Extension | 结果 |
@@ -77,12 +77,12 @@ Baseline-backed Incremental Build 需要一次成功的合格 Release Player Bui
 
 两个来源都选择 `ObfuzBuildPolicy` 时，必须引用同一份 Policy 资产。
 
-## Recipe 约束
+## 构建定义约束
 
-- 每次 Run 只选择一个 HybridCLR Family Invocation。
+- 每次 Run 只选择一个 HybridCLR Family 构建节点。
 - 多个部署身份使用 Assembly Output Groups。
-- HotUpdate-only Recipe 可以没有 `player` Invocation。
-- 存在 `player` Invocation 时，其 Configuration 只用于 Player Extension Selection。
+- 仅 HotUpdate 的构建定义可以没有 `player` 构建节点。
+- 存在 `player` 构建节点时，其 Configuration 只用于 Player Extension Selection。
 - 同一 Run 不能组合另一个 HybridCLR Provider。
 - HybridCLR 参与 Player Build 时，不要启用单次构建 Cheat。
 
@@ -92,7 +92,7 @@ Baseline-backed Incremental Build 需要一次成功的合格 Release Player Bui
 2. 恢复 Obfuz Settings 和 Generated Encryption VM Source。
 3. 在 Unity 编译前执行 Provisioning。
 4. 通过合格 Player Build 发布 Clean Release Baseline。
-5. 使用 HotUpdate Invocation 调用规范 Batch Mode Build。
+5. 使用 HotUpdate 构建节点调用规范 Batch Mode Build。
 6. 归档 Runtime DLL、AOT Metadata、Terminal Evidence 和 Vendor Report。
 
 ## 恢复
@@ -110,4 +110,4 @@ Baseline-backed Incremental Build 需要一次成功的合格 Release Player Bui
 | Obfuz Policy 缺失 | 在该 Provider 上分配 `ObfuzBuildPolicy` |
 | Player 与 HotUpdate Policy 不同 | 两个配置引用同一份 Policy 资产 |
 | Player Build 中 Player 未混淆 | 添加 Obfuz Player Extension Marker |
-| Output Ownership 不匹配 | 恢复所属 Transaction 或选择新的 Output Root |
+| Output Ownership 不匹配 | 恢复 `HybridCLROutputTransaction` 或选择新的 Output Root |

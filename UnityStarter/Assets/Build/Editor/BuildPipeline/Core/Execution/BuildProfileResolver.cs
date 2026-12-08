@@ -66,7 +66,7 @@ namespace Build.Pipeline.Editor
             if (paths.Length == 0)
             {
                 throw new BuildFailedException(
-                    "No BuildData asset was found. Create one with Assets/Create/CycloneGames/Build/Profiles/Build Profile.");
+                    "No BuildData asset was found. Create one with Assets/Create/CycloneGames/Build/Build Profile.");
             }
 
             if (paths.Length != 1)

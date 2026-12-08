@@ -1,10 +1,41 @@
 # Build Pipeline
 
-[简体中文](README.SCH.md)
+English | [简体中文](README.SCH.md)
 
-`Assets/Build` is an Editor-only Unity build pipeline for Player builds, asset content, hot-update assemblies, and optional provider integrations. One saved `BuildData` profile drives the Inspector, command-line builds, and CI. The pipeline validates the request before changing Unity state, executes selected invocations in dependency order, commits outputs through one publication barrier, and records terminal evidence.
+`Assets/Build` is an Editor-only Unity build pipeline for Player builds, asset content, hot-update assemblies, and optional provider integrations. A saved `BuildData` profile supplies the build recipe and product identity. The pipeline validates the request, runs selected build nodes in dependency order, restores temporary Unity state, and makes one commit-or-rollback decision for registered staged publications. It then writes the Result Manifest.
 
 The current project uses Unity `2022.3.62f3`. Package versions are defined by `Packages/manifest.json` and `Packages/packages-lock.json`; do not copy versions from this document into another project.
+
+## Contents
+
+- [Terminology](#terminology)
+- [Quick start](#quick-start)
+- [Build model](#build-model)
+- [Execution](#execution)
+- [Built-in steps](#built-in-steps)
+- [Integrations](#integrations)
+- [Outputs and evidence](#outputs-and-evidence)
+- [Recovery](#recovery)
+- [Command-line reference](#command-line-reference)
+- [Troubleshooting](#troubleshooting)
+- [Documentation](#documentation)
+
+## Terminology
+
+Unity 2022.3 exposes `BuildPipeline`, `BuildPlayerProcessor`, and build callbacks.
+The following names are contracts in this repository and do not rename Unity
+APIs.
+
+| Name | Meaning |
+| --- | --- |
+| Build Profile | A persistent `BuildData` asset containing product identity and a build recipe. |
+| Build Recipe | The authored build nodes, configurations, incrementality, and dependency edges in a Build Profile. |
+| Build Preset | A Quick Setup template used to select standard build nodes. Applying it changes the current build recipe; non-standard nodes are retained and may be disabled. A recipe may not match any preset. |
+| Build Step | A registered implementation of `IBuildStep` and `[BuildStepRegistration]`. |
+| Build Node (`Invocation`) | A node in the Build Profile that references a step type and its configuration. The serialized field and API names retain `Invocation`. A selected build node runs at most once per build. |
+| Staged Publication (`IBuildDeferredPublication`) | A persistent output staged by a step and handed to the runner for publication. Not every step produces one. |
+| Transaction / Journal | Durable state used by specific operations to stage files, record ownership, recover an interrupted process, and commit or roll back. A "transactional step" is not a Unity API category and does not describe every build step. |
+| Publication Barrier (`BuildPublicationBarrier`) | The single point where the runner commits or rolls back every staged publication registered for a build. |
 
 ## Quick start
 
@@ -12,8 +43,8 @@ The current project uses Unity `2022.3.62f3`. Package versions are defined by `P
 
 1. Open the project with the Unity version in `ProjectSettings/ProjectVersion.txt`.
 2. Install the target platform module.
-3. Install only the optional integrations required by the selected recipe.
-4. Switch Unity to the target platform. The pipeline validates the active target; it does not switch targets inside a build transaction.
+3. Install only the optional integrations required by the selected build recipe.
+4. Switch Unity to the target platform. The pipeline validates the active target and does not change it during the build.
 5. Save all vendor settings and keep build profiles in version control.
 6. Use a clean worktree for Release and CI builds.
 
@@ -22,14 +53,27 @@ The current project uses Unity `2022.3.62f3`. Package versions are defined by `P
 Choose:
 
 ```text
-Assets/Create/CycloneGames/Build/Profiles/Build Profile
+Assets/Create/CycloneGames/Build/Build Profile
 ```
 
 Save the profile below `Assets/`, for example:
 
 ```text
-Assets/Settings/Build/WindowsRelease.asset
+Assets/Settings/Build/Player.asset
 ```
+
+Use `Player.asset` when the project has one starter Profile. When the project
+keeps multiple environments, name them `<Environment>_<BuildGoal>`. The target
+platform remains a `-buildTarget` value and is not part of the profile name.
+
+| Profile | Example filename |
+| --- | --- |
+| Player-only starter | `Player.asset` |
+| Development Full Player | `Development_FullPlayer.asset` |
+| Release Full Player | `Release_FullPlayer.asset` |
+| Release content | `Release_Content.asset` |
+| Release Hot Update | `Release_HotUpdate.asset` |
+| Release update bundle | `Release_UpdateBundle.asset` |
 
 Profiles used by CI must be persistent main assets. Do not place them in `Packages/` or create them only at runtime.
 
@@ -51,9 +95,9 @@ Required Player fields:
 
 `Cheat Build Mode` controls per-build `ENABLE_CHEAT`. The current HybridCLR provider rejects this define in a Player build. Cheat content groups are controlled separately by their Capability Gate.
 
-### 4. Choose a recipe
+### 4. Choose a build recipe
 
-Quick Setup creates the common invocation sets:
+Quick Setup provides these build presets:
 
 | Preset | Outputs |
 | --- | --- |
@@ -64,18 +108,39 @@ Quick Setup creates the common invocation sets:
 | `Content + Hot Update` | Hot Update, then Content |
 | `Hot Update Only` | Hot Update |
 
-`Build Steps & Routing` is the only invocation editing surface. Use it to assign configurations and to handle custom step types, multiple provider instances, or non-standard dependencies.
+`Build Steps & Routing` is the only build-node editing surface. Use it to assign
+configurations and to handle custom step types, multiple provider instances, or
+non-standard dependencies.
+
+The common build goals map to these build recipes:
+
+| Goal | Quick Setup path | Final membership |
+| --- | --- | --- |
+| Player only | `Player Only` | `player` |
+| Player with current content | `Player + Content` | `asset-content`, `player` |
+| Full Player release | `Full Player` | `hot-update`, `asset-content`, `player` |
+| Content package | `Content Only` | `asset-content` |
+| HotUpdate package | `Hot Update Only` | `hot-update` |
+| Update bundle | `Content + Hot Update` | `hot-update`, `asset-content`, no `player` |
+
+Add `atlas-pipeline` or `data-table-validation` when the project needs those
+checks or generated inputs. Add a `Required` dependency from `asset-content`
+when content must not build from missing or stale output.
 
 ### 5. Assign step configurations
 
-| Step | Configuration | Required |
+| Step | Configuration | Configuration requirement |
 | --- | --- | --- |
-| `player` | `PlayerBuildExtensionSelection` | No |
-| `asset-content` | `AssetContentBuildConfiguration` subtype | Yes |
-| `hot-update` | `HotUpdateBuildConfiguration` subtype | Yes |
-| `asset-path-audit` | `AssetPathAuditConfiguration` | No |
+| `player` | `PlayerBuildExtensionSelection` | Optional; empty builds a Player without extensions |
+| `asset-content` | `AssetContentBuildConfiguration` subtype | Required when enabled |
+| `hot-update` | `HotUpdateBuildConfiguration` subtype | Required when enabled |
+| `atlas-pipeline` | `AtlasPipelineBuildConfiguration` subtype | Required when enabled |
+| `data-table-validation` | `DataTableValidationConfiguration` | Optional; defaults apply when empty |
+| `asset-path-audit` | `AssetPathAuditConfiguration` | Optional; empty uses default scopes |
 
-Create configuration assets from the owning invocation card. The reference and asset are committed together. See [CONFIGURATION.md](CONFIGURATION.md) for asset creation, Inspector behavior, and validation.
+Create configuration assets from the owning build node. The reference and asset
+are committed together. See [CONFIGURATION.md](CONFIGURATION.md) for asset
+creation, Inspector behavior, and validation.
 
 ### 6. Run
 
@@ -88,51 +153,43 @@ Inspector actions:
 
 Unsaved profile or configuration assets block every build action. Save those authoring assets first.
 
-Command-line entry point:
+Command-line and CI runner configuration lives in [CI.md](CI.md). Use the
+Inspector for the first local build, then move the same saved profile to the CI
+entry point.
 
-```bat
-"<Unity.exe>" ^
-  -batchmode -nographics ^
-  -projectPath "<UnityProject>" ^
-  -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine ^
-  -buildTarget Win64 ^
-  -pipelineProfile Assets/Settings/Build/WindowsRelease.asset ^
-  -pipelineScriptingBackend IL2CPP ^
-  -pipelineBuildNumber 1001 ^
-  -pipelineCiProvider TeamCity ^
-  -pipelineCiRunId "%teamcity.build.id%" ^
-  -logFile "<Repository>\artifacts\unity-editor.log"
-```
-
-`-buildTarget` is both Unity's startup target and the requested pipeline target. The entry point owns the process exit code, so `-quit` is not required.
+Check the result manifest and declared output after the first build. The paths
+and exit codes are listed in [Outputs and evidence](#outputs-and-evidence).
 
 ### Standalone output
 
 Standalone Player builds temporarily disable Unity's **Create Visual Studio Solution** setting and restore the previous value after the build. Publication fails if the declared executable or output folder is not produced.
 
-CI artifact rules should publish only the final Player output. If the server artifact-count limit is below the output file count, publish the output directory as one archive instead of every file.
+CI artifact rules should publish only the final Player output. If the server
+artifact-count limit is below the output file count, publish the output directory
+as one archive. Do not publish every file separately.
 
-## Core model
+## Build model
 
-### Invocation
+### Build Node (`Invocation`)
 
 | Field | Meaning |
 | --- | --- |
-| `Enabled` | Membership in the saved recipe |
-| `Invocation ID` | Stable identity used by dependencies, CI, state paths, and evidence |
+| `Enabled` | Membership in the saved build recipe |
+| `Invocation ID` | Build-node identity used by dependencies, CI, state paths, and evidence |
 | `Step Type` | Registered implementation |
 | `Configuration` | Optional or required persistent `ScriptableObject` |
 | `Incrementality` | `Clean` or `Incremental` |
 | `Dependencies` | Ordered producer-to-consumer edges |
 
-Invocation IDs are case-insensitively unique and may contain lowercase ASCII letters, digits, `.`, `_`, or `-`.
+`Invocation ID` values are case-insensitively unique and may contain lowercase
+ASCII letters, digits, `.`, `_`, or `-`.
 
 ### Dependencies
 
 | Mode | Focused selection | Saved selection | Missing target |
 | --- | --- | --- | --- |
 | `Required` | Adds the dependency and its `Required` closure | Dependency must be enabled | Validation fails |
-| `IfSelected` | Does not add membership | Orders the two invocations when both are selected | Ignored |
+| `IfSelected` | Does not add membership | Orders the two build nodes when both are selected | Ignored |
 
 List order is authoring order only. The compiler uses dependency edges and a stable topological sort.
 
@@ -143,7 +200,7 @@ flowchart LR
     C -->|"IfSelected"| P
 ```
 
-Multiple edges may reference the same invocation, but that invocation executes once.
+Multiple edges may reference the same build node, but that build node executes once.
 
 ## Execution
 
@@ -152,24 +209,32 @@ flowchart LR
     A["BuildData"] --> B["Selection and BuildRequest"]
     B --> C["Preflight"]
     C --> D["Compiled DAG"]
-    D --> E["Transactional steps"]
-    E --> F["Publication barrier"]
-    F --> G["Terminal evidence"]
+    D --> E["Execute selected build nodes"]
+    E --> P["Register staged publications"]
+    E --> R["Restore temporary Unity state"]
+    P --> F["Publication barrier"]
+    R --> F
+    F --> G["Result Manifest"]
 ```
 
 The runner:
 
-1. Resolves the profile, invocation selection, overrides, and immutable request.
+1. Resolves the profile, build-node selection, overrides, and immutable request.
 2. Acquires the project lease and verifies workspace recovery state.
 3. Captures source and authoring provenance.
 4. Compiles and validates the dependency graph.
 5. Installs only the temporary Unity state required by selected steps.
-6. Executes applicable invocations serially.
+6. Executes applicable build nodes serially.
 7. Restores temporary Unity state.
-8. Commits or rolls back deferred publications as one decision.
+8. Finalizes registered staged publications through one publication-barrier decision.
 9. Writes and validates the terminal result manifest.
 
 Execution is serial because Unity settings, `AssetDatabase`, Player settings, and most provider APIs are process-global or Editor-thread-bound. Run platform or profile matrices in separate Unity workspaces.
+
+Not every Build Step produces a staged publication. A step that stages
+persistent output registers `IBuildDeferredPublication` with
+`BuildExecutionContext`. The runner publishes or rolls back registered
+publications after temporary Unity state is restored.
 
 ## Built-in steps
 
@@ -179,6 +244,7 @@ Execution is serial because Unity settings, `AssetDatabase`, Player settings, an
 | `asset-content` | Build provider-owned content through an `AssetContentBuildConfiguration` |
 | `hot-update` | Build provider-owned hot-update assemblies through a `HotUpdateBuildConfiguration` |
 | `atlas-pipeline` | Prepare Atlas content through an `AtlasPipelineBuildConfiguration` |
+| `data-table-validation` | Run the DataTable pipeline `check` command before dependent content |
 | `asset-path-audit` | Reject names and paths that fail supported Player, CDN, or Windows build hosts |
 
 Player extension markers run in selection order and are disposed in reverse order after `BuildPlayer`.
@@ -189,6 +255,7 @@ Player extension markers run in selection order and are disposed in reverse orde
 | --- | --- | --- |
 | Addressables | `com.unity.addressables` | [Addressables](Editor/BuildPipeline/Integrations/Addressables/README.md) |
 | CycloneGames Atlas Pipeline | `com.cyclone-games.atlas-pipeline` | [Atlas Pipeline](Editor/BuildPipeline/Integrations/AtlasPipeline/README.md) |
+| DataTable Pipeline | Repository `DataTable/Luban` launcher | [DataTable validation](Editor/BuildPipeline/Integrations/DataTable/README.md) |
 | YooAsset 3 | `com.tuyoogame.yooasset` `[3.0.6,4.0.0)` | [YooAsset 3](Editor/BuildPipeline/Integrations/YooAsset3/README.md) |
 | HybridCLR | `com.code-philosophy.hybridclr` | [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md) |
 | HybridCLR + Obfuz | HybridCLR, Obfuz, Obfuz4HybridCLR | [HybridCLR + Obfuz](Editor/BuildPipeline/Integrations/HybridCLRObfuz/README.md) |
@@ -226,7 +293,9 @@ Keep evidence when a build fails. A remaining `started.json` means terminal evid
 
 ## Recovery
 
-Pending transaction state is stored below `.buildpipeline/transactions`. A process interruption leaves pending recovery state. The next normal build fails until recovery completes.
+Durable transaction journals and recovery state are stored below
+`.buildpipeline/transactions`. A process interruption can leave a pending
+state. The next normal build fails until recovery completes.
 
 Use one of:
 
@@ -248,7 +317,7 @@ Do not delete journals, ownership markers, backups, or output sidecars manually.
 | Global Player invariant | `IPlayerBuildEnvironmentGuard` |
 | Durable recovery | `IBuildRecoveryParticipant` and `[BuildRecoveryRegistration]` |
 
-Optional providers live in separate Editor assemblies. They may use direct assembly references with `versionDefines`, or reflection when the package is optional. The core contracts contain no vendor types.
+Optional providers live in separate Editor assemblies. They may use direct assembly references with `versionDefines`, or reflection when the package is optional. The shared contracts contain no vendor types.
 
 ## Command-line reference
 
@@ -267,9 +336,9 @@ Optional providers live in separate Editor assemblies. They may use direct assem
 | `-pipelineSourceBranch` | Explicit source branch |
 | `-pipelineCiProvider` | CI provider name |
 | `-pipelineCiRunId` | CI run identifier |
-| `-pipelineSelect` | Add an invocation ID to the focused selection |
-| `-pipelineRecipe` | Define an invocation as `<id>=<step-type>` |
-| `-pipelineStepConfig` | Override an invocation configuration |
+| `-pipelineSelect` | Add a build-node ID to the focused selection |
+| `-pipelineRecipe` | Define a build node as `<id>=<step-type>` |
+| `-pipelineStepConfig` | Override a build-node configuration |
 | `-pipelineStepIncrementality` | Override `Clean` or `Incremental` |
 | `-pipelineStepDependency` | Add `Required` or `IfSelected` dependency |
 | `-pipelineDevelopment` | Enable Development Player options |
@@ -303,6 +372,7 @@ Unknown `-pipeline*` options, duplicate non-repeatable options, incomplete value
 - [Integration compatibility](COMPATIBILITY.md)
 - [Addressables](Editor/BuildPipeline/Integrations/Addressables/README.md)
 - [Atlas Pipeline](Editor/BuildPipeline/Integrations/AtlasPipeline/README.md)
+- [DataTable validation](Editor/BuildPipeline/Integrations/DataTable/README.md)
 - [YooAsset 3](Editor/BuildPipeline/Integrations/YooAsset3/README.md)
 - [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md)
 - [HybridCLR + Obfuz](Editor/BuildPipeline/Integrations/HybridCLRObfuz/README.md)
