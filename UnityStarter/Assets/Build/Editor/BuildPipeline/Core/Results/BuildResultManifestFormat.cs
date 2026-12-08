@@ -29,8 +29,8 @@ namespace Build.Pipeline.Editor
             public bool allowExternalOutput;
             public bool outputIsFolder;
             public string applicationVersion;
+            public string applicationDisplayVersion;
             public string contentVersion;
-            public string packageVersionPattern;
             public string packageVersion;
             public BuildIdentityEntry detectedIdentity;
             public BuildIdentityEntry effectiveIdentity;

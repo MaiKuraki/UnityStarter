@@ -18,6 +18,7 @@ namespace Build.Pipeline.Editor
             "enabled",
             "capabilityGate",
             "packageName",
+            "packageVersionOverride",
             "buildPipeline",
             "packageNote",
             "compression",

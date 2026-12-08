@@ -312,8 +312,7 @@ namespace Build.Pipeline.Editor
             bool replaceExactVersion = false,
             BuildSourceCleanlinessPolicy? sourceCleanlinessPolicyOverride = null,
             int contentRevisionLength =
-                BuildIdentityPolicy.DefaultContentRevisionCharacters,
-            string packageVersionPattern = null)
+                BuildIdentityPolicy.DefaultContentRevisionCharacters)
         {
             if (buildProfile == null)
             {
@@ -393,7 +392,7 @@ namespace Build.Pipeline.Editor
                 replaceExactVersion,
                 buildProfile.IntegrationQualificationPolicy,
                 contentRevisionLength,
-                packageVersionPattern ?? buildProfile.PackageVersionPattern);
+                buildProfile.ApplicationDisplayVersion);
         }
 
         private static IReadOnlyList<string> ResolveLocalPreviewPlayerSelection(

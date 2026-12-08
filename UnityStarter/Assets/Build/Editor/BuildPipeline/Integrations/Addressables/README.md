@@ -26,6 +26,7 @@ The core `Build.Pipeline.Editor` assembly has no compile-time Addressables depen
 | Field | Contract |
 | --- | --- |
 | `Build Remote Catalog` | Generates a remote catalog; both remote catalog paths must resolve |
+| `Package Version Override` | Optional PackageVersion for this content set; empty uses the run `ContentVersion` |
 | `Copy To Output Directory` | Publishes the artifact tree; required for Incremental |
 | `Publication Root` | Project-relative output root; empty uses the invocation-isolated default |
 | `Baseline Asset` | Imported `addressables_content_state.bin` below `Assets/` |
@@ -34,6 +35,11 @@ The core `Build.Pipeline.Editor` assembly has no compile-time Addressables depen
 | `Additional Publication Roots` | Maps project-relative source roots to safe destination folders |
 
 `Baseline Asset` and `Baseline Path` are mutually exclusive. Additional destinations cannot reuse `PlayerData`, `RemoteContent`, `BuildMetadata`, or `AddressablesArtifacts.json`.
+
+`Package Version Override` applies to this Addressables content invocation. The
+terminal build result records the effective PackageVersion. The value must be a
+portable path segment: ASCII letters, digits, `.`, `_`, or `-`, with an
+alphanumeric first and last character.
 
 ## Capability isolation
 

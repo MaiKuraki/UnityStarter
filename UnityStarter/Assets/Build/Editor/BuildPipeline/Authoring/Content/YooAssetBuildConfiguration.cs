@@ -45,6 +45,25 @@ namespace Build.Pipeline.Editor
             }
         }
 
+        public static string ResolvePackageVersion(
+            string defaultPackageVersion,
+            YooAssetPackageProfile profile)
+        {
+            if (profile == null)
+            {
+                throw new ArgumentNullException(nameof(profile));
+            }
+
+            string packageVersion = string.IsNullOrWhiteSpace(
+                profile.packageVersionOverride)
+                ? defaultPackageVersion
+                : profile.packageVersionOverride.Trim();
+            ValidatePackageVersion(
+                packageVersion,
+                $"YooAsset package version for '{profile.packageName}'");
+            return packageVersion;
+        }
+
         private static bool IsValid(string value, int maxLength)
         {
             if (string.IsNullOrEmpty(value) || value.Length > maxLength ||
@@ -183,6 +202,9 @@ namespace Build.Pipeline.Editor
 
         [Tooltip("Exact package name from the YooAsset Bundle Collector settings.")]
         public string packageName = "DefaultPackage";
+
+        [Tooltip("Optional PackageVersion for this package. Empty uses the build ContentVersion. Set this only when this package has its own release cadence.")]
+        public string packageVersionOverride = string.Empty;
 
         [Tooltip("Build pipeline used for this package.")]
         public YooAssetBuildPipelineKind buildPipeline = YooAssetBuildPipelineKind.Scriptable;

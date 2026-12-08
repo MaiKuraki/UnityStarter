@@ -11,6 +11,7 @@ namespace Build.Pipeline.Editor
     public sealed class AddressablesBuildConfigurationEditor : UnityEditor.Editor
     {
         private SerializedProperty buildRemoteCatalog;
+        private SerializedProperty packageVersionOverride;
         private SerializedProperty copyToOutputDirectory;
         private SerializedProperty buildOutputDirectory;
         private SerializedProperty contentUpdateBaselineAsset;
@@ -30,6 +31,8 @@ namespace Build.Pipeline.Editor
         private void OnEnable()
         {
             buildRemoteCatalog = serializedObject.FindProperty("buildRemoteCatalog");
+            packageVersionOverride =
+                serializedObject.FindProperty("packageVersionOverride");
             copyToOutputDirectory = serializedObject.FindProperty("copyToOutputDirectory");
             buildOutputDirectory = serializedObject.FindProperty("buildOutputDirectory");
             contentUpdateBaselineAsset =
@@ -114,6 +117,11 @@ namespace Build.Pipeline.Editor
                 new GUIContent(
                     "Build Remote Catalog",
                     "Generate a remote catalog for content delivered outside the Player."));
+            EditorGUILayout.PropertyField(
+                packageVersionOverride,
+                new GUIContent(
+                    "Package Version Override",
+                    "Optional PackageVersion for this Addressables content set. Empty uses the build ContentVersion."));
             BuildInspectorUi.DrawMutedText(
                 buildRemoteCatalog.boolValue
                     ? "A remote catalog is generated in addition to the local catalog."
@@ -646,6 +654,20 @@ namespace Build.Pipeline.Editor
             {
                 result.Errors.Add(
                     "The Addressables package is not installed or its supported Editor API is unavailable.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(packageVersionOverride.stringValue))
+            {
+                try
+                {
+                    BuildIdentityPolicy.ValidatePackageVersion(
+                        packageVersionOverride.stringValue,
+                        "Addressables PackageVersion");
+                }
+                catch (ArgumentException exception)
+                {
+                    result.Errors.Add(exception.Message);
+                }
             }
 
             string publicationRoot = ResolvePublicationRoot();

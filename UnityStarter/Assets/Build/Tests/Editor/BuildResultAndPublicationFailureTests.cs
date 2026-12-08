@@ -69,7 +69,7 @@ namespace Build.Pipeline.Tests.Editor
             context.Version = new BuildVersionContext(
                 "0.1.0",
                 "42",
-                "0.1.0+42",
+                "42",
                 42,
                 "effective-revision",
                 "42",
@@ -97,7 +97,8 @@ namespace Build.Pipeline.Tests.Editor
                 detectedProviderId: "git",
                 detectedBuildNumber: 41,
                 ciProvider: "teamcity",
-                ciRunId: "build-42");
+                ciRunId: "build-42",
+                applicationDisplayVersion: "6.0.0.8249");
             context.AddContentResult(
                 context.Request.Steps[0].InvocationId,
                 AssetContentBuildResult.Failure(
@@ -155,8 +156,10 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(manifest.ciIdentity.provider, Is.EqualTo("teamcity"));
             Assert.That(manifest.ciIdentity.runId, Is.EqualTo("build-42"));
             Assert.That(manifest.contentVersion, Is.EqualTo("42"));
-            Assert.That(manifest.packageVersionPattern, Is.EqualTo("{contentVersion}"));
-            Assert.That(manifest.packageVersion, Is.EqualTo("0.1.0+42"));
+            Assert.That(
+                manifest.applicationDisplayVersion,
+                Is.EqualTo("6.0.0.8249"));
+            Assert.That(manifest.packageVersion, Is.EqualTo("42"));
             Assert.That(manifest.sourceWorkspace.required, Is.True);
             Assert.That(manifest.sourceWorkspace.overallStatus, Is.EqualTo("Dirty"));
             Assert.That(manifest.sourceWorkspace.failureCode, Is.EqualTo("None"));
@@ -225,6 +228,7 @@ namespace Build.Pipeline.Tests.Editor
                 manifest.content[0].invocationId,
                 Is.EqualTo(context.Request.Steps[0].InvocationId));
             Assert.That(manifest.content[0].succeeded, Is.False);
+            Assert.That(manifest.content[0].packageVersion, Is.EqualTo("1.2.3"));
             Assert.That(manifest.content[0].failedTask, Is.EqualTo("BuildBundles"));
             Assert.That(manifest.content[0].errorInfo, Is.EqualTo("Bundle compilation failed."));
             Assert.That(manifest.content[0].errorStack, Is.EqualTo("provider stack"));
@@ -261,7 +265,7 @@ namespace Build.Pipeline.Tests.Editor
             context.Version = new BuildVersionContext(
                 "0.1.0",
                 "42",
-                "0.1.0+42",
+                "42",
                 42,
                 "0123456789ab",
                 "42",
@@ -1113,8 +1117,8 @@ namespace Build.Pipeline.Tests.Editor
             public bool allowExternalOutput = false;
             public bool outputIsFolder = false;
             public string applicationVersion = string.Empty;
+            public string applicationDisplayVersion = string.Empty;
             public string contentVersion = string.Empty;
-            public string packageVersionPattern = string.Empty;
             public string packageVersion = string.Empty;
             public BuildIdentityDocument detectedIdentity = new BuildIdentityDocument();
             public BuildIdentityDocument effectiveIdentity = new BuildIdentityDocument();
@@ -1180,6 +1184,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             public string invocationId = string.Empty;
             public bool succeeded = false;
+            public string packageVersion = string.Empty;
             public string failedTask = string.Empty;
             public string errorInfo = string.Empty;
             public string errorStack = string.Empty;

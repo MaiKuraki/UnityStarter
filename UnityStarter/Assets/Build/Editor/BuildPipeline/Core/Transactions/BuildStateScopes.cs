@@ -923,9 +923,9 @@ namespace Build.Pipeline.Editor
                 data.name = Path.GetFileNameWithoutExtension(stageAssetPath);
                 AssetDatabase.CreateAsset(data, stageAssetPath);
                 data.applicationVersion = version.ApplicationVersion;
+                data.applicationDisplayVersion = version.ApplicationDisplayVersion;
                 data.contentVersion = version.ContentVersion;
                 data.packageVersion = version.PackageVersion;
-                data.packageVersionPattern = version.PackageVersionPattern;
                 data.commitHash = version.CommitHash;
                 data.commitCount = version.CommitCount;
                 data.commitBranch = version.Branch;
@@ -1091,11 +1091,7 @@ namespace Build.Pipeline.Editor
             string effectiveBranch = identityOverride.HasSourceIdentity
                 ? identityOverride.SourceBranch
                 : metadata.BranchName;
-            string packageVersion = CreatePackageVersion(
-                request,
-                contentVersion,
-                effectiveBuildNumber,
-                effectiveRevision);
+            string packageVersion = contentVersion;
             return new BuildVersionContext(
                 request.ApplicationVersion,
                 contentVersion,
@@ -1118,7 +1114,7 @@ namespace Build.Pipeline.Editor
                 detectedBuildNumber,
                 identityOverride.CiProvider,
                 identityOverride.CiRunId,
-                request.PackageVersionPattern);
+                request.ApplicationDisplayVersion);
         }
 
         // Reserved build-number sentinels for interactive local iterations.
@@ -1166,11 +1162,7 @@ namespace Build.Pipeline.Editor
                 : localPreview
                     ? "local-preview"
                     : "local";
-            string packageVersion = CreatePackageVersion(
-                request,
-                contentVersion,
-                buildNumber,
-                revision);
+            string packageVersion = contentVersion;
             ValidateNativeBuildNumber(request.Target, buildNumber);
             return new BuildVersionContext(
                 request.ApplicationVersion,
@@ -1199,7 +1191,7 @@ namespace Build.Pipeline.Editor
                         : BuildIdentityOrigin.LocalDevelopment,
                 ciProvider: identityOverride.CiProvider,
                 ciRunId: identityOverride.CiRunId,
-                packageVersionPattern: request.PackageVersionPattern);
+                applicationDisplayVersion: request.ApplicationDisplayVersion);
         }
 
         private static BuildVersionContext CreateExplicitVersionWithoutDetection(
@@ -1216,11 +1208,7 @@ namespace Build.Pipeline.Editor
 
             ValidateNativeBuildNumber(request.Target, buildNumber);
             string contentVersion = identityOverride.ContentVersion;
-            string packageVersion = CreatePackageVersion(
-                request,
-                contentVersion,
-                buildNumber,
-                identityOverride.SourceRevision);
+            string packageVersion = contentVersion;
             return new BuildVersionContext(
                 request.ApplicationVersion,
                 contentVersion,
@@ -1236,7 +1224,7 @@ namespace Build.Pipeline.Editor
                 BuildIdentityOrigin.ExplicitOverride,
                 ciProvider: identityOverride.CiProvider,
                 ciRunId: identityOverride.CiRunId,
-                packageVersionPattern: request.PackageVersionPattern);
+                applicationDisplayVersion: request.ApplicationDisplayVersion);
         }
 
         private static void ValidateExplicitSourceMatchesDetected(
@@ -1288,20 +1276,6 @@ namespace Build.Pipeline.Editor
             }
 
             return count;
-        }
-
-        private static string CreatePackageVersion(
-            BuildRequest request,
-            string contentVersion,
-            long buildNumber,
-            string revision)
-        {
-            return BuildIdentityPolicy.FormatPackageVersion(
-                request.PackageVersionPattern,
-                request.ApplicationVersion,
-                contentVersion,
-                buildNumber,
-                revision);
         }
 
         private static string CreateContentVersion(
