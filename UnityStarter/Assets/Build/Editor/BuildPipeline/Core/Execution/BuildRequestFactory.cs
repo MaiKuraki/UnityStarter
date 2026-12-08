@@ -229,7 +229,8 @@ namespace Build.Pipeline.Editor
                 options.StepIncrementalityOverrides,
                 options.StepDependencyOverrides,
                 identityOverride: options.IdentityOverride,
-                replaceExactVersion: options.ReplaceExactVersion);
+                replaceExactVersion: options.ReplaceExactVersion,
+                contentRevisionLength: options.ContentRevisionLength);
         }
 
         private static BuildRequest Create(
@@ -254,7 +255,9 @@ namespace Build.Pipeline.Editor
             IReadOnlyDictionary<string, BuildIncrementality> stepIncrementalityOverrides,
             IReadOnlyDictionary<string, IReadOnlyList<BuildInvocationDependency>> stepDependencyOverrides,
             BuildIdentityOverride identityOverride,
-            bool replaceExactVersion = false)
+            bool replaceExactVersion = false,
+            int contentRevisionLength =
+                BuildIdentityPolicy.DefaultContentRevisionCharacters)
         {
             return Create(
                 buildProfile,
@@ -279,7 +282,8 @@ namespace Build.Pipeline.Editor
                 stepDependencyOverrides,
                 identityOverride,
                 debugBuild ? BuildPurpose.Development : BuildPurpose.Release,
-                replaceExactVersion);
+                replaceExactVersion,
+                contentRevisionLength: contentRevisionLength);
         }
 
         private static BuildRequest Create(
@@ -306,7 +310,10 @@ namespace Build.Pipeline.Editor
             BuildIdentityOverride identityOverride,
             BuildPurpose purpose,
             bool replaceExactVersion = false,
-            BuildSourceCleanlinessPolicy? sourceCleanlinessPolicyOverride = null)
+            BuildSourceCleanlinessPolicy? sourceCleanlinessPolicyOverride = null,
+            int contentRevisionLength =
+                BuildIdentityPolicy.DefaultContentRevisionCharacters,
+            string packageVersionPattern = null)
         {
             if (buildProfile == null)
             {
@@ -384,7 +391,9 @@ namespace Build.Pipeline.Editor
                     ?? buildProfile.SourceCleanlinessPolicy,
                 purpose,
                 replaceExactVersion,
-                buildProfile.IntegrationQualificationPolicy);
+                buildProfile.IntegrationQualificationPolicy,
+                contentRevisionLength,
+                packageVersionPattern ?? buildProfile.PackageVersionPattern);
         }
 
         private static IReadOnlyList<string> ResolveLocalPreviewPlayerSelection(

@@ -16,6 +16,8 @@ namespace Build.Pipeline.Tests.Editor
         [TestCase(BuildCommandLineOptionNames.OutputRoot)]
         [TestCase(BuildCommandLineOptionNames.VersionInfo)]
         [TestCase(BuildCommandLineOptionNames.BuildNumber)]
+        [TestCase(BuildCommandLineOptionNames.ContentVersion)]
+        [TestCase(BuildCommandLineOptionNames.ContentRevisionLength)]
         [TestCase(BuildCommandLineOptionNames.SourceProvider)]
         [TestCase(BuildCommandLineOptionNames.SourceRevision)]
         [TestCase(BuildCommandLineOptionNames.SourceBranch)]
@@ -523,15 +525,64 @@ namespace Build.Pipeline.Tests.Editor
                 BuildCommandLineOptionNames.CiProvider,
                 "teamcity",
                 BuildCommandLineOptionNames.CiRunId,
-                "build-42"
+                "build-42",
+                BuildCommandLineOptionNames.ContentVersion,
+                "c42-abcdef12"
             });
 
             Assert.That(options.IdentityOverride.BuildNumber, Is.EqualTo(42));
+            Assert.That(options.IdentityOverride.ContentVersion, Is.EqualTo("c42-abcdef12"));
             Assert.That(options.IdentityOverride.SourceProvider, Is.EqualTo("git"));
             Assert.That(options.IdentityOverride.SourceRevision, Is.EqualTo("0123456789abcdef"));
             Assert.That(options.IdentityOverride.SourceBranch, Is.EqualTo("release/1.0"));
             Assert.That(options.IdentityOverride.CiProvider, Is.EqualTo("teamcity"));
             Assert.That(options.IdentityOverride.CiRunId, Is.EqualTo("build-42"));
+        }
+
+        [Test]
+        public void Parse_WithExplicitContentVersion_PreservesValidatedValue()
+        {
+            BuildCommandLineOptions options = BuildCommandLine.Parse(new[]
+            {
+                BuildCommandLineOptionNames.BuildTarget,
+                nameof(BuildTarget.StandaloneWindows64),
+                BuildCommandLineOptionNames.ContentVersion,
+                "release-2026.12"
+            });
+
+            Assert.That(
+                options.IdentityOverride.ContentVersion,
+                Is.EqualTo("release-2026.12"));
+        }
+
+        [Test]
+        public void Parse_WithContentRevisionLength_ValidatesConfiguredLength()
+        {
+            BuildCommandLineOptions options = BuildCommandLine.Parse(new[]
+            {
+                BuildCommandLineOptionNames.BuildTarget,
+                nameof(BuildTarget.StandaloneWindows64),
+                BuildCommandLineOptionNames.ContentRevisionLength,
+                "12"
+            });
+
+            Assert.That(options.ContentRevisionLength, Is.EqualTo(12));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                BuildCommandLine.Parse(new[]
+                {
+                    BuildCommandLineOptionNames.BuildTarget,
+                    nameof(BuildTarget.StandaloneWindows64),
+                    BuildCommandLineOptionNames.ContentRevisionLength,
+                    "6"
+                }));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                BuildCommandLine.Parse(new[]
+                {
+                    BuildCommandLineOptionNames.BuildTarget,
+                    nameof(BuildTarget.StandaloneWindows64),
+                    BuildCommandLineOptionNames.ContentRevisionLength,
+                    "41"
+                }));
         }
 
         [TestCase("0")]

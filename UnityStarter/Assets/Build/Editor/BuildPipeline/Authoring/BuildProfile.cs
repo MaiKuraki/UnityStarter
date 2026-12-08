@@ -118,8 +118,12 @@ namespace Build.Pipeline.Editor
         [Tooltip("The scene asset to use as the build entry point.")]
         [SerializeField] private SceneAsset launchScene;
 
-        [Tooltip("Cross-platform native application version in major.minor.patch form. Content package versions append the VCS commit count separately.")]
+        [Tooltip("Cross-platform native application version in major.minor.patch form.")]
         [SerializeField] private string applicationVersion = "0.1.0";
+
+        [Tooltip("Package Version pattern. Available tokens: {applicationVersion}, {contentVersion}, {buildNumber}, {revision}. Defaults to {contentVersion}.")]
+        [SerializeField] private string packageVersionPattern =
+            BuildIdentityPolicy.DefaultPackageVersionPattern;
 
         [Tooltip("Base output directory for build results. Relative to project root.")]
         [SerializeField] private string outputBasePath = "Build";
@@ -211,6 +215,7 @@ namespace Build.Pipeline.Editor
         }
 
         public string ApplicationVersion => applicationVersion;
+        public string PackageVersionPattern => packageVersionPattern;
         public string OutputBasePath => outputBasePath;
         public string CompanyName => companyName;
         public string ProductName => productName;

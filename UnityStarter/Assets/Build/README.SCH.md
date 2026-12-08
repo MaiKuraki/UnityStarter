@@ -150,8 +150,9 @@ Inspector 操作：
 
 **Local Release Preview** 执行 Profile 中所有已启用的构建节点，并展开各自的
 `Required` 闭包。参与本地构建的 Step 由 Profile 配置决定，不按 Step 类型写死。
-它与 CI Release 的区别是本地输出目录、Local Preview 版本身份和源码清洁策略；
-Batch CI 仍要求 verified-clean 源码。
+它与 CI Release 的区别是本地输出目录、固定的本地
+`BuildNumber`/`PackageVersion` 命名空间和源码清洁策略；Batch CI 仍要求
+verified-clean 源码。
 
 **Local Update Preview** 用于没有 Player 构建节点的 Update 或 Content Profile。它使用
 同一个 Build Root，将输出写到 `Build/LocalPreview/UpdateBundle`，不会发布或覆盖
@@ -323,6 +324,51 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 
 可选 Provider 使用独立 Editor Assembly。需要 Package 类型时可以使用显式引用和 `versionDefines`；Package 可选时也可以使用反射。共享 Contract 不暴露 Vendor 类型。
 
+## BuildNumber、ContentVersion 与 PackageVersion
+
+Build Pipeline 分别解析三个值：
+
+```text
+BuildNumber = CI Build Number 或检测到的 Revision Number
+ContentVersion = <revision-number>[-<short-revision>]
+PackageVersion = Build Profile 中的 Package Version Pattern
+```
+
+不同 VCS 的解析结果：
+
+| VCS | ContentVersion |
+| --- | --- |
+| Git | `<commit-count>-<short-commit-hash>` |
+| Perforce | `<submitted-changelist>` |
+| Subversion | `<working-copy-revision>` |
+
+`-pipelineContentRevisionLength` 控制 Git Short Hash 长度，允许 `7` 至 `40`，
+默认 `8`。Perforce Changelist 和 Subversion Revision 是数字版本号，不做截断。
+
+例如 Git Commit Count 为 `42`、Commit 为 `abcdef123456`：
+
+```text
+ContentVersion: 42-abcdef12
+默认 PackageVersion: 42-abcdef12
+```
+
+`PackageVersion` 不会由 Core 自动拼接。使用 Build Profile 的
+`Package Version Pattern`，默认值为 `{contentVersion}`。可用 Token：
+`{applicationVersion}`、`{contentVersion}`、`{buildNumber}`、`{revision}`。
+例如配置 `{applicationVersion}.{contentVersion}` 时得到：
+
+```text
+0.1.0.42-abcdef12
+```
+
+同一 Clean Revision 多次构建时，即使 CI `BuildNumber` 不同，
+`ContentVersion` 仍相同。使用 `-pipelineContentVersion` 可以显式指定内容
+版本。VCS Metadata 不可用但通过命令行提供 Source 值时，必须同时提供显式
+Content Version。
+
+默认不会覆盖已存在的 Exact Package Version。只有明确需要替换时才使用
+`-pipelineReplaceExactVersion`。
+
 ## 命令行参数
 
 | 参数 | 约定 |
@@ -334,7 +380,9 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 | `-pipelineOutputRoot` | Build Root Override |
 | `-pipelineVersion` | `major.minor.patch` |
 | `-pipelineVersionInfo` | 临时 VersionInfo Asset 路径 |
-| `-pipelineBuildNumber` | Native Build Number |
+| `-pipelineBuildNumber` | Native Build Number 与 CI Build Number |
+| `-pipelineContentVersion` | 显式稳定的 Content Version |
+| `-pipelineContentRevisionLength` | Git Short Hash 长度，`7` 至 `40`，默认 `8` |
 | `-pipelineSourceProvider` | 显式 Source Provider |
 | `-pipelineSourceRevision` | 显式 Source Revision |
 | `-pipelineSourceBranch` | 显式 Source Branch |

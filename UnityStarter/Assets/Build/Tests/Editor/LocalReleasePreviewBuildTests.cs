@@ -26,7 +26,7 @@ namespace Build.Pipeline.Tests.Editor
                 new StubVersionControlProvider());
 
             Assert.That(context.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.LocalPreview));
-            Assert.That(context.PackageVersion, Is.EqualTo("0.1.0.9000002"));
+            Assert.That(context.PackageVersion, Is.EqualTo("9000002"));
             Assert.That(context.BuildNumber, Is.EqualTo(9000002L));
             Assert.That(context.CommitHash, Is.EqualTo("local-preview"));
             // The preview must NOT consume the version-controlled commit-count namespace.
@@ -40,7 +40,7 @@ namespace Build.Pipeline.Tests.Editor
             BuildVersionContext context = BuildVersionResolver.Resolve(preview, null);
 
             Assert.That(context.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.LocalPreview));
-            Assert.That(context.PackageVersion, Is.EqualTo("0.1.0.9000002"));
+            Assert.That(context.PackageVersion, Is.EqualTo("9000002"));
         }
 
         [Test]
@@ -56,7 +56,7 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(
                 context.IdentityOrigin,
                 Is.EqualTo(BuildIdentityOrigin.LocalUpdatePreview));
-            Assert.That(context.PackageVersion, Is.EqualTo("0.1.0.9000003"));
+            Assert.That(context.PackageVersion, Is.EqualTo("9000003"));
             Assert.That(context.BuildNumber, Is.EqualTo(9000003L));
             Assert.That(
                 context.CommitHash,
@@ -108,7 +108,7 @@ namespace Build.Pipeline.Tests.Editor
                 new StubVersionControlProvider());
 
             Assert.That(context.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.LocalDevelopment));
-            Assert.That(context.PackageVersion, Is.EqualTo("0.1.0.9000001"));
+            Assert.That(context.PackageVersion, Is.EqualTo("9000001"));
             Assert.That(context.BuildNumber, Is.EqualTo(9000001L));
             Assert.That(context.CommitHash, Is.EqualTo("local"));
             // The interactive Development build must NOT consume the commit-count namespace.
@@ -150,7 +150,7 @@ namespace Build.Pipeline.Tests.Editor
                 new StubVersionControlProvider());
 
             Assert.That(context.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.VersionControl));
-            Assert.That(context.PackageVersion, Is.EqualTo("0.1.0.22"));
+            Assert.That(context.PackageVersion, Is.EqualTo("22-deadbeef"));
         }
 
         [Test]
@@ -162,7 +162,7 @@ namespace Build.Pipeline.Tests.Editor
                 new StubVersionControlProvider());
 
             Assert.That(context.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.VersionControl));
-            Assert.That(context.PackageVersion, Is.EqualTo("0.1.0.22"));
+            Assert.That(context.PackageVersion, Is.EqualTo("22-deadbeef"));
         }
 
         [Test]

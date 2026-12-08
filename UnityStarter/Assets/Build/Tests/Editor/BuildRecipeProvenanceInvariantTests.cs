@@ -444,6 +444,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             return new BuildVersionContext(
                 "1.0.0",
+                "42",
                 "1.0.0.42",
                 42,
                 sourceRevision,

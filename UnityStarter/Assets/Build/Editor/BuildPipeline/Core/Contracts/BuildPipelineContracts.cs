@@ -189,6 +189,7 @@ namespace Build.Pipeline.Editor
     {
         public BuildVersionContext(
             string applicationVersion,
+            string contentVersion,
             string packageVersion,
             long buildNumber,
             string commitHash,
@@ -205,9 +206,14 @@ namespace Build.Pipeline.Editor
             string detectedProviderId = null,
             long? detectedBuildNumber = null,
             string ciProvider = null,
-            string ciRunId = null)
+            string ciRunId = null,
+            string packageVersionPattern = null)
         {
             ApplicationVersion = applicationVersion ?? string.Empty;
+            BuildIdentityPolicy.ValidateBuildIdentifier(
+                contentVersion,
+                "Content version");
+            ContentVersion = contentVersion;
             PackageVersion = packageVersion ?? string.Empty;
             if (buildNumber <= 0 || buildNumber > int.MaxValue)
             {
@@ -232,13 +238,20 @@ namespace Build.Pipeline.Editor
             DetectedBuildNumber = detectedBuildNumber;
             CiProvider = ciProvider ?? string.Empty;
             CiRunId = ciRunId ?? string.Empty;
+            PackageVersionPattern = string.IsNullOrWhiteSpace(packageVersionPattern)
+                ? BuildIdentityPolicy.DefaultPackageVersionPattern
+                : packageVersionPattern.Trim();
+            BuildIdentityPolicy.ValidatePackageVersionPattern(
+                PackageVersionPattern);
             SourceWorkspace = sourceWorkspace
                 ?? Build.VersionControl.Editor.VersionControlWorkspaceEvidence.Unknown(
                     Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable);
         }
 
         public string ApplicationVersion { get; }
+        public string ContentVersion { get; }
         public string PackageVersion { get; }
+        public string PackageVersionPattern { get; }
         public long BuildNumber { get; }
         public string CommitHash { get; }
         public string CommitCount { get; }
@@ -265,6 +278,7 @@ namespace Build.Pipeline.Editor
         {
             return new BuildVersionContext(
                 ApplicationVersion,
+                ContentVersion,
                 PackageVersion,
                 BuildNumber,
                 CommitHash,
@@ -281,7 +295,8 @@ namespace Build.Pipeline.Editor
                 DetectedProviderId,
                 DetectedBuildNumber,
                 CiProvider,
-                CiRunId);
+                CiRunId,
+                PackageVersionPattern);
         }
     }
 
@@ -325,7 +340,10 @@ namespace Build.Pipeline.Editor
             BuildPurpose purpose,
             bool replaceExactVersion = false,
             IntegrationQualificationPolicy integrationQualificationPolicy =
-                IntegrationQualificationPolicy.AllowPassive)
+                IntegrationQualificationPolicy.AllowPassive,
+            int contentRevisionLength =
+                BuildIdentityPolicy.DefaultContentRevisionCharacters,
+            string packageVersionPattern = null)
         {
             CompanyName = companyName ?? string.Empty;
             ProductName = productName ?? string.Empty;
@@ -402,6 +420,14 @@ namespace Build.Pipeline.Editor
             }
 
             IntegrationQualificationPolicy = integrationQualificationPolicy;
+            BuildIdentityPolicy.ValidateContentRevisionLength(
+                contentRevisionLength);
+            ContentRevisionLength = contentRevisionLength;
+            PackageVersionPattern = string.IsNullOrWhiteSpace(packageVersionPattern)
+                ? BuildIdentityPolicy.DefaultPackageVersionPattern
+                : packageVersionPattern.Trim();
+            BuildIdentityPolicy.ValidatePackageVersionPattern(
+                PackageVersionPattern);
             RequireCleanSource = BuildSourceWorkspacePolicy.RequiresVerifiedClean(
                 batchMode,
                 purpose,
@@ -466,6 +492,8 @@ namespace Build.Pipeline.Editor
         public IntegrationQualificationPolicy IntegrationQualificationPolicy { get; }
         public BuildPurpose Purpose { get; }
         public bool ReplaceExactVersion { get; }
+        public int ContentRevisionLength { get; }
+        public string PackageVersionPattern { get; }
         public bool RequireCleanSource { get; }
         public bool CanPublishReleaseBaseline =>
             Purpose == BuildPurpose.Release && RequireCleanSource;

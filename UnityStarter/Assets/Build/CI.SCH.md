@@ -34,6 +34,7 @@ CI Job 中的命令步骤直接启动 Unity 时，使用完整的进程命令：
   -pipelineCiProvider TeamCity `
   -pipelineCiRunId "%teamcity.build.id%" `
   -pipelineBuildNumber "%build.counter%" `
+  -pipelineContentRevisionLength 8 `
   -logFile "<RepositoryPath>/artifacts/unity-editor.log"
 ```
 
@@ -55,7 +56,7 @@ TeamCity Unity Runner 负责启动 Unity 并生成基础进程参数。配置 Ru
 Runner 的 Command line arguments 只填写管线自有参数：
 
 ```text
--pipelineProfile "<Assets/Settings/Build/Release_FullPlayer.asset>" -pipelineScriptingBackend IL2CPP -pipelineCiProvider TeamCity -pipelineCiRunId "%teamcity.build.id%" -pipelineBuildNumber "%build.counter%"
+-pipelineProfile "<Assets/Settings/Build/Release_FullPlayer.asset>" -pipelineScriptingBackend IL2CPP -pipelineCiProvider TeamCity -pipelineCiRunId "%teamcity.build.id%" -pipelineBuildNumber "%build.counter%" -pipelineContentRevisionLength 8
 ```
 
 不要重复填写 Runner 已管理的参数，例如 `-batchmode`、`-projectPath`、
@@ -206,17 +207,36 @@ Adapter 可以从 CI 参数或环境变量读取机器相关值。Unity Editor �
 Full Player 与后续更新应使用同一组 Profile 和兼容的 Provider 配置。
 Provider 专用 Baseline 规则由对应集成 README 定义。
 
-## CI 身份
+## CI 参数与 PackageVersion
 
 同时提供 `-pipelineCiProvider` 和 `-pipelineCiRunId`。CI 系统维护 Native
 Build Number 时，再传入 `-pipelineBuildNumber`。
+
+`-pipelineBuildNumber` 不再决定 Package Version。
+
+| VCS | 默认 ContentVersion |
+| --- | --- |
+| Git | `<commit-count>-<short-commit-hash>` |
+| Perforce | `<submitted-changelist>` |
+| Subversion | `<working-copy-revision>` |
+
+`PackageVersion` 由 Build Profile 的 `Package Version Pattern` 生成。默认值
+`{contentVersion}` 不会自动添加 Application Version。可用 Token：
+`{applicationVersion}`、`{contentVersion}`、`{buildNumber}`、`{revision}`。
+同一 Clean Revision 多次构建会保持同一个 Content Version。
+
+`-pipelineContentRevisionLength` 允许 `7` 至 `40`，默认 `8`。只有发布流程在
+Git 中才用于截取 Short Hash；Perforce Changelist 和 Subversion Revision
+不截断。只有发布流程在 VCS 检测之外维护稳定内容版本时，才使用
+`-pipelineContentVersion`。VCS Metadata 不可用但提供显式 Source Override
+时，必须传入 `-pipelineContentVersion`。
 
 Source 覆盖值可选。`-pipelineSourceProvider`、`-pipelineSourceRevision` 和
 `-pipelineSourceBranch` 必须三项同时提供或全部省略。同时提供的值必须与检测到的
 VCS Workspace 一致。
 
-CI Provider、Run ID、Build Number 和 Source 值会写入终态 Evidence。整个 Unity
-进程生命周期内必须保持这些值稳定。
+CI Provider、Run ID、Build Number、Content Version 和 Source 值会写入终态
+Evidence。整个 Unity 进程生命周期内必须保持这些值稳定。
 
 ## Clean Workspace
 

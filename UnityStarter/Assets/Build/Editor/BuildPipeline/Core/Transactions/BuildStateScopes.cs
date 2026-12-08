@@ -922,6 +922,10 @@ namespace Build.Pipeline.Editor
                 // installed asset and never need an unjournaled post-install edit.
                 data.name = Path.GetFileNameWithoutExtension(stageAssetPath);
                 AssetDatabase.CreateAsset(data, stageAssetPath);
+                data.applicationVersion = version.ApplicationVersion;
+                data.contentVersion = version.ContentVersion;
+                data.packageVersion = version.PackageVersion;
+                data.packageVersionPattern = version.PackageVersionPattern;
                 data.commitHash = version.CommitHash;
                 data.commitCount = version.CommitCount;
                 data.commitBranch = version.Branch;
@@ -1070,7 +1074,14 @@ namespace Build.Pipeline.Editor
             ValidateNativeBuildNumber(request.Target, effectiveBuildNumber);
             bool hasExplicitIdentity =
                 identityOverride.BuildNumber.HasValue
-                || identityOverride.HasSourceIdentity;
+                || identityOverride.HasSourceIdentity
+                || identityOverride.HasContentVersion;
+            string contentVersion = identityOverride.HasContentVersion
+                ? identityOverride.ContentVersion
+                : CreateContentVersion(
+                    detectedBuildNumber,
+                    metadata.CommitHash,
+                    request.ContentRevisionLength);
             string effectiveProvider = identityOverride.HasSourceIdentity
                 ? identityOverride.SourceProvider
                 : metadata.ProviderId;
@@ -1080,9 +1091,15 @@ namespace Build.Pipeline.Editor
             string effectiveBranch = identityOverride.HasSourceIdentity
                 ? identityOverride.SourceBranch
                 : metadata.BranchName;
+            string packageVersion = CreatePackageVersion(
+                request,
+                contentVersion,
+                effectiveBuildNumber,
+                effectiveRevision);
             return new BuildVersionContext(
                 request.ApplicationVersion,
-                CreatePackageVersion(request.ApplicationVersion, effectiveBuildNumber),
+                contentVersion,
+                packageVersion,
                 effectiveBuildNumber,
                 effectiveRevision,
                 metadata.CommitCount,
@@ -1100,7 +1117,8 @@ namespace Build.Pipeline.Editor
                 metadata.ProviderId,
                 detectedBuildNumber,
                 identityOverride.CiProvider,
-                identityOverride.CiRunId);
+                identityOverride.CiRunId,
+                request.PackageVersionPattern);
         }
 
         // Reserved build-number sentinels for interactive local iterations.
@@ -1137,16 +1155,29 @@ namespace Build.Pipeline.Editor
                     : localPreview
                         ? LocalReleasePreviewBuildNumber
                         : LocalDevelopmentBuildNumber);
+            string contentVersion = buildNumber.ToString(
+                System.Globalization.CultureInfo.InvariantCulture);
+            if (identityOverride.HasContentVersion)
+            {
+                contentVersion = identityOverride.ContentVersion;
+            }
+            string revision = localUpdatePreview
+                ? "local-update-preview"
+                : localPreview
+                    ? "local-preview"
+                    : "local";
+            string packageVersion = CreatePackageVersion(
+                request,
+                contentVersion,
+                buildNumber,
+                revision);
             ValidateNativeBuildNumber(request.Target, buildNumber);
             return new BuildVersionContext(
                 request.ApplicationVersion,
-                CreatePackageVersion(request.ApplicationVersion, buildNumber),
+                contentVersion,
+                packageVersion,
                 buildNumber,
-                localUpdatePreview
-                    ? "local-update-preview"
-                    : localPreview
-                        ? "local-preview"
-                        : "local",
+                revision,
                 CommitCount,
                 localUpdatePreview
                     ? "local-update-preview"
@@ -1167,7 +1198,8 @@ namespace Build.Pipeline.Editor
                         ? BuildIdentityOrigin.LocalPreview
                         : BuildIdentityOrigin.LocalDevelopment,
                 ciProvider: identityOverride.CiProvider,
-                ciRunId: identityOverride.CiRunId);
+                ciRunId: identityOverride.CiRunId,
+                packageVersionPattern: request.PackageVersionPattern);
         }
 
         private static BuildVersionContext CreateExplicitVersionWithoutDetection(
@@ -1175,15 +1207,27 @@ namespace Build.Pipeline.Editor
             BuildIdentityOverride identityOverride)
         {
             long buildNumber = identityOverride.BuildNumber.Value;
+            if (!identityOverride.HasContentVersion)
+            {
+                throw new BuildFailedException(
+                    "Version-control metadata is unavailable. Provide -pipelineContentVersion " +
+                    "with the explicit source identity and build number.");
+            }
+
             ValidateNativeBuildNumber(request.Target, buildNumber);
-            string buildNumberText = buildNumber.ToString(
-                System.Globalization.CultureInfo.InvariantCulture);
+            string contentVersion = identityOverride.ContentVersion;
+            string packageVersion = CreatePackageVersion(
+                request,
+                contentVersion,
+                buildNumber,
+                identityOverride.SourceRevision);
             return new BuildVersionContext(
                 request.ApplicationVersion,
-                CreatePackageVersion(request.ApplicationVersion, buildNumber),
+                contentVersion,
+                packageVersion,
                 buildNumber,
                 identityOverride.SourceRevision,
-                buildNumberText,
+                string.Empty,
                 identityOverride.SourceBranch,
                 string.Empty,
                 identityOverride.SourceProvider,
@@ -1191,7 +1235,8 @@ namespace Build.Pipeline.Editor
                     VersionControlWorkspaceEvidence.MetadataUnavailable),
                 BuildIdentityOrigin.ExplicitOverride,
                 ciProvider: identityOverride.CiProvider,
-                ciRunId: identityOverride.CiRunId);
+                ciRunId: identityOverride.CiRunId,
+                packageVersionPattern: request.PackageVersionPattern);
         }
 
         private static void ValidateExplicitSourceMatchesDetected(
@@ -1246,11 +1291,42 @@ namespace Build.Pipeline.Editor
         }
 
         private static string CreatePackageVersion(
-            string applicationVersion,
-            long buildNumber)
+            BuildRequest request,
+            string contentVersion,
+            long buildNumber,
+            string revision)
         {
-            return applicationVersion + "." + buildNumber.ToString(
+            return BuildIdentityPolicy.FormatPackageVersion(
+                request.PackageVersionPattern,
+                request.ApplicationVersion,
+                contentVersion,
+                buildNumber,
+                revision);
+        }
+
+        private static string CreateContentVersion(
+            long commitCount,
+            string commitHash,
+            int revisionCharacters)
+        {
+            BuildIdentityPolicy.ValidateContentRevisionLength(
+                revisionCharacters);
+            string revision = (commitHash ?? string.Empty).Trim().ToLowerInvariant();
+            if (revision.Length == 0)
+            {
+                throw new BuildFailedException(
+                    "Content version requires the detected source revision.");
+            }
+
+            string ordinal = commitCount.ToString(
                 System.Globalization.CultureInfo.InvariantCulture);
+            if (string.Equals(revision, ordinal, StringComparison.Ordinal))
+            {
+                return ordinal;
+            }
+
+            int length = Math.Min(revisionCharacters, revision.Length);
+            return ordinal + "-" + revision.Substring(0, length);
         }
 
         private static void ValidateNativeBuildNumber(

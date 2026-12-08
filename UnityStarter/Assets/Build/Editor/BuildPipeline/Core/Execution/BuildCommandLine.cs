@@ -69,6 +69,8 @@ namespace Build.Pipeline.Editor
         }
         public bool RecoverOnly { get; internal set; }
         public bool ReplaceExactVersion { get; internal set; }
+        public int ContentRevisionLength { get; internal set; } =
+            BuildIdentityPolicy.DefaultContentRevisionCharacters;
 
         internal List<BuildCommandLineRecipeInvocation> MutableRecipeInvocations => recipeInvocations;
         internal List<string> MutableSelectedInvocationIds => selectedInvocationIds;
@@ -79,6 +81,7 @@ namespace Build.Pipeline.Editor
         internal Dictionary<string, List<BuildInvocationDependency>> MutableStepDependencies =>
             stepDependencies;
         internal long? IdentityBuildNumber { get; set; }
+        internal string IdentityContentVersion { get; set; }
         internal string IdentitySourceProvider { get; set; }
         internal string IdentitySourceRevision { get; set; }
         internal string IdentitySourceBranch { get; set; }
@@ -99,6 +102,8 @@ namespace Build.Pipeline.Editor
             BuildCommandLineOptionNames.OutputRoot,
             BuildCommandLineOptionNames.VersionInfo,
             BuildCommandLineOptionNames.BuildNumber,
+            BuildCommandLineOptionNames.ContentVersion,
+            BuildCommandLineOptionNames.ContentRevisionLength,
             BuildCommandLineOptionNames.SourceProvider,
             BuildCommandLineOptionNames.SourceRevision,
             BuildCommandLineOptionNames.SourceBranch,
@@ -235,6 +240,27 @@ namespace Build.Pipeline.Editor
                 }
 
                 options.IdentityBuildNumber = buildNumber;
+            }
+            else if (argument.Equals(BuildCommandLineOptionNames.ContentVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                BuildIdentityPolicy.ValidateBuildIdentifier(value, "Content version");
+                options.IdentityContentVersion = value;
+            }
+            else if (argument.Equals(BuildCommandLineOptionNames.ContentRevisionLength, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!int.TryParse(
+                        value,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out int contentRevisionLength))
+                {
+                    throw new ArgumentException(
+                        $"Invalid content revision length '{value}'.");
+                }
+
+                BuildIdentityPolicy.ValidateContentRevisionLength(
+                    contentRevisionLength);
+                options.ContentRevisionLength = contentRevisionLength;
             }
             else if (argument.Equals(BuildCommandLineOptionNames.SourceProvider, StringComparison.OrdinalIgnoreCase))
             {
@@ -587,7 +613,8 @@ namespace Build.Pipeline.Editor
                 options.IdentitySourceRevision,
                 options.IdentitySourceBranch,
                 options.IdentityCiProvider,
-                options.IdentityCiRunId);
+                options.IdentityCiRunId,
+                options.IdentityContentVersion);
         }
 
         private static void ValidateMutuallyExclusive(HashSet<string> seen, string first, string second)

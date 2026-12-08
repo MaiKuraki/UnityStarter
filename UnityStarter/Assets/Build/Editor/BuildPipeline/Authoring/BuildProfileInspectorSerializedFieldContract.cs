@@ -14,6 +14,7 @@ namespace Build.Pipeline.Editor
         {
             public const string LaunchScene = "launchScene";
             public const string ApplicationVersion = "applicationVersion";
+            public const string PackageVersionPattern = "packageVersionPattern";
             public const string OutputBasePath = "outputBasePath";
             public const string CompanyName = "companyName";
             public const string ProductName = "productName";
@@ -30,6 +31,7 @@ namespace Build.Pipeline.Editor
             {
                 LaunchScene,
                 ApplicationVersion,
+                PackageVersionPattern,
                 OutputBasePath,
                 CompanyName,
                 ProductName,
