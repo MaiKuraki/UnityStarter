@@ -69,19 +69,28 @@ namespace Build.Pipeline.Editor
 
         /// <summary>
         /// True when the invocation is an interactive local iteration (a non-batch
-        /// development build or a local release preview). Local iterations use a stable,
-        /// non-version-controlled version and are intentionally overwritable so repeated
-        /// builds in the same workspace do not collide with committed output.
+        /// development build, Local Release Preview, or Local Update Preview). Local
+        /// iterations use a stable, non-version-controlled version and are intentionally
+        /// overwritable so repeated builds do not collide with committed output.
         /// </summary>
         public bool IsLocalIteration =>
-            !BatchMode && (Purpose == BuildPurpose.Development || Purpose == BuildPurpose.LocalReleasePreview);
+            !BatchMode
+            && (Purpose == BuildPurpose.Development
+                || Purpose == BuildPurpose.LocalReleasePreview
+                || Purpose == BuildPurpose.LocalUpdatePreview);
 
         /// <summary>
-        /// True when the invocation is a local release preview. Local previews use a
-        /// stable, non-version-controlled version and are intentionally overwritable so
-        /// repeated previews in the same workspace do not collide with committed output.
+        /// True when the invocation is Local Release Preview or Local Update Preview.
+        /// Local previews use a stable, non-version-controlled version and are
+        /// intentionally overwritable so repeated previews do not collide with committed
+        /// output.
         /// </summary>
-        public bool IsLocalPreview => Purpose == BuildPurpose.LocalReleasePreview;
+        public bool IsLocalPreview =>
+            Purpose == BuildPurpose.LocalReleasePreview
+            || Purpose == BuildPurpose.LocalUpdatePreview;
+
+        public bool IsLocalUpdatePreview =>
+            Purpose == BuildPurpose.LocalUpdatePreview;
     }
 
     /// <summary>

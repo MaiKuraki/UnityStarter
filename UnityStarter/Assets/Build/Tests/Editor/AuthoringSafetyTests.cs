@@ -140,21 +140,21 @@ namespace Build.Pipeline.Tests.Editor
         {
             const string AssetPath = "Assets/Resources/VersionInfoData.asset";
 
-            string wrongType = BuildDataEditor.DescribeVersionInfoTargetOccupation(
+            string wrongType = BuildProfileEditor.DescribeVersionInfoTargetOccupation(
                 AssetPath,
                 containsVersionInfoAsset: false,
                 occupyingAssetType: "Texture2D",
                 targetFileExists: true,
                 targetDirectoryExists: false,
                 targetMetaExists: true);
-            string rawFile = BuildDataEditor.DescribeVersionInfoTargetOccupation(
+            string rawFile = BuildProfileEditor.DescribeVersionInfoTargetOccupation(
                 AssetPath,
                 containsVersionInfoAsset: false,
                 occupyingAssetType: null,
                 targetFileExists: true,
                 targetDirectoryExists: false,
                 targetMetaExists: true);
-            string orphanMeta = BuildDataEditor.DescribeVersionInfoTargetOccupation(
+            string orphanMeta = BuildProfileEditor.DescribeVersionInfoTargetOccupation(
                 AssetPath,
                 containsVersionInfoAsset: false,
                 occupyingAssetType: null,
@@ -170,7 +170,7 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void VersionInfoTargetOccupation_AcceptsExpectedAsset()
         {
-            string error = BuildDataEditor.DescribeVersionInfoTargetOccupation(
+            string error = BuildProfileEditor.DescribeVersionInfoTargetOccupation(
                 "Assets/Resources/VersionInfoData.asset",
                 containsVersionInfoAsset: true,
                 occupyingAssetType: null,

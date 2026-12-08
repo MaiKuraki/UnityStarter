@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
-    public sealed partial class BuildDataEditor
+    public sealed partial class BuildProfileEditor
     {
         private static readonly GUIContent RefreshSourceWorkspaceContent = new GUIContent(
             "Refresh Source Status",
@@ -304,7 +304,7 @@ namespace Build.Pipeline.Editor
                 showSourceQualification,
                 BuildInspectorUi.SafetyColor,
                 GetSourceQualificationInspectorStatus(),
-                "Read-only source-control evidence and the effective Release, Development, and Local Release Preview policies.");
+                "Read-only source-control evidence and the effective Release, Development, Local Release Preview, and Local Update Preview policies.");
             if (!showSourceQualification)
             {
                 return;
@@ -410,7 +410,7 @@ namespace Build.Pipeline.Editor
 
             BuildInspectorUi.DrawMutedText(
                 "Qualified Release and protected focused builds require verified-clean source. " +
-                "Development and Local Release Preview are explicit local-only exceptions; " +
+                "Development, Local Release Preview, and Local Update Preview are explicit local-only exceptions; " +
                 "the runner requalifies protected builds again before publication.");
             BuildInspectorUi.EndPanel();
         }
@@ -641,7 +641,7 @@ namespace Build.Pipeline.Editor
 
         private void DrawIntegrationCompatibilityPreview()
         {
-            var profile = (BuildData)target;
+            var profile = (BuildProfile)target;
             int policyValue = (int)profile.IntegrationQualificationPolicy;
             if (integrationCompatibilityPreviewPolicyValue != policyValue)
             {

@@ -105,12 +105,12 @@ namespace Build.Pipeline.Editor
     [BuildConfigurationAuthoring(
         BuildConfigurationRole.Profile,
         Purpose = "Recipe profile: product identity, scenes, invocation graph and incrementality. Consumed by the Inspector and CI.",
-        WiringHint = "Select this profile in the BuildData Inspector, or pass its path as -pipelineProfile in batch mode.")]
+        WiringHint = "Select this asset in the Build Profile Inspector, or pass its path as -pipelineProfile in batch mode.")]
     [CreateAssetMenu(
         menuName = "CycloneGames/Build/Build Profile",
         fileName = "BuildProfile",
         order = -1000)]
-    public sealed class BuildData : ScriptableObject
+    public sealed class BuildProfile : ScriptableObject
     {
         internal const string DefaultVersionInfoAssetPath =
             RuntimeVersionInfoPathPolicy.DefaultAssetPath;
@@ -175,7 +175,7 @@ namespace Build.Pipeline.Editor
         [SerializeField] private IntegrationQualificationPolicy integrationQualificationPolicy =
             IntegrationQualificationPolicy.RequireQualifiedInBatch;
 
-        [Tooltip("Controls local interactive source qualification. Require Clean blocks dirty builds. Allow Dirty Development relaxes only Development. Allow Dirty Local Release also lets the Inspector Release action run an isolated, non-distributable Local Release Player. Batch-mode and qualified Release builds always require verified-clean source.")]
+        [Tooltip("Controls local interactive source qualification. Require Clean blocks dirty builds. Allow Dirty Development relaxes only Development. Allow Dirty Local Release also permits isolated Local Release Preview and no-Player Local Update Preview builds. Batch-mode and qualified Release builds always require verified-clean source.")]
         [SerializeField] private BuildSourceCleanlinessPolicy sourceCleanlinessPolicy =
             BuildSourceCleanlinessPolicy.RequireClean;
 
@@ -268,7 +268,7 @@ namespace Build.Pipeline.Editor
     internal static class BuildAuthoringAssetGuard
     {
         public static IReadOnlyList<UnityEngine.Object> GetDirtyAssets(
-            BuildData profile,
+            BuildProfile profile,
             IReadOnlyCollection<string> selectedInvocationIds = null)
         {
             if (profile == null)
@@ -309,7 +309,7 @@ namespace Build.Pipeline.Editor
         }
 
         public static void EnsureSaved(
-            BuildData profile,
+            BuildProfile profile,
             IReadOnlyCollection<string> selectedInvocationIds = null)
         {
             if (profile == null)

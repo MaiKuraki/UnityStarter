@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-`Assets/Build` 是只运行在 Unity Editor 中的构建管线，用于 Player、资源内容、热更新程序集和可选 Provider 集成。`BuildData` Profile 保存构建定义和产品身份。管线验证请求，按依赖顺序执行选中的构建节点，恢复临时 Unity 状态，再通过发布屏障对已登记的暂存发布项作出一次提交或回滚决定，最后写入 Result Manifest。
+`Assets/Build` 是只运行在 Unity Editor 中的构建管线，用于 Player、资源内容、热更新程序集和可选 Provider 集成。Build Profile（类型 `BuildProfile`）保存构建定义和产品身份。管线验证请求，按依赖顺序执行选中的构建节点，恢复临时 Unity 状态，再通过发布屏障对已登记的暂存发布项作出一次提交或回滚决定，最后写入 Result Manifest。
 
 当前项目使用 Unity `2022.3.62f3`。Package 版本以 `Packages/manifest.json` 和 `Packages/packages-lock.json` 为准，不应把这里的版本复制到其他项目。
 
@@ -27,7 +27,7 @@ Unity 2022.3 的构建 API 包括 `BuildPipeline`、`BuildPlayerProcessor` 和�
 
 | 名称 | 含义 |
 | --- | --- |
-| Build Profile | 保存产品身份和构建定义的持久化 `BuildData` 资产。 |
+| Build Profile | 保存产品身份和构建定义的持久化资产，脚本类型为 `BuildProfile`。 |
 | 构建定义（Build Recipe） | Build Profile 中已保存的构建节点、配置、Incrementality 和依赖边。 |
 | 构建预设（Preset） | Quick Setup 用来选择标准构建节点的模板。应用 Preset 会修改当前构建定义；非标准节点会保留，并可能被禁用。构建定义也可能不匹配任何 Preset。 |
 | Build Step | 通过 `IBuildStep` 和 `[BuildStepRegistration]` 注册的实现。 |
@@ -45,7 +45,7 @@ Unity 2022.3 的构建 API 包括 `BuildPipeline`、`BuildPlayerProcessor` 和�
 3. 只安装当前构建定义需要的可选集成。
 4. 将 Unity 切换到目标平台。管线只验证 Active Target，不会在构建过程中切换平台。
 5. 保存 Vendor Settings，并将 Build Profile 纳入版本控制。
-6. Release 和 CI 构建使用干净的 Git worktree。
+6. Release 和 CI 构建使用经过 VCS Provider 验证的 Clean Source Workspace。
 
 ### 2. 创建 Profile
 
@@ -90,7 +90,7 @@ Player 构建的必要字段：
 | `Application Identifier` | 点分隔的 Application Identifier |
 | `Runtime Version Info` | `Assets/.../Resources/` 下的临时 `VersionInfoData` 路径 |
 
-`Require Clean` 要求源码 Workspace 干净。`Allow Dirty Development` 只允许交互式 Development 构建使用 Dirty 或无法验证的 Workspace。`Allow Dirty Local Release` 还会允许交互式 Local Release Preview 使用 Dirty 或无法验证的 Workspace。Batch Mode 和 Qualified Release 始终要求源码干净。
+`Require Clean` 要求源码 Workspace 干净。`Allow Dirty Development` 只允许交互式 Development 构建使用 Dirty 或无法验证的 Workspace。`Allow Dirty Local Release` 还会允许交互式 Local Release Preview 与 Local Update Preview 使用 Dirty 或无法验证的 Workspace。Batch Mode 和 Qualified Release 始终要求源码干净。
 
 `Cheat Build Mode` 控制单次构建的 `ENABLE_CHEAT` define。当前 HybridCLR Provider 拒绝在 Player 构建中启用该 define；Cheat 内容组仍由对应的 Capability Gate 控制。
 
@@ -143,7 +143,7 @@ Quick Setup 提供以下构建预设：
 Inspector 操作：
 
 - **Run Saved Recipe / Distributable**（运行已保存的构建定义 / 可分发）：包含 `Qualified Release` 与平台导出操作。
-- **Run Saved Recipe / Local Validation**（运行已保存的构建定义 / 本地验证）：包含 `Development` 与 `Local Release Preview`。
+- **Run Saved Recipe / Local Validation**（运行已保存的构建定义 / 本地验证）：包含 `Development`、`Local Release Preview`，以及无 Player Profile 的 `Local Update Preview`。
 - **Focused Builds**：默认折叠，运行有界输出且不修改 Profile。
 - **Exact Invocation**（精确构建节点）：只执行一个构建节点，并展开其 `Required` 闭包；
   `If Selected` 依赖仍保持可选。
@@ -152,6 +152,12 @@ Inspector 操作：
 `Required` 闭包。参与本地构建的 Step 由 Profile 配置决定，不按 Step 类型写死。
 它与 CI Release 的区别是本地输出目录、Local Preview 版本身份和源码清洁策略；
 Batch CI 仍要求 verified-clean 源码。
+
+**Local Update Preview** 用于没有 Player 构建节点的 Update 或 Content Profile。它使用
+同一个 Build Root，将输出写到 `Build/LocalPreview/UpdateBundle`，不会发布或覆盖
+HybridCLR Release Baseline。HotUpdate 使用 Incremental 时必须存在与当前
+Application Version、Target、Backend、HybridCLR Settings、Player Settings 和
+程序集范围兼容的 Baseline。
 
 未保存的 Profile 或配置资产会阻止所有构建操作，应先保存这些 Authoring 资产。
 
@@ -165,8 +171,9 @@ Batch CI 仍要求 verified-clean 源码。
 
 Standalone Player 构建期间会临时关闭 Unity 的 **Create Visual Studio Solution**，构建后恢复原值。如果声明的可执行文件或输出文件夹没有生成，发布阶段会失败。
 
-CI Artifact Rule 只应发布最终 Player 输出。如果输出文件数超过 Server 的
-Artifact 数量限制，应把输出目录发布为单个压缩包。不要逐个文件发布。
+CI Artifact Rule 只发布所选 Profile 声明的产物。Player Profile 发布最终
+Player 输出；Update、Content 或 HotUpdate Profile 发布各自的产物。如果输出
+文件数超过 Server 的 Artifact 数量限制，应把输出目录发布为单个压缩包。
 
 ## 构建模型
 
@@ -205,7 +212,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A["BuildData"] --> B["Selection 与 BuildRequest"]
+    A["Build Profile"] --> B["Selection 与 BuildRequest"]
     B --> C["Preflight"]
     C --> D["Compiled DAG"]
     D --> E["执行选中的构建节点"]
@@ -344,6 +351,7 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 | `-pipelineDisableCheat` | 禁用单次构建的 `ENABLE_CHEAT` |
 | `-pipelineAllowExternalOutput` | 允许经过验证的外部输出 |
 | `-pipelineRecoverOnly` | 不执行正常构建，仅运行 Recovery |
+| `-pipelineReplaceExactVersion` | 允许替换已存在的精确 Package Version |
 
 未知 `-pipeline*` 参数、不可重复参数重复出现、缺失值或冲突参数都会使解析失败。
 

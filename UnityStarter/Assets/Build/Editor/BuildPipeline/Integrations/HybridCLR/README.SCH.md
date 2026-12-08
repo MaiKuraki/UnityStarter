@@ -77,6 +77,9 @@ Clean Release 只有在以下条件全部满足时发布 HybridCLR Release Basel
 - 恰好一个 Player 构建节点直接依赖该 Hot Update 构建节点
 - 所有 Step、Publication 与 Terminal Evidence 成功
 
+Local Release Preview 与 Local Update Preview 都不发布 Baseline。Local Update
+Preview 可以消费已有 Qualified Release Baseline，且不能覆盖该 Baseline。
+
 Baseline 目录：
 
 ```text
@@ -93,6 +96,10 @@ Baseline 目录：
 Incremental 使用经过验证的管线 Release Baseline 编译 Hot Update DLL，不会把当前全局 Stripped-AOT Directory 当作替代输入。
 
 Baseline 缺失、被修改、不完整、跨 Target 或不兼容时，Preflight 会失败。
+
+Incremental 可用于没有 Player 构建节点的 Qualified Release，也可用于
+Local Update Preview。Local Update Preview 使用同一个 Build Root 查找 Baseline，
+源码 Workspace 为 Dirty 时仍执行完整的 Baseline 身份与兼容性校验。
 
 ## Provider 限制
 

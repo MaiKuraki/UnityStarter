@@ -9,18 +9,22 @@ namespace Build.Pipeline.Editor
     internal interface IBuildEntryPointOperations
     {
         BuildCommandLineOptions ParseCommandLine(string[] arguments);
-        BuildData ResolveCommandLineProfile(string profilePath);
+        BuildProfile ResolveCommandLineProfile(string profilePath);
         BuildRequest CreateCommandLineRequest(
-            BuildData profile,
+            BuildProfile profile,
             BuildCommandLineOptions options);
         BuildRequest CreateInteractiveRequest(
-            BuildData profile,
+            BuildProfile profile,
             BuildTarget target,
             bool debug,
             bool exportAndroidProject,
             IReadOnlyList<string> invocationIdsOverride);
         BuildRequest CreateLocalReleasePreviewRequest(
-            BuildData profile,
+            BuildProfile profile,
+            BuildTarget target,
+            IReadOnlyList<string> invocationIdsOverride);
+        BuildRequest CreateLocalUpdatePreviewRequest(
+            BuildProfile profile,
             BuildTarget target,
             IReadOnlyList<string> invocationIdsOverride);
         BuildRunResult RunBuild(
@@ -45,20 +49,20 @@ namespace Build.Pipeline.Editor
             return BuildCommandLine.Parse(arguments);
         }
 
-        public BuildData ResolveCommandLineProfile(string profilePath)
+        public BuildProfile ResolveCommandLineProfile(string profilePath)
         {
             return BuildProfileResolver.ResolveCommandLine(profilePath);
         }
 
         public BuildRequest CreateCommandLineRequest(
-            BuildData profile,
+            BuildProfile profile,
             BuildCommandLineOptions options)
         {
             return BuildRequestFactory.CreateForCommandLine(profile, options);
         }
 
         public BuildRequest CreateInteractiveRequest(
-            BuildData profile,
+            BuildProfile profile,
             BuildTarget target,
             bool debug,
             bool exportAndroidProject,
@@ -73,11 +77,22 @@ namespace Build.Pipeline.Editor
         }
 
         public BuildRequest CreateLocalReleasePreviewRequest(
-            BuildData profile,
+            BuildProfile profile,
             BuildTarget target,
             IReadOnlyList<string> invocationIdsOverride)
         {
             return BuildRequestFactory.CreateLocalReleasePreview(
+                profile,
+                target,
+                invocationIdsOverride);
+        }
+
+        public BuildRequest CreateLocalUpdatePreviewRequest(
+            BuildProfile profile,
+            BuildTarget target,
+            IReadOnlyList<string> invocationIdsOverride)
+        {
+            return BuildRequestFactory.CreateLocalUpdatePreview(
                 profile,
                 target,
                 invocationIdsOverride);
@@ -188,7 +203,7 @@ namespace Build.Pipeline.Editor
 
                     session.SetOperation("build");
                     stage = "profile-resolution";
-                    BuildData profile = operations.ResolveCommandLineProfile(
+                    BuildProfile profile = operations.ResolveCommandLineProfile(
                         options.BuildProfilePath)
                         ?? throw new InvalidOperationException(
                             "Build profile resolution returned no profile.");
@@ -214,7 +229,7 @@ namespace Build.Pipeline.Editor
 
         public static BuildEntryPointExecutionResult ExecuteInteractive(
             string trustedProjectRoot,
-            Func<BuildData> resolveProfile,
+            Func<BuildProfile> resolveProfile,
             BuildTarget target,
             bool debug,
             bool exportAndroidProject,
@@ -234,13 +249,14 @@ namespace Build.Pipeline.Editor
 
         public static BuildEntryPointExecutionResult ExecuteInteractive(
             string trustedProjectRoot,
-            Func<BuildData> resolveProfile,
+            Func<BuildProfile> resolveProfile,
             BuildTarget target,
             bool debug,
             bool exportAndroidProject,
             IReadOnlyList<string> invocationIdsOverride,
             bool localReleasePreview,
-            IBuildEntryPointOperations operations)
+            IBuildEntryPointOperations operations,
+            bool localUpdatePreview = false)
         {
             if (resolveProfile == null)
             {
@@ -258,21 +274,26 @@ namespace Build.Pipeline.Editor
                 "build",
                 session =>
                 {
-                    BuildData profile = resolveProfile()
+                    BuildProfile profile = resolveProfile()
                         ?? throw new InvalidOperationException(
                             "Build profile resolution returned no profile.");
                     stage = "request-factory";
-                    BuildRequest request = (localReleasePreview
-                            ? operations.CreateLocalReleasePreviewRequest(
+                    BuildRequest request = (localUpdatePreview
+                            ? operations.CreateLocalUpdatePreviewRequest(
                                 profile,
                                 target,
                                 invocationIdsOverride)
-                            : operations.CreateInteractiveRequest(
+                            : localReleasePreview
+                                ? operations.CreateLocalReleasePreviewRequest(
                                 profile,
                                 target,
-                                debug,
-                                exportAndroidProject,
-                                invocationIdsOverride))
+                                invocationIdsOverride)
+                                : operations.CreateInteractiveRequest(
+                                    profile,
+                                    target,
+                                    debug,
+                                    exportAndroidProject,
+                                    invocationIdsOverride))
                         ?? throw new InvalidOperationException(
                             "Interactive request creation returned no request.");
                     stage = "build-run";

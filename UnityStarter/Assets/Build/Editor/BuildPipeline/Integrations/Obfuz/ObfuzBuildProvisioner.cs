@@ -17,6 +17,7 @@ namespace Build.Pipeline.Editor
     {
         private const string DebugFlag = "<color=cyan>[Obfuz]</color>";
         private const int ExpectedSecretKeyLength = 1024;
+        private const string StaticSecretKeyExtension = ".bytes";
 
         public string ProvisionerId => "obfuz-provisioning";
 
@@ -184,10 +185,14 @@ namespace Build.Pipeline.Editor
 
                     files.Add(SecretFileBackup.Capture(
                         context.Request.ProjectRoot,
-                        secretSettings.StaticSecretOutputPath));
+                        secretSettings.StaticSecretOutputPath,
+                        allowOutsideAssets: false,
+                        requiredExtension: StaticSecretKeyExtension));
                     files.Add(SecretFileBackup.Capture(
                         context.Request.ProjectRoot,
-                        secretSettings.DynamicSecretOutputPath));
+                        secretSettings.DynamicSecretOutputPath,
+                        allowOutsideAssets: true,
+                        requiredExtension: null));
                     scope = new ProvisioningScope(
                         buildSettings,
                         secretSettings,
@@ -203,13 +208,17 @@ namespace Build.Pipeline.Editor
                     ObfuzIntegrator.GenerateSecretKeyFiles();
                     staticSecretKey = ImportAndValidateSecretKeyFile(
                         context.Request.ProjectRoot,
-                        secretSettings.StaticSecretOutputPath);
+                        secretSettings.StaticSecretOutputPath,
+                        allowOutsideAssets: false,
+                        requiredExtension: StaticSecretKeyExtension);
                     if (!string.IsNullOrWhiteSpace(
                             secretSettings.DynamicSecretOutputPath))
                     {
                         dynamicSecretKey = ImportAndValidateSecretKeyFile(
                             context.Request.ProjectRoot,
-                            secretSettings.DynamicSecretOutputPath);
+                            secretSettings.DynamicSecretOutputPath,
+                            allowOutsideAssets: true,
+                            requiredExtension: null);
                     }
 
                     provisioningSource = useEnvironmentVariables
@@ -225,7 +234,9 @@ namespace Build.Pipeline.Editor
                 {
                     dynamicSecretKey = ImportAndValidateSecretKeyFile(
                         context.Request.ProjectRoot,
-                        secretSettings.DynamicSecretOutputPath);
+                        secretSettings.DynamicSecretOutputPath,
+                        allowOutsideAssets: true,
+                        requiredExtension: null);
                 }
 
                 string[] dynamicAssemblies =
@@ -305,18 +316,23 @@ namespace Build.Pipeline.Editor
         private static bool AllowsPersistedSecrets(BuildPurpose purpose)
         {
             return purpose == BuildPurpose.Development
-                || purpose == BuildPurpose.LocalReleasePreview;
+                || purpose == BuildPurpose.LocalReleasePreview
+                || purpose == BuildPurpose.LocalUpdatePreview;
         }
 
         private static byte[] ImportAndValidateSecretKeyFile(
             string projectRoot,
-            string assetPath)
+            string secretPath,
+            bool allowOutsideAssets,
+            string requiredExtension)
         {
             string absolutePath = ResolveSecretKeyPath(
                 projectRoot,
-                assetPath,
+                secretPath,
                 "Obfuz secret key",
-                out string normalized);
+                out string normalized,
+                allowOutsideAssets,
+                requiredExtension);
             if (!File.Exists(absolutePath))
             {
                 throw new FileNotFoundException(
@@ -332,56 +348,72 @@ namespace Build.Pipeline.Editor
                     $"{ExpectedSecretKeyLength} bytes.");
             }
 
-            AssetDatabase.ImportAsset(
-                normalized,
-                ImportAssetOptions.ForceSynchronousImport);
+            if (IsAssetsPath(normalized))
+            {
+                AssetDatabase.ImportAsset(
+                    normalized,
+                    ImportAssetOptions.ForceSynchronousImport);
+            }
+
             return bytes;
         }
 
         internal static string ResolveSecretKeyPath(
             string projectRoot,
-            string assetPath,
+            string secretPath,
             string label,
-            out string normalizedAssetPath)
+            out string normalizedSecretPath,
+            bool allowOutsideAssets = false,
+            string requiredExtension = StaticSecretKeyExtension)
         {
-            normalizedAssetPath = assetPath?.Replace('\\', '/');
-            if (string.IsNullOrWhiteSpace(normalizedAssetPath)
-                || !normalizedAssetPath.StartsWith(
-                    "Assets/",
-                    StringComparison.Ordinal))
+            normalizedSecretPath = secretPath?.Replace('\\', '/');
+            if (string.IsNullOrWhiteSpace(normalizedSecretPath))
             {
                 throw new InvalidOperationException(
-                    "Obfuz secret key output paths must be project-relative Assets paths.");
+                    "Obfuz secret key output path is required.");
+            }
+
+            if (!IsAssetsPath(normalizedSecretPath) && !allowOutsideAssets)
+            {
+                throw new InvalidOperationException(
+                    "Obfuz secret key output paths must be project-relative " +
+                    "Assets paths unless an outside-Assets dynamic key path is " +
+                    "explicitly enabled.");
             }
 
             string normalizedLabel = string.IsNullOrWhiteSpace(label)
                 ? "Obfuz secret key"
                 : label;
             BuildPathPolicy.ValidatePortableProjectRelativePath(
-                normalizedAssetPath,
+                normalizedSecretPath,
                 normalizedLabel);
-            if (!normalizedAssetPath.EndsWith(
-                    ".bytes",
+            if (!string.IsNullOrWhiteSpace(requiredExtension)
+                && !normalizedSecretPath.EndsWith(
+                    requiredExtension,
                     StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
-                    $"{normalizedLabel} must use the .bytes extension.");
+                    $"{normalizedLabel} must use the {requiredExtension} extension.");
             }
 
             string parentRelativePath = Path.GetDirectoryName(
-                    normalizedAssetPath)?
+                    normalizedSecretPath)?
                 .Replace('\\', '/');
             if (string.IsNullOrWhiteSpace(parentRelativePath))
             {
                 throw new InvalidOperationException(
-                    $"{normalizedLabel} must be stored in a child directory below Assets.");
+                    $"{normalizedLabel} must be stored in a child directory " +
+                    "below the Unity project root.");
             }
 
-            string parentDirectory =
-                BuildPathPolicy.ResolveGeneratedAssetsDirectory(
+            string parentDirectory = IsAssetsPath(normalizedSecretPath)
+                ? BuildPathPolicy.ResolveGeneratedAssetsDirectory(
+                    projectRoot,
+                    parentRelativePath)
+                : BuildPathPolicy.ResolveBuildRoot(
                     projectRoot,
                     parentRelativePath);
-            string fileName = Path.GetFileName(normalizedAssetPath);
+            string fileName = Path.GetFileName(normalizedSecretPath);
             if (string.IsNullOrWhiteSpace(fileName))
             {
                 throw new InvalidOperationException(
@@ -404,13 +436,17 @@ namespace Build.Pipeline.Editor
                 settings.StaticSecretOutputPath,
                 "Obfuz static secret key",
                 errors,
-                requireExistingFiles);
+                requireExistingFiles,
+                allowOutsideAssets: false,
+                requiredExtension: StaticSecretKeyExtension);
             string dynamicPath = ValidateSecretFilePair(
                 projectRoot,
                 settings.DynamicSecretOutputPath,
                 "Obfuz dynamic secret key",
                 errors,
-                requireExistingFiles);
+                requireExistingFiles,
+                allowOutsideAssets: true,
+                requiredExtension: null);
             if (!string.IsNullOrEmpty(staticPath)
                 && !string.IsNullOrEmpty(dynamicPath))
             {
@@ -433,21 +469,27 @@ namespace Build.Pipeline.Editor
 
         private static string ValidateSecretFilePair(
             string projectRoot,
-            string assetPath,
+            string secretPath,
             string label,
             ICollection<string> errors,
-            bool requireExistingFile)
+            bool requireExistingFile,
+            bool allowOutsideAssets,
+            string requiredExtension)
         {
             try
             {
                 string absolutePath = ResolveSecretKeyPath(
                     projectRoot,
-                    assetPath,
+                    secretPath,
                     label,
-                    out string normalized);
+                    out string normalized,
+                    allowOutsideAssets,
+                    requiredExtension);
                 string parentDirectory = Path.GetDirectoryName(absolutePath);
-                if (string.IsNullOrWhiteSpace(parentDirectory)
-                    || !Directory.Exists(parentDirectory))
+                bool isAssetsPath = IsAssetsPath(normalized);
+                if (isAssetsPath
+                    && (string.IsNullOrWhiteSpace(parentDirectory)
+                        || !Directory.Exists(parentDirectory)))
                 {
                     errors.Add(
                         $"{label} output directory must already exist below " +
@@ -457,8 +499,11 @@ namespace Build.Pipeline.Editor
                 }
 
                 bool hasKeyFile = File.Exists(absolutePath);
-                bool hasMetaFile = File.Exists(absolutePath + ".meta");
-                if (requireExistingFile && !hasKeyFile && !hasMetaFile)
+                bool hasMetaFile = isAssetsPath
+                    && File.Exists(absolutePath + ".meta");
+                if (requireExistingFile
+                    && !hasKeyFile
+                    && (!isAssetsPath || !hasMetaFile))
                 {
                     errors.Add(
                         $"{label} is required because this policy does not " +
@@ -466,10 +511,11 @@ namespace Build.Pipeline.Editor
                     return null;
                 }
 
-                if (hasKeyFile != hasMetaFile)
+                if (isAssetsPath && hasKeyFile != hasMetaFile)
                 {
                     errors.Add(
-                        $"{label} must have a matching .bytes/.meta pair. " +
+                        $"{label} and its adjacent .meta file must either both exist " +
+                        $"or both be absent. " +
                         $"Repair or remove both files before provisioning: '{normalized}'.");
                     return null;
                 }
@@ -594,7 +640,7 @@ namespace Build.Pipeline.Editor
                             exception);
                 }
 
-                if (files.Any(file => !string.IsNullOrEmpty(file.AssetPath)))
+                if (files.Any(file => !string.IsNullOrEmpty(file.RelativePath)))
                 {
                     AssetDatabase.Refresh(
                         ImportAssetOptions.ForceSynchronousImport);
@@ -613,39 +659,47 @@ namespace Build.Pipeline.Editor
         private sealed class SecretFileBackup
         {
             private SecretFileBackup(
-                string assetPath,
+                string relativePath,
                 string absolutePath,
                 byte[] bytes,
                 byte[] metaBytes)
             {
-                AssetPath = assetPath;
+                RelativePath = relativePath;
                 AbsolutePath = absolutePath;
                 Bytes = bytes;
                 MetaBytes = metaBytes;
             }
 
-            internal string AssetPath { get; }
+            internal string RelativePath { get; }
             internal string AbsolutePath { get; }
             internal byte[] Bytes { get; }
             private byte[] MetaBytes { get; }
 
             internal static SecretFileBackup Capture(
                 string projectRoot,
-                string assetPath)
+                string secretPath,
+                bool allowOutsideAssets,
+                string requiredExtension)
             {
                 string absolutePath = ResolveSecretKeyPath(
                     projectRoot,
-                    assetPath,
+                    secretPath,
                     "Obfuz secret key",
-                    out string normalized);
+                    out string normalized,
+                    allowOutsideAssets,
+                    requiredExtension);
                 byte[] bytes = File.Exists(absolutePath)
                     ? File.ReadAllBytes(absolutePath)
                     : null;
-                string metaPath = absolutePath + ".meta";
-                byte[] metaBytes = File.Exists(metaPath)
+                bool isAssetsPath = IsAssetsPath(normalized);
+                string metaPath = isAssetsPath
+                    ? absolutePath + ".meta"
+                    : null;
+                byte[] metaBytes = metaPath != null && File.Exists(metaPath)
                     ? File.ReadAllBytes(metaPath)
                     : null;
-                if ((bytes == null) != (metaBytes == null))
+                if (isAssetsPath
+                    && (bytes == null) != (metaBytes == null))
                 {
                     throw new InvalidOperationException(
                         "Obfuz secret key files must have matching .bytes and .meta files.");
@@ -667,7 +721,7 @@ namespace Build.Pipeline.Editor
 
             internal void Restore()
             {
-                if (string.IsNullOrEmpty(AssetPath))
+                if (string.IsNullOrEmpty(RelativePath))
                 {
                     return;
                 }
@@ -696,6 +750,14 @@ namespace Build.Pipeline.Editor
 
                 File.WriteAllBytes(path, bytes);
             }
+        }
+
+        private static bool IsAssetsPath(string normalizedPath)
+        {
+            return !string.IsNullOrWhiteSpace(normalizedPath)
+                && normalizedPath.StartsWith(
+                    "Assets/",
+                    StringComparison.Ordinal);
         }
     }
 }

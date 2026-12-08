@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Build.Pipeline.Tests.Editor
 {
-    public sealed class BuildDataInspectorSerializedFieldContractTests
+    public sealed class BuildProfileInspectorSerializedFieldContractTests
     {
         private sealed class PublicSerializedFieldFixture
         {
@@ -18,8 +18,8 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void DeclaredContract_CoversExactCurrentSerializedFields()
         {
-            BuildDataInspectorContractReport report =
-                BuildDataInspectorSerializedFieldContract.InspectDeclaredContract();
+            BuildProfileInspectorContractReport report =
+                BuildProfileInspectorSerializedFieldContract.InspectDeclaredContract();
 
             Assert.That(report.IsValid, Is.True, report.Diagnostic);
             CollectionAssert.AreEqual(
@@ -38,7 +38,7 @@ namespace Build.Pipeline.Tests.Editor
                     "integrationQualificationPolicy",
                     "cheatBuildMode"
                 },
-                BuildDataInspectorFieldNames.Profile.All);
+                BuildProfileInspectorFieldNames.Profile.All);
             CollectionAssert.AreEqual(
                 new[]
                 {
@@ -49,24 +49,24 @@ namespace Build.Pipeline.Tests.Editor
                     "incrementality",
                     "dependencies"
                 },
-                BuildDataInspectorFieldNames.Invocation.All);
+                BuildProfileInspectorFieldNames.Invocation.All);
             CollectionAssert.AreEqual(
                 new[] { "invocationId", "mode" },
-                BuildDataInspectorFieldNames.Dependency.All);
+                BuildProfileInspectorFieldNames.Dependency.All);
         }
 
         [Test]
         public void Bind_DefaultProfile_ResolvesEveryRootProperty()
         {
-            BuildData profile = ScriptableObject.CreateInstance<BuildData>();
+            BuildProfile profile = ScriptableObject.CreateInstance<BuildProfile>();
             try
             {
                 var serialized = new SerializedObject(profile);
-                BuildDataInspectorPropertyBinding binding =
-                    BuildDataInspectorSerializedFieldContract.Bind(serialized);
+                BuildProfileInspectorPropertyBinding binding =
+                    BuildProfileInspectorSerializedFieldContract.Bind(serialized);
 
                 Assert.That(binding.Report.IsValid, Is.True, binding.Report.Diagnostic);
-                foreach (string fieldName in BuildDataInspectorFieldNames.Profile.All)
+                foreach (string fieldName in BuildProfileInspectorFieldNames.Profile.All)
                 {
                     Assert.That(
                         binding.TryGet(fieldName, out SerializedProperty property),
@@ -76,7 +76,7 @@ namespace Build.Pipeline.Tests.Editor
                 }
                 Assert.That(
                     binding.GetRequired(
-                        BuildDataInspectorFieldNames.Profile.RecipeInvocations),
+                        BuildProfileInspectorFieldNames.Profile.RecipeInvocations),
                     Is.Not.Null);
             }
             finally
@@ -88,97 +88,97 @@ namespace Build.Pipeline.Tests.Editor
         [Test]
         public void DeclaredType_ReportsUnknownSerializedField()
         {
-            string[] claims = BuildDataInspectorFieldNames.Profile.All
+            string[] claims = BuildProfileInspectorFieldNames.Profile.All
                 .Where(name => !string.Equals(
                     name,
-                    BuildDataInspectorFieldNames.Profile.CheatBuildMode,
+                    BuildProfileInspectorFieldNames.Profile.CheatBuildMode,
                     StringComparison.Ordinal))
                 .ToArray();
 
-            BuildDataInspectorContractReport report =
-                BuildDataInspectorSerializedFieldContract.InspectDeclaredType(
-                    typeof(BuildData),
+            BuildProfileInspectorContractReport report =
+                BuildProfileInspectorSerializedFieldContract.InspectDeclaredType(
+                    typeof(BuildProfile),
                     claims);
 
             AssertIssue(
                 report,
-                BuildDataInspectorContractIssueKind.UnknownSerializedField,
-                BuildDataInspectorFieldNames.Profile.CheatBuildMode);
+                BuildProfileInspectorContractIssueKind.UnknownSerializedField,
+                BuildProfileInspectorFieldNames.Profile.CheatBuildMode);
         }
 
         [Test]
         public void DeclaredType_ReportsStaleFieldClaim()
         {
-            var claims = new List<string>(BuildDataInspectorFieldNames.Profile.All)
+            var claims = new List<string>(BuildProfileInspectorFieldNames.Profile.All)
             {
                 "futureField"
             };
 
-            BuildDataInspectorContractReport report =
-                BuildDataInspectorSerializedFieldContract.InspectDeclaredType(
-                    typeof(BuildData),
+            BuildProfileInspectorContractReport report =
+                BuildProfileInspectorSerializedFieldContract.InspectDeclaredType(
+                    typeof(BuildProfile),
                     claims);
 
             AssertIssue(
                 report,
-                BuildDataInspectorContractIssueKind.StaleFieldClaim,
+                BuildProfileInspectorContractIssueKind.StaleFieldClaim,
                 "futureField");
         }
 
         [Test]
         public void DeclaredType_ReportsDuplicateFieldClaim()
         {
-            var claims = new List<string>(BuildDataInspectorFieldNames.Profile.All)
+            var claims = new List<string>(BuildProfileInspectorFieldNames.Profile.All)
             {
-                BuildDataInspectorFieldNames.Profile.LaunchScene
+                BuildProfileInspectorFieldNames.Profile.LaunchScene
             };
 
-            BuildDataInspectorContractReport report =
-                BuildDataInspectorSerializedFieldContract.InspectDeclaredType(
-                    typeof(BuildData),
+            BuildProfileInspectorContractReport report =
+                BuildProfileInspectorSerializedFieldContract.InspectDeclaredType(
+                    typeof(BuildProfile),
                     claims);
 
             AssertIssue(
                 report,
-                BuildDataInspectorContractIssueKind.DuplicateFieldClaim,
-                BuildDataInspectorFieldNames.Profile.LaunchScene);
+                BuildProfileInspectorContractIssueKind.DuplicateFieldClaim,
+                BuildProfileInspectorFieldNames.Profile.LaunchScene);
         }
 
         [Test]
         public void DeclaredType_RejectsPublicSerializedFieldConvention()
         {
-            BuildDataInspectorContractReport report =
-                BuildDataInspectorSerializedFieldContract.InspectDeclaredType(
+            BuildProfileInspectorContractReport report =
+                BuildProfileInspectorSerializedFieldContract.InspectDeclaredType(
                     typeof(PublicSerializedFieldFixture),
                     new[] { "value" });
 
             AssertIssue(
                 report,
-                BuildDataInspectorContractIssueKind.PublicSerializedField,
+                BuildProfileInspectorContractIssueKind.PublicSerializedField,
                 "value");
         }
 
         [Test]
         public void DeclaredType_ReportsFindPropertyBindingFailure()
         {
-            BuildDataInspectorContractReport report =
-                BuildDataInspectorSerializedFieldContract.InspectDeclaredType(
-                    typeof(BuildData),
-                    BuildDataInspectorFieldNames.Profile.All,
+            BuildProfileInspectorContractReport report =
+                BuildProfileInspectorSerializedFieldContract.InspectDeclaredType(
+                    typeof(BuildProfile),
+                    BuildProfileInspectorFieldNames.Profile.All,
                     fieldName => !string.Equals(
                         fieldName,
-                        BuildDataInspectorFieldNames.Profile.OutputBasePath,
+                        BuildProfileInspectorFieldNames.Profile.OutputBasePath,
                         StringComparison.Ordinal));
 
             AssertIssue(
                 report,
-                BuildDataInspectorContractIssueKind.SerializedPropertyBindingMissing,
-                BuildDataInspectorFieldNames.Profile.OutputBasePath);
+                BuildProfileInspectorContractIssueKind.SerializedPropertyBindingMissing,
+                BuildProfileInspectorFieldNames.Profile.OutputBasePath);
         }
 
         private static void AssertIssue(
-            BuildDataInspectorContractReport report,
-            BuildDataInspectorContractIssueKind kind,
+            BuildProfileInspectorContractReport report,
+            BuildProfileInspectorContractIssueKind kind,
             string fieldName)
         {
             Assert.That(report.IsValid, Is.False);

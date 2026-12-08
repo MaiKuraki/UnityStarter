@@ -7,7 +7,7 @@ using Handles = UnityEditor.Handles;
 
 namespace Build.Pipeline.Editor
 {
-    public sealed partial class BuildDataEditor
+    public sealed partial class BuildProfileEditor
     {
         private static readonly BuildRecipePreset[] RecipePresetOrder =
         {
@@ -35,7 +35,7 @@ namespace Build.Pipeline.Editor
         {
             if (recipeInvocations == null)
             {
-                violation = "BuildData is missing its serialized recipe collection.";
+                violation = "Build Profile is missing its serialized recipe collection.";
                 return true;
             }
 
@@ -113,7 +113,7 @@ namespace Build.Pipeline.Editor
 
             bool confirmed = EditorUtility.DisplayDialog(
                 "Replace Oversized Build Recipe",
-                "This removes every current recipe invocation and dependency from this BuildData asset, " +
+                "This removes every current recipe invocation and dependency from this Build Profile, " +
                 "then creates one enabled Player invocation. Configuration assets are not deleted. " +
                 "This operation supports Undo.",
                 "Replace Recipe",
@@ -228,7 +228,7 @@ namespace Build.Pipeline.Editor
 
         private void DrawRecipePresets(BuildRecipeAnalysis analysis)
         {
-            BuildData profile = (BuildData)target;
+            BuildProfile profile = (BuildProfile)target;
             bool narrow = BuildInspectorUi.IsNarrowInspector();
             IReadOnlyList<string> disabledByPreset =
                 BuildRecipePresetCatalog.GetNonStandardInvocationIds(profile);
@@ -283,7 +283,7 @@ namespace Build.Pipeline.Editor
         private void ApplyRecipePreset(BuildRecipePreset preset)
         {
             serializedObject.ApplyModifiedProperties();
-            bool changed = BuildRecipePresetAuthoring.Apply((BuildData)target, preset);
+            bool changed = BuildRecipePresetAuthoring.Apply((BuildProfile)target, preset);
             serializedObject.Update();
             GUI.FocusControl(null);
             Repaint();
@@ -782,7 +782,7 @@ namespace Build.Pipeline.Editor
             IReadOnlyList<UnityEngine.Object> dirtyAssets,
             bool editorBusy)
         {
-            var profile = (BuildData)target;
+            var profile = (BuildProfile)target;
             string profilePath = AssetDatabase.GetAssetPath(profile);
             bool canRunBase = string.IsNullOrEmpty(catalogError)
                 && workspaceIsReady
@@ -794,6 +794,11 @@ namespace Build.Pipeline.Editor
                     profile,
                     out IReadOnlyList<string> localPreviewSelection,
                     out string localPreviewSelectionError);
+            bool localUpdatePreviewSelectionValid =
+                BuildRequestFactory.TryResolveLocalUpdatePreviewSelection(
+                    profile,
+                    out IReadOnlyList<string> localUpdatePreviewSelection,
+                    out string localUpdatePreviewSelectionError);
             BuildInteractiveReleaseRoute releaseRoute =
                 GetInteractiveReleaseRoute(localPreviewSelectionValid);
             bool savedRecipeReady = savedRecipeBaseReady
@@ -805,6 +810,8 @@ namespace Build.Pipeline.Editor
                 && IsSourceWorkspacePreviewAllowed(debugBuild: true);
             bool localPreviewReady = savedRecipeBaseReady
                 && localPreviewSelectionValid;
+            bool localUpdatePreviewReady = savedRecipeBaseReady
+                && localUpdatePreviewSelectionValid;
             string localPreviewBaseDisabledReason =
                 GetBuildActionBaseDisabledReason(
                     errors,
@@ -815,6 +822,10 @@ namespace Build.Pipeline.Editor
                 !string.IsNullOrEmpty(localPreviewBaseDisabledReason)
                     ? localPreviewBaseDisabledReason
                     : localPreviewSelectionError;
+            string localUpdatePreviewDisabledReason =
+                !string.IsNullOrEmpty(localPreviewBaseDisabledReason)
+                    ? localPreviewBaseDisabledReason
+                    : localUpdatePreviewSelectionError;
             string releaseDisabledReason = GetBuildActionDisabledReason(
                 errors,
                 workspaceIsReady,
@@ -835,7 +846,8 @@ namespace Build.Pipeline.Editor
                 dirtyAssets,
                 editorBusy,
                 releaseRoute,
-                localPreviewSelectionValid);
+                localPreviewSelectionValid,
+                localUpdatePreviewSelectionValid);
             showBuildActions = BuildInspectorUi.DrawFoldoutHeader(
                 "Build Actions",
                 showBuildActions,
@@ -894,7 +906,9 @@ namespace Build.Pipeline.Editor
                 developmentReady,
                 developmentDisabledReason,
                 localPreviewReady,
-                localPreviewDisabledReason);
+                localPreviewDisabledReason,
+                localUpdatePreviewReady,
+                localUpdatePreviewDisabledReason);
 
             BuildInspectorUi.DrawSubsectionLabel("Run Saved Recipe");
             DrawSavedRecipeButtons(
@@ -906,7 +920,10 @@ namespace Build.Pipeline.Editor
                 developmentDisabledReason,
                 localPreviewReady,
                 localPreviewDisabledReason,
-                localPreviewSelection);
+                localPreviewSelection,
+                localUpdatePreviewReady,
+                localUpdatePreviewDisabledReason,
+                localUpdatePreviewSelection);
 
             EditorGUILayout.Space(4f);
             DrawFocusedBuildActions(
@@ -938,7 +955,8 @@ namespace Build.Pipeline.Editor
                     "Source workspace inspection is running. Release and focused non-Development actions " +
                     "remain disabled until verified-clean evidence is available." +
                     (localPreviewSelectionValid
-                        ? " Local Release Preview remains available because it is isolated and non-distributable."
+                        || localUpdatePreviewSelectionValid
+                        ? " Local preview actions remain available because they are isolated and non-distributable."
                         : string.Empty),
                     BuildInspectorTone.Busy);
             }
@@ -946,8 +964,9 @@ namespace Build.Pipeline.Editor
             {
                 bool developmentAvailable = analysis.ProducesPlayer
                     && IsSourceWorkspacePreviewAllowed(debugBuild: true);
-                bool previewAvailable = analysis.ProducesPlayer
-                    && localPreviewSelectionValid;
+                bool previewAvailable =
+                    localPreviewSelectionValid
+                    || localUpdatePreviewSelectionValid;
                 BuildInspectorUi.DrawNotice(
                     "Qualified Release requires verified-clean source. "
                     + (developmentAvailable || previewAvailable
@@ -968,7 +987,9 @@ namespace Build.Pipeline.Editor
             bool developmentReady,
             string developmentDisabledReason,
             bool localPreviewReady,
-            string localPreviewDisabledReason)
+            string localPreviewDisabledReason,
+            bool localUpdatePreviewReady,
+            string localUpdatePreviewDisabledReason)
         {
             if (!analysis.ProducesPlayer)
             {
@@ -977,6 +998,15 @@ namespace Build.Pipeline.Editor
                     GetSourceWorkspaceStatusLabel(),
                     GetSourceWorkspaceTone(),
                     releaseSourceWorkspaceDecision.Summary);
+                BuildInspectorUi.DrawStatusRow(
+                    "Local Update",
+                    localUpdatePreviewReady ? "Available" : "Blocked",
+                    localUpdatePreviewReady
+                        ? BuildInspectorTone.Ready
+                        : BuildInspectorTone.Warning,
+                    localUpdatePreviewReady
+                        ? "Build the saved Update or Content recipe without a Player invocation."
+                        : localUpdatePreviewDisabledReason);
                 return;
             }
 
@@ -1005,7 +1035,7 @@ namespace Build.Pipeline.Editor
         }
 
         private void DrawFocusedBuildActions(
-            BuildData profile,
+            BuildProfile profile,
             bool canRunBase,
             string baseDisabledReason)
         {
@@ -1045,7 +1075,10 @@ namespace Build.Pipeline.Editor
             string developmentDisabledReason,
             bool localPreviewEnabled,
             string localPreviewDisabledReason,
-            IReadOnlyList<string> localPreviewSelection)
+            IReadOnlyList<string> localPreviewSelection,
+            bool localUpdatePreviewEnabled,
+            string localUpdatePreviewDisabledReason,
+            IReadOnlyList<string> localUpdatePreviewSelection)
         {
             if (analysis.ProducesPlayer)
             {
@@ -1134,8 +1167,19 @@ namespace Build.Pipeline.Editor
             }
             else
             {
+                BuildInspectorUi.DrawSubsectionLabel("Local Validation");
                 var commands = new[]
                 {
+                    new BuildInspectorCommand(
+                        10,
+                        new GUIContent(
+                            "Local Update Preview",
+                            AppendDisabledReason(
+                                "Build the saved Update or Content recipe without a Player invocation.",
+                                localUpdatePreviewEnabled,
+                                localUpdatePreviewDisabledReason)),
+                        localUpdatePreviewEnabled,
+                        BuildInspectorActionRole.Primary),
                     new BuildInspectorCommand(
                         0,
                         new GUIContent(
@@ -1144,10 +1188,17 @@ namespace Build.Pipeline.Editor
                                 "Run every enabled invocation in the saved recipe.",
                                 savedRecipeReady,
                                 releaseDisabledReason)),
-                        savedRecipeReady,
-                        BuildInspectorActionRole.Primary)
+                        savedRecipeReady)
                 };
-                if (BuildInspectorUi.DrawCommandGrid(commands, maximumColumns: 1) == 0)
+                int clicked = DrawResponsiveCommandGrid(
+                    commands,
+                    maximumColumns: 2,
+                    expandIncompleteRow: false);
+                if (clicked == 10)
+                {
+                    ScheduleLocalUpdatePreview(localUpdatePreviewSelection);
+                }
+                else if (clicked == 0)
                 {
                     ScheduleRun(false);
                 }
@@ -1170,7 +1221,7 @@ namespace Build.Pipeline.Editor
         }
 
         private void DrawFocusedBuildButtons(
-            BuildData profile,
+            BuildProfile profile,
             bool canRunBase,
             string baseDisabledReason)
         {
@@ -1246,7 +1297,7 @@ namespace Build.Pipeline.Editor
         }
 
         private void DrawFocusedInvocationSelector(
-            BuildData profile,
+            BuildProfile profile,
             IReadOnlyList<BuildRecipeInvocation> authored,
             bool canRunBase,
             string baseDisabledReason)
@@ -1341,7 +1392,8 @@ namespace Build.Pipeline.Editor
             IReadOnlyList<UnityEngine.Object> dirtyAssets,
             bool editorBusy,
             BuildInteractiveReleaseRoute releaseRoute,
-            bool localPreviewAvailable)
+            bool localPreviewAvailable,
+            bool localUpdatePreviewAvailable)
         {
             if (editorBusy)
             {
@@ -1367,6 +1419,13 @@ namespace Build.Pipeline.Editor
 
             if (sourceWorkspaceCaptureTask != null)
             {
+                if (!analysis.ProducesPlayer && localUpdatePreviewAvailable)
+                {
+                    return new BuildInspectorStatus(
+                        BuildInspectorTone.Warning,
+                        "LOCAL UPDATE");
+                }
+
                 if (releaseRoute == BuildInteractiveReleaseRoute.LocalReleasePreview)
                 {
                     return new BuildInspectorStatus(BuildInspectorTone.Warning, "LOCAL RELEASE");
@@ -1379,6 +1438,13 @@ namespace Build.Pipeline.Editor
 
             if (!IsSourceWorkspacePreviewAllowed(debugBuild: false))
             {
+                if (!analysis.ProducesPlayer && localUpdatePreviewAvailable)
+                {
+                    return new BuildInspectorStatus(
+                        BuildInspectorTone.Warning,
+                        "LOCAL UPDATE");
+                }
+
                 if (releaseRoute == BuildInteractiveReleaseRoute.LocalReleasePreview)
                 {
                     return new BuildInspectorStatus(BuildInspectorTone.Warning, "LOCAL RELEASE");
@@ -1532,7 +1598,7 @@ namespace Build.Pipeline.Editor
             IReadOnlyList<string> invocationIdsOverride = null)
         {
             serializedObject.ApplyModifiedProperties();
-            var profile = (BuildData)target;
+            var profile = (BuildProfile)target;
             try
             {
                 BuildAuthoringAssetGuard.EnsureSaved(profile, invocationIdsOverride);
@@ -1581,7 +1647,7 @@ namespace Build.Pipeline.Editor
             IReadOnlyList<string> invocationIdsOverride)
         {
             serializedObject.ApplyModifiedProperties();
-            var profile = (BuildData)target;
+            var profile = (BuildProfile)target;
             try
             {
                 BuildAuthoringAssetGuard.EnsureSaved(profile, invocationIdsOverride);
@@ -1610,6 +1676,48 @@ namespace Build.Pipeline.Editor
                 }
 
                 BuildEntryPoints.RunLocalReleasePreview(
+                    profile,
+                    buildTarget,
+                    selectedInvocations);
+            };
+
+            GUIUtility.ExitGUI();
+        }
+
+        private void ScheduleLocalUpdatePreview(
+            IReadOnlyList<string> invocationIdsOverride)
+        {
+            serializedObject.ApplyModifiedProperties();
+            var profile = (BuildProfile)target;
+            try
+            {
+                BuildAuthoringAssetGuard.EnsureSaved(profile, invocationIdsOverride);
+            }
+            catch (Exception exception)
+            {
+                EditorUtility.DisplayDialog(
+                    "Unsaved Build Configuration",
+                    exception.Message,
+                    "OK");
+                return;
+            }
+
+            BuildTarget buildTarget = EditorUserBuildSettings.activeBuildTarget;
+            string[] selectedInvocations =
+                new string[invocationIdsOverride.Count];
+            for (int index = 0; index < invocationIdsOverride.Count; index++)
+            {
+                selectedInvocations[index] = invocationIdsOverride[index];
+            }
+
+            EditorApplication.delayCall += () =>
+            {
+                if (profile == null)
+                {
+                    return;
+                }
+
+                BuildEntryPoints.RunLocalUpdatePreview(
                     profile,
                     buildTarget,
                     selectedInvocations);

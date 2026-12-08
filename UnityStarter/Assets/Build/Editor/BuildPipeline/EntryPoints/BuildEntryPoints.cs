@@ -12,7 +12,7 @@ namespace Build.Pipeline.Editor
         [MenuItem("Build/Pipeline/Print Selected Profile", priority = 10)]
         public static void PrintSelectedProfile()
         {
-            BuildData profile = BuildProfileResolver.ResolveInteractive();
+            BuildProfile profile = BuildProfileResolver.ResolveInteractive();
             var builder = new StringBuilder(768);
             builder.AppendLine($"{LogTag} Build profile '{AssetDatabase.GetAssetPath(profile)}'");
             builder.AppendLine($"  Product: {profile.CompanyName}/{profile.ProductName}");
@@ -69,6 +69,15 @@ namespace Build.Pipeline.Editor
                 EditorUserBuildSettings.activeBuildTarget,
                 debug: true,
                 exportAndroidProject: false);
+        }
+
+        [MenuItem("Build/Pipeline/Run Selected Recipe/Local Update Preview", priority = 22)]
+        public static void RunSelectedRecipeLocalUpdatePreview()
+        {
+            BuildProfile profile = BuildProfileResolver.ResolveInteractive();
+            RunLocalUpdatePreview(
+                profile,
+                EditorUserBuildSettings.activeBuildTarget);
         }
 
         [MenuItem("Build/Pipeline/Android/Export Player Gradle Project", priority = 40)]
@@ -160,7 +169,7 @@ namespace Build.Pipeline.Editor
         }
 
         internal static void RunProfile(
-            BuildData profile,
+            BuildProfile profile,
             BuildTarget target,
             bool debug,
             bool exportAndroidProject = false,
@@ -179,7 +188,7 @@ namespace Build.Pipeline.Editor
         }
 
         internal static void RunLocalReleasePreview(
-            BuildData profile,
+            BuildProfile profile,
             BuildTarget target,
             System.Collections.Generic.IReadOnlyList<string> invocationIdsOverride = null)
         {
@@ -193,6 +202,25 @@ namespace Build.Pipeline.Editor
                     invocationIdsOverride,
                     localReleasePreview: true,
                     DefaultBuildEntryPointOperations.Instance);
+            CompleteExecution(execution);
+        }
+
+        internal static void RunLocalUpdatePreview(
+            BuildProfile profile,
+            BuildTarget target,
+            System.Collections.Generic.IReadOnlyList<string> invocationIdsOverride = null)
+        {
+            BuildEntryPointExecutionResult execution =
+                BuildEntryPointExecutor.ExecuteInteractive(
+                    GetCurrentProjectRoot(),
+                    () => profile,
+                    target,
+                    debug: false,
+                    exportAndroidProject: false,
+                    invocationIdsOverride,
+                    localReleasePreview: false,
+                    operations: DefaultBuildEntryPointOperations.Instance,
+                    localUpdatePreview: true);
             CompleteExecution(execution);
         }
 

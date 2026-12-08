@@ -53,6 +53,10 @@ The provider supports two implementation strategies:
 
 Baseline-backed Incremental builds require a baseline created by a successful qualified Release Player build. Before compilation, the provider checks policy, package, active assembly, Encryption VM, static key, Dynamic Key ID, Dynamic Key target/backend/assembly compatibility, and obfuscation configuration evidence.
 
+Local Update Preview can use the same Baseline strategy. It consumes a validated
+baseline without publishing or replacing it and uses the shared Build persisted
+development seed mode.
+
 The audited Obfuz4HybridCLR API reads HybridCLR's implicit stripped-AOT directory. The Baseline strategy therefore uses a provider-local Scope that:
 
 1. snapshots the existing implicit directory through `HybridCLRGenerationTransaction`;

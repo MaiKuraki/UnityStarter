@@ -11,15 +11,15 @@ publication rules.
 ## Process contract
 
 Unity starts in batch mode and loads the target Unity project. Pass one
-persistent `BuildData` profile below `Assets/`, the requested Unity target, and
-the project build options.
+persistent Build Profile below `Assets/`, the requested Unity target, and the
+project build options.
 
 The entry point calls `EditorApplication.Exit` in batch mode. Do not add
 `-quit`. A CI runner that automatically adds `-quit` must disable that option.
 The pipeline returns the process exit code documented in
 [README.md](README.md#outputs-and-evidence).
 
-When the project contains more than one `BuildData` asset, pass
+When the project contains more than one Build Profile, pass
 `-pipelineProfile` explicitly. The resolver rejects an interactive or batch run
 that cannot identify one profile.
 
@@ -160,7 +160,6 @@ windows_full_player:
   tags:
     - <windows-runner-tag>
     - <unity-runner-tag>
-  timeout: 1h
   variables:
     UNITY_EDITOR_PATH: "<absolute-unity-editor-path-on-agent>"
     UNITY_PROJECT_PATH: "$CI_PROJECT_DIR/<UnityProjectFolder>"
@@ -240,13 +239,12 @@ evidence. Keep them stable for the entire Unity process.
 ## Clean workspace
 
 Batch and qualified Release builds require a verified-clean source workspace.
-The pipeline checks tracked files, untracked files, submodules, and Git LFS
-state during preflight.
+Preflight reads workspace evidence from the active VCS provider. The Git
+provider checks tracked files, untracked files, submodules, and Git LFS state.
 
-A normal version-control update does not remove ignored build output from a
-persistent agent workspace. Use a clean checkout or a new output root when a
-Release requires empty build state. Do not reuse a stale Player directory,
-baseline, key package, or pending transaction state.
+A persistent agent workspace can retain ignored build output, baselines, key
+packages, or transaction state. Use a clean checkout or a new output root when a
+Release requires empty build state.
 
 Do not bypass the workspace policy by deleting evidence or editing a result
 manifest.
@@ -287,9 +285,10 @@ the expected artifacts before releasing them:
 1. Confirm the terminal result has `"succeeded": true`.
 2. Confirm `partial` is `false` in the Result Manifest.
 3. Confirm the Player or update output exists at the requested path.
-4. Confirm every provider baseline, AOT, content, and key artifact is present.
-5. Confirm provider identities and key IDs match across the Player, baseline,
-   update output, and evidence.
+4. Confirm every provider baseline, AOT, content, key, and other artifact
+   declared by the artifact rule is present.
+5. When the profile uses a Dynamic Key, confirm provider identities and key IDs
+   match across the Player, baseline, update output, and evidence.
 6. Confirm Workspace Health reports no pending transaction state.
 
 Provider README files define the provider-specific artifact names and

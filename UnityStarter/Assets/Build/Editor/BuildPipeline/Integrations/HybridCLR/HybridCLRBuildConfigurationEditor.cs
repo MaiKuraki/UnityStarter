@@ -664,7 +664,7 @@ namespace Build.Pipeline.Editor
             {
                 return new GUIContent(
                     "Capability Gate",
-                    "Optional capability condition evaluated from the active BuildData before this output group is generated.");
+                    "Optional capability condition evaluated from the active Build Profile before this output group is generated.");
             }
 
             if (fieldName == HybridCLRAssemblyOutputGroup.AssemblyDefinitionsPropertyName)

@@ -10,14 +10,14 @@ namespace Build.Pipeline.Tests.Editor
 {
     public sealed class BuildRecipeAuthoringTests
     {
-        private BuildData profile;
+        private BuildProfile profile;
         private YooAssetBuildConfiguration contentConfiguration;
         private HybridCLRBuildConfiguration hybridClrConfiguration;
 
         [SetUp]
         public void SetUp()
         {
-            profile = ScriptableObject.CreateInstance<BuildData>();
+            profile = ScriptableObject.CreateInstance<BuildProfile>();
             contentConfiguration = ScriptableObject.CreateInstance<YooAssetBuildConfiguration>();
             hybridClrConfiguration = ScriptableObject.CreateInstance<HybridCLRBuildConfiguration>();
         }
@@ -271,7 +271,7 @@ namespace Build.Pipeline.Tests.Editor
                     enabled: false,
                     configuration: hybridClrConfiguration));
 
-            MethodInfo resolve = typeof(BuildDataEditor).GetMethod(
+            MethodInfo resolve = typeof(BuildProfileEditor).GetMethod(
                 "TryResolveFocusedInvocationIds",
                 BindingFlags.Static | BindingFlags.NonPublic);
             Assert.That(resolve, Is.Not.Null);
@@ -303,7 +303,7 @@ namespace Build.Pipeline.Tests.Editor
                     enabled: true,
                     configuration: contentConfiguration));
 
-            MethodInfo resolve = typeof(BuildDataEditor).GetMethod(
+            MethodInfo resolve = typeof(BuildProfileEditor).GetMethod(
                 "TryResolveFocusedInvocationIds",
                 BindingFlags.Static | BindingFlags.NonPublic);
             Assert.That(resolve, Is.Not.Null);
@@ -436,7 +436,7 @@ namespace Build.Pipeline.Tests.Editor
                 "Assets/NotResources/VersionInfoData.asset";
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
-            BuildDataEditor editor = CreateBuildDataEditor();
+            BuildProfileEditor editor = CreateBuildProfileEditor();
             try
             {
                 editor.serializedObject.Update();
@@ -508,7 +508,7 @@ namespace Build.Pipeline.Tests.Editor
                         new BuildInvocationDependency("content-main")
                     }));
 
-            BuildDataEditor editor = CreateBuildDataEditor();
+            BuildProfileEditor editor = CreateBuildProfileEditor();
             try
             {
                 SerializedProperty recipe = editor.serializedObject.FindProperty("recipeInvocations");
@@ -547,7 +547,7 @@ namespace Build.Pipeline.Tests.Editor
                         new BuildInvocationDependency("first")
                     }));
 
-            BuildDataEditor editor = CreateBuildDataEditor();
+            BuildProfileEditor editor = CreateBuildProfileEditor();
             try
             {
                 bool wouldCreateCycle = (bool)InvokeEditorMethod(
@@ -584,7 +584,7 @@ namespace Build.Pipeline.Tests.Editor
                         new BuildInvocationDependency("shared")
                     }));
 
-            BuildDataEditor editor = CreateBuildDataEditor();
+            BuildProfileEditor editor = CreateBuildProfileEditor();
             try
             {
                 InvokeEditorMethod(
@@ -613,7 +613,7 @@ namespace Build.Pipeline.Tests.Editor
             recipe.arraySize = BuildPipelineBudgets.MaximumInvocationCount + 1;
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
-            BuildDataEditor editor = CreateBuildDataEditor();
+            BuildProfileEditor editor = CreateBuildProfileEditor();
             try
             {
                 editor.serializedObject.Update();
@@ -647,7 +647,7 @@ namespace Build.Pipeline.Tests.Editor
             dependencies.arraySize = BuildPipelineBudgets.MaximumDependencyEdgeCount + 1;
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
-            BuildDataEditor editor = CreateBuildDataEditor();
+            BuildProfileEditor editor = CreateBuildProfileEditor();
             try
             {
                 editor.serializedObject.Update();
@@ -722,21 +722,21 @@ namespace Build.Pipeline.Tests.Editor
                 .ToArray();
         }
 
-        private BuildDataEditor CreateBuildDataEditor()
+        private BuildProfileEditor CreateBuildProfileEditor()
         {
             var editor = UnityEditor.Editor.CreateEditor(
                 profile,
-                typeof(BuildDataEditor)) as BuildDataEditor;
+                typeof(BuildProfileEditor)) as BuildProfileEditor;
             Assert.That(editor, Is.Not.Null);
             return editor;
         }
 
         private static object InvokeEditorMethod(
-            BuildDataEditor editor,
+            BuildProfileEditor editor,
             string methodName,
             params object[] arguments)
         {
-            MethodInfo method = typeof(BuildDataEditor).GetMethod(
+            MethodInfo method = typeof(BuildProfileEditor).GetMethod(
                 methodName,
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(method, Is.Not.Null, methodName);

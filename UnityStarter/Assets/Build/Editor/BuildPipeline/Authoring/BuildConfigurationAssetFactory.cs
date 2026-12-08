@@ -115,14 +115,19 @@ namespace Build.Pipeline.Editor
                 instance.name = Path.GetFileNameWithoutExtension(assetPath);
                 AssetDatabase.CreateAsset(instance, assetPath);
                 Undo.RegisterCreatedObjectUndo(instance, "Create Build Configuration Asset");
+                AssetDatabase.SaveAssetIfDirty(instance);
                 AssetDatabase.SaveAssets();
+                AssetDatabase.ImportAsset(
+                    assetPath,
+                    ImportAssetOptions.ForceSynchronousImport);
 
                 if (!BuildConfigurationAuthoringIndex.HasResolvableScriptReference(assetPath))
                 {
                     error =
                         $"Unity saved '{assetPath}' without a resolvable MonoScript reference. "
                         + $"Ensure '{configurationType.Name}' is the primary class of "
-                        + $"'{configurationType.Name}.cs'. The asset was not kept.";
+                        + $"'{configurationType.Name}.cs'. {ReadScriptDiagnostic(assetPath)} "
+                        + "The asset was not kept.";
                     Rollback(assetPath);
                     return false;
                 }
@@ -227,6 +232,47 @@ namespace Build.Pipeline.Editor
             catch (Exception)
             {
                 // Best-effort cleanup; the original error is returned to the caller.
+            }
+        }
+
+        private static string ReadScriptDiagnostic(string assetPath)
+        {
+            try
+            {
+                string fullPath = BuildConfigurationAuthoringIndex.ResolveProjectPath(
+                    assetPath);
+                string[] lines = File.ReadAllLines(fullPath);
+                string scriptLine = null;
+                string classIdentifierLine = null;
+                for (int index = 0; index < lines.Length; index++)
+                {
+                    string line = lines[index].Trim();
+                    if (line.StartsWith("m_Script:", StringComparison.Ordinal)
+                        && scriptLine == null)
+                    {
+                        scriptLine = line;
+                    }
+                    else if (line.StartsWith(
+                                 "m_EditorClassIdentifier:",
+                                 StringComparison.Ordinal)
+                             && classIdentifierLine == null)
+                    {
+                        classIdentifierLine = line;
+                    }
+                }
+
+                if (scriptLine == null && classIdentifierLine == null)
+                {
+                    return "No script fields were written.";
+                }
+
+                return (scriptLine ?? "No m_Script field was written.") + " "
+                       + (classIdentifierLine
+                          ?? "No m_EditorClassIdentifier field was written.");
+            }
+            catch (Exception exception)
+            {
+                return "Could not read the saved script field: " + exception.Message;
             }
         }
     }

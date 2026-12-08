@@ -95,7 +95,7 @@ Most atlases are purely static content and should keep the render-optimal defaul
 
 ### Choosing an atlas strategy
 
-| Content | Recommended path |
+| Content | Default path |
 | --- | --- |
 | Static UI known at build time | Build-time `SpriteAtlas` with default settings (rotation, tight packing, compression) |
 | Runtime-downloaded or live-service images | Feed loose or remote textures directly to `DynamicAtlasService` at runtime (`CycloneGames.DynamicAtlas` package) |
@@ -123,7 +123,7 @@ Assets/Build/Editor/BuildPipeline/Integrations/AtlasPipeline/
 
 It registers the CycloneGames provider for the generic `atlas-pipeline` step. The adapter resolves
 this package by reflection, so the integration assembly does not reference
-`CycloneGames.AtlasPipeline.Editor`. Add the invocation to `BuildData.asset` and make the
+`CycloneGames.AtlasPipeline.Editor`. Add the invocation to the Build Profile and make the
 consuming `asset-content` or `player` invocation depend on it.
 
 ## Testing

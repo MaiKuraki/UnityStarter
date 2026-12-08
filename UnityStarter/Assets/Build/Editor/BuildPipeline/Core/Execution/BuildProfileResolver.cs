@@ -7,18 +7,18 @@ namespace Build.Pipeline.Editor
 {
     public static class BuildProfileResolver
     {
-        public static BuildData ResolveInteractive()
+        public static BuildProfile ResolveInteractive()
         {
-            if (Selection.activeObject is BuildData selected)
+            if (Selection.activeObject is BuildProfile selected)
             {
                 return selected;
             }
 
             return ResolveSingleProfile(
-                "Select a BuildData asset before running the command when the project contains multiple build profiles.");
+                "Select a Build Profile before running the command when the project contains multiple profiles.");
         }
 
-        public static BuildData ResolveCommandLine(string profilePath)
+        public static BuildProfile ResolveCommandLine(string profilePath)
         {
             if (string.IsNullOrWhiteSpace(profilePath))
             {
@@ -46,18 +46,18 @@ namespace Build.Pipeline.Editor
                     exception.Message);
             }
 
-            BuildData profile = AssetDatabase.LoadAssetAtPath<BuildData>(normalized);
+            BuildProfile profile = AssetDatabase.LoadAssetAtPath<BuildProfile>(normalized);
             if (profile == null)
             {
-                throw new BuildFailedException($"BuildData was not found at '{normalized}'.");
+                throw new BuildFailedException($"Build Profile was not found at '{normalized}'.");
             }
 
             return profile;
         }
 
-        private static BuildData ResolveSingleProfile(string multipleProfilesInstruction)
+        private static BuildProfile ResolveSingleProfile(string multipleProfilesInstruction)
         {
-            string[] paths = AssetDatabase.FindAssets("t:BuildData")
+            string[] paths = AssetDatabase.FindAssets("t:BuildProfile")
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Where(path => !string.IsNullOrEmpty(path))
                 .OrderBy(path => path, StringComparer.Ordinal)
@@ -66,20 +66,20 @@ namespace Build.Pipeline.Editor
             if (paths.Length == 0)
             {
                 throw new BuildFailedException(
-                    "No BuildData asset was found. Create one with Assets/Create/CycloneGames/Build/Build Profile.");
+                    "No Build Profile was found. Create one with Assets/Create/CycloneGames/Build/Build Profile.");
             }
 
             if (paths.Length != 1)
             {
                 throw new BuildFailedException(
-                    $"Found {paths.Length} BuildData assets. {multipleProfilesInstruction}\n" +
+                    $"Found {paths.Length} Build Profiles. {multipleProfilesInstruction}\n" +
                     string.Join("\n", paths.Select(path => "  - " + path)));
             }
 
-            BuildData profile = AssetDatabase.LoadAssetAtPath<BuildData>(paths[0]);
+            BuildProfile profile = AssetDatabase.LoadAssetAtPath<BuildProfile>(paths[0]);
             if (profile == null)
             {
-                throw new BuildFailedException($"Failed to load BuildData at '{paths[0]}'.");
+                throw new BuildFailedException($"Failed to load Build Profile at '{paths[0]}'.");
             }
 
             return profile;
