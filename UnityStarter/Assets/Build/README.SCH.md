@@ -83,7 +83,8 @@ Player 构建的必要字段：
 | 字段 | 约定 |
 | --- | --- |
 | `Launch Scene` | Player 的第一个 Scene |
-| `Application Version` | 三段数字版本，例如 `1.2.3` |
+| `Application Version` | 应用版本，使用三段数字，例如 `1.2.3` |
+| `Application Display Version` | 展示版本；可自行设置格式，留空时沿用应用版本 |
 | `Output Base Directory` | 项目相对 Build Root，默认 `Build` |
 | `Company Name` | 非空产品身份 |
 | `Product Name` | 可移植的产物名称 |
@@ -324,49 +325,72 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 
 可选 Provider 使用独立 Editor Assembly。需要 Package 类型时可以使用显式引用和 `versionDefines`；Package 可选时也可以使用反射。共享 Contract 不暴露 Vendor 类型。
 
-## BuildNumber、ContentVersion 与 PackageVersion
+## 应用版本、内容基线版本与内容包版本
 
-Build Pipeline 分别解析三个值：
+本文中的 `ContentVersion` 指内容基线版本，`PackageVersion` 指内容包版本。
+
+Build Profile 保存两个版本字段：
+
+| 字段 | 用途 |
+| --- | --- |
+| `Application Version` | 应用版本，格式为 `major.minor.patch`，写入 `PlayerSettings.bundleVersion` |
+| `Application Display Version` | 对外展示版本，用于游戏 UI、商店页和支持报告；留空时沿用应用版本 |
+
+`Application Display Version` 不修改应用版本。构建管线原样保存该字段，
+既不解析，也不与其他版本字段拼接。展示格式由项目发布规则定义。
+
+构建管线另外解析构建号和内容版本：
 
 ```text
-BuildNumber = CI Build Number 或检测到的 Revision Number
+BuildNumber = CI 构建号或检测到的源码修订号
 ContentVersion = <revision-number>[-<short-revision>]
-PackageVersion = Build Profile 中的 Package Version Pattern
+PackageVersion = 默认继承 ContentVersion
 ```
 
-不同 VCS 的解析结果：
+不同版本控制系统的默认内容基线版本：
 
-| VCS | ContentVersion |
+| 版本控制系统 | `ContentVersion` |
 | --- | --- |
 | Git | `<commit-count>-<short-commit-hash>` |
 | Perforce | `<submitted-changelist>` |
 | Subversion | `<working-copy-revision>` |
 
-`-pipelineContentRevisionLength` 控制 Git Short Hash 长度，允许 `7` 至 `40`，
-默认 `8`。Perforce Changelist 和 Subversion Revision 是数字版本号，不做截断。
+`-pipelineContentRevisionLength` 只控制 Git 短修订号长度，允许 `7` 至 `40`，
+默认 `8`。Perforce changelist 和 Subversion revision 本身是编号，不做截断。
 
 例如 Git Commit Count 为 `42`、Commit 为 `abcdef123456`：
 
 ```text
-ContentVersion: 42-abcdef12
-默认 PackageVersion: 42-abcdef12
+ContentVersion: <resolved-content-version>
+PackageVersion: <same-as-content-version>
 ```
 
-`PackageVersion` 不会由 Core 自动拼接。使用 Build Profile 的
-`Package Version Pattern`，默认值为 `{contentVersion}`。可用 Token：
-`{applicationVersion}`、`{contentVersion}`、`{buildNumber}`、`{revision}`。
-例如配置 `{applicationVersion}.{contentVersion}` 时得到：
+构建管线不会自动拼接这些版本字段。某个内容包需要独立维护版本号时，
+可以在该内容包的配置中覆盖 `PackageVersion`：
 
 ```text
-0.1.0.42-abcdef12
+BasePackage:      PackageVersion = <run-content-version>
+EventPackage:     PackageVersion = <package-owned-version>
+CharacterPackage: PackageVersion = <another-package-owned-version>
 ```
 
-同一 Clean Revision 多次构建时，即使 CI `BuildNumber` 不同，
-`ContentVersion` 仍相同。使用 `-pipelineContentVersion` 可以显式指定内容
-版本。VCS Metadata 不可用但通过命令行提供 Source 值时，必须同时提供显式
-Content Version。
+项目发布规则可以将某个内容包的覆盖值设为 `0.1.0.42-abcdef12`。构建管线
+原样保存该配置值，不会根据应用版本、内容基线版本和源码修订号自动拼接。
 
-默认不会覆盖已存在的 Exact Package Version。只有明确需要替换时才使用
+YooAsset 在 `YooAssetPackageProfile` 中保存每个内容包的覆盖值。Addressables
+在 `AddressablesBuildConfiguration` 中保存一个覆盖值。覆盖值为空时继承
+当前构建的 `ContentVersion`。覆盖值必须能作为可移植路径段，只允许 ASCII
+字母、数字、`.`、`_` 和 `-`，首尾必须是字母或数字。
+
+`VersionInfoData.packageVersion` 记录当前构建的默认内容包版本。构建结果清单
+分别记录每个内容包实际使用的名称和版本。HybridCLR 发布基线不包含内容包
+版本，因为内容包命名不影响 AOT 兼容性。
+
+同一干净修订版本多次构建时，即使 CI 构建号不同，`ContentVersion` 仍相同。
+使用 `-pipelineContentVersion` 可以显式指定内容基线版本。版本控制元数据
+不可用，但通过命令行提供源码值时，必须同时提供 `-pipelineContentVersion`。
+
+构建管线默认不会覆盖已存在的内容包版本。只有明确需要替换时，才使用
 `-pipelineReplaceExactVersion`。
 
 ## 命令行参数
@@ -380,14 +404,14 @@ Content Version。
 | `-pipelineOutputRoot` | Build Root Override |
 | `-pipelineVersion` | `major.minor.patch` |
 | `-pipelineVersionInfo` | 临时 VersionInfo Asset 路径 |
-| `-pipelineBuildNumber` | Native Build Number 与 CI Build Number |
-| `-pipelineContentVersion` | 显式稳定的 Content Version |
+| `-pipelineBuildNumber` | 原生应用构建号与 CI 构建号 |
+| `-pipelineContentVersion` | 显式指定内容基线版本 |
 | `-pipelineContentRevisionLength` | Git Short Hash 长度，`7` 至 `40`，默认 `8` |
 | `-pipelineSourceProvider` | 显式 Source Provider |
 | `-pipelineSourceRevision` | 显式 Source Revision |
 | `-pipelineSourceBranch` | 显式 Source Branch |
 | `-pipelineCiProvider` | CI Provider 名称 |
-| `-pipelineCiRunId` | CI Run ID |
+| `-pipelineCiRunId` | CI 构建 ID |
 | `-pipelineSelect` | 向 Focused Selection 添加构建节点 ID |
 | `-pipelineRecipe` | 以 `<id>=<step-type>` 定义构建节点 |
 | `-pipelineStepConfig` | 覆盖构建节点 Configuration |
@@ -399,7 +423,7 @@ Content Version。
 | `-pipelineDisableCheat` | 禁用单次构建的 `ENABLE_CHEAT` |
 | `-pipelineAllowExternalOutput` | 允许经过验证的外部输出 |
 | `-pipelineRecoverOnly` | 不执行正常构建，仅运行 Recovery |
-| `-pipelineReplaceExactVersion` | 允许替换已存在的精确 Package Version |
+| `-pipelineReplaceExactVersion` | 允许替换已存在的内容包版本 |
 
 未知 `-pipeline*` 参数、不可重复参数重复出现、缺失值或冲突参数都会使解析失败。
 

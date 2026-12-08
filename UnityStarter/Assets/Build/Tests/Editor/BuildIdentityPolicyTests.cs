@@ -59,5 +59,39 @@ namespace Build.Pipeline.Tests.Editor
             Assert.Throws<ArgumentException>(
                 () => BuildIdentityPolicy.ValidateApplicationVersion(value));
         }
+
+        [TestCase("6.0.0.8249")]
+        [TestCase("App: 6.0.0.8249")]
+        public void ValidateApplicationDisplayVersion_WithDisplayText_Succeeds(
+            string value)
+        {
+            Assert.DoesNotThrow(
+                () => BuildIdentityPolicy.ValidateApplicationDisplayVersion(
+                    value));
+        }
+
+        [TestCase("6.0.52.124")]
+        [TestCase("2026.07.13-release_01")]
+        public void ValidatePackageVersion_WithPortablePathSegment_Succeeds(
+            string value)
+        {
+            Assert.DoesNotThrow(
+                () => BuildIdentityPolicy.ValidatePackageVersion(
+                    value,
+                    "Package version"));
+        }
+
+        [TestCase("../escape")]
+        [TestCase("1/2")]
+        [TestCase("1..2")]
+        [TestCase("CON")]
+        public void ValidatePackageVersion_WithUnsafePathSegment_Throws(
+            string value)
+        {
+            Assert.Throws<ArgumentException>(
+                () => BuildIdentityPolicy.ValidatePackageVersion(
+                    value,
+                    "Package version"));
+        }
     }
 }

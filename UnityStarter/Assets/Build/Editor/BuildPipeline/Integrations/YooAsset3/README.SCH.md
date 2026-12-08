@@ -21,14 +21,15 @@ Editor Integration Assembly 由 `BUILD_PIPELINE_HAS_YOOASSET_3` 门控。Package
 | --- | --- |
 | `Build Output Root` | 项目相对 YooAsset Build Root |
 | `Bundled File Root` | 可选的项目相对 Built-in File Root |
-| `Packages` | 最多 128 个 Package Profile |
-| `Cryptography` | 可选的强类型 Package Cryptography 配置 |
+| `Packages` | 最多 128 个内容包配置 |
+| `Cryptography` | 可选的内容包加密配置 |
 
-Package Profile：
+各内容包配置字段：
 
 | 字段 | 值 |
 | --- | --- |
-| `Package Name` | 唯一 Package 身份 |
+| `Package Name` | 内容包名称，必须在 YooAsset 中唯一 |
+| `Package Version Override` | 可选的内容包版本；留空继承 `ContentVersion` |
 | `Capability Gate` | 可选的 `Always`、`Enabled`、`Disabled` 条件 |
 | `Build Pipeline` | `Scriptable`、`RawFile`、`ArchiveFile` |
 | `Compression` | Provider 支持的 Scriptable Compression |
@@ -40,7 +41,12 @@ Package Profile：
 | `Verify Building Result` | 启用 Provider 结果验证 |
 | `Version Collision Policy` | `FailIfVersionExists` 或 `ReplaceExactVersion` |
 
-Package 与 Version Token 必须为 1-128 个可移植 ASCII 字符，首尾为字母或数字，并拒绝 Windows 保留名称。
+内容包名称和实际 `PackageVersion` 必须为 1-128 个可移植 ASCII 字符，首尾为
+字母或数字，并拒绝 Windows 保留名称。
+
+`Package Version Override` 只作用于当前 YooAsset 内容包。同一次构建中的两个
+内容包可以使用不同的 `PackageVersion`。构建结果会记录每个内容包实际使用的
+版本。
 
 ## Capability 资源隔离
 
@@ -134,7 +140,11 @@ Unity 资产引用。Inspector 从项目唯一的 `BundleCollectorSetting` 读�
 Profile 并选择名称。删除 Package 后，Active Package Profile 会在预检失败；
 已被 `enabled=false` 或 Capability Gate 跳过的 Profile 不要求 Package 存在。
 
-删除后用相同名称重建 Package，会被视为同一个逻辑 Package 的配置变化。管线不保存 YooAsset Package 对象身份或定义指纹，因此不会报告“这是另一个 Package”。新的 Group 和 Collector 配置会用于下一次构建。若复用已有 Package Version，`FailIfVersionExists` 会阻止 Release 替换；需要新构建时使用新的 Package Version，只有明确允许时才使用 `ReplaceExactVersion`。
+删除后用相同名称重建 Package，会被视为同一个逻辑内容包的配置变化。管线
+不保存 YooAsset Package 对象身份或定义指纹，因此不会报告“这是另一个
+Package”。新的 Group 和 Collector 配置会用于下一次构建。若复用已有内容包
+版本，`FailIfVersionExists` 会阻止 Release 替换；需要新构建时应使用新的
+内容包版本，只有明确允许时才使用 `ReplaceExactVersion`。
 
 ## 构建流程
 
@@ -168,9 +178,13 @@ Plan 未声明的目录，只有在 `.yoo-pub.json` 能证明其归构建管线�
 
 两种模式都保留 YooAsset 原生 Build Cache。Adapter 始终传入 `ClearBuildCacheFiles = false`，因为该选项会删除 Package Root 及全部历史版本。
 
-`Clean` 创建新的 Package Version。`Incremental` 复用兼容且由管线所有的既有 Publication；资格由 Provider Compatibility Fingerprint 决定，不保证 Provider 原生 Delta。
+`Clean` 创建新的内容包版本。`Incremental` 复用兼容且由管线所有的既有
+Publication；资格由 Provider Compatibility Fingerprint 决定，不保证
+Provider 原生 Delta。
 
-两种模式都会移除当前配置已不再声明的、归构建管线所有的 Bundled Package，使 Player StreamingAssets 目录与有效 Package Plan 保持一致，同时保留 Package-Version 历史。
+两种模式都会移除当前配置已不再声明、且归构建管线所有的内置内容包。这样
+Player StreamingAssets 目录会与有效 Package Plan 保持一致，同时保留内容包
+版本历史。
 
 ## Cryptography
 
@@ -183,7 +197,7 @@ Runtime 必须提供 `RuntimeDecryptContractId` 对应的解密实现。不要�
 1. 恢复锁定的 YooAsset Package 与 Bundle Collector Settings。
 2. Incremental 构建恢复所需的既有 Package Publication。
 3. 调用规范 Batch Mode Entry Point。
-4. 归档当前完整的 Package-Version 与 Bundled-Package 目录。
+4. 归档当前完整的内容包版本目录与内置内容包目录。
 5. 归档 Terminal Result Manifest 与 Provider Ownership Evidence。
 
 ## 恢复
@@ -206,12 +220,12 @@ YooAsset Staging 与 Publication 使用 `.buildpipeline/transactions` 下的 Dur
 | Incremental 被拒绝 | 恢复匹配 Publication 或执行 Clean |
 | Bundled Files 缺失 | 检查 Package Profile 与 Bundled Copy Mode |
 | Cryptography 不可用 | 恢复 Provider Adapter 与匹配的 Runtime Decryptor |
-| Recovery 被阻止 | 恢复创建 Journal 时使用的 Package Version |
+| Recovery 被阻止 | 恢复创建 Journal 时使用的内容包版本 |
 | Cheat Bundle 仍存在 | 将 Cheat Collector 的 Filter Rule 设为 `Build Capability Gate`，并检查 `UserData` |
 | 有 Capability Gate 但未跳过 | 检查当前 Build Profile 是否提供对应 Capability |
 | Capability ID 拼写错误 | 统一改回代码已提供的 ID；当前只提供 `cheat` |
 | Package Name 显示 Missing | 在 Bundle Collector 中恢复 Package，或重新选择有效名称 |
-| 同名 Package 重建后复用版本 | 使用新的 Package Version；Release 默认拒绝覆盖 |
+| 同名 Package 重建后复用版本 | 使用新的内容包版本；Release 默认拒绝覆盖 |
 
 ## 源码
 

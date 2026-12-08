@@ -31,7 +31,7 @@ namespace Build.Pipeline.Tests.Editor
                 null);
 
             Assert.That(result.ProviderId, Is.EqualTo("LocalDevelopment"));
-            Assert.That(result.PackageVersion, Is.EqualTo("1.0.0.9000001"));
+            Assert.That(result.PackageVersion, Is.EqualTo("9000001"));
             Assert.That(result.CommitHash, Is.EqualTo("local"));
             Assert.That(result.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.LocalDevelopment));
         }
@@ -47,7 +47,7 @@ namespace Build.Pipeline.Tests.Editor
                 null);
 
             Assert.That(result.ProviderId, Is.EqualTo("LocalPreview"));
-            Assert.That(result.PackageVersion, Is.EqualTo("1.0.0.9000002"));
+            Assert.That(result.PackageVersion, Is.EqualTo("9000002"));
             Assert.That(result.CommitHash, Is.EqualTo("local-preview"));
             Assert.That(result.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.LocalPreview));
             Assert.That(result.SourceWorkspace.IsVerifiedClean, Is.False);
@@ -73,7 +73,7 @@ namespace Build.Pipeline.Tests.Editor
 
             Assert.That(provider.CaptureCount, Is.EqualTo(1));
             Assert.That(result.ProviderId, Is.EqualTo("TestVcs"));
-            Assert.That(result.PackageVersion, Is.EqualTo("1.0.0.42-abcdef12"));
+            Assert.That(result.PackageVersion, Is.EqualTo("42-abcdef12"));
             Assert.That(result.DetectedProviderId, Is.EqualTo("TestVcs"));
             Assert.That(result.EffectiveSourceRevision, Is.EqualTo("abcdef123456"));
             Assert.That(result.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.VersionControl));
@@ -121,7 +121,7 @@ namespace Build.Pipeline.Tests.Editor
 
             Assert.That(first.BuildNumber, Is.EqualTo(100));
             Assert.That(second.BuildNumber, Is.EqualTo(101));
-            Assert.That(first.PackageVersion, Is.EqualTo("1.0.0.42-abcdef12"));
+            Assert.That(first.PackageVersion, Is.EqualTo("42-abcdef12"));
             Assert.That(second.PackageVersion, Is.EqualTo(first.PackageVersion));
         }
 
@@ -147,7 +147,7 @@ namespace Build.Pipeline.Tests.Editor
                 provider);
 
             Assert.That(result.ContentVersion, Is.EqualTo("42-abcdef123456"));
-            Assert.That(result.PackageVersion, Is.EqualTo("1.0.0.42-abcdef123456"));
+            Assert.That(result.PackageVersion, Is.EqualTo("42-abcdef123456"));
         }
 
         [Test]
@@ -181,7 +181,7 @@ namespace Build.Pipeline.Tests.Editor
 
             Assert.That(result.BuildNumber, Is.EqualTo(100));
             Assert.That(result.ContentVersion, Is.EqualTo("release-2026.12"));
-            Assert.That(result.PackageVersion, Is.EqualTo("1.0.0.release-2026.12"));
+            Assert.That(result.PackageVersion, Is.EqualTo("release-2026.12"));
         }
 
         [Test]
@@ -203,11 +203,11 @@ namespace Build.Pipeline.Tests.Editor
                 provider);
 
             Assert.That(result.ContentVersion, Is.EqualTo("123456"));
-            Assert.That(result.PackageVersion, Is.EqualTo("1.0.0.123456"));
+            Assert.That(result.PackageVersion, Is.EqualTo("123456"));
         }
 
         [Test]
-        public void Resolve_DefaultPackageVersion_DoesNotPrependApplicationVersion()
+        public void Resolve_PackageVersion_DefaultsToContentVersion()
         {
             VersionControlWorkspaceEvidence workspace = CreateWorkspace(
                 VersionControlWorkspaceComponentStatus.Clean);
@@ -223,9 +223,7 @@ namespace Build.Pipeline.Tests.Editor
             BuildVersionContext result = BuildVersionResolver.Resolve(
                 CreateRequest(
                     batchMode: true,
-                    debugBuild: false,
-                    packageVersionPattern:
-                        BuildIdentityPolicy.DefaultPackageVersionPattern),
+                    debugBuild: false),
                 provider);
 
             Assert.That(result.ContentVersion, Is.EqualTo("42-abcdef12"));
@@ -233,7 +231,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void Resolve_CustomPackageVersionPattern_UsesConfiguredTokens()
+        public void Resolve_ApplicationDisplayVersion_IsIndependentFromNativeVersion()
         {
             VersionControlWorkspaceEvidence workspace = CreateWorkspace(
                 VersionControlWorkspaceComponentStatus.Clean);
@@ -250,11 +248,14 @@ namespace Build.Pipeline.Tests.Editor
                 CreateRequest(
                     batchMode: true,
                     debugBuild: false,
-                    packageVersionPattern:
-                        "{applicationVersion}.{contentVersion}"),
+                    applicationDisplayVersion: "6.0.0.8249"),
                 provider);
 
-            Assert.That(result.PackageVersion, Is.EqualTo("1.0.0.42-abcdef12"));
+            Assert.That(result.ApplicationVersion, Is.EqualTo("1.0.0"));
+            Assert.That(
+                result.ApplicationDisplayVersion,
+                Is.EqualTo("6.0.0.8249"));
+            Assert.That(result.PackageVersion, Is.EqualTo(result.ContentVersion));
         }
 
         [Test]
@@ -523,7 +524,7 @@ namespace Build.Pipeline.Tests.Editor
                 provider);
 
             Assert.That(result.BuildNumber, Is.EqualTo(9001));
-            Assert.That(result.PackageVersion, Is.EqualTo("1.0.0.42-abcdef12"));
+            Assert.That(result.PackageVersion, Is.EqualTo("42-abcdef12"));
             Assert.That(result.ProviderId, Is.EqualTo("TestVcs"));
             Assert.That(result.CommitHash, Is.EqualTo("ABCDEF123456"));
             Assert.That(result.Branch, Is.EqualTo("release/1.0"));
@@ -579,7 +580,7 @@ namespace Build.Pipeline.Tests.Editor
                 CreateRequest(true, false, identityOverride),
                 null);
 
-            Assert.That(result.PackageVersion, Is.EqualTo("1.0.0.release-73"));
+            Assert.That(result.PackageVersion, Is.EqualTo("release-73"));
             Assert.That(result.DetectedProviderId, Is.Empty);
             Assert.That(result.ProviderId, Is.EqualTo("Git"));
             Assert.That(result.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.ExplicitOverride));
@@ -676,8 +677,7 @@ namespace Build.Pipeline.Tests.Editor
             BuildPurpose? purpose = null,
             int contentRevisionLength =
                 BuildIdentityPolicy.DefaultContentRevisionCharacters,
-            string packageVersionPattern =
-                "{applicationVersion}.{contentVersion}")
+            string applicationDisplayVersion = null)
         {
             string projectRoot = Path.GetFullPath(
                 Path.Combine(Path.GetTempPath(), "BuildVersionResolverTests"));
@@ -715,7 +715,7 @@ namespace Build.Pipeline.Tests.Editor
                     ? BuildPurpose.Development
                     : BuildPurpose.Release),
                 contentRevisionLength: contentRevisionLength,
-                packageVersionPattern: packageVersionPattern);
+                applicationDisplayVersion: applicationDisplayVersion);
         }
 
         private static BuildVersionContext CreateVersion(

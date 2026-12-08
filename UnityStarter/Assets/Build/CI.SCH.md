@@ -207,36 +207,44 @@ Adapter 可以从 CI 参数或环境变量读取机器相关值。Unity Editor �
 Full Player 与后续更新应使用同一组 Profile 和兼容的 Provider 配置。
 Provider 专用 Baseline 规则由对应集成 README 定义。
 
-## CI 参数与 PackageVersion
+## CI 参数与内容版本
 
-同时提供 `-pipelineCiProvider` 和 `-pipelineCiRunId`。CI 系统维护 Native
-Build Number 时，再传入 `-pipelineBuildNumber`。
+本文中的 `ContentVersion` 指内容基线版本，`PackageVersion` 指内容包版本。
 
-`-pipelineBuildNumber` 不再决定 Package Version。
+同时提供 `-pipelineCiProvider` 和 `-pipelineCiRunId`。CI 系统维护原生应用
+构建号时，再传入 `-pipelineBuildNumber`。
 
-| VCS | 默认 ContentVersion |
+`-pipelineBuildNumber` 标识 CI 构建，不改变 `ContentVersion` 或
+`PackageVersion`。
+
+| 版本控制系统 | 默认内容基线版本 |
 | --- | --- |
 | Git | `<commit-count>-<short-commit-hash>` |
 | Perforce | `<submitted-changelist>` |
 | Subversion | `<working-copy-revision>` |
 
-`PackageVersion` 由 Build Profile 的 `Package Version Pattern` 生成。默认值
-`{contentVersion}` 不会自动添加 Application Version。可用 Token：
-`{applicationVersion}`、`{contentVersion}`、`{buildNumber}`、`{revision}`。
-同一 Clean Revision 多次构建会保持同一个 Content Version。
+`PackageVersion` 默认继承 `ContentVersion`。只有当某个内容包独立维护版本号时，
+才需要覆盖该内容包的版本。YooAsset 将覆盖值保存在
+`YooAssetPackageProfile` 中；Addressables 将覆盖值保存在
+`AddressablesBuildConfiguration` 中。终态构建结果清单会记录每个内容包
+实际使用的版本。
 
-`-pipelineContentRevisionLength` 允许 `7` 至 `40`，默认 `8`。只有发布流程在
-Git 中才用于截取 Short Hash；Perforce Changelist 和 Subversion Revision
-不截断。只有发布流程在 VCS 检测之外维护稳定内容版本时，才使用
-`-pipelineContentVersion`。VCS Metadata 不可用但提供显式 Source Override
-时，必须传入 `-pipelineContentVersion`。
+同一干净修订版本多次构建会生成相同的 `ContentVersion`。HybridCLR 发布基线
+只检查 Player 与 AOT 兼容性。后续 UpdateBundle 的 `ContentVersion` 发生变化，
+不会单独导致基线校验失败。
 
-Source 覆盖值可选。`-pipelineSourceProvider`、`-pipelineSourceRevision` 和
-`-pipelineSourceBranch` 必须三项同时提供或全部省略。同时提供的值必须与检测到的
-VCS Workspace 一致。
+`-pipelineContentRevisionLength` 允许 `7` 至 `40`，默认 `8`。该参数只控制
+Git 短修订号长度。Perforce changelist 和 Subversion revision 本身是编号，
+不做截断。只有发布流程独立维护稳定的内容基线版本时，才使用
+`-pipelineContentVersion`。版本控制元数据不可用，但提供显式源码覆盖值时，
+必须传入 `-pipelineContentVersion`。
 
-CI Provider、Run ID、Build Number、Content Version 和 Source 值会写入终态
-Evidence。整个 Unity 进程生命周期内必须保持这些值稳定。
+源码覆盖值可选。`-pipelineSourceProvider`、`-pipelineSourceRevision` 和
+`-pipelineSourceBranch` 必须三项同时提供或全部省略。提供的值必须与检测到的
+版本控制工作区一致。
+
+CI Provider、构建 ID、构建号、内容基线版本和源码值会写入终态构建证据。
+在 Unity 进程运行期间，这些值必须保持不变。
 
 ## Clean Workspace
 

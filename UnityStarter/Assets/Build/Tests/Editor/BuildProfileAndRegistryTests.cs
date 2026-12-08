@@ -51,6 +51,26 @@ namespace Build.Pipeline.Tests.Editor
                 buildProfile.EnabledInvocationIds);
         }
 
+        [Test]
+        public void ApplicationDisplayVersion_IsIndependentFromNativeApplicationVersion()
+        {
+            var serialized = new SerializedObject(buildProfile);
+            serialized.FindProperty("applicationVersion").stringValue = "1.0.0";
+            serialized.FindProperty("applicationDisplayVersion").stringValue =
+                "6.0.0.8249";
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            BuildRequest request = BuildRequestFactory.CreateInteractive(
+                buildProfile,
+                BuildTarget.StandaloneWindows64,
+                debugBuild: false);
+
+            Assert.That(request.ApplicationVersion, Is.EqualTo("1.0.0"));
+            Assert.That(
+                request.ApplicationDisplayVersion,
+                Is.EqualTo("6.0.0.8249"));
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void RecipeInvocations_WhenSerializedValueIsMissingOrEmpty_DoesNotCreateImplicitPlan(bool useNull)
@@ -995,6 +1015,146 @@ namespace Build.Pipeline.Tests.Editor
                 Is.False);
             Assert.That(YooAssetBuildTokenPolicy.IsValidPackageName("name" + (char)0 + "control"), Is.False);
             Assert.That(YooAssetBuildTokenPolicy.IsValidPackageVersion("version\r\nnext"), Is.False);
+        }
+
+        [Test]
+        public void YooAssetPackageVersion_EmptyOverrideUsesContentDefault()
+        {
+            var profile = new YooAssetPackageProfile
+            {
+                packageName = "BasePackage",
+                packageVersionOverride = string.Empty
+            };
+
+            string version =
+                YooAssetBuildTokenPolicy.ResolvePackageVersion(
+                    "42-abcdef12",
+                    profile);
+
+            Assert.That(version, Is.EqualTo("42-abcdef12"));
+        }
+
+        [Test]
+        public void YooAssetPackageVersion_PackageOverridesCanDiffer()
+        {
+            var basePackage = new YooAssetPackageProfile
+            {
+                packageName = "BasePackage",
+                packageVersionOverride = string.Empty
+            };
+            var eventPackage = new YooAssetPackageProfile
+            {
+                packageName = "EventPackage",
+                packageVersionOverride = "6.0.4.12"
+            };
+
+            Assert.That(
+                YooAssetBuildTokenPolicy.ResolvePackageVersion(
+                    "42-abcdef12",
+                    basePackage),
+                Is.EqualTo("42-abcdef12"));
+            Assert.That(
+                YooAssetBuildTokenPolicy.ResolvePackageVersion(
+                    "42-abcdef12",
+                    eventPackage),
+                Is.EqualTo("6.0.4.12"));
+        }
+
+        [Test]
+        public void YooAssetPackageVersion_UnsafeOverrideFailsClosed()
+        {
+            var profile = new YooAssetPackageProfile
+            {
+                packageName = "BasePackage",
+                packageVersionOverride = "../escape"
+            };
+
+            Assert.Throws<ArgumentException>(
+                () => YooAssetBuildTokenPolicy.ResolvePackageVersion(
+                    "42-abcdef12",
+                    profile));
+        }
+
+        [TestCase("")]
+        [TestCase("6.0.52.124")]
+        public void AddressablesPackageVersion_UsesDefaultOrExplicitOverride(
+            string packageVersionOverride)
+        {
+            AddressablesBuildConfiguration configuration =
+                ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
+            try
+            {
+                configuration.packageVersionOverride = packageVersionOverride;
+
+                string version =
+                    AddressablesContentBuildAdapter.ResolvePackageVersion(
+                        "42-abcdef12",
+                        configuration);
+
+                Assert.That(
+                    version,
+                    Is.EqualTo(
+                        string.IsNullOrEmpty(packageVersionOverride)
+                            ? "42-abcdef12"
+                            : packageVersionOverride));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(configuration);
+            }
+        }
+
+        [Test]
+        public void AddressablesPackageVersion_UnsafeOverrideFailsClosed()
+        {
+            AddressablesBuildConfiguration configuration =
+                ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
+            try
+            {
+                configuration.packageVersionOverride = "1/2";
+
+                Assert.Throws<ArgumentException>(
+                    () => AddressablesContentBuildAdapter.ResolvePackageVersion(
+                        "42-abcdef12",
+                        configuration));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(configuration);
+            }
+        }
+
+        [Test]
+        public void AddressablesPackageVersion_InvalidOverrideReturnsBuildFailure()
+        {
+            AddressablesBuildConfiguration configuration =
+                ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();
+            try
+            {
+                configuration.packageVersionOverride = "1/2";
+                var request = new AssetContentBuildRequest(
+                    "addressables-invalid-version",
+                    BuildTarget.StandaloneWindows64,
+                    "42-abcdef12",
+                    Path.Combine(Path.GetTempPath(), "AddressablesVersionTest"),
+                    configuration,
+                    BuildIncrementality.Clean,
+                    batchMode: true,
+                    purpose: BuildPurpose.Release);
+
+                AssetContentBuildOperation operation =
+                    new AddressablesContentBuildAdapter().Build(request);
+
+                Assert.That(operation.Results, Has.Count.EqualTo(1));
+                Assert.That(operation.Results[0].Succeeded, Is.False);
+                StringAssert.Contains(
+                    "PackageVersion",
+                    operation.Results[0].ErrorInfo);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(configuration);
+            }
         }
 
         private void SetSerializedRecipeInvocations(BuildRecipeInvocation[] value)

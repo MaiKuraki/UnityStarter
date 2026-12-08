@@ -21,7 +21,7 @@ namespace Build.Pipeline.Tests.Editor
             return new BuildVersionContext(
                 request.ApplicationVersion,
                 "1",
-                request.ApplicationVersion + ".1",
+                "1",
                 1,
                 "0123456789ab",
                 "1",

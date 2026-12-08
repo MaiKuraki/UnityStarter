@@ -529,6 +529,7 @@ namespace Build.Pipeline.Editor
                 (manifest.namedBuildTarget, "namedBuildTarget"),
                 (manifest.scriptingBackend, "scriptingBackend"),
                 (manifest.applicationVersion, "applicationVersion"),
+                (manifest.applicationDisplayVersion, "applicationDisplayVersion"),
                 (manifest.buildRoot, "buildRoot"),
                 (manifest.outputPath, "outputPath"),
                 (manifest.outputDirectory, "outputDirectory"),
@@ -637,14 +638,15 @@ namespace Build.Pipeline.Editor
                 "applicationVersion",
                 violations);
             RequireEqual(
+                manifest.applicationDisplayVersion,
+                version?.ApplicationDisplayVersion
+                    ?? request.ApplicationDisplayVersion,
+                "applicationDisplayVersion",
+                violations);
+            RequireEqual(
                 manifest.contentVersion,
                 version?.ContentVersion ?? string.Empty,
                 "contentVersion",
-                violations);
-            RequireEqual(
-                manifest.packageVersionPattern,
-                request.PackageVersionPattern,
-                "packageVersionPattern",
                 violations);
             RequireEqual(
                 manifest.integrationQualificationPolicy,

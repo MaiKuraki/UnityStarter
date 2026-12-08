@@ -207,14 +207,24 @@ namespace Build.Pipeline.Editor
             long? detectedBuildNumber = null,
             string ciProvider = null,
             string ciRunId = null,
-            string packageVersionPattern = null)
+            string applicationDisplayVersion = null)
         {
             ApplicationVersion = applicationVersion ?? string.Empty;
+            BuildIdentityPolicy.ValidateApplicationVersion(
+                ApplicationVersion);
+            ApplicationDisplayVersion = string.IsNullOrWhiteSpace(applicationDisplayVersion)
+                ? ApplicationVersion
+                : applicationDisplayVersion.Trim();
+            BuildIdentityPolicy.ValidateApplicationDisplayVersion(
+                ApplicationDisplayVersion);
             BuildIdentityPolicy.ValidateBuildIdentifier(
                 contentVersion,
                 "Content version");
             ContentVersion = contentVersion;
             PackageVersion = packageVersion ?? string.Empty;
+            BuildIdentityPolicy.ValidatePackageVersion(
+                PackageVersion,
+                "Package version");
             if (buildNumber <= 0 || buildNumber > int.MaxValue)
             {
                 throw new ArgumentOutOfRangeException(
@@ -238,20 +248,15 @@ namespace Build.Pipeline.Editor
             DetectedBuildNumber = detectedBuildNumber;
             CiProvider = ciProvider ?? string.Empty;
             CiRunId = ciRunId ?? string.Empty;
-            PackageVersionPattern = string.IsNullOrWhiteSpace(packageVersionPattern)
-                ? BuildIdentityPolicy.DefaultPackageVersionPattern
-                : packageVersionPattern.Trim();
-            BuildIdentityPolicy.ValidatePackageVersionPattern(
-                PackageVersionPattern);
             SourceWorkspace = sourceWorkspace
                 ?? Build.VersionControl.Editor.VersionControlWorkspaceEvidence.Unknown(
                     Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable);
         }
 
         public string ApplicationVersion { get; }
+        public string ApplicationDisplayVersion { get; }
         public string ContentVersion { get; }
         public string PackageVersion { get; }
-        public string PackageVersionPattern { get; }
         public long BuildNumber { get; }
         public string CommitHash { get; }
         public string CommitCount { get; }
@@ -296,7 +301,7 @@ namespace Build.Pipeline.Editor
                 DetectedBuildNumber,
                 CiProvider,
                 CiRunId,
-                PackageVersionPattern);
+                ApplicationDisplayVersion);
         }
     }
 
@@ -343,7 +348,7 @@ namespace Build.Pipeline.Editor
                 IntegrationQualificationPolicy.AllowPassive,
             int contentRevisionLength =
                 BuildIdentityPolicy.DefaultContentRevisionCharacters,
-            string packageVersionPattern = null)
+            string applicationDisplayVersion = null)
         {
             CompanyName = companyName ?? string.Empty;
             ProductName = productName ?? string.Empty;
@@ -373,6 +378,9 @@ namespace Build.Pipeline.Editor
                 : Array.Empty<string>();
             BatchMode = batchMode;
             ApplicationVersion = applicationVersion ?? throw new ArgumentNullException(nameof(applicationVersion));
+            ApplicationDisplayVersion = string.IsNullOrWhiteSpace(applicationDisplayVersion)
+                ? ApplicationVersion
+                : applicationDisplayVersion.Trim();
             IdentityOverride = identityOverride ?? throw new ArgumentNullException(nameof(identityOverride));
             Steps = SnapshotSteps(steps, nameof(steps));
             if (purpose != BuildPurpose.Release
@@ -423,11 +431,6 @@ namespace Build.Pipeline.Editor
             BuildIdentityPolicy.ValidateContentRevisionLength(
                 contentRevisionLength);
             ContentRevisionLength = contentRevisionLength;
-            PackageVersionPattern = string.IsNullOrWhiteSpace(packageVersionPattern)
-                ? BuildIdentityPolicy.DefaultPackageVersionPattern
-                : packageVersionPattern.Trim();
-            BuildIdentityPolicy.ValidatePackageVersionPattern(
-                PackageVersionPattern);
             RequireCleanSource = BuildSourceWorkspacePolicy.RequiresVerifiedClean(
                 batchMode,
                 purpose,
@@ -487,13 +490,13 @@ namespace Build.Pipeline.Editor
         }
         public bool BatchMode { get; }
         public string ApplicationVersion { get; }
+        public string ApplicationDisplayVersion { get; }
         public BuildIdentityOverride IdentityOverride { get; }
         public BuildSourceCleanlinessPolicy SourceCleanlinessPolicy { get; }
         public IntegrationQualificationPolicy IntegrationQualificationPolicy { get; }
         public BuildPurpose Purpose { get; }
         public bool ReplaceExactVersion { get; }
         public int ContentRevisionLength { get; }
-        public string PackageVersionPattern { get; }
         public bool RequireCleanSource { get; }
         public bool CanPublishReleaseBaseline =>
             Purpose == BuildPurpose.Release && RequireCleanSource;

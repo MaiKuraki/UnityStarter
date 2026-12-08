@@ -303,7 +303,9 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             parameters.BuildBundleType = (int)bundleType;
             parameters.BuildTarget = request.BuildTarget;
             parameters.PackageName = profile.packageName;
-            parameters.PackageVersion = request.PackageVersion;
+            parameters.PackageVersion = YooAssetBuildTokenPolicy.ResolvePackageVersion(
+                request.PackageVersion,
+                profile);
             parameters.PackageNote = profile.packageNote.Trim();
 
             // YooAsset couples this flag to deleting the whole package root, including

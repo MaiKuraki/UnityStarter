@@ -15,9 +15,8 @@ namespace Build.Pipeline.Editor
         public const int MinimumContentRevisionCharacters = 7;
         public const int DefaultContentRevisionCharacters = 8;
         public const int MaximumContentRevisionCharacters = 40;
-        public const string DefaultPackageVersionPattern = "{contentVersion}";
         public const int MaximumPackageVersionCharacters = 128;
-        public const int MaximumPackageVersionPatternCharacters = 512;
+        public const int MaximumApplicationDisplayVersionCharacters = 128;
 
         public static void ValidateBuildIdentifier(
             string value,
@@ -182,6 +181,19 @@ namespace Build.Pipeline.Editor
             }
         }
 
+        /// <summary>
+        /// Validates the optional version users see in a title screen, store
+        /// page, or support tool. This value does not update
+        /// PlayerSettings.bundleVersion and may contain a free-form label.
+        /// </summary>
+        public static void ValidateApplicationDisplayVersion(string value)
+        {
+            ValidatePlainText(
+                value,
+                "Application display version",
+                MaximumApplicationDisplayVersionCharacters);
+        }
+
         public static void ValidateContentRevisionLength(int value)
         {
             if (value < MinimumContentRevisionCharacters
@@ -194,55 +206,118 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        public static string FormatPackageVersion(
-            string pattern,
-            string applicationVersion,
-            string contentVersion,
-            long buildNumber,
-            string revision)
+        /// <summary>
+        /// Validates a package version used as one portable path segment and
+        /// as part of provider artifact file names.
+        /// </summary>
+        public static void ValidatePackageVersion(
+            string value,
+            string displayName)
         {
-            string effectivePattern = string.IsNullOrWhiteSpace(pattern)
-                ? DefaultPackageVersionPattern
-                : pattern.Trim();
             ValidatePlainText(
-                effectivePattern,
-                "Package version pattern",
-                MaximumPackageVersionPatternCharacters);
-            string result = effectivePattern
-                .Replace("{applicationVersion}", applicationVersion ?? string.Empty)
-                .Replace("{contentVersion}", contentVersion ?? string.Empty)
-                .Replace(
-                    "{buildNumber}",
-                    buildNumber.ToString(CultureInfo.InvariantCulture))
-                .Replace("{revision}", revision ?? string.Empty);
-            if (result.IndexOf('{') >= 0 || result.IndexOf('}') >= 0)
+                value,
+                displayName,
+                MaximumPackageVersionCharacters);
+            if (IsWindowsDeviceName(value))
             {
                 throw new ArgumentException(
-                    "Package version pattern contains an unknown token.",
-                    nameof(pattern));
+                    $"{displayName} may not use a reserved Windows device name.",
+                    nameof(value));
             }
 
-            ValidatePlainText(
-                result,
-                "Package version",
-                MaximumPackageVersionCharacters);
-            return result;
-        }
+            if (!IsAsciiLetterOrDigit(value[0])
+                || !IsAsciiLetterOrDigit(value[value.Length - 1]))
+            {
+                throw new ArgumentException(
+                    $"{displayName} must start and end with an ASCII letter or digit.",
+                    nameof(value));
+            }
 
-        public static void ValidatePackageVersionPattern(string pattern)
-        {
-            FormatPackageVersion(
-                pattern,
-                applicationVersion: "1.2.3",
-                contentVersion: "42-abcdef12",
-                buildNumber: 42L,
-                revision: "abcdef12");
+            bool previousWasDot = false;
+            for (int index = 0; index < value.Length; index++)
+            {
+                char character = value[index];
+                if (IsAsciiLetterOrDigit(character)
+                    || character == '-'
+                    || character == '_')
+                {
+                    previousWasDot = false;
+                    continue;
+                }
+
+                if (character == '.' && !previousWasDot)
+                {
+                    previousWasDot = true;
+                    continue;
+                }
+
+                throw new ArgumentException(
+                    $"{displayName} may use only ASCII letters, digits, '.', '_' or '-', and may not contain consecutive dots.",
+                    nameof(value));
+            }
         }
 
         private static bool IsAsciiLetter(char value)
         {
             return (value >= 'a' && value <= 'z')
                 || (value >= 'A' && value <= 'Z');
+        }
+
+        private static bool IsAsciiLetterOrDigit(char value)
+        {
+            return IsAsciiLetter(value)
+                || (value >= '0' && value <= '9');
+        }
+
+        private static bool IsWindowsDeviceName(string value)
+        {
+            int baseLength = value.Length;
+            int dotIndex = value.IndexOf('.');
+            if (dotIndex >= 0)
+            {
+                baseLength = dotIndex;
+            }
+
+            if (baseLength == 3)
+            {
+                return EqualsAsciiIgnoreCase(value, baseLength, "CON")
+                    || EqualsAsciiIgnoreCase(value, baseLength, "PRN")
+                    || EqualsAsciiIgnoreCase(value, baseLength, "AUX")
+                    || EqualsAsciiIgnoreCase(value, baseLength, "NUL");
+            }
+
+            return baseLength == 4
+                && value[3] >= '1'
+                && value[3] <= '9'
+                && (EqualsAsciiIgnoreCase(value, 3, "COM")
+                    || EqualsAsciiIgnoreCase(value, 3, "LPT"));
+        }
+
+        private static bool EqualsAsciiIgnoreCase(
+            string value,
+            int length,
+            string expected)
+        {
+            if (length != expected.Length)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < length; index++)
+            {
+                char character = value[index];
+                if (character >= 'a' && character <= 'z')
+                {
+                    character = (char)(character - ('a' - 'A'));
+                }
+
+                if (character != expected[index])
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }
