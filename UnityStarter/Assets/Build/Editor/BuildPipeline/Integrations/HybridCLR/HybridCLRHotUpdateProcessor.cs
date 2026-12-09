@@ -4,26 +4,50 @@ namespace Build.Pipeline.Editor
 {
     internal interface IHybridCLRHotUpdateProcessor
     {
-        bool IncludeVendorOutputPaths { get; }
-
-        bool IncludeVendorAotBinding { get; }
-
         void ConfigureGenerationPlan(
             HybridCLRGenerationPlan plan,
             string projectRoot,
             BuildTarget target,
             bool fullGeneration);
 
-        string ResolveHotUpdateAssemblySourceDirectory(BuildTarget target);
-
-        void ProcessCleanGeneration(
+        string ProcessCleanGeneration(
             BuildRequest request,
             BuildTarget target);
 
-        void ProcessIncrementalGeneration(
+        string ProcessIncrementalGeneration(
             BuildRequest request,
             BuildTarget target,
             HybridCLRReleaseBaseline baseline,
             HybridCLRIncrementalExecutionTrace trace);
+    }
+
+    internal sealed class HybridCLRStandardHotUpdateProcessor :
+        IHybridCLRHotUpdateProcessor
+    {
+        public void ConfigureGenerationPlan(
+            HybridCLRGenerationPlan plan,
+            string projectRoot,
+            BuildTarget target,
+            bool fullGeneration)
+        {
+        }
+
+        public string ProcessCleanGeneration(
+            BuildRequest request,
+            BuildTarget target)
+        {
+            return HybridCLRBuilder.GetHybridCLROutputDir(target);
+        }
+
+        public string ProcessIncrementalGeneration(
+            BuildRequest request,
+            BuildTarget target,
+            HybridCLRReleaseBaseline baseline,
+            HybridCLRIncrementalExecutionTrace trace)
+        {
+            HybridCLRBuilder.CompileDllOnly(target);
+            trace.Add("CompileDll");
+            return HybridCLRBuilder.GetHybridCLROutputDir(target);
+        }
     }
 }

@@ -42,11 +42,26 @@ namespace Build.Pipeline.Editor
             Debug.Log(builder.ToString());
         }
 
-        internal void LogUnchangedBinding()
+        internal void LogFailed(Exception exception)
         {
-            Debug.Log(
-                $"{DebugFlag} Incremental execution trace: " +
-                "BuildPipeline.BuildPlayer calls=0.");
+            var builder = new StringBuilder(384);
+            builder.Append(DebugFlag);
+            builder.Append(" Incremental execution failed without BuildPipeline.BuildPlayer calls=0 operations=[");
+            for (int index = 0; index < operations.Count; index++)
+            {
+                if (index > 0)
+                {
+                    builder.Append(',');
+                }
+
+                builder.Append(operations[index]);
+            }
+
+            builder.Append("] error=");
+            builder.Append(
+                BuildResultEvidencePolicy.NormalizeDiagnosticText(
+                    exception?.Message));
+            Debug.LogError(builder.ToString());
         }
     }
 }

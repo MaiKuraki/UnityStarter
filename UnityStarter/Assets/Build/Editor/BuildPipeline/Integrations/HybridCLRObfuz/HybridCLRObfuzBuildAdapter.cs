@@ -449,7 +449,7 @@ namespace Build.Pipeline.Editor
         internal ObfuzBuildSettingsSnapshot BuildSettings { get; set; }
     }
 
-    internal static class ObfuzReleaseBaselineEvidence
+    internal static partial class ObfuzReleaseBaselineEvidence
     {
         internal const string ProviderId = "hybridclr-obfuz";
         internal const string PolicyKind = "policy";
@@ -465,6 +465,12 @@ namespace Build.Pipeline.Editor
         internal const string MethodBridgeKind = "method-bridge";
         internal const string AOTGenericReferencesKind =
             "aot-generic-references";
+        internal const string AOTReferenceInventoryKind =
+            "aot-reference-inventory";
+        internal const string AOTReferenceAssemblyKind =
+            "aot-reference-assembly";
+        internal const string AOTReferenceTypeKind = "aot-reference-type";
+        internal const string AOTReferenceMethodKind = "aot-reference-method";
         internal const string ObfuscationConfigurationKind =
             "obfuscation-configuration";
 
@@ -489,7 +495,9 @@ namespace Build.Pipeline.Editor
                 byte[] buffer = new byte[HashBufferSize];
                 var entries =
                     new List<HybridCLRReleaseBaselineEvidenceEntry>(
-                        activeAssemblyIds.Length + 11);
+                        activeAssemblyIds.Length + 16);
+                var requiredKinds = new List<string>(
+                    CreateStableRequiredEvidenceKinds());
                 AppendStableEntries(
                     entries,
                     input,
@@ -498,39 +506,20 @@ namespace Build.Pipeline.Editor
                     buffer,
                     activeAssemblyIds,
                     dynamicAssemblyIds);
-                CaptureFile(
-                    projectRoot,
-                    input.MethodBridgePath,
-                    "HybridCLR MethodBridge",
-                    digest,
-                    buffer,
-                    out string methodBridgePath,
-                    out long methodBridgeLength,
-                    out string methodBridgeFingerprint);
-                AddFileEntry(
-                    entries,
-                    MethodBridgeKind,
-                    methodBridgePath,
-                    methodBridgeLength,
-                    methodBridgeFingerprint);
-                CaptureFile(
-                    projectRoot,
-                    input.AOTGenericReferencesPath,
-                    "HybridCLR AOTGenericReferences",
-                    digest,
-                    buffer,
-                    out string aotReferencesPath,
-                    out long aotReferencesLength,
-                    out string aotReferencesFingerprint);
-                AddFileEntry(
-                    entries,
-                    AOTGenericReferencesKind,
-                    aotReferencesPath,
-                    aotReferencesLength,
-                    aotReferencesFingerprint);
+                IReadOnlyList<ICompatibilityRule> rules =
+                    CreateCompatibilityRules();
+                for (int index = 0; index < rules.Count; index++)
+                {
+                    rules[index].Capture(
+                        input,
+                        projectRoot,
+                        entries,
+                        requiredKinds);
+                }
+
                 return HybridCLRReleaseBaselineStore.CreateProviderEvidence(
                     ProviderId,
-                    CreateRequiredEvidenceKinds(),
+                    requiredKinds,
                     entries);
             }
         }
@@ -542,7 +531,6 @@ namespace Build.Pipeline.Editor
             ValidateInput(input);
             HybridCLRReleaseBaselineProviderEvidence obfuz =
                 RequireObfuzProviderEvidence(evidence);
-            RequireRequiredEvidenceKinds(obfuz);
             string projectRoot = Path.GetFullPath(input.ProjectRoot);
             string[] activeAssemblyIds = NormalizeIdentities(
                 input.ActiveAssemblyIds,
@@ -587,18 +575,16 @@ namespace Build.Pipeline.Editor
                     }
                 }
 
-                RequireEvidenceEntry(
-                    obfuz,
-                    MethodBridgeKind,
-                    null);
-                RequireEvidenceEntry(
-                    obfuz,
-                    AOTGenericReferencesKind,
-                    null);
+                IReadOnlyList<ICompatibilityRule> rules =
+                    CreateCompatibilityRules();
+                for (int index = 0; index < rules.Count; index++)
+                {
+                    rules[index].ValidateInput(obfuz);
+                }
             }
         }
 
-        internal static void ValidateIncrementalCompatibilityFingerprints(
+        internal static void ValidateIncrementalCompatibility(
             IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> evidence,
             string projectRoot,
             string methodBridgePath,
@@ -607,18 +593,19 @@ namespace Build.Pipeline.Editor
             HybridCLRReleaseBaselineProviderEvidence obfuz =
                 RequireObfuzProviderEvidence(evidence);
             string normalizedProjectRoot = Path.GetFullPath(projectRoot);
-            ValidateGeneratedFingerprint(
-                obfuz,
+            IReadOnlyList<ICompatibilityRule> rules =
+                CreateCompatibilityRules();
+            var context = new CompatibilityValidationContext(
                 normalizedProjectRoot,
-                MethodBridgeKind,
                 methodBridgePath,
-                "HybridCLR MethodBridge");
-            ValidateGeneratedFingerprint(
-                obfuz,
-                normalizedProjectRoot,
-                AOTGenericReferencesKind,
-                aotGenericReferencesPath,
-                "HybridCLR AOTGenericReferences");
+                aotGenericReferencesPath);
+            for (int index = 0; index < rules.Count; index++)
+            {
+                rules[index].ValidateInput(obfuz);
+                rules[index].ValidateIncremental(
+                    context,
+                    obfuz);
+            }
         }
 
         private static void AppendStableEntries(
@@ -813,38 +800,6 @@ namespace Build.Pipeline.Editor
                     "HybridCLR release baseline has no Obfuz provider evidence.");
         }
 
-        private static void RequireRequiredEvidenceKinds(
-            HybridCLRReleaseBaselineProviderEvidence evidence)
-        {
-            string[] required = CreateRequiredEvidenceKinds();
-            for (int requiredIndex = 0;
-                 requiredIndex < required.Length;
-                 requiredIndex++)
-            {
-                bool found = false;
-                for (int evidenceIndex = 0;
-                     evidenceIndex < evidence.requiredKinds.Length;
-                     evidenceIndex++)
-                {
-                    if (string.Equals(
-                            evidence.requiredKinds[evidenceIndex],
-                            required[requiredIndex],
-                            StringComparison.Ordinal))
-                    {
-                        found = true;
-                        break;
-                    }
-                }
-
-                if (!found)
-                {
-                    throw new InvalidDataException(
-                        $"Obfuz baseline evidence does not require " +
-                        $"'{required[requiredIndex]}'. Full Player rebuild required.");
-                }
-            }
-        }
-
         private static HybridCLRReleaseBaselineEvidenceEntry
             RequireEvidenceEntry(
                 HybridCLRReleaseBaselineProviderEvidence evidence,
@@ -884,58 +839,6 @@ namespace Build.Pipeline.Editor
                     identity == null
                         ? $"Obfuz baseline evidence is missing required kind '{kind}'. Full Player rebuild required."
                         : $"Obfuz baseline evidence is missing '{kind}:{identity}'. Full Player rebuild required.");
-        }
-
-        private static void ValidateGeneratedFingerprint(
-            HybridCLRReleaseBaselineProviderEvidence evidence,
-            string projectRoot,
-            string kind,
-            string path,
-            string displayName)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                throw new FileNotFoundException(
-                    $"{displayName} output path is empty.");
-            }
-
-            string fullPath = Path.GetFullPath(path);
-            string readable = BuildPathPolicy.EnsureSafeReadableFile(
-                projectRoot,
-                fullPath);
-            HybridCLRReleaseBaselineStore.RejectReparsePoint(
-                readable,
-                displayName);
-            var info = new FileInfo(readable);
-            if (info.Length <= 0
-                || info.Length
-                > HybridCLRReleaseBaselineStore.MaximumProviderEvidenceArtifactBytes)
-            {
-                throw new InvalidDataException(
-                    $"{displayName} is outside the allowed baseline evidence size range.");
-            }
-
-            string identity = ToProjectRelativePath(
-                projectRoot,
-                readable,
-                displayName);
-            HybridCLRReleaseBaselineEvidenceEntry expected =
-                RequireEvidenceEntry(evidence, kind, identity);
-            string sha256 =
-                HybridCLRReleaseBaselineStore.ComputeFileSha256(readable);
-            if (expected.byteLength != info.Length
-                || !string.Equals(
-                    expected.sha256,
-                    sha256,
-                    StringComparison.Ordinal))
-            {
-                throw new InvalidDataException(
-                    $"Obfuz incremental compatibility fingerprint changed for " +
-                    $"'{displayName}' ({identity}). " +
-                    $"Expected byteLength={expected.byteLength}, sha256={expected.sha256}; " +
-                    $"actual byteLength={info.Length}, sha256={sha256}. " +
-                    "Full Player rebuild required.");
-            }
         }
 
         internal static void Validate(
@@ -1215,7 +1118,7 @@ namespace Build.Pipeline.Editor
             return normalized.ToArray();
         }
 
-        private static string[] CreateRequiredEvidenceKinds()
+        private static string[] CreateStableRequiredEvidenceKinds()
         {
             return new[]
             {
@@ -1227,8 +1130,6 @@ namespace Build.Pipeline.Editor
                 StaticKeyKind,
                 DynamicKeyIdKind,
                 DynamicKeyCompatibilityKind,
-                MethodBridgeKind,
-                AOTGenericReferencesKind,
                 ObfuscationConfigurationKind
             };
         }

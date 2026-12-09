@@ -16,15 +16,9 @@ namespace Build.Pipeline.Editor
             bool fullGeneration,
             IHybridCLRHotUpdateProcessor processor)
         {
-            bool includeVendorOutputPaths =
-                processor?.IncludeVendorOutputPaths ?? false;
-            bool includeVendorAotBinding =
-                processor?.IncludeVendorAotBinding ?? false;
-            if (includeVendorAotBinding
-                && (fullGeneration || !includeVendorOutputPaths))
+            if (processor == null)
             {
-                throw new ArgumentException(
-                    "Vendor AOT binding is only available for incremental vendor generation.");
+                throw new ArgumentNullException(nameof(processor));
             }
 
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
@@ -63,38 +57,17 @@ namespace Build.Pipeline.Editor
                 plan.AddSnapshotFile(Path.Combine(generatedCppDirectory, "AssemblyManifest.cpp"));
                 plan.AddSnapshotFile(Path.Combine(generatedCppDirectory, "MethodBridge.cpp"));
             }
-            else if (includeVendorOutputPaths)
-            {
-                plan.AddGeneratedAssetFile(GetConfiguredGeneratedAssetFile(
-                    projectRoot,
-                    "outputAOTGenericReferenceFile"));
-                plan.AddSnapshotFile(Path.Combine(generatedCppDirectory, "MethodBridge.cpp"));
-                if (includeVendorAotBinding)
-                {
-                    string strippedAotDirectory = GetHybridCLRTargetDirectory(
-                        target,
-                        "GetAssembliesPostIl2CppStripDir");
-                    plan.AddMirrorDirectory(
-                        ResolveProjectPath(projectRoot, strippedAotDirectory));
-                    plan.AddSnapshotFile(Path.Combine(
-                        generatedCppDirectory,
-                        "MethodBridge.inc"));
-                }
-            }
 
-            if (includeVendorOutputPaths)
-            {
-                processor.ConfigureGenerationPlan(
-                    plan,
-                    projectRoot,
-                    target,
-                    fullGeneration);
-            }
+            processor.ConfigureGenerationPlan(
+                plan,
+                projectRoot,
+                target,
+                fullGeneration);
 
             return plan;
         }
 
-        private static string GetHybridCLRTargetDirectory(
+        internal static string GetHybridCLRTargetDirectory(
             BuildTarget target,
             string methodName)
         {
@@ -151,7 +124,7 @@ namespace Build.Pipeline.Editor
             return value;
         }
 
-        private static string GetConfiguredGeneratedAssetFile(
+        internal static string GetConfiguredGeneratedAssetFile(
             string projectRoot,
             string fieldName)
         {
