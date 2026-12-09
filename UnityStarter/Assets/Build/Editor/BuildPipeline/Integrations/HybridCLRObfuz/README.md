@@ -54,21 +54,43 @@ flowchart LR
 
 ## Baseline
 
-The Baseline strategy runs two compilation and processing passes:
+The Baseline strategy runs one compilation and Obfuz processing pass:
 
 1. Compile hot-update DLLs.
 2. Obfuscate DLLs.
 3. Generate `MethodBridge.inc` and `AOTGenericReferences.cs`.
-4. Synchronously import the generated source.
-5. Repeat compilation and Obfuz processing.
-6. Compare `MethodBridge.inc` and `AOTGenericReferences.cs` with the Player
-   baseline.
+4. Compare `MethodBridge.inc` with the Player baseline.
+5. Compare the AOT assembly, generic-type, and generic-method requirements in
+   `AOTGenericReferences.cs` with the Player baseline.
 
-The second pass is required because the first generated
-`AOTGenericReferences.cs` contributes to the final reference closure.
+The release baseline stores the structured AOT reference inventory in provider
+evidence. A hot-update is compatible when its inventory is a subset of the
+Full Player inventory. If it adds an assembly, type, or method, the build fails
+with `Full Player rebuild required`.
 
-The validated AOT directory remains active through both passes. It is restored
-after the processor exits.
+Compatibility checks are composed from independent rules. The current provider
+combines a MethodBridge rule and an AOT reference rule. Each rule owns its
+evidence kinds, baseline capture, and incremental validation.
+
+The raw `AOTGenericReferences.cs` file may differ when the hot-update inventory
+is a textual subset of the Player inventory. The compatibility decision uses
+the normalized inventory rather than the raw file hash.
+
+The inventory reader supports the `AOTGenericReferences` writer format from
+HybridCLR `9.1.0`. An unknown writer format fails before publication.
+
+## Compatibility logs
+
+Successful checks emit:
+
+- baseline AOT inventory counts and checksum;
+- MethodBridge baseline/actual length and SHA-256;
+- AOT reference baseline/current counts, whether the raw file matched, and both
+  inventory checksums.
+
+Incremental failures emit the completed operation list without invoking
+`BuildPipeline.BuildPlayer`. Logs contain file lengths, SHA-256 values, and
+counts; they do not include secret key material.
 
 ## Player assembly obfuscation
 
@@ -110,7 +132,9 @@ markers, generated Encryption VM code, vendor settings, or staged output.
 | Provider unavailable | Verify the three required packages are installed |
 | Encryption VM missing | Run Obfuz provisioning |
 | Baseline missing | Run a qualified Clean Release Player build |
-| Fingerprint changed | Rebuild the Full Player and publish its baseline |
+| MethodBridge changed | Rebuild the Full Player and publish its baseline |
+| AOT reference inventory adds entries | Rebuild the Full Player and publish its baseline |
+| AOTGenericReferences writer format is unsupported | Align the pinned HybridCLR version and provider implementation |
 | Policy missing | Assign `ObfuzBuildPolicy` |
 | HotUpdate and Player policies differ | Reference the same policy asset |
 | Player assemblies remain unobfuscated | Add the Obfuz Player extension |

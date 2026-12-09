@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
 using Build.Pipeline.Editor;
 using NUnit.Framework;
@@ -39,6 +40,45 @@ namespace Build.Pipeline.Tests.Editor
             }
 
             fixtureRoots.Clear();
+        }
+
+        [Test]
+        public void ObfuzGenerationPlan_AddsAotBindingOnlyForIncrementalGeneration()
+        {
+            if (HybridCLRPackageApi.SettingsUtil == null)
+            {
+                Assert.Ignore("HybridCLR is not installed in this project.");
+            }
+
+            string projectRoot = Directory.GetParent(
+                Application.dataPath).FullName;
+            BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
+            var processor = new HybridCLRObfuzHotUpdateProcessor();
+            HybridCLRGenerationPlan fullPlan =
+                HybridCLRGenerationPlanFactory.Create(
+                    target,
+                    fullGeneration: true,
+                    processor);
+            HybridCLRGenerationPlan incrementalPlan =
+                HybridCLRGenerationPlanFactory.Create(
+                    target,
+                    fullGeneration: false,
+                    processor);
+            string generatedCppDirectory =
+                HybridCLRGenerationPlanFactory.ResolveProjectPath(
+                    projectRoot,
+                    HybridCLRGenerationPlanFactory
+                        .GetSettingsUtilStringProperty("GeneratedCppDir"));
+            string methodBridgePath = Path.GetFullPath(Path.Combine(
+                generatedCppDirectory,
+                "MethodBridge.inc"));
+
+            Assert.That(
+                ContainsPlanPath(fullPlan, methodBridgePath),
+                Is.False);
+            Assert.That(
+                ContainsPlanPath(incrementalPlan, methodBridgePath),
+                Is.True);
         }
 
         [Test]
@@ -244,6 +284,59 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void ReleaseBaselineAotScope_WhenImplicitDirectoryWasAbsent_AllowsSuspension()
+        {
+            string projectRoot = CreateProjectRoot();
+            string implicitDirectory = Path.Combine(
+                projectRoot,
+                "Library",
+                "HybridCLR",
+                "AssembliesPostIl2CppStrip",
+                "StandaloneWindows64");
+            HybridCLRReleaseBaseline baseline =
+                CreateBaselineFixture(projectRoot);
+            var plan = new HybridCLRGenerationPlan(projectRoot);
+            plan.AddMirrorDirectory(implicitDirectory);
+
+            using (HybridCLRGenerationTransaction transaction =
+                   HybridCLRGenerationTransaction.Begin(plan))
+            {
+                using (HybridCLRReleaseBaselineAotScope.Bind(
+                           transaction,
+                           implicitDirectory,
+                           baseline))
+                {
+                    Assert.That(
+                        File.Exists(Path.Combine(
+                            implicitDirectory,
+                            "mscorlib.dll")),
+                        Is.True);
+                }
+
+                Assert.That(Directory.Exists(implicitDirectory), Is.False);
+                string stateRoot = Path.GetDirectoryName(
+                    HybridCLRGenerationTransaction
+                        .GetActiveJournalPathForTesting(projectRoot));
+                string[] scratchDirectories =
+                    Directory.GetDirectories(stateRoot);
+                Assert.That(scratchDirectories, Has.Length.EqualTo(1));
+                Assert.That(
+                    Directory.GetFileSystemEntries(
+                        scratchDirectories[0],
+                        "discard-*",
+                        SearchOption.TopDirectoryOnly),
+                    Is.Empty);
+
+                using (transaction.SuspendForSourceQualification())
+                {
+                    Assert.That(
+                        Directory.Exists(implicitDirectory),
+                        Is.False);
+                }
+            }
+        }
+
+        [Test]
         public void ConcurrentWorkspaceAndGenerationLease_IsRejectedBeforeBinding()
         {
             string projectRoot = CreateProjectRoot();
@@ -280,15 +373,8 @@ namespace Build.Pipeline.Tests.Editor
             }
         }
 
-        [TestCase(
-            "method-bridge",
-            "Library/Generated/MethodBridge.inc")]
-        [TestCase(
-            "aot-generic-references",
-            "Assets/HybridCLR/Generate/AOTGenericReferences.cs")]
-        public void CompatibilityFingerprintChange_RequiresFullPlayer(
-            string changedKind,
-            string changedRelativePath)
+        [Test]
+        public void MethodBridgeChange_RequiresFullPlayer()
         {
             string projectRoot = CreateProjectRoot();
             const string methodBridgeRelativePath =
@@ -308,22 +394,25 @@ namespace Build.Pipeline.Tests.Editor
             Directory.CreateDirectory(Path.GetDirectoryName(methodBridgePath));
             Directory.CreateDirectory(Path.GetDirectoryName(aotReferencesPath));
             File.WriteAllText(methodBridgePath, "method-bridge-v1");
-            File.WriteAllText(aotReferencesPath, "aot-references-v1");
+            File.WriteAllText(
+                aotReferencesPath,
+                CreateAOTReferenceSource(
+                    new[] { "mscorlib.dll" },
+                    new[] { "System.Collections.Generic.List<int>" },
+                    new[] { "System.Collections.Generic.List<int>.Add(int)" }));
             HybridCLRReleaseBaselineProviderEvidence evidence =
-                CreateFingerprintEvidence(
+                CreateCompatibilityEvidence(
+                    projectRoot,
                     methodBridgePath,
                     methodBridgeRelativePath,
                     aotReferencesPath,
                     aotReferencesRelativePath);
-            string changedPath = changedKind == "method-bridge"
-                ? methodBridgePath
-                : aotReferencesPath;
-            File.WriteAllText(changedPath, "changed");
+            File.WriteAllText(methodBridgePath, "changed");
 
             InvalidDataException exception = Assert.Throws<
                 InvalidDataException>(() =>
                 ObfuzReleaseBaselineEvidence
-                    .ValidateIncrementalCompatibilityFingerprints(
+                    .ValidateIncrementalCompatibility(
                         new[] { evidence },
                         projectRoot,
                         methodBridgePath,
@@ -333,12 +422,12 @@ namespace Build.Pipeline.Tests.Editor
                 "Full Player rebuild required",
                 exception.Message);
             StringAssert.Contains(
-                changedRelativePath,
+                methodBridgeRelativePath,
                 exception.Message);
         }
 
         [Test]
-        public void CompatibilityFingerprint_WhenMatching_IsAccepted()
+        public void AOTReferenceSubset_WithDifferentFileHash_IsAccepted()
         {
             string projectRoot = CreateProjectRoot();
             const string methodBridgeRelativePath =
@@ -358,21 +447,114 @@ namespace Build.Pipeline.Tests.Editor
             Directory.CreateDirectory(Path.GetDirectoryName(methodBridgePath));
             Directory.CreateDirectory(Path.GetDirectoryName(aotReferencesPath));
             File.WriteAllText(methodBridgePath, "method-bridge-v1");
-            File.WriteAllText(aotReferencesPath, "aot-references-v1");
+            string baselineSource = CreateAOTReferenceSource(
+                new[] { "mscorlib.dll", "System.Core.dll" },
+                new[]
+                {
+                    "System.Collections.Generic.List<int>",
+                    "System.Collections.Generic.Dictionary<string, int>"
+                },
+                new[]
+                {
+                    "System.Collections.Generic.List<int>.Add(int)",
+                    "System.Collections.Generic.Dictionary<string, int>.TryGetValue(string, out int)"
+                });
+            File.WriteAllText(aotReferencesPath, baselineSource);
             HybridCLRReleaseBaselineProviderEvidence evidence =
-                CreateFingerprintEvidence(
+                CreateCompatibilityEvidence(
+                    projectRoot,
                     methodBridgePath,
                     methodBridgeRelativePath,
                     aotReferencesPath,
                     aotReferencesRelativePath);
+            File.WriteAllText(
+                aotReferencesPath,
+                CreateAOTReferenceSource(
+                    new[] { "mscorlib.dll" },
+                    new[] { "System.Collections.Generic.List<int>" },
+                    new[] { "System.Collections.Generic.List<int>.Add(int)" }));
+            Assert.That(
+                new FileInfo(aotReferencesPath).Length,
+                Is.Not.EqualTo(Encoding.UTF8.GetByteCount(baselineSource)));
 
             Assert.DoesNotThrow(() =>
                 ObfuzReleaseBaselineEvidence
-                    .ValidateIncrementalCompatibilityFingerprints(
+                    .ValidateIncrementalCompatibility(
                         new[] { evidence },
                         projectRoot,
                         methodBridgePath,
                         aotReferencesPath));
+        }
+
+        [Test]
+        public void AOTReferenceAdditionalRequirement_RequiresFullPlayer()
+        {
+            string projectRoot = CreateProjectRoot();
+            const string methodBridgeRelativePath =
+                "Library/Generated/MethodBridge.inc";
+            const string aotReferencesRelativePath =
+                "Assets/HybridCLR/Generate/AOTGenericReferences.cs";
+            string methodBridgePath = Path.Combine(
+                projectRoot,
+                methodBridgeRelativePath.Replace(
+                    '/',
+                    Path.DirectorySeparatorChar));
+            string aotReferencesPath = Path.Combine(
+                projectRoot,
+                aotReferencesRelativePath.Replace(
+                    '/',
+                    Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(methodBridgePath));
+            Directory.CreateDirectory(Path.GetDirectoryName(aotReferencesPath));
+            File.WriteAllText(methodBridgePath, "method-bridge-v1");
+            File.WriteAllText(
+                aotReferencesPath,
+                CreateAOTReferenceSource(
+                    new[] { "mscorlib.dll" },
+                    new[] { "System.Collections.Generic.List<int>" },
+                    new[] { "System.Collections.Generic.List<int>.Add(int)" }));
+            HybridCLRReleaseBaselineProviderEvidence evidence =
+                CreateCompatibilityEvidence(
+                    projectRoot,
+                    methodBridgePath,
+                    methodBridgeRelativePath,
+                    aotReferencesPath,
+                    aotReferencesRelativePath);
+            File.WriteAllText(
+                aotReferencesPath,
+                CreateAOTReferenceSource(
+                    new[] { "mscorlib.dll" },
+                    new[]
+                    {
+                        "System.Collections.Generic.List<int>",
+                        "System.Collections.Generic.Dictionary<string, int>"
+                    },
+                    new[]
+                    {
+                        "System.Collections.Generic.List<int>.Add(int)",
+                        "System.Collections.Generic.Dictionary<string, int>.TryGetValue(string, out int)"
+                    }));
+
+            LogAssert.Expect(
+                LogType.Error,
+                new Regex(
+                    "\\[Obfuz\\]\\[Compatibility\\] AOTReference subset=false\\..*" +
+                    "Full Player rebuild required\\.?"));
+            InvalidDataException exception = Assert.Throws<
+                InvalidDataException>(() =>
+                ObfuzReleaseBaselineEvidence
+                    .ValidateIncrementalCompatibility(
+                        new[] { evidence },
+                        projectRoot,
+                        methodBridgePath,
+                        aotReferencesPath));
+
+            StringAssert.Contains(
+                "Full Player rebuild required",
+                exception.Message);
+            StringAssert.Contains(
+                "generic type",
+                exception.Message);
         }
 
         [Test]
@@ -384,11 +566,7 @@ namespace Build.Pipeline.Tests.Editor
             trace.Add("ObfuscateHotUpdateAssemblies");
             trace.Add("GenerateMethodBridge");
             trace.Add("GenerateAOTGenericReferences");
-            trace.Add("CompileDllForAotReferenceClosure");
-            trace.Add("ObfuscateForAotReferenceClosure");
-            trace.Add("GenerateMethodBridgeForAotReferenceClosure");
-            trace.Add("GenerateAOTGenericReferencesClosure");
-            trace.Add("VerifyBaselineFingerprints");
+            trace.Add("VerifyBaselineCompatibility");
             trace.Add("RestoreImplicitAotDirectory");
             trace.Add("StageHotUpdateOutputs");
             LogAssert.Expect(
@@ -399,13 +577,27 @@ namespace Build.Pipeline.Tests.Editor
                     "operations=\\[BindAotBaseline,CompileDll," +
                     "ObfuscateHotUpdateAssemblies,GenerateMethodBridge," +
                     "GenerateAOTGenericReferences," +
-                    "CompileDllForAotReferenceClosure," +
-                    "ObfuscateForAotReferenceClosure," +
-                    "GenerateMethodBridgeForAotReferenceClosure," +
-                    "GenerateAOTGenericReferencesClosure," +
-                    "VerifyBaselineFingerprints," +
+                    "VerifyBaselineCompatibility," +
                     "RestoreImplicitAotDirectory,StageHotUpdateOutputs\\]"));
             trace.LogCompleted();
+        }
+
+        [Test]
+        public void IncrementalExecutionTrace_OnFailure_ReportsCompletedOperations()
+        {
+            var trace = new HybridCLRIncrementalExecutionTrace();
+            trace.Add("BindAotBaseline");
+            trace.Add("CompileDll");
+            trace.Add("ObfuscateHotUpdateAssemblies");
+            LogAssert.Expect(
+                LogType.Error,
+                new Regex(
+                    "Incremental execution failed without " +
+                    "BuildPipeline\\.BuildPlayer calls=0 " +
+                    "operations=\\[BindAotBaseline,CompileDll," +
+                    "ObfuscateHotUpdateAssemblies\\] error=simulated"));
+            trace.LogFailed(
+                new InvalidOperationException("simulated"));
         }
 
         private string CreateProjectRoot()
@@ -421,6 +613,24 @@ namespace Build.Pipeline.Tests.Editor
             Directory.CreateDirectory(Path.Combine(root, "ProjectSettings"));
             fixtureRoots.Add(root);
             return root;
+        }
+
+        private static bool ContainsPlanPath(
+            HybridCLRGenerationPlan plan,
+            string path)
+        {
+            for (int index = 0; index < plan.Entries.Count; index++)
+            {
+                if (string.Equals(
+                        plan.Entries[index].Path,
+                        path,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static HybridCLRReleaseBaseline CreateBaselineFixture(
@@ -445,44 +655,94 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         private static HybridCLRReleaseBaselineProviderEvidence
-            CreateFingerprintEvidence(
+            CreateCompatibilityEvidence(
+                string projectRoot,
                 string methodBridgePath,
                 string methodBridgeRelativePath,
                 string aotReferencesPath,
                 string aotReferencesRelativePath)
         {
+            var entries = new List<HybridCLRReleaseBaselineEvidenceEntry>
+            {
+                new HybridCLRReleaseBaselineEvidenceEntry
+                {
+                    kind = ObfuzReleaseBaselineEvidence.MethodBridgeKind,
+                    identity = methodBridgeRelativePath,
+                    byteLength =
+                        new FileInfo(methodBridgePath).Length,
+                    sha256 =
+                        HybridCLRReleaseBaselineStore.ComputeFileSha256(
+                            methodBridgePath)
+                },
+                new HybridCLRReleaseBaselineEvidenceEntry
+                {
+                    kind =
+                        ObfuzReleaseBaselineEvidence
+                            .AOTGenericReferencesKind,
+                    identity = aotReferencesRelativePath,
+                    byteLength =
+                        new FileInfo(aotReferencesPath).Length,
+                    sha256 =
+                        HybridCLRReleaseBaselineStore.ComputeFileSha256(
+                            aotReferencesPath)
+                }
+            };
+            var requiredKinds = new List<string>
+            {
+                ObfuzReleaseBaselineEvidence.MethodBridgeKind,
+                ObfuzReleaseBaselineEvidence.AOTGenericReferencesKind
+            };
+            HybridCLRObfuzAOTReferenceInventory.CaptureEntries(
+                entries,
+                requiredKinds,
+                projectRoot,
+                aotReferencesPath);
             return HybridCLRReleaseBaselineStore.CreateProviderEvidence(
                 ObfuzReleaseBaselineEvidence.ProviderId,
-                new[]
-                {
-                    ObfuzReleaseBaselineEvidence.MethodBridgeKind,
-                    ObfuzReleaseBaselineEvidence.AOTGenericReferencesKind
-                },
-                new[]
-                {
-                    new HybridCLRReleaseBaselineEvidenceEntry
-                    {
-                        kind = ObfuzReleaseBaselineEvidence.MethodBridgeKind,
-                        identity = methodBridgeRelativePath,
-                        byteLength =
-                            new FileInfo(methodBridgePath).Length,
-                        sha256 =
-                            HybridCLRReleaseBaselineStore.ComputeFileSha256(
-                                methodBridgePath)
-                    },
-                    new HybridCLRReleaseBaselineEvidenceEntry
-                    {
-                        kind =
-                            ObfuzReleaseBaselineEvidence
-                                .AOTGenericReferencesKind,
-                        identity = aotReferencesRelativePath,
-                        byteLength =
-                            new FileInfo(aotReferencesPath).Length,
-                        sha256 =
-                            HybridCLRReleaseBaselineStore.ComputeFileSha256(
-                                aotReferencesPath)
-                    }
-                });
+                requiredKinds,
+                entries);
+        }
+
+        private static string CreateAOTReferenceSource(
+            IReadOnlyList<string> assemblies,
+            IReadOnlyList<string> types,
+            IReadOnlyList<string> methods)
+        {
+            var builder = new StringBuilder(1024);
+            builder.AppendLine("using System.Collections.Generic;");
+            builder.AppendLine("public class AOTGenericReferences : UnityEngine.MonoBehaviour");
+            builder.AppendLine("{");
+            builder.AppendLine("    // {{ AOT assemblies");
+            builder.AppendLine("    public static readonly IReadOnlyList<string> PatchedAOTAssemblyList = new List<string>");
+            builder.AppendLine("    {");
+            for (int index = 0; index < assemblies.Count; index++)
+            {
+                builder.Append("        \"");
+                builder.Append(assemblies[index]);
+                builder.AppendLine("\",");
+            }
+
+            builder.AppendLine("    };");
+            builder.AppendLine("    // }}");
+            builder.AppendLine("    // {{ AOT generic types");
+            for (int index = 0; index < types.Count; index++)
+            {
+                builder.Append("    // ");
+                builder.AppendLine(types[index]);
+            }
+
+            builder.AppendLine("    // }}");
+            builder.AppendLine("    public void RefMethods()");
+            builder.AppendLine("    {");
+            for (int index = 0; index < methods.Count; index++)
+            {
+                builder.Append("        // ");
+                builder.AppendLine(methods[index]);
+            }
+
+            builder.AppendLine("    }");
+            builder.AppendLine("}");
+            return builder.ToString();
         }
 
     }

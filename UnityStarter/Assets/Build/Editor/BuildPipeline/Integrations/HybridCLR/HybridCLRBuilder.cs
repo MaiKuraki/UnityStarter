@@ -151,6 +151,11 @@ namespace Build.Pipeline.Editor
             out IBuildDeferredPublication baselinePublication)
         {
             baselinePublication = null;
+            if (processor == null)
+            {
+                throw new ArgumentNullException(nameof(processor));
+            }
+
             ValidateRequest(request, config);
             HybridCLRGenerationTransaction generation =
                 HybridCLRGenerationTransaction.Begin(
@@ -161,12 +166,10 @@ namespace Build.Pipeline.Editor
             try
             {
                 Build(target);
-                processor?.ProcessCleanGeneration(request, target);
+                string hotUpdateSourceDirectory =
+                    processor.ProcessCleanGeneration(request, target);
 
                 string aotSourceDirectory = GetAOTDllSourceDir(target);
-                string hotUpdateSourceDirectory =
-                    processor?.ResolveHotUpdateAssemblySourceDirectory(target)
-                    ?? GetHybridCLROutputDir(target);
                 IBuildDownstreamInputPublication publication = CopyHotUpdateDlls(
                     request,
                     config,
@@ -219,7 +222,7 @@ namespace Build.Pipeline.Editor
                 target,
                 config,
                 baseline,
-                processor: null);
+                new HybridCLRStandardHotUpdateProcessor());
         }
 
         internal static IBuildDownstreamInputPublication
@@ -235,6 +238,11 @@ namespace Build.Pipeline.Editor
                 throw new ArgumentNullException(nameof(baseline));
             }
 
+            if (processor == null)
+            {
+                throw new ArgumentNullException(nameof(processor));
+            }
+
             ValidateRequest(request, config);
             var trace = new HybridCLRIncrementalExecutionTrace();
             HybridCLRGenerationTransaction generation =
@@ -247,6 +255,7 @@ namespace Build.Pipeline.Editor
             {
                 string implicitAotDirectory =
                     GetAOTDllSourceDir(target);
+                string hotUpdateSourceDirectory;
                 // Compilation and integration processing must observe the same
                 // baseline AOT inputs used for compatibility fingerprint validation.
                 using (HybridCLRReleaseBaselineAotScope scope =
@@ -256,25 +265,15 @@ namespace Build.Pipeline.Editor
                            baseline))
                 {
                     trace.Add("BindAotBaseline");
-                    if (processor == null)
-                    {
-                        CompileDllOnly(target);
-                        trace.Add("CompileDll");
-                    }
-                    else
-                    {
+                    hotUpdateSourceDirectory =
                         processor.ProcessIncrementalGeneration(
                             request,
                             target,
                             baseline,
                             trace);
-                    }
                 }
 
                 trace.Add("RestoreImplicitAotDirectory");
-                string hotUpdateSourceDirectory =
-                    processor?.ResolveHotUpdateAssemblySourceDirectory(target)
-                    ?? GetHybridCLROutputDir(target);
                 IBuildDownstreamInputPublication publication =
                     CopyHotUpdateDlls(
                         request,
@@ -289,7 +288,7 @@ namespace Build.Pipeline.Editor
             }
             catch (Exception generationFailure)
             {
-                trace.LogUnchangedBinding();
+                trace.LogFailed(generationFailure);
                 RollbackGenerationAndRethrow(
                     generationFailure,
                     generation);
@@ -864,7 +863,7 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        private static string GetHybridCLROutputDir(BuildTarget target)
+        internal static string GetHybridCLROutputDir(BuildTarget target)
         {
             return GetRequiredHybridCLRDirectory(target, "GetHotUpdateDllsOutputDirByTarget");
         }

@@ -563,6 +563,7 @@ namespace Build.Pipeline.Editor
             if (!operation.originalExisted)
             {
                 DisplaceCurrentTarget(operation);
+                CleanupScopeDisplacementScratch(operation);
                 Persist();
                 return;
             }

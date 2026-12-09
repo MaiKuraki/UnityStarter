@@ -345,7 +345,7 @@ namespace Build.Pipeline.Editor
                         request.Context.Request,
                         request.Context.Request.Target,
                         configuration,
-                        null,
+                        new HybridCLRStandardHotUpdateProcessor(),
                         expectation,
                         baselineEvidenceSource,
                         playerInvocationId,

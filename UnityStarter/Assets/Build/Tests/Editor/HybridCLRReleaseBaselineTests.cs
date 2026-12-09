@@ -702,7 +702,7 @@ namespace Build.Pipeline.Tests.Editor
                 new UTF8Encoding(false));
             File.WriteAllText(
                 aotReferencesPath,
-                "// AOT references " + secretMarker,
+                CreateAOTReferenceSource(),
                 new UTF8Encoding(false));
 
             ObfuzBuildPolicy policy =
@@ -781,6 +781,32 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(marker.Length, Is.LessThanOrEqualTo(key.Length));
             Array.Copy(marker, key, marker.Length);
             File.WriteAllBytes(path, key);
+        }
+
+        private static string CreateAOTReferenceSource()
+        {
+            return string.Join(
+                "\n",
+                new[]
+                {
+                    "using System.Collections.Generic;",
+                    "public class AOTGenericReferences : UnityEngine.MonoBehaviour",
+                    "{",
+                    "    // {{ AOT assemblies",
+                    "    public static readonly IReadOnlyList<string> PatchedAOTAssemblyList = new List<string>",
+                    "    {",
+                    "        \"mscorlib.dll\",",
+                    "    };",
+                    "    // }}",
+                    "    // {{ AOT generic types",
+                    "    // System.Collections.Generic.List<int>",
+                    "    // }}",
+                    "    public void RefMethods()",
+                    "    {",
+                    "        // System.Collections.Generic.List<int>.Add(int)",
+                    "    }",
+                    "}"
+                });
         }
 
         private void WriteAOT(string fileName, string content)
