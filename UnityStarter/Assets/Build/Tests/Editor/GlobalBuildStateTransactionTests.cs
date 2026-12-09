@@ -928,7 +928,8 @@ namespace Build.Pipeline.Editor.Tests
                 EditorUserBuildSettings.development,
                 CaptureEditorBuildSceneStates(),
                 new PlayerSettingsSplashState(true, true),
-                Array.Empty<string>());
+                Array.Empty<string>(),
+                string.Empty);
         }
 
         private static EditorBuildSceneState[] CaptureEditorBuildSceneStates()

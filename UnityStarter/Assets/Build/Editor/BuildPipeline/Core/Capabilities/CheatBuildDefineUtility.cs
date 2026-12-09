@@ -1,19 +1,19 @@
 using System;
 using System.Collections.Generic;
-using UnityEditor;
-using UnityEditor.Build;
-using UnityEditor.Compilation;
+using System.Linq;
 
 namespace Build.Pipeline.Editor
 {
+    /// <summary>
+    /// Owns the cheat symbol for a build. The pipeline decides whether a build
+    /// requests it and normalizes the PlayerSettings symbol set accordingly; the
+    /// project owns the code that the symbol guards.
+    /// </summary>
     internal static class CheatBuildDefineUtility
     {
         public const string DefineSymbol = "ENABLE_CHEAT";
 
-        private const string RuntimeAssemblyName = "CycloneGames.Cheat.Runtime";
-        private const string RuntimeTypeFullName = "CycloneGames.Cheat.Runtime.CheatCommandRuntime";
-        private const string RuntimeTypeQualifiedName = RuntimeTypeFullName + ", " + RuntimeAssemblyName;
-
+        private const int MaximumDefineCharacters = 2048;
         private static readonly char[] DefineSeparators = { ';' };
 
         public static bool ShouldRequestCheat(
@@ -39,107 +39,39 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        public static bool IsCheatModuleInstalled()
+        /// <summary>
+        /// Returns the canonical symbol set for a build. The cheat symbol is the
+        /// only symbol this pipeline owns; every other symbol is preserved.
+        /// </summary>
+        internal static string Normalize(string defines, bool cheatEnabled)
         {
-            Assembly[] assemblies = CompilationPipeline.GetAssemblies(AssembliesType.PlayerWithoutTestAssemblies);
-            bool includedInPlayer = false;
-            for (int index = 0; index < assemblies.Length; index++)
+            IEnumerable<string> symbols = SplitDefines(defines)
+                .Where(value => !string.Equals(value, DefineSymbol, StringComparison.Ordinal));
+            if (cheatEnabled)
             {
-                if (string.Equals(assemblies[index].name, RuntimeAssemblyName, StringComparison.Ordinal))
-                {
-                    includedInPlayer = true;
-                    break;
-                }
+                symbols = symbols.Concat(new[] { DefineSymbol });
             }
 
-            if (!includedInPlayer)
+            string normalized = string.Join(
+                ";",
+                symbols
+                    .Distinct(StringComparer.Ordinal)
+                    .OrderBy(value => value, StringComparer.Ordinal));
+            if (normalized.Length > MaximumDefineCharacters)
             {
-                return false;
+                throw new InvalidOperationException(
+                    $"Scripting define symbol set exceeds {MaximumDefineCharacters} characters.");
             }
 
-            if (Type.GetType(RuntimeTypeQualifiedName, false) != null)
-            {
-                return true;
-            }
-
-#if UNITY_6000_7_OR_NEWER
-            System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly> loadedAssemblies =
-                UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
-#else
-            System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly> loadedAssemblies =
-                AppDomain.CurrentDomain.GetAssemblies();
-#endif
-            for (int index = 0; index < loadedAssemblies.Count; index++)
-            {
-                System.Reflection.Assembly loadedAssembly = loadedAssemblies[index];
-                if (string.Equals(
-                        loadedAssembly.GetName().Name,
-                        RuntimeAssemblyName,
-                        StringComparison.Ordinal)
-                    && loadedAssembly.GetType(RuntimeTypeFullName, false) != null)
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return normalized;
         }
 
-        public static bool HasCheatDefine(NamedBuildTarget target)
+        private static IEnumerable<string> SplitDefines(string defines)
         {
-            string defines = PlayerSettings.GetScriptingDefineSymbols(target);
-            if (!string.IsNullOrEmpty(defines)
-                && ContainsCheatDefine(
-                    defines.Split(DefineSeparators, StringSplitOptions.RemoveEmptyEntries)))
-            {
-                return true;
-            }
-
-            Assembly[] assemblies = CompilationPipeline.GetAssemblies(
-                AssembliesType.PlayerWithoutTestAssemblies);
-            for (int index = 0; index < assemblies.Length; index++)
-            {
-                if (IsCheatRuntimeAssemblyWithDefine(
-                        assemblies[index].name,
-                        assemblies[index].defines))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        internal static bool IsCheatRuntimeAssemblyWithDefine(
-            string assemblyName,
-            IReadOnlyList<string> defines)
-        {
-            return string.Equals(
-                    assemblyName,
-                    RuntimeAssemblyName,
-                    StringComparison.Ordinal)
-                && ContainsCheatDefine(defines);
-        }
-
-        internal static bool ContainsCheatDefine(IReadOnlyList<string> defines)
-        {
-            if (defines == null)
-            {
-                return false;
-            }
-
-            for (int index = 0; index < defines.Count; index++)
-            {
-                if (string.Equals(
-                        defines[index]?.Trim(),
-                        DefineSymbol,
-                        StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return (defines ?? string.Empty)
+                .Split(DefineSeparators, StringSplitOptions.RemoveEmptyEntries)
+                .Select(value => value.Trim())
+                .Where(value => value.Length > 0);
         }
     }
 }

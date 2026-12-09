@@ -277,7 +277,8 @@ namespace Build.Pipeline.Editor.Tests
                 EditorUserBuildSettings.development,
                 sceneStates,
                 new PlayerSettingsSplashState(true, true),
-                Array.Empty<string>());
+                Array.Empty<string>(),
+                string.Empty);
         }
 
         private static BuildVersionContext CreateVersionContext(string commitHash)

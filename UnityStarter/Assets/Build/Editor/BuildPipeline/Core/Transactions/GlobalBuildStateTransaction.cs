@@ -881,7 +881,9 @@ namespace Build.Pipeline.Editor
                 editorBuildScenes = CaptureEditorBuildScenes(),
                 showSplashScreen = splash.ShowSplashScreen,
                 showUnityLogo = splash.ShowUnityLogo,
-                preloadedAssetIds = PlayerSettingsPreloadedAssetPolicy.Capture()
+                preloadedAssetIds = PlayerSettingsPreloadedAssetPolicy.Capture(),
+                scriptingDefineSymbols =
+                    PlayerSettings.GetScriptingDefineSymbols(namedTarget) ?? string.Empty
             };
         }
 
@@ -909,6 +911,16 @@ namespace Build.Pipeline.Editor
                     value.showSplashScreen,
                     value.showUnityLogo));
             PlayerSettingsPreloadedAssetPolicy.ApplyExact(value.preloadedAssetIds);
+            string currentDefines =
+                PlayerSettings.GetScriptingDefineSymbols(namedTarget) ?? string.Empty;
+            if (value.scriptingDefineSymbols != null)
+            {
+                string targetDefines = value.scriptingDefineSymbols;
+                if (!string.Equals(currentDefines, targetDefines, StringComparison.Ordinal))
+                {
+                    PlayerSettings.SetScriptingDefineSymbols(namedTarget, targetDefines);
+                }
+            }
         }
 
         private static void RestoreOwnedEditorBuildSettings(
@@ -961,6 +973,15 @@ namespace Build.Pipeline.Editor
                 applied.preloadedAssetIds,
                 "preloaded asset sequence",
                 conflicts);
+            if (original.scriptingDefineSymbols != null)
+            {
+                AddConflictIfUnknown(
+                    current.scriptingDefineSymbols ?? string.Empty,
+                    original.scriptingDefineSymbols,
+                    applied.scriptingDefineSymbols ?? string.Empty,
+                    "scripting define symbols",
+                    conflicts);
+            }
             if (conflicts.Count > 0)
             {
                 throw new IOException(
@@ -999,6 +1020,15 @@ namespace Build.Pipeline.Editor
                 expected.preloadedAssetIds,
                 "preloaded asset sequence",
                 conflicts);
+            if (expected.scriptingDefineSymbols != null)
+            {
+                AddConflictIfUnknown(
+                    current.scriptingDefineSymbols ?? string.Empty,
+                    expected.scriptingDefineSymbols,
+                    expected.scriptingDefineSymbols,
+                    "scripting define symbols",
+                    conflicts);
+            }
             if (conflicts.Count > 0)
             {
                 throw new IOException(
@@ -3056,6 +3086,12 @@ namespace Build.Pipeline.Editor
             ValidateBoundedJournalString(record.bundleVersion, label + " bundle version");
             ValidateBoundedJournalString(record.applicationIdentifier, label + " application identifier");
             ValidateBoundedJournalString(record.iosBuildNumber, label + " iOS build number");
+            if (record.scriptingDefineSymbols != null
+                && record.scriptingDefineSymbols.Length > MaximumPathCharacters)
+            {
+                throw new IOException(
+                    $"Global-state journal {label} contains scripting define symbols beyond the size budget.");
+            }
             if (record.editorBuildScenes == null
                 || record.editorBuildScenes.Length > 1024)
             {
@@ -3105,7 +3141,8 @@ namespace Build.Pipeline.Editor
                 editorBuildScenes = ToRecords(state.EditorBuildScenes),
                 showSplashScreen = state.Splash.ShowSplashScreen,
                 showUnityLogo = state.Splash.ShowUnityLogo,
-                preloadedAssetIds = (string[])state.PreloadedAssetIds.Clone()
+                preloadedAssetIds = (string[])state.PreloadedAssetIds.Clone(),
+                scriptingDefineSymbols = state.ScriptingDefineSymbols
             };
         }
 
@@ -3302,6 +3339,7 @@ namespace Build.Pipeline.Editor
             public bool showSplashScreen;
             public bool showUnityLogo;
             public string[] preloadedAssetIds;
+            public string scriptingDefineSymbols;
         }
 
         [Serializable]

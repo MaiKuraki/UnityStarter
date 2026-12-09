@@ -722,7 +722,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void HybridClrAndCheatConflict_IsOwnedOnlyByThePlayerStep()
+        public void HybridClrCheatCombination_IsNormalizedByTheGlobalStateScope()
         {
             var hybridConfig = ScriptableObject.CreateInstance<HybridCLRBuildConfiguration>();
             string configurationPath =
@@ -779,7 +779,7 @@ namespace Build.Pipeline.Tests.Editor
                         context,
                         hotUpdateInvocation);
                 Assert.That(
-                    hotUpdateErrors.Any(error => error.Contains("per-build ENABLE_CHEAT")),
+                    hotUpdateErrors.Any(error => error.Contains("ENABLE_CHEAT")),
                     Is.False);
 
                 IReadOnlyList<string> playerErrors =
@@ -787,8 +787,8 @@ namespace Build.Pipeline.Tests.Editor
                         context,
                         playerInvocation);
                 Assert.That(
-                    playerErrors.Any(error => error.Contains("per-build ENABLE_CHEAT")),
-                    Is.True);
+                    playerErrors.Any(error => error.Contains("ENABLE_CHEAT")),
+                    Is.False);
             }
             finally
             {

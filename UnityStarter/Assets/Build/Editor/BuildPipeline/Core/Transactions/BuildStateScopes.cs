@@ -33,6 +33,7 @@ namespace Build.Pipeline.Editor
         private readonly EditorBuildSceneState[] originalEditorBuildScenes;
         private readonly PlayerSettingsSplashState originalSplashState;
         private readonly string[] originalPreloadedAssetIds;
+        private readonly string originalScriptingDefines;
         private readonly BuildRequest request;
         private readonly BuildVersionContext appliedVersion;
         private readonly PlayerSettings playerSettingsAsset;
@@ -88,6 +89,8 @@ namespace Build.Pipeline.Editor
             originalEditorBuildScenes = CaptureEditorBuildScenes();
             originalSplashState = PlayerSettingsLicensePolicy.Capture(playerSettingsAsset);
             originalPreloadedAssetIds = PlayerSettingsPreloadedAssetPolicy.Capture();
+            originalScriptingDefines =
+                PlayerSettings.GetScriptingDefineSymbols(request.NamedTarget) ?? string.Empty;
         }
 
         public static BuildGlobalStateScope CaptureAndApply(BuildRequest request, BuildVersionContext version)
@@ -400,6 +403,15 @@ namespace Build.Pipeline.Editor
             }
             transaction.MarkEditorBuildSettingsApplied();
             PlayerSettingsLicensePolicy.Apply(playerSettingsAsset);
+            string normalizedDefines = CheatBuildDefineUtility.Normalize(
+                originalScriptingDefines,
+                request.CheatEnabled);
+            if (!string.Equals(normalizedDefines, originalScriptingDefines, StringComparison.Ordinal))
+            {
+                PlayerSettings.SetScriptingDefineSymbols(
+                    request.NamedTarget,
+                    normalizedDefines);
+            }
         }
 
         private void ValidateAppliedState(BuildVersionContext version)
@@ -507,6 +519,17 @@ namespace Build.Pipeline.Editor
                 failures.Add("preloaded asset sequence: " + exception.Message);
             }
 
+            string expectedDefines = CheatBuildDefineUtility.Normalize(
+                originalScriptingDefines,
+                request.CheatEnabled);
+            if (!string.Equals(
+                    PlayerSettings.GetScriptingDefineSymbols(request.NamedTarget) ?? string.Empty,
+                    expectedDefines,
+                    StringComparison.Ordinal))
+            {
+                failures.Add("scripting define symbols");
+            }
+
             if (failures.Count > 0)
             {
                 throw new InvalidOperationException(
@@ -556,7 +579,13 @@ namespace Build.Pipeline.Editor
                         originalIosBuildNumber,
                         version.BuildNumber.ToString(System.Globalization.CultureInfo.InvariantCulture),
                         StringComparison.Ordinal))
-                || PlayerSettingsLicensePolicy.RequiresMutation(originalSplashState);
+                || PlayerSettingsLicensePolicy.RequiresMutation(originalSplashState)
+                || !string.Equals(
+                    originalScriptingDefines,
+                    CheatBuildDefineUtility.Normalize(
+                        originalScriptingDefines,
+                        request.CheatEnabled),
+                    StringComparison.Ordinal);
         }
 
         private PlayerSettingsOwnedState CaptureOriginalOwnedPlayerSettings()
@@ -573,7 +602,8 @@ namespace Build.Pipeline.Editor
                 originalDevelopmentBuild,
                 originalEditorBuildScenes,
                 originalSplashState,
-                originalPreloadedAssetIds);
+                originalPreloadedAssetIds,
+                originalScriptingDefines);
         }
 
         private PlayerSettingsOwnedState CaptureCurrentOwnedPlayerSettings()
@@ -590,7 +620,8 @@ namespace Build.Pipeline.Editor
                 EditorUserBuildSettings.development,
                 CaptureEditorBuildScenes(),
                 PlayerSettingsLicensePolicy.Capture(playerSettingsAsset),
-                PlayerSettingsPreloadedAssetPolicy.Capture());
+                PlayerSettingsPreloadedAssetPolicy.Capture(),
+                PlayerSettings.GetScriptingDefineSymbols(request.NamedTarget) ?? string.Empty);
         }
 
         private static bool RequiresRecipeScenes(BuildRequest request)
