@@ -394,7 +394,7 @@ path segments: ASCII letters, digits, `.`, `_`, or `-`, with an alphanumeric
 first and last character.
 
 `VersionInfoData.packageVersion` records the run default. Each content result
-records the package name and PackageVersion actually used by that provider.
+records the package name and PackageVersion used by that provider.
 The HybridCLR Release Baseline does not use PackageVersion because package
 naming does not determine AOT compatibility.
 

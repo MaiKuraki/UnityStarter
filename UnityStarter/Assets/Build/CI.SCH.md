@@ -267,6 +267,18 @@ Credential Binding，把值只暴露给启动 Unity 的进程。
 Result Manifest 或提交到源码的 CI 参数。变量名称、校验规则和轮换流程由对应
 集成 README 定义。
 
+## CI 阶段职责
+
+| 名称 | 职责 |
+| --- | --- |
+| Validation | 检查配置、源码状态、依赖和产物条件，决定构建是否继续或发布是否允许 |
+| Build Evidence | 保存当前 Run 的 Result Manifest、日志、输入身份和 Step 状态，供发布检查和故障定位 |
+| Artifact Staging | 把当前 Run 需要发布的产物复制到独立暂存目录，排除历史版本和临时缓存 |
+| Publication | 把暂存产物写入外部存储，并在成功后更新 Channel 或其他客户端入口 |
+
+Validation 产生通过或失败结论。Build Evidence 保存产生结论的事实，供发布检查
+和故障定位。
+
 ## Artifact 发布
 
 CI Job 只在构建状态成功时发布 Artifact。失败时发布会从持久 Workspace 上传旧文件。
@@ -280,6 +292,28 @@ Full Player 和 Update Bundle 使用不同规则：
 
 Update Bundle Rule 不得匹配 Player 输出目录。Artifact Rule 的 Source 使用
 Checkout 相对路径，并为每类输出设置稳定目标目录。
+
+## 发布目标验证
+
+构建成功和外部发布是两次独立操作。CI 在上传前应验证目标端点和凭据；构建
+Artifact 写入成功不能证明 Release Storage、Artifact Repository、CDN Origin
+或网络共享可以接收新版本。
+
+发布前检查：
+
+- 公共内容与密钥等敏感产物使用不同的发布根。
+- 凭据从 CI Secret Store 注入进程环境，不写入命令行、日志或文档。
+- 使用唯一探测目录或对象验证认证和写入，完成后删除；`GET` 成功不能证明写入权限。
+- 使用目标协议的原生写入、覆盖、读取和删除操作验证权限。
+- 对文件共享或 UNC 路径，单独验证发布账号的目录 ACL。
+- 内容对象使用不可变版本路径。内容、敏感产物上传成功后再更新 Channel 或其他
+  客户端入口。
+
+目标协议需要的认证、写入、覆盖、读取和删除操作由对应发布集成定义。协议状态码
+和处理方式记录在该发布工具的文档中。
+
+任一发布目标失败时，CI 不应更新 Channel。保留旧 Channel，修复目标配置后重跑
+发布步骤。
 
 ## 发布检查
 

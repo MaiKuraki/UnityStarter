@@ -19,7 +19,7 @@ DLL Processing，实现 `IHybridCLRHotUpdateProcessor`。
 创建 `CycloneGames/Build/Hot Update/HybridCLR + Obfuz`。
 
 该资产继承 `HybridCLRBuildConfiguration`。在 **Obfuz Build Policy** 中分配
-`ObfuzBuildPolicy`。仅 HotUpdate 的 Recipe 不需要 Player 构建节点。
+`ObfuzBuildPolicy`。仅构建 HotUpdate 的构建定义不需要 Player 构建节点。
 
 ## 集成边界
 
@@ -102,7 +102,7 @@ Player Assembly 混淆。
 ## 限制
 
 - 每次 Run 支持一个 HybridCLR Family 构建节点。
-- 仅 HotUpdate 的 Recipe 可以没有 Player 构建节点。
+- 仅构建 HotUpdate 的构建定义可以没有 Player 构建节点。
 - 单次构建 Cheat 不能与 HybridCLR Player Build 组合。
 - Incremental Generation 需要匹配的 Qualified Release Baseline。
 
@@ -129,7 +129,7 @@ Generated Encryption VM Code、Vendor Settings 或 Staged Output。
 | Baseline 缺失 | 执行 Qualified Clean Release Player Build |
 | MethodBridge 变化 | 重建 Full Player 并发布其 Baseline |
 | AOT Reference Inventory 新增条目 | 重建 Full Player 并发布其 Baseline |
-| `AOTGenericReferences` Writer 格式不支持 | 对齐锁定的 HybridCLR 版本与 Provider 实现 |
+| `AOTGenericReferences` Writer 格式不支持 | 使用与锁定 HybridCLR 版本匹配的 Provider 实现 |
 | Policy 缺失 | 分配 `ObfuzBuildPolicy` |
 | HotUpdate 与 Player Policy 不同 | 引用同一 Policy Asset |
 | Player Assembly 未混淆 | 添加 Obfuz Player Extension |
