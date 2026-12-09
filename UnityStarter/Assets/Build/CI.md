@@ -287,6 +287,18 @@ a profile, source file, log, result manifest, or committed CI parameter.
 Integration README files own the exact variable names, validation rules, and
 rotation procedure.
 
+## CI stage responsibilities
+
+| Name | Responsibility |
+| --- | --- |
+| Validation | Checks configuration, workspace state, dependencies, and artifact conditions; decides whether the build may continue or publish |
+| Build Evidence | Preserves the current run's Result Manifest, logs, input identities, and step states for release checks and diagnosis |
+| Artifact Staging | Copies the current run's publishable outputs into a separate staging directory, excluding historical versions and temporary caches |
+| Publication | Writes staged outputs to external storage and updates a channel or another client entry point after success |
+
+Validation produces the pass or fail decision. Build Evidence records the facts
+used for release checks and diagnosis.
+
 ## Artifact publication
 
 Configure the CI job to publish artifacts only when the build status is
@@ -303,6 +315,35 @@ Publish Full Player and Update Bundle with different rules:
 The Update Bundle rule must not match the Player output directory. Use
 project-relative source paths in the CI artifact rule and a stable destination
 directory for each output set.
+
+## Publication target validation
+
+Build success and external publication are separate operations. CI must validate
+the destination endpoint and credentials before uploading. A successful artifact
+write does not prove that release storage, an artifact repository, a CDN origin,
+or a network share can accept the new release.
+
+Before publication:
+
+- Use separate publication roots for public content and key material or other
+  sensitive artifacts.
+- Inject credentials through the CI secret store. Keep them out of command
+  arguments, logs, and documentation.
+- Probe authentication and write access with a unique directory or object, then
+  remove it. A successful `GET` does not prove write permission.
+- Use the target protocol's native write, overwrite, read, and delete operations
+  to verify access.
+- Verify the publishing account's directory ACL separately for a file share or
+  UNC path.
+- Store content under immutable versioned paths. Upload content and sensitive
+  artifacts before updating a channel or another client entry point.
+
+The publication integration defines the authentication, write, overwrite, read,
+and delete operations required by the target protocol. Its documentation owns
+the protocol status codes and recovery steps.
+
+When any publication target fails, CI must not update the channel. Keep the
+previous channel, correct the target configuration, and rerun the publish step.
 
 ## Publication checks
 

@@ -8,7 +8,7 @@ HotUpdate build. Preflight resolves either source, applies a run-scoped build
 plan, and restores Obfuz settings and key files after the build.
 
 The HotUpdate step handles HybridCLR or HybridCLR + Obfuz DLLs. The policy's
-`HotUpdate Policy` validates which provider the build actually selected. A
+`HotUpdate Policy` validates the provider that the build selected. A
 HotUpdate-only build does not require a Player invocation.
 
 ## Ownership
