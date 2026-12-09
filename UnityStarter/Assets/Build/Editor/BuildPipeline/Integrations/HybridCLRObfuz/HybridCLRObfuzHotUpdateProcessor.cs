@@ -8,11 +8,6 @@ namespace Build.Pipeline.Editor
     internal sealed class HybridCLRObfuzHotUpdateProcessor :
         IHybridCLRHotUpdateProcessor
     {
-        private const int AotReferenceClosurePassCount = 2;
-
-        public bool IncludeVendorOutputPaths => true;
-        public bool IncludeVendorAotBinding => true;
-
         public void ConfigureGenerationPlan(
             HybridCLRGenerationPlan plan,
             string projectRoot,
@@ -67,6 +62,33 @@ namespace Build.Pipeline.Editor
 
             if (!fullGeneration)
             {
+                string generatedCppDirectory =
+                    HybridCLRGenerationPlanFactory.ResolveProjectPath(
+                        projectRoot,
+                        HybridCLRGenerationPlanFactory
+                            .GetSettingsUtilStringProperty(
+                                "GeneratedCppDir"));
+                plan.AddGeneratedAssetFile(
+                    HybridCLRGenerationPlanFactory
+                        .GetConfiguredGeneratedAssetFile(
+                            projectRoot,
+                            "outputAOTGenericReferenceFile"));
+                plan.AddSnapshotFile(Path.Combine(
+                    generatedCppDirectory,
+                    "MethodBridge.cpp"));
+                string strippedAotDirectory =
+                    HybridCLRGenerationPlanFactory
+                        .GetHybridCLRTargetDirectory(
+                            target,
+                            "GetAssembliesPostIl2CppStripDir");
+                plan.AddMirrorDirectory(
+                    HybridCLRGenerationPlanFactory
+                        .ResolveProjectPath(
+                            projectRoot,
+                            strippedAotDirectory));
+                plan.AddSnapshotFile(Path.Combine(
+                    generatedCppDirectory,
+                    "MethodBridge.inc"));
                 return;
             }
 
@@ -101,14 +123,14 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        public string ResolveHotUpdateAssemblySourceDirectory(
+        private static string ResolveHotUpdateAssemblySourceDirectory(
             BuildTarget target)
         {
             return ObfuzIntegrator.GetObfuscatedHotUpdateAssemblyOutputPath(
                 target);
         }
 
-        public void ProcessCleanGeneration(
+        public string ProcessCleanGeneration(
             BuildRequest request,
             BuildTarget target)
         {
@@ -116,9 +138,10 @@ namespace Build.Pipeline.Editor
             string outputDirectory =
                 ResolveHotUpdateAssemblySourceDirectory(target);
             RunObfuzPass(target, outputDirectory);
+            return outputDirectory;
         }
 
-        public void ProcessIncrementalGeneration(
+        public string ProcessIncrementalGeneration(
             BuildRequest request,
             BuildTarget target,
             HybridCLRReleaseBaseline baseline,
@@ -127,37 +150,21 @@ namespace Build.Pipeline.Editor
             EnsureAvailable();
             string outputDirectory =
                 ResolveHotUpdateAssemblySourceDirectory(target);
-            for (int passIndex = 1;
-                 passIndex <= AotReferenceClosurePassCount;
-                 passIndex++)
-            {
-                HybridCLRBuilder.CompileDllOnly(target);
-                trace.Add(
-                    passIndex == 1
-                        ? "CompileDll"
-                        : "CompileDllForAotReferenceClosure");
-                RunObfuzPass(
-                    target,
-                    outputDirectory,
-                    trace,
-                    passIndex);
-                if (passIndex < AotReferenceClosurePassCount)
-                {
-                    AssetDatabase.Refresh(
-                        ImportAssetOptions.ForceSynchronousImport);
-                }
-            }
+            HybridCLRBuilder.CompileDllOnly(target);
+            trace.Add("CompileDll");
+            RunObfuzPass(target, outputDirectory, trace);
 
             string projectRoot = Path.GetFullPath(request.ProjectRoot);
             ObfuzReleaseBaselineEvidence
-                .ValidateIncrementalCompatibilityFingerprints(
+                .ValidateIncrementalCompatibility(
                     baseline.ProviderEvidence,
                     projectRoot,
                     HybridCLRObfuzReleaseBaselineEvidenceSource
                         .ResolveMethodBridgePath(),
                     HybridCLRObfuzReleaseBaselineEvidenceSource
                         .ResolveAOTGenericReferencesPath(projectRoot));
-            trace.Add("VerifyBaselineFingerprints");
+            trace.Add("VerifyBaselineCompatibility");
+            return outputDirectory;
         }
 
         private static void EnsureAvailable()
@@ -276,8 +283,7 @@ namespace Build.Pipeline.Editor
         private static void RunObfuzPass(
             BuildTarget target,
             string outputDirectory,
-            HybridCLRIncrementalExecutionTrace trace,
-            int passIndex)
+            HybridCLRIncrementalExecutionTrace trace)
         {
             ObfuzPassContextSnapshot snapshot =
                 ObfuzIntegrator.CapturePassContextSnapshot();
@@ -286,25 +292,16 @@ namespace Build.Pipeline.Editor
                 ObfuzIntegrator.ObfuscateHotUpdateAssemblies(
                     target,
                     outputDirectory);
-                trace.Add(
-                    passIndex == 1
-                        ? "ObfuscateHotUpdateAssemblies"
-                        : "ObfuscateForAotReferenceClosure");
+                trace.Add("ObfuscateHotUpdateAssemblies");
                 ObfuzIntegrator
                     .GenerateMethodBridgeAndReversePInvokeWrapper(
                         target,
                         outputDirectory);
-                trace.Add(
-                    passIndex == 1
-                        ? "GenerateMethodBridge"
-                        : "GenerateMethodBridgeForAotReferenceClosure");
+                trace.Add("GenerateMethodBridge");
                 ObfuzIntegrator.GenerateAOTGenericReference(
                     target,
                     outputDirectory);
-                trace.Add(
-                    passIndex == 1
-                        ? "GenerateAOTGenericReferences"
-                        : "GenerateAOTGenericReferencesClosure");
+                trace.Add("GenerateAOTGenericReferences");
             }
             finally
             {

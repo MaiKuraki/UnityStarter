@@ -52,19 +52,40 @@ flowchart LR
 
 ## Baseline
 
-Baseline Strategy 执行两轮编译与处理：
+Baseline Strategy 执行一轮编译与 Obfuz 处理：
 
 1. 编译 Hot Update DLL。
 2. 混淆 DLL。
 3. 生成 `MethodBridge.inc` 与 `AOTGenericReferences.cs`。
-4. 同步导入生成的 Source。
-5. 再执行一轮编译与 Obfuz Processing。
-6. 将 `MethodBridge.inc` 与 `AOTGenericReferences.cs` 和 Player Baseline
-   比较。
+4. 将 `MethodBridge.inc` 与 Player Baseline 比较。
+5. 将 `AOTGenericReferences.cs` 中的 AOT Assembly、Generic Type 与 Generic
+   Method 需求与 Player Baseline 比较。
 
-执行第二轮的原因是第一轮生成的 `AOTGenericReferences.cs` 会参与最终引用闭包。
+Release Baseline 在 Provider Evidence 中保存结构化的 AOT Reference
+Inventory。只有 Hot Update 的需求是 Full Player 需求的子集时才兼容。若新增
+Assembly、Type 或 Method，则构建以 `Full Player rebuild required` 失败。
 
-已验证 AOT Directory 在两轮处理期间保持绑定，Processor 退出后恢复。
+兼容性检查由独立规则组合。当前 Provider 组合 MethodBridge 规则与 AOT
+Reference 规则；每条规则自行声明 Evidence Kind、Baseline 捕获与增量校验。
+
+当 Hot Update Inventory 是 Player Inventory 的文本子集时，
+`AOTGenericReferences.cs` 原始文件可以不同。兼容性判断使用规范化 Inventory，
+不使用原始文件哈希作为发布条件。
+
+Inventory Reader 支持 HybridCLR `9.1.0` 的 `AOTGenericReferences` Writer
+格式。遇到未知格式时在发布前失败。
+
+## 兼容性日志
+
+成功校验输出：
+
+- Baseline AOT Inventory 的数量与 checksum；
+- MethodBridge 的 Baseline/Actual 长度与 SHA-256；
+- AOT Reference 的 Baseline/Current 数量、原始文件是否一致，以及两份
+  Inventory checksum。
+
+Incremental 失败时输出已完成的 Operation 列表，并确认未调用
+`BuildPipeline.BuildPlayer`。日志包含文件长度、SHA-256 与计数，不包含密钥内容。
 
 ## Player Assembly 混淆
 
@@ -106,7 +127,9 @@ Generated Encryption VM Code、Vendor Settings 或 Staged Output。
 | Provider 不可用 | 检查三个必需 Package |
 | Encryption VM 缺失 | 执行 Obfuz Provisioning |
 | Baseline 缺失 | 执行 Qualified Clean Release Player Build |
-| Fingerprint 变化 | 重建 Full Player 并发布其 Baseline |
+| MethodBridge 变化 | 重建 Full Player 并发布其 Baseline |
+| AOT Reference Inventory 新增条目 | 重建 Full Player 并发布其 Baseline |
+| `AOTGenericReferences` Writer 格式不支持 | 对齐锁定的 HybridCLR 版本与 Provider 实现 |
 | Policy 缺失 | 分配 `ObfuzBuildPolicy` |
 | HotUpdate 与 Player Policy 不同 | 引用同一 Policy Asset |
 | Player Assembly 未混淆 | 添加 Obfuz Player Extension |
