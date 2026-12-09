@@ -30,7 +30,8 @@ namespace Build.Pipeline.Editor
             bool developmentBuild,
             EditorBuildSceneState[] editorBuildScenes,
             PlayerSettingsSplashState splash,
-            string[] preloadedAssetIds)
+            string[] preloadedAssetIds,
+            string scriptingDefineSymbols)
         {
             ScriptingBackend = scriptingBackend;
             CompanyName = companyName ?? string.Empty;
@@ -48,6 +49,7 @@ namespace Build.Pipeline.Editor
             PreloadedAssetIds = preloadedAssetIds == null
                 ? Array.Empty<string>()
                 : (string[])preloadedAssetIds.Clone();
+            ScriptingDefineSymbols = scriptingDefineSymbols ?? string.Empty;
         }
 
         internal int ScriptingBackend { get; }
@@ -62,6 +64,7 @@ namespace Build.Pipeline.Editor
         internal EditorBuildSceneState[] EditorBuildScenes { get; }
         internal PlayerSettingsSplashState Splash { get; }
         internal string[] PreloadedAssetIds { get; }
+        internal string ScriptingDefineSymbols { get; }
     }
 
     internal readonly struct PlayerSettingsSplashState

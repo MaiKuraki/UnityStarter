@@ -395,7 +395,9 @@ namespace Build.Pipeline.Editor
                 cheatBuildMode,
                 CheatBuildModeLabel);
             BuildInspectorUi.DrawMutedText(
-                "Cheat Build Mode controls the per-build ENABLE_CHEAT symbol for the Player. " +
+                "Cheat Build Mode controls the run-scoped ENABLE_CHEAT symbol. " +
+                "The build scope normalizes PlayerSettings before any compilation, so hot-update DLLs, " +
+                "obfuscation and the Player all observe the same symbol set. " +
                 "Hot Update and Asset Content are independent recipe entries with their own configuration assets.");
             BuildInspectorUi.EndPanel();
         }

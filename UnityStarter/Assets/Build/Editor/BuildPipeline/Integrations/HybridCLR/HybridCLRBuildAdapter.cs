@@ -258,17 +258,10 @@ namespace Build.Pipeline.Editor
             HotUpdateBuildRequest request)
         {
             RequireConfiguration(request);
-            if (!request.Context.Request.CheatEnabled)
-            {
-                return Array.Empty<string>();
-            }
-
-            return new[]
-            {
-                "HybridCLR and per-build ENABLE_CHEAT cannot currently be combined safely for a Player build: " +
-                "the installed HybridCLR compilation API does not accept the Player's extra scripting defines. " +
-                "Disable Cheat or select a provider integration that explicitly supports invocation-local defines."
-            };
+            // Hot-update compilation reads PlayerSettings, and the global-state
+            // scope normalizes the cheat symbol before any compilation starts,
+            // so the hot-update DLLs and the Player observe the same defines.
+            return Array.Empty<string>();
         }
 
         public IReadOnlyList<string> ValidatePlayerBuildArtifacts(

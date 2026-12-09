@@ -63,7 +63,8 @@ namespace Build.Pipeline.Editor.Tests
                 false,
                 Array.Empty<EditorBuildSceneState>(),
                 new PlayerSettingsSplashState(true, true),
-                identifiers);
+                identifiers,
+                string.Empty);
 
             identifiers[0] = "changed";
 

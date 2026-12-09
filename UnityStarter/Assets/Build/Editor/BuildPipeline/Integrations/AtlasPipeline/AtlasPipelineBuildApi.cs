@@ -226,9 +226,14 @@ namespace Build.Pipeline.Editor.Integrations.AtlasPipeline
 
         private static Type FindType(string typeName)
         {
-            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            IReadOnlyList<Assembly> assemblies;
+#if UNITY_6000_7_OR_NEWER
+            assemblies = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
+#else
+            assemblies = AppDomain.CurrentDomain.GetAssemblies();
+#endif
             for (int assemblyIndex = 0;
-                 assemblyIndex < assemblies.Length;
+                 assemblyIndex < assemblies.Count;
                  assemblyIndex++)
             {
                 Type[] types;
