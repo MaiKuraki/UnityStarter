@@ -1579,14 +1579,12 @@ namespace Build.Pipeline.Editor
 
         private static string ComputePlayerConfigurationHash(BuildRequest request)
         {
-            string defines = PlayerSettings.GetScriptingDefineSymbols(request.NamedTarget) ?? string.Empty;
-            string normalizedDefines = string.Join(
-                ";",
-                defines.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(value => value.Trim())
-                    .Where(value => value.Length > 0)
-                    .Distinct(StringComparer.Ordinal)
-                    .OrderBy(value => value, StringComparer.Ordinal));
+            // The baseline is compared during preflight, before the global-state
+            // scope normalizes PlayerSettings, and again while the build runs.
+            // Both sides must hash the run-scoped symbol set, not the authored one.
+            string normalizedDefines = CheatBuildDefineUtility.Normalize(
+                PlayerSettings.GetScriptingDefineSymbols(request.NamedTarget),
+                request.CheatEnabled);
             var builder = new StringBuilder(512);
             Append(builder, "hybridclr-player-aot");
             Append(builder, request.Target.ToString());

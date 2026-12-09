@@ -94,7 +94,9 @@ Required Player fields:
 
 `Require Clean` requires a clean source workspace. `Allow Dirty Development` permits a dirty or unverifiable workspace only for interactive Development builds. `Allow Dirty Local Release` also permits it for interactive Local Release Preview and Local Update Preview builds. Batch mode and qualified Release builds always require verified-clean source.
 
-`Cheat Build Mode` controls per-build `ENABLE_CHEAT`. The current HybridCLR provider rejects this define in a Player build. Cheat content groups are controlled separately by their Capability Gate.
+`Cheat Build Mode` decides whether a build requests `ENABLE_CHEAT`. The global-state scope rewrites the PlayerSettings symbol set before any compilation: the symbol is added when cheat is requested and removed otherwise, and the original set returns when the build ends. Hot-update compilation and the Player build read the same set, so an optional cheat assembly declared with `defineConstraints: ["ENABLE_CHEAT"]` stays out of builds that do not request it. Cheat content groups remain gated by their Capability Gate.
+
+Pipeline builds do not require hand-maintaining the assembly lists in `HybridCLRSettings.asset`; asmdefs are configured on `BuildStep_HybridCLR` / `BuildStep_HybridCLR_Obfuz`. For the remaining fields, see [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md).
 
 ### 4. Choose a build recipe
 
@@ -250,6 +252,24 @@ Not every Build Step produces a staged publication. A step that stages
 persistent output registers `IBuildDeferredPublication` with
 `BuildExecutionContext`. The runner publishes or rolls back registered
 publications after temporary Unity state is restored.
+
+### Preflight configuration checks
+
+Preflight inspects the configurations selected by the recipe and blocks the build when it finds:
+
+- a deployment group id or YooAsset package name repeated within one build;
+- a capability gate that references an id the request cannot expose (only `cheat` today), which can never match;
+- a DLL output directory that is unset, outside `Assets/`, shared with another group, or equal to the AOT output directory;
+- a hot-update assembly that is not an `.asmdef` below `Assets/`.
+
+The last rule comes from how hot-update assemblies are stripped:
+`FilterHotFixAssemblies` removes every assembly named in the hot-update list from
+the Player build. An asmdef under `Packages/` is immutable third-party code, and
+once it is stripped, code that references it has a missing assembly in the Player.
+Hot-update assemblies therefore come from the project's own `Assets/` tree.
+
+Projects without HybridCLR or YooAsset never reach the first three checks, because
+the validator reads only selected configurations.
 
 ## Built-in steps
 
@@ -433,8 +453,8 @@ An existing exact Package Version is not overwritten by default. Use
 | `-pipelineStepDependency` | Add `Required` or `IfSelected` dependency |
 | `-pipelineDevelopment` | Enable Development Player options |
 | `-pipelineExportAndroidProject` | Export an Android Gradle project |
-| `-pipelineEnableCheat` | Enable per-build `ENABLE_CHEAT` |
-| `-pipelineDisableCheat` | Disable per-build `ENABLE_CHEAT` |
+| `-pipelineEnableCheat` | Request `ENABLE_CHEAT` for the run |
+| `-pipelineDisableCheat` | Do not apply `ENABLE_CHEAT` for the run |
 | `-pipelineAllowExternalOutput` | Permit a validated external output |
 | `-pipelineRecoverOnly` | Run recovery without a normal build |
 | `-pipelineReplaceExactVersion` | Permit replacement of an existing exact Package Version |
