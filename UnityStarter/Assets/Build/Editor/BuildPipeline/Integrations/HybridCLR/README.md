@@ -30,6 +30,13 @@ Package asmdefs are rejected. The provider does not interpret group IDs.
 A Capability Gate selects build content. It does not change Unity asmdef
 compilation. A gated assembly must also define matching `defineConstraints`.
 
+Assembly scope is configured in the BuildStep assets: the Assembly Output Groups
+of `BuildStep_HybridCLR` and `BuildStep_HybridCLR_Obfuz`
+(`HybridCLRBuildConfiguration`). Each build writes the active groups into
+HybridCLR's own settings asset (`HybridCLRSettings.asset`), so no asmdef entries
+are needed there. A list hand-written into HybridCLR settings applies only to
+manual generation, and the two disagree as soon as either side changes.
+
 ## Run-scoped assembly settings
 
 Preflight evaluates the active output groups and updates this Editor session's
@@ -42,6 +49,28 @@ HybridCLR settings:
 The integration does not call `HybridCLRSettings.Save()`. Normal success and
 failure cleanup restore the original arrays. `ScriptingAssemblies.json` in a
 Desktop staged Player is checked before publication.
+
+## Which settings still need authoring
+
+Through the pipeline, these are the only fields in `HybridCLRSettings.asset` that
+still need authoring. The assembly lists are written by the build.
+
+| Field | Ownership |
+| --- | --- |
+| `hotUpdateAssemblyDefinitions` | Overwritten per run, restored afterwards |
+| `hotUpdateAssemblies`, `preserveHotUpdateAssemblies` | Cleared per run |
+| `outputLinkFile`, `outputAOTGenericReferenceFile` | Authored; the only source for the whole pipeline. Update `.gitignore` when moving them below `Assets/` |
+| `enable`, `useGlobalIl2cpp`, both repository URLs | Authored; provider and toolchain resolution |
+| `linkPreserveLevel`, both iteration limits | Authored; affect the preserve surface and generation cost |
+
+The persisted list applies only to a manual `HybridCLR/Generate/*` run and should
+match the release-minimal set. To produce artifacts that include Cheat, run a
+profile with `cheatBuildMode: Enabled`. Editing the list by hand puts Cheat types
+into the local `link.xml`; incremental builds do not regenerate that file, so the
+stale entries reach later artifacts through il2cpp.
+
+Changing any field changes `hybridCLRSettingsHash`, which invalidates existing
+baselines. The next incremental build needs a Clean run first.
 
 ## Artifacts
 
@@ -120,7 +149,7 @@ implemented outside this folder.
 - One process-global HybridCLR generation session is supported per run.
 - Multiple HybridCLR-family invocations in one run are rejected.
 - Use Assembly Output Groups for multiple deployment identities.
-- HybridCLR and per-build `ENABLE_CHEAT` cannot be combined for a Player build.
+- The global-state scope normalizes `ENABLE_CHEAT` before compilation, so hot-update DLLs and the Player share one symbol set; whether cheat ships is decided by the Build Profile and the Output Group capability gate.
 - `Auto-Provision Toolchain` requires Git and network access.
 
 ## CI

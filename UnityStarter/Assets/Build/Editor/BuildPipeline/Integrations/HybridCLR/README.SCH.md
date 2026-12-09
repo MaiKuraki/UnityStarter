@@ -29,6 +29,12 @@ Package asmdef 会被拒绝。Provider 不解释 Group ID。
 Capability Gate 只控制构建选择，不改变 Unity asmdef 编译。受控 Assembly 还必须
 声明匹配的 `defineConstraints`。
 
+程序集范围在 BuildStep 里配置：`BuildStep_HybridCLR`、`BuildStep_HybridCLR_Obfuz`
+（`HybridCLRBuildConfiguration`）的 Assembly Output Groups。出包时按已启用的组
+写入 HybridCLR 自己的 Settings（`HybridCLRSettings.asset`），不需要再手工往里
+加 asmdef。手写进去的列表只在手动生成时生效，两边一旦不一致，本地生成的
+结果和出包结果就对不上。
+
 ## 本次 Editor Session 的程序集设置
 
 Preflight 计算 Active Output Group，并更新当前 Editor Session 的 HybridCLR
@@ -40,6 +46,22 @@ Settings：
 
 集成不调用 `HybridCLRSettings.Save()`。正常成功与失败清理都会恢复原数组。
 Desktop Player 发布前会检查暂存输出中的 `ScriptingAssemblies.json`。
+
+## HybridCLR Settings 的字段归属
+
+用 Build 流程出包时，`HybridCLRSettings.asset` 里还要人来维护的只有下面几组字段。程序集列表由构建流程写入。
+
+| 字段 | 归属 |
+| --- | --- |
+| `hotUpdateAssemblyDefinitions` | 构建期覆盖，结束后恢复 |
+| `hotUpdateAssemblies`、`preserveHotUpdateAssemblies` | 构建期清空 |
+| `outputLinkFile`、`outputAOTGenericReferenceFile` | 维护；全流程唯一来源，路径改到 `Assets/` 下时同步 `.gitignore` |
+| `enable`、`useGlobalIl2cpp`、两个 repo URL | 维护；Provider 与 Toolchain 判定 |
+| `linkPreserveLevel`、两个迭代上限 | 维护；影响裁剪面与生成耗时 |
+
+这份列表只在手动执行 `HybridCLR/Generate/*` 时生效，内容应当等于发布用的最小集合。要生成带 Cheat 的产物，跑一次 `cheatBuildMode: Enabled` 的 Build Profile。手改列表会让本地 `link.xml` 带上 Cheat 类型；Incremental 构建不重新生成这个文件，这份残留会被 il2cpp 带进后续产物。
+
+改动任何字段都会改变 `hybridCLRSettingsHash`，已有的 Baseline 随之失效，下一次 Incremental 之前要补一次 Clean。
 
 ## 产物
 
@@ -114,10 +136,10 @@ ProcessIncrementalGeneration
 
 ## 限制
 
-- 每次 Run 只支持一个进程级 HybridCLR Generation Session。
-- 同一 Run 不允许出现多个 HybridCLR Family 构建节点。
+- 每次构建只支持一个进程级 HybridCLR Generation Session。
+- 同一次构建不允许出现多个 HybridCLR Family 构建节点。
 - 多个部署身份使用 Assembly Output Groups。
-- HybridCLR 与单次构建 `ENABLE_CHEAT` 不能同时用于 Player Build。
+- `ENABLE_CHEAT` 由 Global State Scope 在编译前归一化，热更 DLL 与 Player 使用同一份符号集合；Cheat 是否随包由 Build Profile 与 Output Group 的 Capability Gate 决定。
 - `Auto-Provision Toolchain` 需要 Git 与网络访问。
 
 ## CI

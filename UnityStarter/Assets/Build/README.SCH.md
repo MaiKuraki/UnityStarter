@@ -93,7 +93,9 @@ Player 构建的必要字段：
 
 `Require Clean` 要求源码 Workspace 干净。`Allow Dirty Development` 只允许交互式 Development 构建使用 Dirty 或无法验证的 Workspace。`Allow Dirty Local Release` 还会允许交互式 Local Release Preview 与 Local Update Preview 使用 Dirty 或无法验证的 Workspace。Batch Mode 和 Qualified Release 始终要求源码干净。
 
-`Cheat Build Mode` 控制单次构建的 `ENABLE_CHEAT` define。当前 HybridCLR Provider 拒绝在 Player 构建中启用该 define；Cheat 内容组仍由对应的 Capability Gate 控制。
+`Cheat Build Mode` 决定本次构建是否请求 `ENABLE_CHEAT`。Global State Scope 在任何编译之前改写 PlayerSettings 的符号集合：请求 Cheat 就补上，未请求就移除，构建结束后恢复原值。热更 DLL 编译和 Player 构建读到同一份集合，可选 Cheat 程序集用 `defineConstraints: ["ENABLE_CHEAT"]` 声明自己，没请求时不会出现在产物里。Cheat 内容组仍由对应的 Capability Gate 控制。
+
+用 Build 流程出包时不需要手工维护 `HybridCLRSettings.asset` 的程序集列表，asmdef 在 `BuildStep_HybridCLR` / `BuildStep_HybridCLR_Obfuz` 里配置。其余字段见 [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.SCH.md)。
 
 ### 4. 选择构建定义
 
@@ -242,6 +244,22 @@ Runner 依次执行：
 并非每个 Build Step 都会产生暂存发布项。Step 暂存持久化输出后，通过
 `BuildExecutionContext` 登记 `IBuildDeferredPublication`；临时 Unity 状态恢复
 后，Runner 再统一发布或回滚已登记的发布项。
+
+### 构建前的配置检查
+
+Preflight 会检查本次食谱选中的配置，发现问题就不开始构建：
+
+- 部署组 ID、YooAsset 包名在本次构建里重复。
+- 能力门引用的能力 ID 不在构建请求能提供的范围内（当前只有 `cheat`），写错的 ID 永远匹配不上。
+- DLL 输出目录没设置、不在 `Assets/` 下、与其他组相同，或与 AOT 输出目录相同。
+- 热更程序集不是 `Assets/` 下的 `.asmdef`。
+
+最后一条来自热更程序集的剥离方式：构建 Player 时，HybridCLR 的
+`FilterHotFixAssemblies` 会把热更列表里的程序集从 Player 剔除。Packages 下的
+asmdef 属于不可修改的依赖，被剔除后引用它的代码在 Player 里就缺这个程序集。
+热更程序集因此只接受项目自己 `Assets/` 下的 asmdef。
+
+没装 HybridCLR 或 YooAsset 的项目不会命中前三条，校验器只读取食谱里选中的配置。
 
 ## 内置 Step
 
@@ -419,8 +437,8 @@ YooAsset 在 `YooAssetPackageProfile` 中保存每个内容包的覆盖值。Add
 | `-pipelineStepDependency` | 添加 `Required` 或 `IfSelected` 依赖 |
 | `-pipelineDevelopment` | 启用 Development Player 选项 |
 | `-pipelineExportAndroidProject` | 导出 Android Gradle Project |
-| `-pipelineEnableCheat` | 启用单次构建的 `ENABLE_CHEAT` |
-| `-pipelineDisableCheat` | 禁用单次构建的 `ENABLE_CHEAT` |
+| `-pipelineEnableCheat` | 本次构建请求 `ENABLE_CHEAT` |
+| `-pipelineDisableCheat` | 本次构建不使用 `ENABLE_CHEAT` |
 | `-pipelineAllowExternalOutput` | 允许经过验证的外部输出 |
 | `-pipelineRecoverOnly` | 不执行正常构建，仅运行 Recovery |
 | `-pipelineReplaceExactVersion` | 允许替换已存在的内容包版本 |

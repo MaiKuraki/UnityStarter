@@ -7,6 +7,37 @@ namespace Build.Pipeline.Editor
     public static class BuildCapabilityIds
     {
         public const string Cheat = "cheat";
+
+        private static readonly string[] Known = { Cheat };
+
+        /// <summary>
+        /// True when a build request can actually expose the capability. Gates
+        /// accept any syntactically valid id, so an unknown id silently never
+        /// matches and is worth reporting during preflight.
+        /// </summary>
+        internal static bool IsKnown(string capabilityId)
+        {
+            if (string.IsNullOrWhiteSpace(capabilityId))
+            {
+                return false;
+            }
+
+            string normalized = capabilityId.Trim();
+            for (int index = 0; index < Known.Length; index++)
+            {
+                if (string.Equals(Known[index], normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        internal static string DescribeKnown()
+        {
+            return string.Join(", ", Known);
+        }
     }
 
     public enum BuildCapabilityGateMode

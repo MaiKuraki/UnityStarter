@@ -127,20 +127,6 @@ namespace Build.Pipeline.Editor
 
             ValidateAssetContentPlayerBuildHook(context, invocation, errors);
 
-            bool cheatRequested = request.CheatEnabled;
-            bool cheatInstalled = CheatBuildDefineUtility.IsCheatModuleInstalled();
-            bool globalCheatDefine = CheatBuildDefineUtility.HasCheatDefine(request.NamedTarget);
-            if (cheatRequested && !cheatInstalled)
-            {
-                errors.Add("Cheat capability was requested, but CycloneGames.Cheat.Runtime is unavailable.");
-            }
-            else if (!cheatRequested && globalCheatDefine)
-            {
-                errors.Add(
-                    $"Global {CheatBuildDefineUtility.DefineSymbol} is defined for this target. " +
-                    "Remove the global symbol; this pipeline only adds per-build symbols and never mutates PlayerSettings defines.");
-            }
-
             ValidatePlayerBuildExtensions(context, invocation, errors);
 
             ValidateStreamingAssetsPortablePaths(request.ProjectRoot, errors);
@@ -232,11 +218,6 @@ namespace Build.Pipeline.Editor
                 options |= BuildOptions.Development | BuildOptions.AllowDebugging | BuildOptions.ConnectWithProfiler;
             }
 
-            bool cheatRequested = request.CheatEnabled;
-            string[] extraDefines = cheatRequested && CheatBuildDefineUtility.IsCheatModuleInstalled()
-                ? new[] { CheatBuildDefineUtility.DefineSymbol }
-                : Array.Empty<string>();
-
             IReadOnlyList<PlayerExtensionBinding> extensionBindings =
                 ResolvePlayerExtensionBindings(context, invocation);
             IReadOnlyList<IPlayerBuildEnvironmentGuard> environmentGuards =
@@ -266,8 +247,7 @@ namespace Build.Pipeline.Editor
                     scenes = request.BuildScenePaths.ToArray(),
                     locationPathName = outputTransaction.StageOutputPath,
                     target = request.Target,
-                    options = options,
-                    extraScriptingDefines = extraDefines
+                    options = options
                 };
 
                 for (int guardIndex = 0;
