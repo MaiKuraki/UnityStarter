@@ -8,7 +8,6 @@
 
 ## 目录
 
-- [术语](#术语)
 - [快速开始](#快速开始)
 - [构建模型](#构建模型)
 - [执行模型](#执行模型)
@@ -19,22 +18,6 @@
 - [命令行参数](#命令行参数)
 - [故障排查](#故障排查)
 - [文档索引](#文档索引)
-
-## 术语
-
-Unity 2022.3 的构建 API 包括 `BuildPipeline`、`BuildPlayerProcessor` 和构建回调。
-下表中的名称是本仓库的契约，不是 Unity API 的名称。
-
-| 名称 | 含义 |
-| --- | --- |
-| Build Profile | 保存产品身份和构建定义的持久化资产，脚本类型为 `BuildProfile`。 |
-| 构建定义（Build Recipe） | Build Profile 中已保存的构建节点、配置、Incrementality 和依赖边。 |
-| 构建预设（Preset） | Quick Setup 用来选择标准构建节点的模板。应用 Preset 会修改当前构建定义；非标准节点会保留，并可能被禁用。构建定义也可能不匹配任何 Preset。 |
-| Build Step | 通过 `IBuildStep` 和 `[BuildStepRegistration]` 注册的实现。 |
-| 构建节点（`Invocation`） | Build Profile 中引用 Step Type 和配置的节点。资产字段与 API 仍使用 `Invocation`。选中的构建节点每次构建最多执行一次。 |
-| 暂存发布项（`IBuildDeferredPublication`） | Step 暂存并交给 Runner 发布的持久化输出。并非每个 Step 都会产生。 |
-| Transaction / Journal | 特定操作使用的持久化状态，用于暂存文件、记录所有权、恢复中断进程以及提交或回滚。`Transaction` 不是 Unity API 对 Step 的分类，“事务型 Step”也不描述所有 Build Step。 |
-| 发布屏障（`BuildPublicationBarrier`） | Runner 对一次构建登记的全部暂存发布项作出统一提交或回滚决定的位置。 |
 
 ## 快速开始
 
@@ -181,6 +164,17 @@ Player 输出；Update、Content 或 HotUpdate Profile 发布各自的产物。�
 
 ## 构建模型
 
+| 名称 | 含义 |
+| --- | --- |
+| Build Profile | 保存产品身份和构建定义的持久化资产，脚本类型为 `BuildProfile`。 |
+| 构建定义（Build Recipe） | Build Profile 中已保存的构建节点、配置、Incrementality 和依赖边。 |
+| 构建预设（Preset） | Quick Setup 用来选择标准构建节点的模板。应用 Preset 会修改当前构建定义；非标准节点会保留，并可能被禁用。构建定义也可能不匹配任何 Preset。 |
+| Build Step | 通过 `IBuildStep` 和 `[BuildStepRegistration]` 注册的实现。 |
+| 构建节点（`Invocation`） | Build Profile 中引用 Step Type 和配置的节点。资产字段与 API 仍使用 `Invocation`。选中的构建节点每次构建最多执行一次。 |
+| 暂存发布项（`IBuildDeferredPublication`） | Step 暂存并交给 Runner 发布的持久化输出，只有部分 Step 会产生。 |
+| Transaction / Journal | 特定操作使用的持久化状态，用于暂存文件、记录所有权、恢复中断进程以及提交或回滚。 |
+| 发布屏障（`BuildPublicationBarrier`） | Runner 对一次构建登记的全部暂存发布项作出统一提交或回滚决定的位置。 |
+
 ### 构建节点（Invocation）
 
 | 字段 | 含义 |
@@ -305,6 +299,8 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 <Project>/.buildpipeline/results/<run-id>.json
 ```
 
+证据会上传到 CI 产物，因此 Result Manifest 里的路径字段按项目相对路径记录，自由文本诊断不带绝对路径。项目之外的路径没有可移植的相对形式，只保留稳定摘要。
+
 退出码：
 
 | Code | 含义 |
@@ -342,6 +338,44 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 | Durable Recovery | `IBuildRecoveryParticipant` 与 `[BuildRecoveryRegistration]` |
 
 可选 Provider 使用独立 Editor Assembly。需要 Package 类型时可以使用显式引用和 `versionDefines`；Package 可选时也可以使用反射。共享 Contract 不暴露 Vendor 类型。
+
+## 目录职责与命名
+
+`Editor/BuildPipeline` 按职责分目录。
+
+| 目录 | 职责 |
+| --- | --- |
+| `Authoring` | Build Profile 与配置资产的编辑层：Inspector、配方图、Preset 目录、路径字段 |
+| `Core/Capabilities` | 能力门与 `ENABLE_CHEAT` 符号归一化 |
+| `Core/Compatibility` | 集成兼容范围、资格目录、兼容证据存储 |
+| `Core/Contracts` | 公共接口与数据契约，不出现 Provider 类型 |
+| `Core/Discovery` | 反射发现与注册表：Step、Preflight Provisioner、Adapter |
+| `Core/Execution` | 请求构造、构建节点选择、命令行解析、Runner |
+| `Core/Policies` | 无状态判定与路径规则，测试里可以直接构造 |
+| `Core/Recovery` | 工作区恢复服务与恢复参与方 |
+| `Core/Results` | Result Manifest、证据会话、脱敏策略 |
+| `Core/State` | Unity 项目设置的临时状态守卫 |
+| `Core/Transactions` | 发布屏障、全局状态事务、输出事务 |
+| `Core/Validation` | 跨资产的 Preflight 校验与路径审计计划 |
+| `EntryPoints` | 命令行与菜单入口 |
+| `Integrations` | 可选 Provider 集成，每个集成一个程序集 |
+| `Presentation` | 编辑器窗口与可序列化字段镜像 |
+| `Steps` | `IBuildStep` 实现 |
+| `Tests/Editor` | 模块测试，程序集 `Build.Pipeline.Tests.Editor` |
+
+类型名的后缀说明它被谁发现、被谁调用：
+
+| 后缀 | 含义 | 发现方式 |
+| --- | --- | --- |
+| `*Step` | `IBuildStep` 实现 | `[BuildStepRegistration]`，由 `BuildPipelineRegistry` 收集 |
+| `*Validator` | 实现 `IBuildPreflightProvisioner` 的 Preflight 校验器 | TypeCache 反射，按 `ProvisionerId` 去重 |
+| `*Provisioner` | 集成内部的 Preflight 校验，接口同上 | 同上 |
+| `*Policy` | 无状态判定或路径规则 | 直接调用 |
+| `*Registry` | 反射结果或候选集合的查找表 | 在 `Discovery` 里构造 |
+| `*Transaction` | 需要恢复的持久化状态变更 | Runner 串行调用 |
+| `*Scope` | `IDisposable` 的状态边界，离开 `using` 即还原 | 直接 `using` |
+
+Preflight 错误写成 `<owner>: <problem>. <action>`。owner 指明出错的资产或构建节点（例如 `Hot-update invocation 'hot-update' package 'base'`），problem 说明违反哪条约定，action 说明改哪里。
 
 ## 应用版本、内容基线版本与内容包版本
 

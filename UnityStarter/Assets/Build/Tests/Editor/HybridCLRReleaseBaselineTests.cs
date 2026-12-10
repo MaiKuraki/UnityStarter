@@ -500,6 +500,49 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(mono.FinalDirectory, Is.Not.EqualTo(windows.FinalDirectory));
         }
 
+        [Test]
+        public void PlayerConfigurationHash_MatchesAcrossPreflightAndBuildTimeSymbolSets()
+        {
+            const string authoredSymbols = "PROJECT_AUTHORED;ENABLE_CHEAT";
+            const string runScopedSymbols = "PROJECT_AUTHORED";
+            BuildRequest releaseWithoutCheat = CreatePlayerHashRequest(
+                cheatEnabled: false);
+            BuildRequest releaseWithCheat = CreatePlayerHashRequest(
+                cheatEnabled: true);
+
+            string preflightHash =
+                HybridCLRReleaseBaselineStore.ComputePlayerConfigurationHash(
+                    releaseWithoutCheat,
+                    authoredSymbols);
+            string buildTimeHash =
+                HybridCLRReleaseBaselineStore.ComputePlayerConfigurationHash(
+                    releaseWithoutCheat,
+                    runScopedSymbols);
+
+            Assert.That(
+                preflightHash,
+                Is.EqualTo(buildTimeHash),
+                "A release build must hash the same player configuration before and " +
+                "after the global-state scope removes the leftover cheat symbol.");
+            Assert.That(
+                preflightHash,
+                Is.EqualTo(
+                    HybridCLRReleaseBaselineStore.ComputePlayerConfigurationHash(
+                        releaseWithoutCheat,
+                        " ENABLE_CHEAT ;PROJECT_AUTHORED;PROJECT_AUTHORED; ")),
+                "Authored symbol order, spacing and duplicates must not reach the hash.");
+
+            string cheatRequestedHash =
+                HybridCLRReleaseBaselineStore.ComputePlayerConfigurationHash(
+                    releaseWithCheat,
+                    runScopedSymbols);
+            Assert.That(
+                cheatRequestedHash,
+                Is.Not.EqualTo(buildTimeHash),
+                "A build that requests the cheat symbol must hash a different player " +
+                "configuration than one that does not.");
+        }
+
         private HybridCLRReleaseBaselineExpectation PublishBaseline(
             HybridCLRReleaseBaselineExpectation expectation = null)
         {
@@ -646,6 +689,37 @@ namespace Build.Pipeline.Tests.Editor
 
             context.SetPlan(plan);
             return context;
+        }
+
+        private BuildRequest CreatePlayerHashRequest(bool cheatEnabled)
+        {
+            string outputDirectory = Path.Combine(buildRoot, "Output");
+            return new BuildRequest(
+                "TestCompany",
+                "TestProduct",
+                "com.test.product",
+                "Assets/Generated/VersionInfo.asset",
+                Array.Empty<string>(),
+                cheatEnabled ? CheatBuildMode.Enabled : CheatBuildMode.Disabled,
+                BuildTarget.StandaloneWindows64,
+                NamedBuildTarget.Standalone,
+                ScriptingImplementation.IL2CPP,
+                projectRoot,
+                buildRoot,
+                Path.Combine(outputDirectory, "TestProduct.exe"),
+                outputDirectory,
+                outputIsFolder: false,
+                deleteDebugFiles: true,
+                debugBuild: false,
+                exportAndroidProject: false,
+                allowExternalOutput: false,
+                cheatOverride: null,
+                batchMode: false,
+                applicationVersion: "1.2.3",
+                identityOverride: BuildIdentityOverride.Empty,
+                steps: Array.Empty<BuildStepInvocation>(),
+                sourceCleanlinessPolicy: BuildSourceCleanlinessPolicy.RequireClean,
+                purpose: BuildPurpose.Release);
         }
 
         private HybridCLRReleaseBaselineProviderEvidence CaptureObfuzEvidence(

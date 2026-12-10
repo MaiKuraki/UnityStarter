@@ -179,7 +179,11 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(
                 manifest.outputIsFolder,
                 Is.EqualTo(context.Request.OutputIsFolder));
-            Assert.That(manifest.buildRoot, Is.EqualTo(context.Request.BuildRoot));
+            Assert.That(
+                manifest.buildRoot,
+                Is.EqualTo(BuildEvidenceRedactionPolicy.ToEvidencePath(
+                    context.Request.ProjectRoot,
+                    context.Request.BuildRoot)));
             Assert.That(
                 manifest.versionInfoAssetPath,
                 Is.EqualTo(context.Request.VersionInfoAssetPath));
@@ -570,7 +574,11 @@ namespace Build.Pipeline.Tests.Editor
             ManifestDocument manifest = JsonUtility.FromJson<ManifestDocument>(
                 File.ReadAllText(result.ResultManifestPath));
             Assert.That(manifest.succeeded, Is.EqualTo(result.Succeeded));
-            Assert.That(manifest.failure, Is.EqualTo(returnedFailure));
+            Assert.That(
+                manifest.failure,
+                Is.EqualTo(BuildEvidenceRedactionPolicy.RedactText(
+                    request.ProjectRoot,
+                    returnedFailure)));
             Assert.That(manifest.nonFatalFailures.Length, Is.EqualTo(1));
             StringAssert.Contains(
                 "step-finished sink failure",

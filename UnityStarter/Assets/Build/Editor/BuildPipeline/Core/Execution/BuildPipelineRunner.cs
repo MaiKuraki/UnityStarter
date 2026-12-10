@@ -1436,7 +1436,9 @@ namespace Build.Pipeline.Editor
             string message =
                 $"[BuildPipeline] Invocation '{result.InvocationId}' ({result.StepTypeId}) " +
                 $"{result.Status} in {result.Duration.TotalSeconds:F2}s. " +
-                BuildResultEvidencePolicy.NormalizeDiagnosticText(result.Message);
+                BuildEvidenceRedactionPolicy.RedactText(
+                    context.Request.ProjectRoot,
+                    BuildResultEvidencePolicy.NormalizeDiagnosticText(result.Message));
             if (result.Status == BuildStepStatus.Failed)
             {
                 UnityEngine.Debug.LogError(message);
@@ -1453,10 +1455,12 @@ namespace Build.Pipeline.Editor
 
         public void RunFinished(BuildExecutionContext context, BuildRunResult result)
         {
+            string projectRoot = context.Request.ProjectRoot;
             string outputLabel = result.Succeeded ? "Output" : "RequestedOutput";
             string message =
                 $"[BuildPipeline] Run {result.RunId} {(result.Succeeded ? "succeeded" : "failed")}. " +
-                $"{outputLabel}='{result.OutputPath}', Result='{result.ResultManifestPath}'.";
+                $"{outputLabel}='{BuildEvidenceRedactionPolicy.ToEvidencePath(projectRoot, result.OutputPath)}', " +
+                $"Result='{BuildEvidenceRedactionPolicy.ToEvidencePath(projectRoot, result.ResultManifestPath)}'.";
             if (result.Succeeded)
             {
                 UnityEngine.Debug.Log(message);
@@ -1465,7 +1469,9 @@ namespace Build.Pipeline.Editor
             {
                 UnityEngine.Debug.LogError(
                     message + "\n" +
-                    BuildResultEvidencePolicy.NormalizeException(result.Failure));
+                    BuildEvidenceRedactionPolicy.RedactText(
+                        projectRoot,
+                        BuildResultEvidencePolicy.NormalizeException(result.Failure)));
             }
         }
     }

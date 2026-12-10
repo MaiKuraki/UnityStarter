@@ -732,7 +732,11 @@ namespace Build.Pipeline.Editor
         private readonly List<IBuildDeferredPublication> deferredPublications = new List<IBuildDeferredPublication>();
         private readonly List<ExclusiveOutputPathClaim> exclusiveOutputPathClaims =
             new List<ExclusiveOutputPathClaim>();
+        private readonly List<ReleaseBaselineEvidence> releaseBaselineEvidence =
+            new List<ReleaseBaselineEvidence>();
         private readonly IReadOnlyList<AssetContentInvocationResult> contentResultsView;
+        private IReadOnlyList<ReleaseBaselineEvidence> releaseBaselineEvidenceView =
+            Array.Empty<ReleaseBaselineEvidence>();
         private IReadOnlyList<BuildRecipeProvenanceEntry> recipeProvenance =
             Array.Empty<BuildRecipeProvenanceEntry>();
         private IReadOnlyList<IntegrationCompatibilityDecision>
@@ -790,6 +794,8 @@ namespace Build.Pipeline.Editor
         internal IReadOnlyList<IntegrationCompatibilityDecision>
             IntegrationCompatibilityDecisions =>
                 integrationCompatibilityDecisions;
+        internal IReadOnlyList<ReleaseBaselineEvidence> ReleaseBaselineDecisions =>
+            releaseBaselineEvidenceView;
         internal bool RecipeProvenanceCaptured => recipeProvenanceCaptured;
         internal bool IsSealedForPublication => sealedForPublication;
 
@@ -980,6 +986,69 @@ namespace Build.Pipeline.Editor
                 new ReadOnlyCollection<IntegrationCompatibilityDecision>(
                     snapshot);
             integrationCompatibilityCaptured = true;
+        }
+
+        /// <summary>
+        /// Baseline preflight and execution both observe the same key, so the
+        /// later decision replaces the earlier entry instead of duplicating it.
+        /// </summary>
+        internal void RecordReleaseBaselineEvidence(
+            ReleaseBaselineEvidence evidence)
+        {
+            ThrowIfSealedForPublication(nameof(RecordReleaseBaselineEvidence));
+            if (evidence == null)
+            {
+                throw new ArgumentNullException(nameof(evidence));
+            }
+
+            int existingIndex = -1;
+            for (int index = 0; index < releaseBaselineEvidence.Count; index++)
+            {
+                if (string.Equals(
+                        releaseBaselineEvidence[index].Key,
+                        evidence.Key,
+                        StringComparison.Ordinal))
+                {
+                    existingIndex = index;
+                    break;
+                }
+            }
+
+            if (existingIndex >= 0)
+            {
+                releaseBaselineEvidence[existingIndex] = evidence;
+            }
+            else
+            {
+                releaseBaselineEvidence.Add(evidence);
+            }
+
+            var snapshot = new ReleaseBaselineEvidence[releaseBaselineEvidence.Count];
+            for (int index = 0; index < snapshot.Length; index++)
+            {
+                snapshot[index] = releaseBaselineEvidence[index];
+            }
+
+            Array.Sort(snapshot, ReleaseBaselineEvidenceKeyComparer.Instance);
+            releaseBaselineEvidenceView = new ReadOnlyCollection<ReleaseBaselineEvidence>(
+                snapshot);
+        }
+
+        private sealed class ReleaseBaselineEvidenceKeyComparer :
+            IComparer<ReleaseBaselineEvidence>
+        {
+            internal static ReleaseBaselineEvidenceKeyComparer Instance { get; } =
+                new ReleaseBaselineEvidenceKeyComparer();
+
+            public int Compare(
+                ReleaseBaselineEvidence left,
+                ReleaseBaselineEvidence right)
+            {
+                return string.Compare(
+                    left?.Key,
+                    right?.Key,
+                    StringComparison.Ordinal);
+            }
         }
 
         public IHotUpdateBuildAdapter ResolveHotUpdateAdapter(
