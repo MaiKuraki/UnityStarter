@@ -46,6 +46,8 @@ namespace Build.Pipeline.Editor
             public string[] buildScenePaths;
             public string cheatBuildMode;
             public bool cheatEnabled;
+            public DefinesEntry defines;
+            public BaselineEntry[] baseline;
             public string playerExtensionFingerprint;
             public string failure;
             public string[] nonFatalFailures;
@@ -71,6 +73,27 @@ namespace Build.Pipeline.Editor
             public string configurationDependencyHash;
             public int configurationDependencyCount;
             public string validationError;
+        }
+
+        /// <summary>
+        /// Summarizes the run-scoped scripting define set. Only the ordered digest
+        /// is recorded so evidence never carries symbol text authored elsewhere.
+        /// </summary>
+        [Serializable]
+        internal sealed class DefinesEntry
+        {
+            public int count;
+            public string orderedSha256;
+            public bool cheatSymbolPresent;
+        }
+
+        [Serializable]
+        internal sealed class BaselineEntry
+        {
+            public string key;
+            public string compatibilityHash;
+            public string decision;
+            public string reason;
         }
 
         [Serializable]

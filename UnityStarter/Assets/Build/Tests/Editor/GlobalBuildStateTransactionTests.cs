@@ -1,8 +1,10 @@
 using System;
 using System.IO;
+using System.Text;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEngine;
 
 namespace Build.Pipeline.Editor.Tests
 {
@@ -862,14 +864,158 @@ namespace Build.Pipeline.Editor.Tests
             Assert.That(exception.Message, Does.Contain("Detached"));
         }
 
-        private GlobalBuildStateTransaction BeginActiveTransaction()
+        [Test]
+        public void ScriptingDefineSymbols_AreRestoredOnNormalCompletion()
+        {
+            const string authoredDefines = "PROJECT_AUTHORED;ENABLE_CHEAT";
+            const string runScopedDefines = "PROJECT_AUTHORED";
+            byte[] original = PlayerSettingsBytes(authoredDefines);
+            DateTime originalTime = StableTime();
+            WriteFile(playerSettingsPath, original, originalTime);
+
+            GlobalBuildStateTransaction transaction =
+                BeginActiveTransaction(authoredDefines);
+            WriteFile(
+                playerSettingsPath,
+                PlayerSettingsBytes(runScopedDefines),
+                originalTime.AddHours(1));
+            MarkGlobalMutationApplied(transaction, runScopedDefines);
+
+            JournalDefineSymbols journaled = ReadJournaledDefineSymbols();
+            Assert.That(journaled.Original, Is.EqualTo(authoredDefines));
+            Assert.That(journaled.Applied, Is.EqualTo(runScopedDefines));
+
+            transaction.RestoreGlobalSettingsFiles();
+            transaction.Complete();
+
+            Assert.That(File.ReadAllBytes(playerSettingsPath), Is.EqualTo(original));
+            Assert.That(
+                File.GetLastWriteTimeUtc(playerSettingsPath),
+                Is.EqualTo(originalTime));
+            Assert.That(
+                File.Exists(GlobalBuildStateTransaction.GetJournalPathForTests(projectRoot)),
+                Is.False);
+            Assert.That(transaction.Release(), Is.Null);
+        }
+
+        [Test]
+        public void ScriptingDefineSymbols_AreRestoredAfterAFailedBuild()
+        {
+            const string authoredDefines = "PROJECT_AUTHORED;ENABLE_CHEAT";
+            const string runScopedDefines = "PROJECT_AUTHORED";
+            byte[] original = PlayerSettingsBytes(authoredDefines);
+            DateTime originalTime = StableTime();
+            WriteFile(playerSettingsPath, original, originalTime);
+
+            GlobalBuildStateTransaction transaction =
+                BeginActiveTransaction(authoredDefines);
+            WriteFile(
+                playerSettingsPath,
+                PlayerSettingsBytes(runScopedDefines),
+                originalTime.AddHours(1));
+            MarkGlobalMutationApplied(transaction, runScopedDefines);
+            WriteFile(
+                playerSettingsPath,
+                PlayerSettingsBytes(runScopedDefines),
+                originalTime.AddHours(2));
+
+            try
+            {
+                transaction.RestoreGlobalSettingsFiles();
+                transaction.Complete();
+            }
+            finally
+            {
+                Assert.That(transaction.Release(), Is.Null);
+            }
+
+            Assert.That(File.ReadAllBytes(playerSettingsPath), Is.EqualTo(original));
+            Assert.That(
+                File.ReadAllText(playerSettingsPath),
+                Does.Contain(authoredDefines));
+            Assert.That(
+                File.Exists(GlobalBuildStateTransaction.GetJournalPathForTests(projectRoot)),
+                Is.False);
+        }
+
+        [Test]
+        public void ScriptingDefineSymbols_AreRestoredByExplicitRecoveryAfterTermination()
+        {
+            const string authoredDefines = "PROJECT_AUTHORED;ENABLE_CHEAT";
+            const string runScopedDefines = "PROJECT_AUTHORED";
+            byte[] original = PlayerSettingsBytes(authoredDefines);
+            WriteFile(playerSettingsPath, original, StableTime());
+
+            GlobalBuildStateTransaction interrupted =
+                BeginActiveTransaction(authoredDefines);
+            WriteFile(
+                playerSettingsPath,
+                PlayerSettingsBytes(runScopedDefines),
+                StableTime().AddHours(1));
+            MarkGlobalMutationApplied(interrupted, runScopedDefines);
+            Assert.That(
+                ReadJournaledDefineSymbols().Original,
+                Is.EqualTo(authoredDefines));
+            interrupted.AbandonForProcessTerminationSimulation();
+
+            ExecuteExplicitRecovery(_ =>
+            {
+                Assert.That(File.ReadAllBytes(playerSettingsPath), Is.EqualTo(original));
+                Assert.That(
+                    File.ReadAllText(playerSettingsPath),
+                    Does.Contain(authoredDefines));
+            });
+
+            Assert.That(
+                File.Exists(GlobalBuildStateTransaction.GetJournalPathForTests(projectRoot)),
+                Is.False);
+        }
+
+        private static byte[] PlayerSettingsBytes(string scriptingDefineSymbols)
+        {
+            return Encoding.UTF8.GetBytes(
+                "PlayerSettings:\n" +
+                "  companyName: Company\n" +
+                "  scriptingDefineSymbols:\n" +
+                "    Standalone: " +
+                scriptingDefineSymbols +
+                "\n");
+        }
+
+        private JournalDefineSymbols ReadJournaledDefineSymbols()
+        {
+            string journalPath =
+                GlobalBuildStateTransaction.GetJournalPathForTests(projectRoot);
+            Assert.That(
+                File.Exists(journalPath),
+                Is.True,
+                "The global-state journal is missing.");
+            JournalEnvelopeProbe envelope = JsonUtility.FromJson<JournalEnvelopeProbe>(
+                File.ReadAllText(journalPath));
+            Assert.That(envelope?.payloadBase64, Is.Not.Null.And.Not.Empty);
+            string payload = Encoding.UTF8.GetString(
+                Convert.FromBase64String(envelope.payloadBase64));
+            JournalProbe journal = JsonUtility.FromJson<JournalProbe>(payload);
+            Assert.That(
+                journal?.originalPlayerSettings,
+                Is.Not.Null,
+                "The journal does not record the original owned PlayerSettings: " + payload);
+            return new JournalDefineSymbols
+            {
+                Original = journal.originalPlayerSettings.scriptingDefineSymbols,
+                Applied = journal.appliedPlayerSettings?.scriptingDefineSymbols
+            };
+        }
+
+        private GlobalBuildStateTransaction BeginActiveTransaction(
+            string scriptingDefineSymbols = null)
         {
             GlobalBuildStateTransaction transaction = GlobalBuildStateTransaction.Acquire(projectRoot);
             transaction.Begin(
                 "ProjectSettings/ProjectSettings.asset",
                 originalActiveBuildTarget: (int)BuildTarget.StandaloneWindows64,
                 requestedBuildTarget: (int)BuildTarget.StandaloneWindows64,
-                originalPlayerSettings: CreateOwnedState());
+                originalPlayerSettings: CreateOwnedState(scriptingDefineSymbols));
             transaction.BeginGlobalMutation();
             transaction.MarkEditorBuildSettingsApplied();
             return transaction;
@@ -907,14 +1053,27 @@ namespace Build.Pipeline.Editor.Tests
 
         private static void MarkGlobalMutationApplied(GlobalBuildStateTransaction transaction)
         {
+            MarkGlobalMutationApplied(transaction, string.Empty);
+        }
+
+        private static void MarkGlobalMutationApplied(
+            GlobalBuildStateTransaction transaction,
+            string scriptingDefineSymbols)
+        {
             GlobalBuildStateTransaction.PlayerSettingsPersistenceToken token =
                 transaction.CapturePlayerSettingsPersistenceToken();
             transaction.MarkGlobalMutationApplied(
                 token,
-                CreateOwnedState());
+                CreateOwnedState(scriptingDefineSymbols));
         }
 
         private static PlayerSettingsOwnedState CreateOwnedState()
+        {
+            return CreateOwnedState(string.Empty);
+        }
+
+        private static PlayerSettingsOwnedState CreateOwnedState(
+            string scriptingDefineSymbols)
         {
             return new PlayerSettingsOwnedState(
                 (int)ScriptingImplementation.Mono2x,
@@ -929,7 +1088,7 @@ namespace Build.Pipeline.Editor.Tests
                 CaptureEditorBuildSceneStates(),
                 new PlayerSettingsSplashState(true, true),
                 Array.Empty<string>(),
-                string.Empty);
+                scriptingDefineSymbols);
         }
 
         private static EditorBuildSceneState[] CaptureEditorBuildSceneStates()
@@ -992,6 +1151,33 @@ namespace Build.Pipeline.Editor.Tests
         private static DateTime StableTime()
         {
             return new DateTime(637765920000000000L, DateTimeKind.Utc);
+        }
+
+        private sealed class JournalDefineSymbols
+        {
+            public string Original;
+            public string Applied;
+        }
+
+        [Serializable]
+        private sealed class JournalEnvelopeProbe
+        {
+            public string documentType;
+            public string payloadBase64;
+            public string sha256;
+        }
+
+        [Serializable]
+        private sealed class JournalProbe
+        {
+            public OwnedPlayerSettingsProbe originalPlayerSettings;
+            public OwnedPlayerSettingsProbe appliedPlayerSettings;
+        }
+
+        [Serializable]
+        private sealed class OwnedPlayerSettingsProbe
+        {
+            public string scriptingDefineSymbols;
         }
     }
 }

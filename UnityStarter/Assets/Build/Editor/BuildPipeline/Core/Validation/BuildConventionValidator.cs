@@ -36,6 +36,7 @@ namespace Build.Pipeline.Editor
                 if (step.Invocation.Configuration is HybridCLRBuildConfiguration hybrid)
                 {
                     ValidateHybridClr(
+                        context.Request.ProjectRoot,
                         hybrid,
                         step.Invocation,
                         groupOwners,
@@ -57,6 +58,7 @@ namespace Build.Pipeline.Editor
         }
 
         private static void ValidateHybridClr(
+            string projectRoot,
             HybridCLRBuildConfiguration configuration,
             BuildStepInvocation invocation,
             IDictionary<string, string> groupOwners,
@@ -68,6 +70,7 @@ namespace Build.Pipeline.Editor
             IReadOnlyList<HybridCLRAssemblyOutputGroup> groups =
                 configuration.AssemblyOutputGroups;
             string aotDirectory = DescribeDirectory(
+                projectRoot,
                 configuration.AOTDllOutputDirectoryPath,
                 invocationOwner + " AOT metadata output",
                 errors);
@@ -81,13 +84,16 @@ namespace Build.Pipeline.Editor
 
                 if (string.IsNullOrEmpty(groupId))
                 {
-                    errors.Add(groupOwner + " has no deployment group id.");
+                    errors.Add(
+                        groupOwner + ": deployment group id is empty. " +
+                        "Set a unique Deployment Group Id on the output group.");
                 }
                 else if (groupOwners.TryGetValue(groupId, out string existingOwner))
                 {
                     errors.Add(
-                        groupOwner + " reuses deployment group id '" + groupId +
-                        "' already declared by " + existingOwner + ".");
+                        groupOwner + ": reuses deployment group id '" + groupId +
+                        "' already declared by " + existingOwner +
+                        ". Give every output group a distinct id.");
                 }
                 else
                 {
@@ -96,10 +102,13 @@ namespace Build.Pipeline.Editor
 
                 if (group.AssemblyNames.Count == 0)
                 {
-                    errors.Add(groupOwner + " declares no assembly definition.");
+                    errors.Add(
+                        groupOwner + ": no assembly definition is assigned. " +
+                        "Add the .asmdef assets this group ships.");
                 }
 
                 string outputDirectory = DescribeDirectory(
+                    projectRoot,
                     group.DllOutputDirectoryPath,
                     groupOwner + " DLL output",
                     errors);
@@ -114,12 +123,14 @@ namespace Build.Pipeline.Editor
                         StringComparison.OrdinalIgnoreCase))
                 {
                     errors.Add(
-                        groupOwner + " writes DLLs into the AOT metadata directory.");
+                        groupOwner + ": writes DLLs into the AOT metadata directory. " +
+                        "Point the DLL output directory somewhere else below Assets/.");
                 }
                 else if (assemblyDirectories.TryGetValue(outputDirectory, out string otherOwner))
                 {
                     errors.Add(
-                        groupOwner + " shares its DLL output directory with " + otherOwner + ".");
+                        groupOwner + ": shares its DLL output directory with " +
+                        otherOwner + ". Use one output directory per group.");
                 }
                 else
                 {
@@ -155,12 +166,15 @@ namespace Build.Pipeline.Editor
                 ValidateGate(profile.capabilityGate, owner, errors);
                 if (string.IsNullOrEmpty(packageName))
                 {
-                    errors.Add(owner + " has no package name.");
+                    errors.Add(
+                        owner + ": package name is empty. " +
+                        "Set a unique Package Name on the profile.");
                 }
                 else if (packageOwners.TryGetValue(packageName, out string existingOwner))
                 {
                     errors.Add(
-                        owner + " reuses package name already declared by " + existingOwner + ".");
+                        owner + ": reuses package name already declared by " +
+                        existingOwner + ". Give every enabled package a distinct name.");
                 }
                 else
                 {
@@ -188,20 +202,24 @@ namespace Build.Pipeline.Editor
                 && !BuildCapabilityIds.IsKnown(gate.CapabilityId))
             {
                 errors.Add(
-                    owner + " uses capability '" + gate.CapabilityId +
-                    "', which no build request can expose. Declared capabilities: " +
-                    BuildCapabilityIds.DescribeKnown() + ".");
+                    owner + ": capability '" + gate.CapabilityId +
+                    "' is not a known capability, which no build request can expose. " +
+                    "Declared capabilities: " + BuildCapabilityIds.DescribeKnown() +
+                    ". Use one of them, or set the gate mode to Always.");
             }
         }
 
-        private static string DescribeDirectory(
+        internal static string DescribeDirectory(
+            string projectRoot,
             string path,
             string owner,
             ICollection<string> errors)
         {
             if (string.IsNullOrWhiteSpace(path))
             {
-                errors.Add(owner + " directory is not set.");
+                errors.Add(
+                    owner + ": directory is not set. " +
+                    "Assign a directory below Assets/.");
                 return null;
             }
 
@@ -209,7 +227,26 @@ namespace Build.Pipeline.Editor
             if (!normalized.StartsWith(AssetsPrefix, StringComparison.Ordinal))
             {
                 errors.Add(
-                    owner + " directory '" + normalized + "' is outside Assets/.");
+                    owner + ": directory '" + normalized +
+                    "' is outside Assets/. Move it below Assets/.");
+                return null;
+            }
+
+            try
+            {
+                // Same whitelist the execution path enforces: containment under
+                // Assets plus no reparse point on any existing ancestor.
+                BuildPathPolicy.ResolveGeneratedAssetsDirectory(
+                    projectRoot,
+                    normalized);
+            }
+            catch (Exception exception)
+            {
+                errors.Add(
+                    owner + ": directory '" + normalized + "' cannot be trusted. " +
+                    exception.Message +
+                    " Replace it with a real directory below Assets/ that contains " +
+                    "no symbolic link or junction.");
                 return null;
             }
 

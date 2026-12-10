@@ -47,7 +47,9 @@ namespace Build.Pipeline.Editor
             if (configuration == null)
             {
                 errors.Add(
-                    "Hot Update requires a HotUpdateBuildConfiguration asset.");
+                    $"Hot-update invocation '{invocation.InvocationId}': " +
+                    "no HotUpdateBuildConfiguration asset is assigned. Create one " +
+                    "from the invocation and assign it.");
                 return errors;
             }
 
@@ -55,7 +57,9 @@ namespace Build.Pipeline.Editor
             if (string.IsNullOrWhiteSpace(providerId))
             {
                 errors.Add(
-                    $"Hot-update invocation '{invocation.InvocationId}' returned an empty provider id.");
+                    $"Hot-update invocation '{invocation.InvocationId}': the " +
+                    "configuration returns an empty provider id. Set ProviderId on " +
+                    "the configuration asset.");
                 return errors;
             }
 

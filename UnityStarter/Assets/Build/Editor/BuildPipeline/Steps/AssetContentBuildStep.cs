@@ -39,7 +39,9 @@ namespace Build.Pipeline.Editor
             if (configuration == null)
             {
                 errors.Add(
-                    "Asset Content requires an AssetContentBuildConfiguration asset.");
+                    $"Asset-content invocation '{invocation.InvocationId}': " +
+                    "no AssetContentBuildConfiguration asset is assigned. " +
+                    "Create one from the invocation and assign it.");
                 return errors;
             }
 
@@ -64,7 +66,10 @@ namespace Build.Pipeline.Editor
 
             if (context.Version == null)
             {
-                errors.Add("Version context is unavailable.");
+                errors.Add(
+                    $"Asset-content invocation '{invocation.InvocationId}': " +
+                    "the build version identity was not resolved. Rerun the build " +
+                    "so preflight resolves identity before validating the step.");
                 return errors;
             }
 
