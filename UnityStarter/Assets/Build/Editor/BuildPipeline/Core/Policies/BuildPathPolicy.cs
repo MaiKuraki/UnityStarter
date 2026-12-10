@@ -688,32 +688,14 @@ namespace Build.Pipeline.Editor
 
         private static void EnsureNoReparsePoints(string anchor, string target, bool includeAnchor)
         {
-            string fullAnchor = Path.GetFullPath(anchor);
-            string fullTarget = Path.GetFullPath(target);
-            string current = Directory.Exists(fullTarget) || File.Exists(fullTarget)
-                ? fullTarget
-                : Path.GetDirectoryName(fullTarget);
-
-            while (!string.IsNullOrEmpty(current)
-                && (PathsEqual(current, fullAnchor) || IsStrictDescendant(fullAnchor, current)))
+            string reparsePoint = ProjectPathTrustPolicy.FindReparsePoint(
+                anchor,
+                target,
+                includeAnchor);
+            if (reparsePoint != null)
             {
-                bool isAnchor = PathsEqual(current, fullAnchor);
-                if ((includeAnchor || !isAnchor) && (Directory.Exists(current) || File.Exists(current)))
-                {
-                    FileAttributes attributes = File.GetAttributes(current);
-                    if ((attributes & FileAttributes.ReparsePoint) != 0)
-                    {
-                        throw new InvalidOperationException(
-                            $"Refusing a build path that traverses a symbolic link or reparse point: '{current}'.");
-                    }
-                }
-
-                if (isAnchor)
-                {
-                    break;
-                }
-
-                current = Path.GetDirectoryName(current);
+                throw new InvalidOperationException(
+                    $"Refusing a build path that traverses a symbolic link or reparse point: '{reparsePoint}'.");
             }
         }
 

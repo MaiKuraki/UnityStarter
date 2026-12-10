@@ -108,7 +108,7 @@ Configuration 留空时使用 Step 默认值。默认值、Launcher 解析与失
 
 Sealed 配置不参与子类 fallback。封闭运行时 Contract 应保持 sealed。
 
-## 接线审计
+## 配置资产引用检查
 
 打开：
 

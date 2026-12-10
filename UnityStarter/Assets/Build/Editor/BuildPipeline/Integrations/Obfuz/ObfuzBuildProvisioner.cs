@@ -35,8 +35,10 @@ namespace Build.Pipeline.Editor
             if (!ObfuzIntegrator.IsBaseObfuzAvailable())
             {
                 errors.Add(
-                    "An Obfuz build policy is active, but compatible Obfuz " +
-                    "settings APIs are unavailable.");
+                    "Obfuz provisioning: an Obfuz build policy is active, but " +
+                    "compatible Obfuz settings APIs are unavailable. Install a " +
+                    "supported com.code-philosophy.obfuz version or remove the " +
+                    "Obfuz policy from the selected invocations.");
                 return errors;
             }
 
@@ -56,8 +58,9 @@ namespace Build.Pipeline.Editor
                         profile)))
             {
                 errors.Add(
-                    "The Obfuz provisioning profile must be a persistent main " +
-                    ".asset below Assets.");
+                    "Obfuz provisioning: the provisioning profile is not a " +
+                    "persistent main .asset below Assets. Store it as a " +
+                    "main asset and reference it from the Obfuz policy.");
             }
 
             if (validatesProvisioning)
@@ -81,8 +84,10 @@ namespace Build.Pipeline.Editor
                         plan.Policy.DynamicKeyPackageOutputPath))
                 {
                     errors.Add(
-                        "Obfuz dynamic-key package output path is required " +
-                        "when dynamic secret assemblies are configured.");
+                        "Obfuz provisioning: dynamic secret assemblies are " +
+                        "configured but the policy declares no dynamic-key " +
+                        "package output path. Set DynamicKeyPackageOutputPath " +
+                        "to a path below the build root.");
                 }
 
                 if (profile != null)
@@ -107,9 +112,11 @@ namespace Build.Pipeline.Editor
                              && !profile.RequireDynamicSecret)
                     {
                         errors.Add(
-                            "Obfuz assemblies use dynamic secret keys, but the " +
-                            $"provisioning profile '{profile.ProfileId}' does " +
-                            "not require a dynamic secret environment variable.");
+                            "Obfuz provisioning: assemblies use dynamic secret " +
+                            $"keys, but provisioning profile '{profile.ProfileId}' " +
+                            "does not require a dynamic secret environment " +
+                            "variable. Enable RequireDynamicSecret on the profile " +
+                            "or stop using dynamic secret keys.");
                     }
                 }
 
@@ -460,7 +467,8 @@ namespace Build.Pipeline.Editor
                         comparison))
                 {
                     errors.Add(
-                        "Obfuz static and dynamic secret key output paths must be different.");
+                        "Obfuz provisioning: static and dynamic secret key " +
+                        "output paths are the same. Give each key its own path.");
                 }
             }
 
@@ -492,7 +500,7 @@ namespace Build.Pipeline.Editor
                         || !Directory.Exists(parentDirectory)))
                 {
                     errors.Add(
-                        $"{label} output directory must already exist below " +
+                        $"{label}: output directory does not exist below " +
                         $"Assets. Create and commit it before provisioning: " +
                         $"'{Path.GetDirectoryName(normalized)?.Replace('\\', '/')}'.");
                     return null;
@@ -506,17 +514,18 @@ namespace Build.Pipeline.Editor
                     && (!isAssetsPath || !hasMetaFile))
                 {
                     errors.Add(
-                        $"{label} is required because this policy does not " +
-                        $"assign a provisioning profile: '{normalized}'.");
+                        $"{label}: key file is missing and this policy assigns " +
+                        "no provisioning profile. Generate the file or assign a " +
+                        $"profile: '{normalized}'.");
                     return null;
                 }
 
                 if (isAssetsPath && hasKeyFile != hasMetaFile)
                 {
                     errors.Add(
-                        $"{label} and its adjacent .meta file must either both exist " +
-                        $"or both be absent. " +
-                        $"Repair or remove both files before provisioning: '{normalized}'.");
+                        $"{label}: key file and its adjacent .meta file are out " +
+                        "of sync. Repair or remove both files before " +
+                        $"provisioning: '{normalized}'.");
                     return null;
                 }
 
@@ -524,8 +533,9 @@ namespace Build.Pipeline.Editor
                     && new FileInfo(absolutePath).Length != ExpectedSecretKeyLength)
                 {
                     errors.Add(
-                        $"{label} must contain exactly " +
-                        $"{ExpectedSecretKeyLength} bytes: '{normalized}'.");
+                        $"{label}: key file length is not " +
+                        $"{ExpectedSecretKeyLength} bytes. Regenerate it through " +
+                        $"the Obfuz provisioning profile: '{normalized}'.");
                     return null;
                 }
 

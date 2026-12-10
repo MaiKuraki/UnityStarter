@@ -57,7 +57,9 @@ namespace Build.Pipeline.Editor
             if (configuration == null)
             {
                 errors.Add(
-                    "Atlas Pipeline requires an AtlasPipelineBuildConfiguration asset.");
+                    $"Atlas Pipeline invocation '{invocation.InvocationId}': " +
+                    "no AtlasPipelineBuildConfiguration asset is assigned. " +
+                    "Create one from the invocation and assign it.");
                 return errors;
             }
 
@@ -70,8 +72,9 @@ namespace Build.Pipeline.Editor
                 && configuration.Mode != AtlasPipelineBuildMode.Generate)
             {
                 errors.Add(
-                    $"Atlas Pipeline invocation '{invocation.InvocationId}' uses "
-                    + $"unsupported mode value {(int)configuration.Mode}.");
+                    $"Atlas Pipeline invocation '{invocation.InvocationId}': " +
+                    $"mode value {(int)configuration.Mode} is not a defined " +
+                    "AtlasPipelineBuildMode. Select ValidateOnly, Generate, or Disabled.");
                 return errors;
             }
 
@@ -79,8 +82,9 @@ namespace Build.Pipeline.Editor
             if (string.IsNullOrWhiteSpace(providerId))
             {
                 errors.Add(
-                    $"Atlas Pipeline invocation '{invocation.InvocationId}' returned "
-                    + "an empty provider id.");
+                    $"Atlas Pipeline invocation '{invocation.InvocationId}': " +
+                    "the configuration returns an empty provider id. Set ProviderId " +
+                    "on the configuration asset.");
                 return errors;
             }
 

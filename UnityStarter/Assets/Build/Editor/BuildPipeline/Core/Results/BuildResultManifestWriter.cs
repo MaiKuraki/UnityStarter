@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Text;
+using UnityEditor;
 using UnityEngine;
 using Build.VersionControl.Editor;
 using BuildIdentityEntry = Build.Pipeline.Editor.BuildResultManifestFormat.BuildIdentityEntry;
@@ -24,13 +25,15 @@ namespace Build.Pipeline.Editor
         internal BuildResultManifestSnapshot(
             ManifestDocument manifest,
             string manifestPath,
-            string outputPath)
+            string outputPath,
+            string projectRoot)
         {
             this.manifest = manifest
                 ?? throw new ArgumentNullException(nameof(manifest));
             ManifestPath = manifestPath
                 ?? throw new ArgumentNullException(nameof(manifestPath));
             OutputPath = outputPath ?? string.Empty;
+            ProjectRoot = projectRoot ?? string.Empty;
 
             string previousFinishedUtc = manifest.finishedUtc;
             bool previousSucceeded = manifest.succeeded;
@@ -54,6 +57,7 @@ namespace Build.Pipeline.Editor
 
         internal string ManifestPath { get; }
         internal string OutputPath { get; }
+        internal string ProjectRoot { get; }
         internal int WorstCaseByteCount { get; }
         internal bool CapacityValidated { get; private set; }
 
@@ -101,8 +105,9 @@ namespace Build.Pipeline.Editor
                 "O",
                 CultureInfo.InvariantCulture);
             manifest.succeeded = result.Succeeded;
-            manifest.failure =
-                BuildResultEvidencePolicy.NormalizeException(result.Failure);
+            manifest.failure = BuildEvidenceRedactionPolicy.RedactText(
+                ProjectRoot,
+                BuildResultEvidencePolicy.NormalizeException(result.Failure));
             byte[] bytes = BuildResultManifestWriter.SerializeStrictUtf8(manifest);
             if (bytes.Length > WorstCaseByteCount)
             {
@@ -264,6 +269,8 @@ namespace Build.Pipeline.Editor
                 buildScenePaths = context.Request.BuildScenePaths.ToArray(),
                 cheatBuildMode = context.Request.CheatBuildMode.ToString(),
                 cheatEnabled = context.Request.CheatEnabled,
+                defines = CreateDefinesEntry(context.Request),
+                baseline = CreateBaselineEntries(context.ReleaseBaselineDecisions),
                 playerExtensionFingerprint =
                     PlayerBuildExtensionFingerprint.ResolveForEvidence(context),
                 failure = string.Empty,
@@ -280,10 +287,15 @@ namespace Build.Pipeline.Editor
                     context.ContentResults)
             };
 
+            BuildEvidenceRedactionPolicy.RedactManifest(
+                manifest,
+                context.Request.ProjectRoot);
+
             return new BuildResultManifestSnapshot(
                 manifest,
                 provisionalResult.ResultManifestPath,
-                provisionalResult.OutputPath);
+                provisionalResult.OutputPath,
+                context.Request.ProjectRoot);
         }
 
         internal static BuildResultManifestFormat.SourceWorkspaceEntry CreateSourceWorkspaceEntry(
@@ -309,6 +321,94 @@ namespace Build.Pipeline.Editor
                 submodules = CreateWorkspaceComponentEntry(evidence.Submodules),
                 gitLfs = CreateWorkspaceComponentEntry(evidence.GitLfs)
             };
+        }
+
+        internal static BuildResultManifestFormat.BaselineEntry[]
+            CreateBaselineEntries(
+                IReadOnlyList<ReleaseBaselineEvidence> decisions)
+        {
+            if (decisions == null || decisions.Count == 0)
+            {
+                return Array.Empty<BuildResultManifestFormat.BaselineEntry>();
+            }
+
+            BuildResultEvidencePolicy.DiagnosticBudget diagnosticBudget =
+                BuildResultEvidencePolicy.CreateDiagnosticBudget();
+            var entries = new BuildResultManifestFormat.BaselineEntry[
+                decisions.Count];
+            for (int index = 0; index < decisions.Count; index++)
+            {
+                ReleaseBaselineEvidence decision = decisions[index]
+                    ?? throw new ArgumentException(
+                        $"Release baseline decision at index {index} is null.",
+                        nameof(decisions));
+                entries[index] = new BuildResultManifestFormat.BaselineEntry
+                {
+                    key = decision.Key,
+                    compatibilityHash = decision.CompatibilityHash,
+                    decision = decision.Decision,
+                    reason = diagnosticBudget.NormalizeText(decision.Reason)
+                };
+            }
+
+            return entries;
+        }
+
+        /// <summary>
+        /// The baseline compatibility hash and this summary must describe the same
+        /// symbol set, so both read the authored symbols through one normalization.
+        /// </summary>
+        internal static BuildResultManifestFormat.DefinesEntry CreateDefinesEntry(
+            BuildRequest request)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+
+            string authored = PlayerSettings.GetScriptingDefineSymbols(
+                request.NamedTarget);
+            string normalized = CheatBuildDefineUtility.Normalize(
+                authored,
+                request.CheatEnabled);
+            string[] symbols = normalized.Length == 0
+                ? Array.Empty<string>()
+                : normalized.Split(';');
+            bool cheatSymbolPresent = false;
+            for (int index = 0; index < symbols.Length; index++)
+            {
+                if (string.Equals(
+                        symbols[index],
+                        CheatBuildDefineUtility.DefineSymbol,
+                        StringComparison.Ordinal))
+                {
+                    cheatSymbolPresent = true;
+                }
+            }
+
+            return new BuildResultManifestFormat.DefinesEntry
+            {
+                count = symbols.Length,
+                orderedSha256 = ComputeUtf8Sha256(normalized),
+                cheatSymbolPresent = cheatSymbolPresent
+            };
+        }
+
+        private static string ComputeUtf8Sha256(string value)
+        {
+            using (System.Security.Cryptography.SHA256 sha =
+                   System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(StrictUtf8.GetBytes(value));
+                var builder = new StringBuilder(hash.Length * 2);
+                for (int index = 0; index < hash.Length; index++)
+                {
+                    builder.Append(
+                        hash[index].ToString("x2", CultureInfo.InvariantCulture));
+                }
+
+                return builder.ToString();
+            }
         }
 
         internal static BuildResultManifestFormat.IntegrationCompatibilityEntry[]

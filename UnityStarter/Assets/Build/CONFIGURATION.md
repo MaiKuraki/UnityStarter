@@ -113,7 +113,7 @@ Specialized Editors declare fields they draw. `BuildInspectorSerializedFields` d
 
 Sealed configuration types do not support subclass fallback. Keep closed runtime contracts sealed.
 
-## Wiring audit
+## Configuration asset reference check
 
 Open:
 
@@ -121,7 +121,7 @@ Open:
 Build > Pipeline > Configuration Assets
 ```
 
-The audit reports:
+The window reports one state per asset:
 
 | State | Meaning |
 | --- | --- |

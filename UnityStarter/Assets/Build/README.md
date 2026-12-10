@@ -8,7 +8,6 @@ The current project uses Unity `2022.3.62f3`. Package versions are defined by `P
 
 ## Contents
 
-- [Terminology](#terminology)
 - [Quick start](#quick-start)
 - [Build model](#build-model)
 - [Execution](#execution)
@@ -19,23 +18,6 @@ The current project uses Unity `2022.3.62f3`. Package versions are defined by `P
 - [Command-line reference](#command-line-reference)
 - [Troubleshooting](#troubleshooting)
 - [Documentation](#documentation)
-
-## Terminology
-
-Unity 2022.3 exposes `BuildPipeline`, `BuildPlayerProcessor`, and build callbacks.
-The following names are contracts in this repository and do not rename Unity
-APIs.
-
-| Name | Meaning |
-| --- | --- |
-| Build Profile | A persistent asset of type `BuildProfile` containing product identity and a build recipe. |
-| Build Recipe | The authored build nodes, configurations, incrementality, and dependency edges in a Build Profile. |
-| Build Preset | A Quick Setup template used to select standard build nodes. Applying it changes the current build recipe; non-standard nodes are retained and may be disabled. A recipe may not match any preset. |
-| Build Step | A registered implementation of `IBuildStep` and `[BuildStepRegistration]`. |
-| Build Node (`Invocation`) | A node in the Build Profile that references a step type and its configuration. The serialized field and API names retain `Invocation`. A selected build node runs at most once per build. |
-| Staged Publication (`IBuildDeferredPublication`) | A persistent output staged by a step and handed to the runner for publication. Not every step produces one. |
-| Transaction / Journal | Durable state used by specific operations to stage files, record ownership, recover an interrupted process, and commit or roll back. A "transactional step" is not a Unity API category and does not describe every build step. |
-| Publication Barrier (`BuildPublicationBarrier`) | The single point where the runner commits or rolls back every staged publication registered for a build. |
 
 ## Quick start
 
@@ -187,6 +169,17 @@ is below the output file count, publish the output directory as one archive.
 
 ## Build model
 
+| Name | Meaning |
+| --- | --- |
+| Build Profile | A persistent asset of type `BuildProfile` containing product identity and a build recipe. |
+| Build Recipe | The authored build nodes, configurations, incrementality, and dependency edges in a Build Profile. |
+| Build Preset | A Quick Setup template used to select standard build nodes. Applying it changes the current build recipe; non-standard nodes are retained and may be disabled. A recipe may not match any preset. |
+| Build Step | A registered implementation of `IBuildStep` and `[BuildStepRegistration]`. |
+| Build Node (`Invocation`) | A node in the Build Profile that references a step type and its configuration. The serialized field and API names retain `Invocation`. A selected build node runs at most once per build. |
+| Staged Publication (`IBuildDeferredPublication`) | A persistent output staged by a step and handed to the runner for publication. Only some steps produce one. |
+| Transaction / Journal | Durable state used by specific operations to stage files, record ownership, recover an interrupted process, and commit or roll back. |
+| Publication Barrier (`BuildPublicationBarrier`) | The single point where the runner commits or rolls back every staged publication registered for a build. |
+
 ### Build Node (`Invocation`)
 
 | Field | Meaning |
@@ -315,6 +308,8 @@ Command-line runs write:
 <Project>/.buildpipeline/results/<run-id>.json
 ```
 
+Evidence is published to CI artifacts, so path fields in the Result Manifest are project-relative and free-form diagnostics drop absolute paths. A path outside the project is replaced by a stable digest, because no portable relative form exists for it.
+
 Exit codes:
 
 | Code | Meaning |
@@ -353,6 +348,44 @@ Do not delete journals, ownership markers, backups, or output sidecars manually.
 | Durable recovery | `IBuildRecoveryParticipant` and `[BuildRecoveryRegistration]` |
 
 Optional providers live in separate Editor assemblies. They may use direct assembly references with `versionDefines`, or reflection when the package is optional. The shared contracts contain no vendor types.
+
+## Directory layout and naming
+
+`Editor/BuildPipeline` splits by responsibility.
+
+| Directory | Responsibility |
+| --- | --- |
+| `Authoring` | Editor layer for Build Profiles and configuration assets: Inspector, recipe graph, preset catalog, path fields |
+| `Core/Capabilities` | Capability gates and `ENABLE_CHEAT` symbol normalization |
+| `Core/Compatibility` | Integration compatibility ranges, qualification catalog, compatibility evidence store |
+| `Core/Contracts` | Public interfaces and data contracts; no provider types |
+| `Core/Discovery` | Reflection discovery and registries for steps, preflight provisioners, adapters |
+| `Core/Execution` | Request construction, node selection, command-line parsing, Runner |
+| `Core/Policies` | Stateless decisions and path rules, constructible from a test |
+| `Core/Recovery` | Workspace recovery service and recovery participants |
+| `Core/Results` | Result Manifest, evidence session, redaction policy |
+| `Core/State` | Temporary guards over Unity project settings |
+| `Core/Transactions` | Publication barrier, global state transactions, output transactions |
+| `Core/Validation` | Cross-asset preflight checks and the asset-path audit plan |
+| `EntryPoints` | Command-line and menu entry points |
+| `Integrations` | Optional provider integrations, one assembly each |
+| `Presentation` | Editor windows and serialized-field mirrors |
+| `Steps` | `IBuildStep` implementations |
+| `Tests/Editor` | Module tests, assembly `Build.Pipeline.Tests.Editor` |
+
+The suffix on a type name says how that type is discovered and called:
+
+| Suffix | Meaning | Discovery |
+| --- | --- | --- |
+| `*Step` | `IBuildStep` implementation | `[BuildStepRegistration]`, collected by `BuildPipelineRegistry` |
+| `*Validator` | Preflight checker implementing `IBuildPreflightProvisioner` | TypeCache reflection, deduplicated by `ProvisionerId` |
+| `*Provisioner` | Integration-side preflight checker, same interface | Same as above |
+| `*Policy` | Stateless decision or path rule | Direct call |
+| `*Registry` | Lookup over reflection results or candidates | Constructed in `Discovery` |
+| `*Transaction` | Persisted state change that must be recoverable | Called serially by the Runner |
+| `*Scope` | `IDisposable` state boundary; leaving the `using` restores it | Direct `using` |
+
+Preflight errors are written as `<owner>: <problem>. <action>`. The owner names the asset or build node that failed (for example `Hot-update invocation 'hot-update' package 'base'`), the problem states which convention is unmet, and the action states what to change.
 
 ## Application, content, and package versions
 

@@ -45,7 +45,10 @@ namespace Build.Pipeline.Editor
             catch (Exception exception) when (
                 !(exception is OutOfMemoryException))
             {
-                errors.Add(exception.Message);
+                errors.Add(
+                    "Hot-update assembly scope: " + exception.Message +
+                    " Verify the installed HybridCLR package and that every " +
+                    "output group declares persistent .asmdef assets.");
             }
 
             return errors;
@@ -120,8 +123,9 @@ namespace Build.Pipeline.Editor
             if (matches.Count > 1)
             {
                 errors.Add(
-                    "More than one active HybridCLR invocation selected " +
-                    "hot-update assembly settings for the same build run.");
+                    "Hot-update assembly scope: more than one active HybridCLR " +
+                    "invocation selected this run's hot-update assembly settings. " +
+                    "Enable a single HybridCLR invocation per build recipe.");
                 return false;
             }
 
@@ -131,8 +135,9 @@ namespace Build.Pipeline.Editor
             if (activeGroups.Count == 0)
             {
                 errors.Add(
-                    "HybridCLR requires at least one active Assembly Output " +
-                    "Group for the hot-update assembly scope.");
+                    "Hot-update assembly scope: no Assembly Output Group is " +
+                    "active for this request. Enable a group or relax its " +
+                    "capability gate.");
                 return false;
             }
 
