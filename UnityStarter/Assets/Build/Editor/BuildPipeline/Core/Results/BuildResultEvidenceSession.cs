@@ -203,7 +203,15 @@ namespace Build.Pipeline.Editor
                     logStream);
                 session.Append("session", "started");
                 Debug.Log(
-                    $"[BuildPipeline.Result] RunId='{runId}' Manifest='{manifestPath}' Log='{logPath}'.");
+                    "[BuildPipeline.Result] RunId='" + runId + "' Manifest='" +
+                    BuildEvidenceRedactionPolicy.ToEvidencePath(
+                        projectRoot,
+                        manifestPath) +
+                    "' Log='" +
+                    BuildEvidenceRedactionPolicy.ToEvidencePath(
+                        projectRoot,
+                        logPath) +
+                    "'.");
                 logStream = null;
                 ownsLog = false;
                 return session;
@@ -314,8 +322,12 @@ namespace Build.Pipeline.Editor
                 finishedUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                 unityVersion = Application.unityVersion,
                 failureType = failure?.GetType().FullName ?? string.Empty,
-                failure = failureText,
-                logPath = LogPath
+                failure = BuildEvidenceRedactionPolicy.RedactText(
+                    ProjectRoot,
+                    failureText),
+                logPath = BuildEvidenceRedactionPolicy.ToEvidencePath(
+                    ProjectRoot,
+                    LogPath)
             };
 
             Append(
@@ -435,7 +447,11 @@ namespace Build.Pipeline.Editor
             {
                 Debug.LogError(
                     $"[BuildPipeline.Result] Run '{RunId}' could not finalize its required evidence log. " +
-                    $"Started marker retained at '{StartedMarkerPath}'.");
+                    "Started marker retained at '" +
+                    BuildEvidenceRedactionPolicy.ToEvidencePath(
+                        ProjectRoot,
+                        StartedMarkerPath) +
+                    "'.");
                 throw new BuildResultEvidenceException(
                     $"Failed to finalize the required build result log '{LogPath}'.",
                     requiredLogFailure);
@@ -445,7 +461,11 @@ namespace Build.Pipeline.Editor
             {
                 Debug.LogError(
                     $"[BuildPipeline.Result] Run '{RunId}' ended without confirmed terminal evidence. " +
-                    $"Started marker retained at '{StartedMarkerPath}'.");
+                    "Started marker retained at '" +
+                    BuildEvidenceRedactionPolicy.ToEvidencePath(
+                        ProjectRoot,
+                        StartedMarkerPath) +
+                    "'.");
                 return;
             }
 
@@ -658,20 +678,32 @@ namespace Build.Pipeline.Editor
                 version?.PackageVersion ?? string.Empty,
                 "packageVersion",
                 violations);
-            RequireEqual(manifest.buildRoot, request.BuildRoot, "buildRoot", violations);
+            RequireEqual(
+                manifest.buildRoot,
+                BuildEvidenceRedactionPolicy.ToEvidencePath(
+                    ProjectRoot,
+                    request.BuildRoot),
+                "buildRoot",
+                violations);
             RequireEqual(
                 manifest.outputPath,
-                expectedResult.OutputPath,
+                BuildEvidenceRedactionPolicy.ToEvidencePath(
+                    ProjectRoot,
+                    expectedResult.OutputPath),
                 "outputPath",
                 violations);
             RequireEqual(
                 manifest.outputDirectory,
-                request.OutputDirectory,
+                BuildEvidenceRedactionPolicy.ToEvidencePath(
+                    ProjectRoot,
+                    request.OutputDirectory),
                 "outputDirectory",
                 violations);
             RequireEqual(
                 manifest.versionInfoAssetPath,
-                request.VersionInfoAssetPath,
+                BuildEvidenceRedactionPolicy.ToEvidencePath(
+                    ProjectRoot,
+                    request.VersionInfoAssetPath),
                 "versionInfoAssetPath",
                 violations);
             RequireEqual(
@@ -688,6 +720,11 @@ namespace Build.Pipeline.Editor
                 manifest.sourceWorkspace,
                 BuildResultManifestWriter.CreateSourceWorkspaceEntry(request, version),
                 violations);
+            ValidateDefinesEvidence(manifest.defines, violations);
+            ValidateBaselineEvidence(
+                manifest.baseline,
+                terminalContext.ReleaseBaselineDecisions,
+                violations);
             ValidateIntegrationCompatibility(
                 manifest.integrations,
                 BuildResultManifestWriter.CreateIntegrationCompatibilityEntries(
@@ -700,8 +737,10 @@ namespace Build.Pipeline.Editor
                 violations);
             RequireEqual(
                 manifest.failure,
-                BuildResultEvidencePolicy.NormalizeException(
-                    expectedResult.Failure),
+                BuildEvidenceRedactionPolicy.RedactText(
+                    ProjectRoot,
+                    BuildResultEvidencePolicy.NormalizeException(
+                        expectedResult.Failure)),
                 "failure",
                 violations);
             RequireSequenceEqual(
@@ -709,6 +748,95 @@ namespace Build.Pipeline.Editor
                 request.BuildScenePaths,
                 "buildScenePaths",
                 violations);
+        }
+
+        /// <summary>
+        /// Sections added after the first evidence contract shipped are optional:
+        /// a manifest without them stays readable, a present one must be correct.
+        /// </summary>
+        private void ValidateDefinesEvidence(
+            BuildResultManifestFormat.DefinesEntry actual,
+            ICollection<string> violations)
+        {
+            if (actual == null)
+            {
+                return;
+            }
+
+            BuildResultManifestFormat.DefinesEntry expected =
+                BuildResultManifestWriter.CreateDefinesEntry(terminalContext.Request);
+            RequireEqual(actual.count, expected.count, "defines.count", violations);
+            RequireEqual(
+                actual.orderedSha256,
+                expected.orderedSha256,
+                "defines.orderedSha256",
+                violations);
+            RequireEqual(
+                actual.cheatSymbolPresent,
+                expected.cheatSymbolPresent,
+                "defines.cheatSymbolPresent",
+                violations);
+        }
+
+        private void ValidateBaselineEvidence(
+            BuildResultManifestFormat.BaselineEntry[] actual,
+            IReadOnlyList<ReleaseBaselineEvidence> expected,
+            ICollection<string> violations)
+        {
+            if (actual == null)
+            {
+                return;
+            }
+
+            BuildResultManifestFormat.BaselineEntry[] expectedEntries =
+                BuildResultManifestWriter.CreateBaselineEntries(expected);
+            for (int expectedIndex = 0;
+                 expectedIndex < expectedEntries.Length;
+                 expectedIndex++)
+            {
+                if (expectedEntries[expectedIndex] != null)
+                {
+                    expectedEntries[expectedIndex].reason =
+                        BuildEvidenceRedactionPolicy.RedactText(
+                            ProjectRoot,
+                            expectedEntries[expectedIndex].reason);
+                }
+            }
+            if (actual.Length != expectedEntries.Length)
+            {
+                violations.Add("baseline does not match the run-scoped decisions");
+                return;
+            }
+
+            for (int index = 0; index < actual.Length; index++)
+            {
+                BuildResultManifestFormat.BaselineEntry actualEntry = actual[index];
+                BuildResultManifestFormat.BaselineEntry expectedEntry =
+                    expectedEntries[index];
+                string prefix = $"baseline[{index}]";
+                if (actualEntry == null || expectedEntry == null)
+                {
+                    violations.Add(prefix + " does not match the run-scoped decisions");
+                    continue;
+                }
+
+                RequireEqual(actualEntry.key, expectedEntry.key, prefix + ".key", violations);
+                RequireEqual(
+                    actualEntry.compatibilityHash,
+                    expectedEntry.compatibilityHash,
+                    prefix + ".compatibilityHash",
+                    violations);
+                RequireEqual(
+                    actualEntry.decision,
+                    expectedEntry.decision,
+                    prefix + ".decision",
+                    violations);
+                RequireEqual(
+                    actualEntry.reason,
+                    expectedEntry.reason,
+                    prefix + ".reason",
+                    violations);
+            }
         }
 
         private void ConfirmEarlyTerminalManifest(
@@ -733,7 +861,11 @@ namespace Build.Pipeline.Editor
             RequireEqual(manifest.operation, Operation, "operation", violations);
             RequireEqual(manifest.runId, RunId, "runId", violations);
             RequireEqual(manifest.stage, expected.stage, "stage", violations);
-            RequireEqual(manifest.logPath, LogPath, "logPath", violations);
+            RequireEqual(
+                manifest.logPath,
+                BuildEvidenceRedactionPolicy.ToEvidencePath(ProjectRoot, LogPath),
+                "logPath",
+                violations);
             RequireEqual(
                 manifest.unityVersion,
                 expected.unityVersion,
@@ -1097,6 +1229,28 @@ namespace Build.Pipeline.Editor
                 }
             }
 
+            if (manifest.baseline != null)
+            {
+                for (int index = 0; index < manifest.baseline.Length; index++)
+                {
+                    BuildResultManifestFormat.BaselineEntry entry =
+                        manifest.baseline[index];
+                    if (entry == null)
+                    {
+                        violations.Add($"baseline[{index}] is null");
+                        continue;
+                    }
+
+                    string prefix = $"baseline[{index}]";
+                    RequireStrings(
+                        violations,
+                        (entry.key, prefix + ".key"),
+                        (entry.compatibilityHash, prefix + ".compatibilityHash"),
+                        (entry.decision, prefix + ".decision"),
+                        (entry.reason, prefix + ".reason"));
+                }
+            }
+
             if (manifest.recipeInvocations != null)
             {
                 for (int index = 0; index < manifest.recipeInvocations.Length; index++)
@@ -1241,7 +1395,7 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        private static void ValidateRecipeInvocations(
+        private void ValidateRecipeInvocations(
             BuildResultManifestFormat.RecipeInvocationEntry[] actual,
             IReadOnlyList<BuildRecipeProvenanceEntry> expected,
             BuildResultEvidencePolicy.DiagnosticBudget diagnosticBudget,
@@ -1323,8 +1477,10 @@ namespace Build.Pipeline.Editor
                     violations);
                 RequireEqual(
                     actualEntry.validationError,
-                    diagnosticBudget.NormalizeText(
-                        expectedEntry.ValidationError),
+                    BuildEvidenceRedactionPolicy.RedactText(
+                        ProjectRoot,
+                        diagnosticBudget.NormalizeText(
+                            expectedEntry.ValidationError)),
                     prefix + ".validationError",
                     violations);
 
@@ -1370,7 +1526,7 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        private static void ValidateStepResults(
+        private void ValidateStepResults(
             BuildResultManifestFormat.StepEntry[] actual,
             IReadOnlyList<BuildStepResult> expected,
             BuildResultEvidencePolicy.DiagnosticBudget diagnosticBudget,
@@ -1380,6 +1536,9 @@ namespace Build.Pipeline.Editor
                 BuildResultEvidencePolicy.CreateStepEntries(
                     expected,
                     diagnosticBudget);
+            BuildEvidenceRedactionPolicy.RedactStepEntries(
+                expectedEntries,
+                ProjectRoot);
             if (actual == null || actual.Length != expectedEntries.Length)
             {
                 violations.Add("steps does not match the in-memory build result");
@@ -1426,13 +1585,16 @@ namespace Build.Pipeline.Editor
             }
         }
 
-        private static void ValidateContentResults(
+        private void ValidateContentResults(
             BuildResultManifestFormat.ContentEntry[] actual,
             IReadOnlyList<AssetContentInvocationResult> expected,
             ICollection<string> violations)
         {
             BuildResultManifestFormat.ContentEntry[] expectedEntries =
                 BuildResultEvidencePolicy.CreateContentEntries(expected);
+            BuildEvidenceRedactionPolicy.RedactContentEntries(
+                expectedEntries,
+                ProjectRoot);
             if (actual == null || actual.Length != expectedEntries.Length)
             {
                 violations.Add("content does not match the in-memory provider results");
@@ -1597,7 +1759,7 @@ namespace Build.Pipeline.Editor
                 violations);
         }
 
-        private static void ValidateIntegrationCompatibility(
+        private void ValidateIntegrationCompatibility(
             BuildResultManifestFormat.IntegrationCompatibilityEntry[] actual,
             BuildResultManifestFormat.IntegrationCompatibilityEntry[] expected,
             ICollection<string> violations)
@@ -1641,7 +1803,13 @@ namespace Build.Pipeline.Editor
                 RequireEqual(actualEntry.packageName, expectedEntry.packageName, prefix + ".packageName", violations);
                 RequireEqual(actualEntry.packageVersion, expectedEntry.packageVersion, prefix + ".packageVersion", violations);
                 RequireEqual(actualEntry.packageSource, expectedEntry.packageSource, prefix + ".packageSource", violations);
-                RequireEqual(actualEntry.reason, expectedEntry.reason, prefix + ".reason", violations);
+                RequireEqual(
+                    actualEntry.reason,
+                    BuildEvidenceRedactionPolicy.RedactText(
+                        ProjectRoot,
+                        expectedEntry.reason),
+                    prefix + ".reason",
+                    violations);
                 RequireEqual(actualEntry.fingerprint, expectedEntry.fingerprint, prefix + ".fingerprint", violations);
             }
         }
@@ -1696,7 +1864,8 @@ namespace Build.Pipeline.Editor
         private void Append(string phase, string message)
         {
             ThrowIfDisposed();
-            string normalized = NormalizeEvent(message);
+            string normalized = NormalizeEvent(
+                BuildEvidenceRedactionPolicy.RedactText(ProjectRoot, message));
             string line = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture)
                 + "\t" + phase
                 + "\t" + normalized

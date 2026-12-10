@@ -254,7 +254,11 @@ namespace Build.Pipeline.Editor
             {
                 Debug.LogError(
                     $"Build run '{execution.RunId}' failed without an exception. " +
-                    $"See '{execution.ManifestPath}'.");
+                    "See '" +
+                    BuildEvidenceRedactionPolicy.ToEvidencePath(
+                        GetCurrentProjectRoot(),
+                        execution.ManifestPath) +
+                    "'.");
             }
         }
 

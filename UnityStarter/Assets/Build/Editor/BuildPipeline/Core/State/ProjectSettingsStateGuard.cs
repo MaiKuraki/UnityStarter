@@ -613,40 +613,19 @@ namespace Build.Pipeline.Editor
                 normalizedTarget,
                 "ProjectSettings path");
 
-            string current = Directory.Exists(normalizedTarget)
-                || File.Exists(normalizedTarget)
-                    ? normalizedTarget
-                    : Path.GetDirectoryName(normalizedTarget);
-            while (!string.IsNullOrEmpty(current)
-                   && (PathsEqual(current, normalizedAnchor)
-                       || IsStrictDescendant(normalizedAnchor, current)))
+            string reparsePoint = ProjectPathTrustPolicy.FindReparsePoint(
+                normalizedAnchor,
+                normalizedTarget,
+                includeAnchor);
+            if (reparsePoint != null)
             {
-                bool isAnchor = PathsEqual(current, normalizedAnchor);
-                if ((includeAnchor || !isAnchor)
-                    && (Directory.Exists(current) || File.Exists(current)))
-                {
-                    RejectReparsePoint(current, "ProjectSettings path");
-                }
-
-                if (isAnchor)
-                {
-                    return;
-                }
-
-                current = Path.GetDirectoryName(current);
+                RejectReparsePoint(reparsePoint, "ProjectSettings path");
             }
-
-            throw new InvalidOperationException(
-                $"ProjectSettings path escaped its trusted root. Root: '{normalizedAnchor}', path: '{normalizedTarget}'.");
         }
 
         private static void RejectReparsePoint(string path, string label)
         {
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-            {
-                throw new InvalidOperationException(
-                    $"{label} cannot be a symbolic link or reparse point: '{path}'.");
-            }
+            ProjectPathTrustPolicy.RejectReparsePoint(path, label);
         }
 
         private static void EnsureStrictDescendant(

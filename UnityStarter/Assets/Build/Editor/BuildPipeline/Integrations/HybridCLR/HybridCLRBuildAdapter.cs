@@ -222,7 +222,7 @@ namespace Build.Pipeline.Editor
                                 request.Context,
                                 request.Invocation,
                                 config);
-                        ValidateIncrementalReleaseBaseline(
+                        ValidateIncrementalReleaseBaselineWithEvidence(
                             request,
                             config,
                             expectation);
@@ -239,7 +239,8 @@ namespace Build.Pipeline.Editor
                                 request.Context,
                                 request.Invocation,
                                 config);
-                        HybridCLRReleaseBaselineStore.ValidateForReplacement(
+                        ValidateCleanReleaseBaselineWithEvidence(
+                            request.Context,
                             expectation);
                     }
                 }
@@ -301,7 +302,8 @@ namespace Build.Pipeline.Editor
                             request.Invocation,
                             configuration);
                     HybridCLRReleaseBaseline baseline =
-                        HybridCLRReleaseBaselineStore.ValidateAndResolve(
+                        ResolveReleaseBaselineWithEvidence(
+                            request.Context,
                             expectation);
                     publication = HybridCLRBuilder.CompileDllAndCopy(
                         request.Context.Request,
@@ -393,6 +395,103 @@ namespace Build.Pipeline.Editor
             HybridCLRReleaseBaselineExpectation expectation)
         {
             HybridCLRReleaseBaselineStore.ValidateAndResolve(expectation);
+        }
+
+        private void ValidateIncrementalReleaseBaselineWithEvidence(
+            HotUpdateBuildRequest request,
+            HybridCLRBuildConfiguration configuration,
+            HybridCLRReleaseBaselineExpectation expectation)
+        {
+            try
+            {
+                ValidateIncrementalReleaseBaseline(
+                    request,
+                    configuration,
+                    expectation);
+            }
+            catch (Exception exception)
+            {
+                RecordReleaseBaseline(
+                    request.Context,
+                    expectation,
+                    ReleaseBaselineDecision.Rejected,
+                    exception.Message);
+                throw;
+            }
+
+            RecordReleaseBaseline(
+                request.Context,
+                expectation,
+                ReleaseBaselineDecision.Reused,
+                "Compatible release baseline resolved for incremental compilation.");
+        }
+
+        private static void ValidateCleanReleaseBaselineWithEvidence(
+            BuildExecutionContext context,
+            HybridCLRReleaseBaselineExpectation expectation)
+        {
+            try
+            {
+                HybridCLRReleaseBaselineStore.ValidateForReplacement(
+                    expectation);
+            }
+            catch (Exception exception)
+            {
+                RecordReleaseBaseline(
+                    context,
+                    expectation,
+                    ReleaseBaselineDecision.Rejected,
+                    exception.Message);
+                throw;
+            }
+
+            RecordReleaseBaseline(
+                context,
+                expectation,
+                ReleaseBaselineDecision.Created,
+                "Clean build publishes a new release baseline for its Player consumer.");
+        }
+
+        internal static HybridCLRReleaseBaseline ResolveReleaseBaselineWithEvidence(
+            BuildExecutionContext context,
+            HybridCLRReleaseBaselineExpectation expectation)
+        {
+            HybridCLRReleaseBaseline baseline;
+            try
+            {
+                baseline = HybridCLRReleaseBaselineStore.ValidateAndResolve(
+                    expectation);
+            }
+            catch (Exception exception)
+            {
+                RecordReleaseBaseline(
+                    context,
+                    expectation,
+                    ReleaseBaselineDecision.Rejected,
+                    exception.Message);
+                throw;
+            }
+
+            RecordReleaseBaseline(
+                context,
+                expectation,
+                ReleaseBaselineDecision.Reused,
+                "Compatible release baseline resolved for incremental compilation.");
+            return baseline;
+        }
+
+        private static void RecordReleaseBaseline(
+            BuildExecutionContext context,
+            HybridCLRReleaseBaselineExpectation expectation,
+            string decision,
+            string reason)
+        {
+            context.RecordReleaseBaselineEvidence(
+                new ReleaseBaselineEvidence(
+                    expectation.ReleaseKey,
+                    expectation.CompatibilityHash,
+                    decision,
+                    reason));
         }
 
         internal virtual HybridCLRReleaseBaselineEvidenceSource
