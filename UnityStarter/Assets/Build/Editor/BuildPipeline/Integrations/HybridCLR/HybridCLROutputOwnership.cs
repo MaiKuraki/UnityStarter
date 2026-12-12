@@ -654,6 +654,9 @@ namespace Build.Pipeline.Editor
             ValidateArtifactsForRole(expectedRole, artifactNames);
             ValidateMetaRelationships(entries, artifactNames, manifestPath);
 
+            var staleEntries = new List<OwnershipFileEntry>();
+            var staleArtifacts = new HashSet<string>(StringComparer.Ordinal);
+            var staleMetas = new HashSet<string>(StringComparer.Ordinal);
             int enumerated = 0;
             foreach (string path in Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.TopDirectoryOnly))
             {
@@ -675,9 +678,39 @@ namespace Build.Pipeline.Editor
                 string fileName = Path.GetFileName(path);
                 if (!allowed.Contains(fileName))
                 {
-                    throw new InvalidOperationException(
-                        $"HybridCLR managed output contains an undeclared file: '{path}'.");
+                    if (!TryGetStaleGeneratedKind(
+                            fileName,
+                            out string kind,
+                            out string artifactName))
+                    {
+                        throw new InvalidOperationException(
+                            $"HybridCLR managed output contains an undeclared file: '{path}'.");
+                    }
+
+                    HybridCLRFileIdentity staleIdentity =
+                        CaptureRequiredFileIdentity(
+                            path,
+                            $"stale generated HybridCLR file '{fileName}'");
+                    totalSize = checked(totalSize + staleIdentity.size);
+                    staleEntries.Add(CreateManifestEntry(
+                        kind,
+                        fileName,
+                        staleIdentity));
+                    if (kind == ArtifactKind)
+                    {
+                        staleArtifacts.Add(artifactName);
+                    }
+                    else
+                    {
+                        staleMetas.Add(artifactName);
+                    }
                 }
+            }
+
+            if (!staleArtifacts.SetEquals(staleMetas))
+            {
+                throw new InvalidOperationException(
+                    $"HybridCLR managed output contains an incomplete stale generated file pair: '{directory}'.");
             }
 
             HybridCLRFileIdentity manifestIdentity = CaptureRequiredFileIdentity(
@@ -694,12 +727,69 @@ namespace Build.Pipeline.Editor
             {
                 kind = OwnedDirectoryKind,
                 transactionId = manifest.transactionId,
-                fileCount = entries.Length + 1,
+                fileCount = entries.Length + staleEntries.Count + 1,
                 totalSize = totalSize,
                 manifestSize = manifestIdentity.size,
                 manifestSha256 = manifestIdentity.sha256,
-                treeSha256 = ComputeTreeSha256(manifestIdentity, entries)
+                treeSha256 = ComputeTreeSha256(
+                    manifestIdentity,
+                    entries.Concat(staleEntries))
             };
+        }
+
+        private static bool TryGetStaleGeneratedKind(
+            string fileName,
+            out string kind,
+            out string artifactName)
+        {
+            kind = null;
+            artifactName = null;
+            string metaSuffix = ".meta";
+            if (fileName.EndsWith(
+                    metaSuffix,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                artifactName = fileName.Substring(
+                    0,
+                    fileName.Length - metaSuffix.Length);
+                if (!IsStaleDllArtifact(artifactName))
+                {
+                    artifactName = null;
+                    return false;
+                }
+
+                kind = MetaKind;
+                return true;
+            }
+
+            if (!IsStaleDllArtifact(fileName))
+            {
+                return false;
+            }
+
+            kind = ArtifactKind;
+            artifactName = fileName;
+            return true;
+        }
+
+        private static bool IsStaleDllArtifact(string fileName)
+        {
+            if (!fileName.EndsWith(
+                    ".dll.bytes",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            try
+            {
+                ValidateManagedFileName(fileName, allowMeta: false);
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
         }
 
         private static OwnershipManifest ReadManifest(string manifestPath)

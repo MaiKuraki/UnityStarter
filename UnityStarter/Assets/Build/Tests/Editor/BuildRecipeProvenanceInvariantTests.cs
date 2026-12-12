@@ -12,8 +12,9 @@ namespace Build.Pipeline.Tests.Editor
 {
     public sealed class BuildRecipeProvenanceInvariantTests
     {
-        private const string AssetPathPrefix =
-            "Assets/Build/Tests/Editor/BuildRecipeProvenanceInvariant-";
+        private static readonly string AssetPathPrefix =
+            BuildTestAssetPaths.GetSourceDirectory() +
+            "/BuildRecipeProvenanceInvariant-";
 
         private readonly List<string> createdAssetPaths = new List<string>();
         private readonly List<string> resultManifestPaths = new List<string>();

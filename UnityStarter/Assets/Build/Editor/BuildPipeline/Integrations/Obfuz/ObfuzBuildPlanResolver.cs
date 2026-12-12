@@ -41,6 +41,8 @@ namespace Build.Pipeline.Editor
                     HybridCLRObfuzProviderIds.ProviderId,
                     StringComparison.OrdinalIgnoreCase);
             ObfuzBuildPolicy hotUpdatePolicy = null;
+            IReadOnlyList<string> hotUpdateAssemblyNames =
+                Array.Empty<string>();
             if (hotUpdateObfuscated)
             {
                 var obfuzConfiguration =
@@ -59,6 +61,21 @@ namespace Build.Pipeline.Editor
                         errors.Add(
                             "The HybridCLR + Obfuz HotUpdate provider requires " +
                             "an ObfuzBuildPolicy on its configuration.");
+                    }
+
+                    try
+                    {
+                        hotUpdateAssemblyNames =
+                            ObfuzAssemblySelection.Snapshot(
+                                obfuzConfiguration.GetActiveAssemblyNames(
+                                    context.Request),
+                                "active HybridCLR assembly names");
+                    }
+                    catch (Exception exception)
+                    {
+                        errors.Add(
+                            "HybridCLR + Obfuz active assembly names are invalid: "
+                            + exception.Message);
                     }
                 }
             }
@@ -89,13 +106,15 @@ namespace Build.Pipeline.Editor
             return ResolvePolicy(
                 policy,
                 hotUpdateObfuscated,
-                context.Request.Purpose);
+                context.Request.Purpose,
+                hotUpdateAssemblyNames);
         }
 
         internal static ObfuzBuildPlanResolution ResolvePolicy(
             ObfuzBuildPolicy policy,
             bool hotUpdateObfuscated,
-            BuildPurpose purpose)
+            BuildPurpose purpose,
+            IEnumerable<string> hotUpdateAssemblyNames = null)
         {
             if (policy == null)
             {
@@ -170,7 +189,8 @@ namespace Build.Pipeline.Editor
 
             ObfuzBuildPlan plan = new ObfuzBuildPlan(
                 policy,
-                effectiveHotUpdateObfuscation);
+                effectiveHotUpdateObfuscation,
+                hotUpdateAssemblyNames);
             return new ObfuzBuildPlanResolution(plan, errors);
         }
 

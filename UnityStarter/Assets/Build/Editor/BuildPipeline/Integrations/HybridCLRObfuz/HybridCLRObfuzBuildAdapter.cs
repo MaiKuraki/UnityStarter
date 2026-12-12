@@ -48,21 +48,15 @@ namespace Build.Pipeline.Editor
             {
                 try
                 {
-                    IReadOnlyList<string> missing =
-                        ObfuzIntegrator.GetMissingObfuscationAssemblies(
-                            configuration.GetActiveAssemblyNames(
-                                request.Context.Request));
-                    if (missing.Count > 0)
-                    {
-                        errors.Add(
-                            "ObfuzSettings.AssemblySettings.assembliesToObfuscate is missing "
-                            + $"configured hot-update assemblies: [{string.Join(", ", missing)}].");
-                    }
+                    ObfuzAssemblySelection.Snapshot(
+                        configuration.GetActiveAssemblyNames(
+                            request.Context.Request),
+                        "active HybridCLR assembly names");
                 }
                 catch (Exception exception)
                 {
                     errors.Add(
-                        "Failed to validate Obfuz assembly settings: "
+                        "Failed to validate active Obfuz assemblies: "
                         + exception.Message);
                 }
             }

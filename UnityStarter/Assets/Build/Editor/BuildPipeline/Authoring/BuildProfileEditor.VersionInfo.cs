@@ -50,10 +50,10 @@ namespace Build.Pipeline.Editor
                 BuildProfile.DefaultVersionInfoAssetPath,
                 StringComparison.Ordinal);
             BuildInspectorUi.DrawStatusRow(
-                "Runtime Version Info",
+                "Transient Runtime Version Info Destination",
                 requiredByRecipe
                     ? usesDefault
-                        ? "Transactional default"
+                        ? "Resources default"
                         : "Custom destination"
                     : "Not used by this recipe",
                 requiredByRecipe
@@ -61,7 +61,7 @@ namespace Build.Pipeline.Editor
                     : BuildInspectorTone.Disabled);
             BuildInspectorUi.DrawMutedText(
                 requiredByRecipe
-                    ? "VersionInfoData is installed only while the Player is being built, then the previous asset state is restored. " +
+                    ? "VersionInfoData is generated only while the Player is being built, then the previous asset state is restored. " +
                       "Any missing folder chain created by this transaction is removed bottom-up after success or handled failure. " +
                       "After a hard process interruption, use Workspace Recovery before the next build."
                     : "This recipe does not build a Player, so it will not create VersionInfoData or a Resources folder.");
@@ -76,7 +76,7 @@ namespace Build.Pipeline.Editor
                    BuildInspectorUi.BeginNestedFoldout(
                        new GUIContent(
                            "Advanced Version Info Destination",
-                           "Choose the temporary VersionInfoData asset destination used by Player builds."),
+                            "Choose the transient VersionInfoData destination. An existing VersionInfoData can be selected as a compatibility target; its data is not used as a template."),
                        showAdvancedVersionInfo,
                        destinationStatus,
                        "The destination is installed transactionally and restored or removed after the build."))
@@ -99,15 +99,15 @@ namespace Build.Pipeline.Editor
                         1,
                         new GUIContent(
                             "Reset",
-                            "Restore the portable default transactional destination."),
+                            "Use the fallback Resources destination. Projects may browse to any Assets/.../Resources folder."),
                         enabled: !usesDefault,
                         role: BuildInspectorActionRole.Accessory)
                 };
                 BuildInspectorObjectFieldResult destinationResult =
                     BuildInspectorUi.DrawObjectFieldWithActions(
                         new GUIContent(
-                            "Version Info Destination",
-                            "Drag an existing VersionInfoData asset or an Assets folder. A missing destination folder is created only for the build and removed afterward."),
+                            "Transient Version Info Destination",
+                            "Drag an existing VersionInfoData to target its current path, or drag an Assets folder. Existing data is preserved and restored around the build; generated values always come from BuildVersionContext."),
                         current,
                         typeof(UnityEngine.Object),
                         allowSceneObjects: false,
@@ -250,6 +250,8 @@ namespace Build.Pipeline.Editor
             string path = AssetDatabase.GetAssetPath(selected).Replace('\\', '/');
             if (selected is VersionInfoData)
             {
+                // Existing assets select a compatibility target. Generated
+                // values always come from BuildVersionContext, never their fields.
                 ApplyValidatedVersionInfoPath(path);
                 return;
             }

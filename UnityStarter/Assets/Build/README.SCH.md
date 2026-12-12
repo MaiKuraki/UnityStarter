@@ -4,6 +4,10 @@
 
 `Assets/Build` 是只运行在 Unity Editor 中的构建管线，用于 Player、资源内容、热更新程序集和可选 Provider 集成。Build Profile（类型 `BuildProfile`）保存构建定义和产品身份。管线验证请求，按依赖顺序执行选中的构建节点，恢复临时 Unity 状态，再通过发布屏障对已登记的暂存发布项作出一次提交或回滚决定，最后写入 Result Manifest。
 
+项目集成通过 `BuildMetadataContribution` 附加有界机器元数据。Player Step
+在写入 `PlayerBuildMetadata.asset` 前冻结贡献，并把同一组条目写入 Result
+Manifest。`VersionInfoData` 只保存显示版本、内容版本、源码版本和构建时间。
+
 当前项目使用 Unity `2022.3.62f3`。Package 版本以 `Packages/manifest.json` 和 `Packages/packages-lock.json` 为准，不应把这里的版本复制到其他项目。
 
 ## 目录
@@ -72,7 +76,16 @@ Player 构建的必要字段：
 | `Company Name` | 非空产品身份 |
 | `Product Name` | 可移植的产物名称 |
 | `Application Identifier` | 点分隔的 Application Identifier |
-| `Runtime Version Info` | `Assets/.../Resources/` 下的临时 `VersionInfoData` 路径 |
+| `Transient Runtime Version Info` | `Assets/.../Resources/` 下生成 `VersionInfoData` 的目标路径 |
+
+`Transient Runtime Version Info` 属于项目配置，不依赖 `Assets/Build` 的安装位置。
+项目可以选择任意包含精确 `Resources` 目录段的 `Assets/` 子目录。Pipeline
+会在同一目录写入 `PlayerBuildMetadata.asset`。
+`VersionInfoData` 不是持久作者资产，只在 Player 构建期间生成。构建结束后恢复
+原资产的字节与 meta 状态；构建前不存在的生成文件及目录会被删除。
+
+已有 `VersionInfoData` 可以拖入 Profile Inspector 作为兼容目标。Profile 只保存
+其资产路径；生成值仍来自 `BuildVersionContext`，构建后会原样恢复该资产。
 
 `Require Clean` 要求源码 Workspace 干净。`Allow Dirty Development` 只允许交互式 Development 构建使用 Dirty 或无法验证的 Workspace。`Allow Dirty Local Release` 还会允许交互式 Local Release Preview 与 Local Update Preview 使用 Dirty 或无法验证的 Workspace。Batch Mode 和 Qualified Release 始终要求源码干净。
 
@@ -299,6 +312,18 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 <Project>/.buildpipeline/results/<run-id>.json
 ```
 
+Player 构建期间，管线还会在配置的 `Resources` 目录安装两个临时 Runtime
+资产：
+
+```text
+<VersionInfo 目录>/VersionInfoData.asset
+<VersionInfo 目录>/PlayerBuildMetadata.asset
+```
+
+这两个文件都由构建生成。固定文件名是保留的生成路径，不应手工创建或编辑。
+进程中断留下的生成资产由 Workspace Recovery 处理，或在下次 Player 构建时
+删除。
+
 证据会上传到 CI 产物，因此 Result Manifest 里的路径字段按项目相对路径记录，自由文本诊断不带绝对路径。项目之外的路径没有可移植的相对形式，只保留稳定摘要。
 
 退出码：
@@ -334,10 +359,32 @@ Player Extension 按 Selection 顺序启动，并在 `BuildPlayer` 之后按相�
 | Hot Update Player 产物校验 | `IHotUpdatePlayerBuildArtifactValidator` |
 | Atlas Pipeline Provider | `AtlasPipelineBuildConfiguration` 与 `IAtlasPipelineBuildAdapter` |
 | Player Build Extension | `PlayerBuildExtensionConfiguration` 与 `IPlayerBuildExtensionAdapter` |
+| Provider Build Metadata | 通过 `BuildExecutionContext.RegisterBuildMetadataContribution` 提交 `BuildMetadataContribution` |
 | Player 全局不变量 | `IPlayerBuildEnvironmentGuard` |
 | Durable Recovery | `IBuildRecoveryParticipant` 与 `[BuildRecoveryRegistration]` |
 
 可选 Provider 使用独立 Editor Assembly。需要 Package 类型时可以使用显式引用和 `versionDefines`；Package 可选时也可以使用反射。共享 Contract 不暴露 Vendor 类型。
+
+### Provider Build Metadata
+
+Build Step 或项目集成可以在 Player Step 前登记不透明元数据：
+
+```csharp
+context.RegisterBuildMetadataContribution(
+    new BuildMetadataContribution(
+        "project.identity",
+        1,
+        "{\"identity\":\"provider-owned-value\"}"));
+```
+
+`ProviderId` 使用小写 Build Identifier，并在一次构建内保持唯一。
+`SchemaVersion` 必须为正数。单个 Payload 上限为 16 KiB，一次构建最多包含
+16 个贡献和 64 KiB 总 Payload，冻结时按 `ProviderId` 排序。Player 冻结后
+再登记贡献会失败关闭。
+
+Payload 的验证与解析由 Provider 负责。Payload 不得包含 Secret、Token、私钥、
+用户数据或绝对本机路径。Build Core 不解析 Payload，并在 Result Manifest 的
+`buildMetadata.contributions` 中记录相同文本。
 
 ## 目录职责与命名
 

@@ -5,8 +5,13 @@ namespace Build.Pipeline.Editor
     internal static class RuntimeVersionInfoPathPolicy
     {
         internal const string AssetFileName = "VersionInfoData.asset";
-        internal const string DefaultAssetPath =
-            "Assets/Build/Runtime/Resources/VersionInfoData.asset";
+
+        /// <summary>
+        /// Conventional fallback. A project may select any exact Resources
+        /// directory below Assets through its Build Profile.
+        /// </summary>
+        internal const string DefaultProjectRelativeAssetPath =
+            "Assets/Resources/VersionInfoData.asset";
 
         internal static void Validate(string path)
         {

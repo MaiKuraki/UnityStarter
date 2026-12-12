@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using Build.Data;
+using Build.Pipeline.Tests.Editor;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Build;
@@ -12,6 +13,7 @@ namespace Build.Pipeline.Editor.Tests
     public sealed class VersionInfoAssetScopeTests
     {
         private string projectRoot;
+        private string testAssetDirectory;
         private string testRootAssetPath;
         private string testRootAbsolutePath;
 
@@ -19,8 +21,9 @@ namespace Build.Pipeline.Editor.Tests
         public void SetUp()
         {
             projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            testRootAssetPath =
-                "Assets/Build/Tests/Editor/__VersionInfoAssetScopeTests_" +
+            testAssetDirectory = BuildTestAssetPaths.GetSourceDirectory();
+            testRootAssetPath = testAssetDirectory +
+                "/__VersionInfoAssetScopeTests_" +
                 Guid.NewGuid().ToString("N");
             testRootAbsolutePath = Path.Combine(
                 projectRoot,
@@ -98,7 +101,7 @@ namespace Build.Pipeline.Editor.Tests
         {
             string resourcesAssetPath = testRootAssetPath + "/Resources";
             string versionInfoAssetPath = resourcesAssetPath + "/VersionInfoData.asset";
-            CreateFolder("Assets/Build/Tests/Editor", Path.GetFileName(testRootAssetPath));
+            CreateFolder(testAssetDirectory, Path.GetFileName(testRootAssetPath));
             CreateFolder(testRootAssetPath, "Resources");
 
             var originalAsset = ScriptableObject.CreateInstance<VersionInfoData>();

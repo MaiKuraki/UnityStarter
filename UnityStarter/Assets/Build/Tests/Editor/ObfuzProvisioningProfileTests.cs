@@ -768,6 +768,68 @@ namespace Build.Pipeline.Tests.Editor
             }
         }
 
+        [Test]
+        public void ObfuzAssemblySettings_PlannedAssemblyScopeRestoresVendorState()
+        {
+            if (!ObfuzIntegrator.IsBaseObfuzAvailable())
+            {
+                Assert.Ignore("Requires the Obfuz package.");
+            }
+
+            ObfuzAssemblySettingsSnapshot original =
+                ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
+            string plannedAssembly =
+                "Build.Tests.Planned." + Guid.NewGuid().ToString("N");
+            try
+            {
+                ObfuzIntegrator.ApplyAdditionalObfuscatedAssemblies(
+                    new[] { plannedAssembly });
+                ObfuzAssemblySettingsSnapshot modified =
+                    ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
+                Assert.That(
+                    modified.AssembliesToObfuscate,
+                    Has.Some.EqualTo(plannedAssembly));
+            }
+            finally
+            {
+                ObfuzIntegrator.RestoreAssemblySettings(original);
+            }
+
+            ObfuzAssemblySettingsSnapshot restored =
+                ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
+            CollectionAssert.AreEqual(
+                original.AssembliesToObfuscate,
+                restored.AssembliesToObfuscate);
+        }
+
+        [Test]
+        public void ObfuzAssemblySettings_InvalidPlanDoesNotMutateVendorState()
+        {
+            if (!ObfuzIntegrator.IsBaseObfuzAvailable())
+            {
+                Assert.Ignore("Requires the Obfuz package.");
+            }
+
+            ObfuzAssemblySettingsSnapshot original =
+                ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
+            try
+            {
+                Assert.Throws<ArgumentException>(() =>
+                    ObfuzIntegrator.ApplyAdditionalObfuscatedAssemblies(
+                        new[] { " HotUpdate.Entry" }));
+            }
+            finally
+            {
+                ObfuzIntegrator.RestoreAssemblySettings(original);
+            }
+
+            ObfuzAssemblySettingsSnapshot restored =
+                ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
+            CollectionAssert.AreEqual(
+                original.AssembliesToObfuscate,
+                restored.AssembliesToObfuscate);
+        }
+
         private static ObfuzBuildPolicy CreateBuildPolicy(
             bool playerObfuscation,
             ObfuzHotUpdatePolicy hotUpdatePolicy,
@@ -953,7 +1015,8 @@ namespace Build.Pipeline.Tests.Editor
             ObfuzProvisioningProfile profile =
                 CreateProfile(requireDynamicSecret);
             string assetPath =
-                "Assets/Build/Tests/Editor/ObfuzProvisioningProfile-" +
+                BuildTestAssetPaths.GetSourceDirectory() +
+                "/ObfuzProvisioningProfile-" +
                 Guid.NewGuid().ToString("N") +
                 ".asset";
             AssetDatabase.CreateAsset(profile, assetPath);

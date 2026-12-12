@@ -6,9 +6,6 @@ namespace Build.Data
     /// Source revision and build timestamp installed transactionally for Player builds.
     /// Native application versioning remains in <see cref="Application.version"/>.
     /// </summary>
-    [CreateAssetMenu(
-        fileName = "VersionInfoData",
-        menuName = "CycloneGames/Build/Runtime/Version Info Data")]
     public sealed class VersionInfoData : ScriptableObject
     {
         [Header("Build Information")]

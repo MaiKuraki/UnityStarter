@@ -125,6 +125,7 @@ namespace Build.Pipeline.Editor
             BuildStepRequirements requirements = BuildStepRequirements.None;
             BuildGlobalStateScope globalStateScope = null;
             VersionInfoAssetScope versionInfoScope = null;
+            BuildMetadataAssetScope buildMetadataAssetScope = null;
             ProjectSettingsStateGuard projectSettingsGuard = null;
             BuildWorkspaceLease workspaceLease = null;
             BuildRecipeProvenanceCapture recipeProvenance = null;
@@ -186,13 +187,6 @@ namespace Build.Pipeline.Editor
                     }
                 }
 
-                if ((requirements & BuildStepRequirements.VersionInfoAsset) != 0)
-                {
-                    versionInfoScope = VersionInfoAssetScope.Create(
-                        request.VersionInfoAssetPath,
-                        context.Version);
-                }
-
                 foreach (CompiledBuildStep compiledStep in plan)
                 {
                     IBuildStep step = compiledStep.Step;
@@ -220,6 +214,23 @@ namespace Build.Pipeline.Editor
                     var stopwatch = Stopwatch.StartNew();
                     try
                     {
+                        if (versionInfoScope == null
+                            && step is IBuildStepRequirementsProvider requirementsProvider
+                            && (requirementsProvider.GetRequirements(
+                                    context,
+                                    invocation)
+                                & BuildStepRequirements.VersionInfoAsset) != 0)
+                        {
+                            BuildMetadataSnapshot metadataSnapshot =
+                                context.FreezeBuildMetadata(
+                                    request.VersionInfoAssetPath);
+                            versionInfoScope = VersionInfoAssetScope.Create(
+                                request.VersionInfoAssetPath,
+                                context.Version);
+                            buildMetadataAssetScope =
+                                BuildMetadataAssetScope.Create(metadataSnapshot);
+                        }
+
                         recipeProvenance.ValidateUnchanged(
                             request,
                             invocation,
@@ -287,6 +298,10 @@ namespace Build.Pipeline.Editor
                 failure = VerifyProjectSettings(
                     projectSettingsGuard,
                     "Pre-restore Player publication gate",
+                    failure);
+                failure = DisposeScope(
+                    buildMetadataAssetScope,
+                    "Player build metadata cleanup",
                     failure);
                 failure = DisposeScope(versionInfoScope, "VersionInfoData restore", failure);
                 failure = RestoreGlobalState(

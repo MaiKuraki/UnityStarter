@@ -87,6 +87,16 @@ baselines. The next incremental build needs a Clean run first.
 `HotUpdate.bytes` and `AOT.bytes` are JSON manifests for the binary assembly
 payloads beside them.
 
+Managed output publication replaces the complete active inventory. An existing
+owned directory may contain paired stale `*.dll.bytes` and `.meta` files that
+are absent from the current owner manifest; these are treated as generated
+cleanup candidates. The transaction archives the whole previous directory,
+removes the stale pair on commit, and restores the same bytes on rollback. Any
+other undeclared file fails closed.
+
+CI staging copies only files listed by the owner marker. An unlisted file in a
+source output directory never enters a Code package or remote release artifact.
+
 ## Clean
 
 ```mermaid

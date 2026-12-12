@@ -236,6 +236,8 @@ namespace Build.Pipeline.Editor
         private const int BufferSize = 64 * 1024;
 
         private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
+        // Unity Performance Testing discovers these generated files from the
+        // exact Assets/Resources directory.
         private static readonly string[] TargetRelativePaths =
         {
             "Assets/Resources/PerformanceTestRunInfo.json",
