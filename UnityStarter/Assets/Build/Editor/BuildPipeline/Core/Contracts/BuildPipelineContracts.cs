@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Text;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -735,6 +736,10 @@ namespace Build.Pipeline.Editor
         private readonly List<ReleaseBaselineEvidence> releaseBaselineEvidence =
             new List<ReleaseBaselineEvidence>();
         private readonly IReadOnlyList<AssetContentInvocationResult> contentResultsView;
+        private readonly List<BuildMetadataContribution> buildMetadataContributions =
+            new List<BuildMetadataContribution>();
+        private readonly IReadOnlyList<BuildMetadataContribution>
+            buildMetadataContributionsView;
         private IReadOnlyList<ReleaseBaselineEvidence> releaseBaselineEvidenceView =
             Array.Empty<ReleaseBaselineEvidence>();
         private IReadOnlyList<BuildRecipeProvenanceEntry> recipeProvenance =
@@ -748,6 +753,7 @@ namespace Build.Pipeline.Editor
             Array.Empty<CompiledBuildStep>();
         private string playerExtensionFingerprint = string.Empty;
         private bool playerExtensionFingerprintCaptured;
+        private BuildMetadataSnapshot buildMetadataSnapshot;
         private BuildVersionContext version;
         private BuildReport playerBuildReport;
         private long contentEvidenceUtf8Bytes;
@@ -761,6 +767,8 @@ namespace Build.Pipeline.Editor
             EventSink = eventSink ?? throw new ArgumentNullException(nameof(eventSink));
             StartedUtc = DateTime.UtcNow;
             contentResultsView = contentResults.AsReadOnly();
+            buildMetadataContributionsView =
+                buildMetadataContributions.AsReadOnly();
         }
 
         public BuildRequest Request { get; }
@@ -787,6 +795,9 @@ namespace Build.Pipeline.Editor
             }
         }
         public IReadOnlyList<AssetContentInvocationResult> ContentResults => contentResultsView;
+        public IReadOnlyList<BuildMetadataContribution>
+            BuildMetadataContributions => buildMetadataContributionsView;
+        internal BuildMetadataSnapshot BuildMetadata => buildMetadataSnapshot;
         public IReadOnlyList<CompiledBuildStep> Plan => plan;
         internal IReadOnlyList<IBuildDeferredPublication> DeferredPublications => deferredPublications;
         internal IReadOnlyList<BuildRecipeProvenanceEntry> RecipeProvenance =>
@@ -798,6 +809,97 @@ namespace Build.Pipeline.Editor
             releaseBaselineEvidenceView;
         internal bool RecipeProvenanceCaptured => recipeProvenanceCaptured;
         internal bool IsSealedForPublication => sealedForPublication;
+
+        public IReadOnlyList<string>
+            GetValidatedReleaseBaselineCompatibilityHashes()
+        {
+            var hashes = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int index = 0;
+                 index < releaseBaselineEvidenceView.Count;
+                 index++)
+            {
+                ReleaseBaselineEvidence evidence =
+                    releaseBaselineEvidenceView[index];
+                if (string.Equals(
+                        evidence.Decision,
+                        ReleaseBaselineDecision.Rejected,
+                        StringComparison.Ordinal)
+                    || !seen.Add(evidence.CompatibilityHash))
+                {
+                    continue;
+                }
+
+                hashes.Add(evidence.CompatibilityHash);
+            }
+
+            return hashes.AsReadOnly();
+        }
+
+        public void RegisterBuildMetadataContribution(
+            BuildMetadataContribution contribution)
+        {
+            ThrowIfSealedForPublication(
+                nameof(RegisterBuildMetadataContribution));
+            if (buildMetadataSnapshot != null)
+            {
+                throw new InvalidOperationException(
+                    "Build metadata was frozen before the Player step; late contributions are not allowed.");
+            }
+
+            contribution = new BuildMetadataContribution(
+                contribution.ProviderId,
+                contribution.SchemaVersion,
+                contribution.Payload);
+            if (buildMetadataContributions.Count
+                >= BuildMetadataPolicy.MaximumContributionCount)
+            {
+                throw new InvalidOperationException(
+                    $"A build may contain at most {BuildMetadataPolicy.MaximumContributionCount} build metadata contributions.");
+            }
+
+            for (int index = 0;
+                 index < buildMetadataContributions.Count;
+                 index++)
+            {
+                if (string.Equals(
+                        buildMetadataContributions[index].ProviderId,
+                        contribution.ProviderId,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        $"Build metadata provider '{contribution.ProviderId}' was registered more than once.");
+                }
+            }
+
+            buildMetadataContributions.Add(contribution);
+        }
+
+        internal BuildMetadataSnapshot FreezeBuildMetadata(
+            string versionInfoAssetPath)
+        {
+            ThrowIfSealedForPublication(nameof(FreezeBuildMetadata));
+            if (buildMetadataSnapshot != null)
+            {
+                return buildMetadataSnapshot;
+            }
+
+            if (Version == null)
+            {
+                throw new InvalidOperationException(
+                    "Build metadata cannot be frozen before the build version is resolved.");
+            }
+
+            buildMetadataSnapshot = BuildMetadataPolicy.Freeze(
+                RunId,
+                Version.EffectiveBuildNumber,
+                Request.Target,
+                Request.ScriptingBackend,
+                Application.unityVersion,
+                versionInfoAssetPath,
+                buildMetadataContributionsView);
+            return buildMetadataSnapshot;
+        }
 
         internal void SealForPublication()
         {

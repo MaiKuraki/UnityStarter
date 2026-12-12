@@ -113,7 +113,7 @@ namespace Build.Pipeline.Editor
     public sealed class BuildProfile : ScriptableObject
     {
         internal const string DefaultVersionInfoAssetPath =
-            RuntimeVersionInfoPathPolicy.DefaultAssetPath;
+            RuntimeVersionInfoPathPolicy.DefaultProjectRelativeAssetPath;
 
         [Tooltip("The scene asset to use as the build entry point.")]
         [SerializeField] private SceneAsset launchScene;
@@ -136,7 +136,7 @@ namespace Build.Pipeline.Editor
         [Tooltip("Application identifier applied only for the duration of a player build.")]
         [SerializeField] private string applicationIdentifier = string.Empty;
 
-        [Tooltip("Project-relative path for temporary VersionInfoData. Missing destination folders are created transactionally for the build and removed afterward.")]
+        [Tooltip("Project-relative destination for VersionInfoData generated only during Player builds. The previous asset state and generated folders are restored afterward.")]
         [SerializeField] private string versionInfoAssetPath =
             DefaultVersionInfoAssetPath;
 

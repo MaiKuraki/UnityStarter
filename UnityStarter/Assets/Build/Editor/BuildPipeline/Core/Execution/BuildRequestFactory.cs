@@ -125,7 +125,8 @@ namespace Build.Pipeline.Editor
                 stepIncrementalityOverrides: null,
                 stepDependencyOverrides: null,
                 identityOverride: BuildIdentityOverride.Empty,
-                purpose: BuildPurpose.LocalReleasePreview);
+                purpose: BuildPurpose.LocalReleasePreview,
+                batchModeOverride: false);
         }
 
         internal static BuildRequest CreateLocalUpdatePreview(
@@ -178,7 +179,8 @@ namespace Build.Pipeline.Editor
                 identityOverride: BuildIdentityOverride.Empty,
                 purpose: BuildPurpose.LocalUpdatePreview,
                 sourceCleanlinessPolicyOverride:
-                    BuildSourceCleanlinessPolicy.AllowDirtyLocalRelease);
+                    BuildSourceCleanlinessPolicy.AllowDirtyLocalRelease,
+                batchModeOverride: false);
         }
 
         public static BuildRequest CreateForCommandLine(
@@ -257,7 +259,8 @@ namespace Build.Pipeline.Editor
             BuildIdentityOverride identityOverride,
             bool replaceExactVersion = false,
             int contentRevisionLength =
-                BuildIdentityPolicy.DefaultContentRevisionCharacters)
+                BuildIdentityPolicy.DefaultContentRevisionCharacters,
+            bool? batchModeOverride = null)
         {
             return Create(
                 buildProfile,
@@ -283,7 +286,8 @@ namespace Build.Pipeline.Editor
                 identityOverride,
                 debugBuild ? BuildPurpose.Development : BuildPurpose.Release,
                 replaceExactVersion,
-                contentRevisionLength: contentRevisionLength);
+                contentRevisionLength: contentRevisionLength,
+                batchModeOverride: batchModeOverride);
         }
 
         private static BuildRequest Create(
@@ -312,7 +316,8 @@ namespace Build.Pipeline.Editor
             bool replaceExactVersion = false,
             BuildSourceCleanlinessPolicy? sourceCleanlinessPolicyOverride = null,
             int contentRevisionLength =
-                BuildIdentityPolicy.DefaultContentRevisionCharacters)
+                BuildIdentityPolicy.DefaultContentRevisionCharacters,
+            bool? batchModeOverride = null)
         {
             if (buildProfile == null)
             {
@@ -382,7 +387,7 @@ namespace Build.Pipeline.Editor
                 exportAndroidProject,
                 allowExternalOutput,
                 cheatOverride,
-                Application.isBatchMode,
+                batchModeOverride ?? Application.isBatchMode,
                 applicationVersion,
                 identityOverride ?? throw new ArgumentNullException(nameof(identityOverride)),
                 invocations,

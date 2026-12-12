@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Text;
+using Build.Data;
 using UnityEditor;
 using UnityEngine;
 using Build.VersionControl.Editor;
@@ -271,6 +272,7 @@ namespace Build.Pipeline.Editor
                 cheatEnabled = context.Request.CheatEnabled,
                 defines = CreateDefinesEntry(context.Request),
                 baseline = CreateBaselineEntries(context.ReleaseBaselineDecisions),
+                buildMetadata = CreateBuildMetadataEntry(context),
                 playerExtensionFingerprint =
                     PlayerBuildExtensionFingerprint.ResolveForEvidence(context),
                 failure = string.Empty,
@@ -296,6 +298,64 @@ namespace Build.Pipeline.Editor
                 provisionalResult.ResultManifestPath,
                 provisionalResult.OutputPath,
                 context.Request.ProjectRoot);
+        }
+
+        internal static BuildResultManifestFormat.BuildMetadataEntry
+            CreateBuildMetadataEntry(BuildExecutionContext context)
+        {
+            if (context == null)
+            {
+                throw new ArgumentNullException(nameof(context));
+            }
+
+            BuildMetadataSnapshot snapshot = context.BuildMetadata;
+            BuildVersionContext version = context.Version;
+            var entry = new BuildResultManifestFormat.BuildMetadataEntry
+            {
+                schemaVersion = PlayerBuildMetadataData.CurrentSchemaVersion,
+                runtimeAssetPath = snapshot?.RuntimeAssetPath ?? string.Empty,
+                buildInstanceId = snapshot?.BuildInstanceId ?? context.RunId,
+                buildNumber = snapshot?.BuildNumber
+                    ?? version?.EffectiveBuildNumber
+                    ?? 0,
+                target = snapshot?.Target
+                    ?? context.Request.Target.ToString(),
+                scriptingBackend = snapshot?.ScriptingBackend
+                    ?? context.Request.ScriptingBackend.ToString(),
+                unityVersion = snapshot?.UnityVersion
+                    ?? Application.unityVersion,
+                contributions = CreateProviderMetadataEntries(snapshot)
+            };
+            return entry;
+        }
+
+        private static BuildResultManifestFormat.ProviderMetadataEntry[]
+            CreateProviderMetadataEntries(BuildMetadataSnapshot snapshot)
+        {
+            if (snapshot == null
+                || snapshot.Contributions.Count == 0)
+            {
+                return Array.Empty<
+                    BuildResultManifestFormat.ProviderMetadataEntry>();
+            }
+
+            var entries =
+                new BuildResultManifestFormat.ProviderMetadataEntry[
+                    snapshot.Contributions.Count];
+            for (int index = 0; index < entries.Length; index++)
+            {
+                BuildMetadataContribution contribution =
+                    snapshot.Contributions[index];
+                entries[index] =
+                    new BuildResultManifestFormat.ProviderMetadataEntry
+                    {
+                        providerId = contribution.ProviderId,
+                        schemaVersion = contribution.SchemaVersion,
+                        payload = contribution.Payload
+                    };
+            }
+
+            return entries;
         }
 
         internal static BuildResultManifestFormat.SourceWorkspaceEntry CreateSourceWorkspaceEntry(

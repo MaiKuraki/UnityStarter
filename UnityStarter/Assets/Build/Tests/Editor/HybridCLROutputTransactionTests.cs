@@ -159,6 +159,97 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void AOTCommit_RemovesUndeclaredStaleDllAndMeta()
+        {
+            HybridCLROutputTarget[] targets = CreateTargets();
+            SeedManagedOutputs(targets, "active");
+            string staleDll = Path.Combine(
+                aotDirectory,
+                "Obsolete.dll.bytes");
+            string staleMeta = staleDll + ".meta";
+            File.WriteAllText(staleDll, "stale-dll");
+            File.WriteAllText(staleMeta, "stale-meta");
+
+            using (HybridCLROutputTransaction transaction =
+                   HybridCLROutputTransaction.Begin(projectRoot, targets))
+            {
+                StageSingleArtifact(
+                    transaction,
+                    HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"),
+                    "Game.dll.bytes",
+                    "current-hot");
+                StageSingleArtifact(
+                    transaction,
+                    HybridCLRBuilder.AOTOutputRole,
+                    "Current.dll.bytes",
+                    "current");
+                transaction.Commit();
+            }
+
+            Assert.That(File.Exists(staleDll), Is.False);
+            Assert.That(File.Exists(staleMeta), Is.False);
+            Assert.That(
+                File.Exists(Path.Combine(
+                    aotDirectory,
+                    "Current.dll.bytes")),
+                Is.True);
+        }
+
+        [Test]
+        public void AOTRollback_RestoresUndeclaredStaleDllAndMeta()
+        {
+            HybridCLROutputTarget[] targets = CreateTargets();
+            SeedManagedOutputs(targets, "active");
+            string staleDll = Path.Combine(
+                aotDirectory,
+                "Obsolete.dll.bytes");
+            string staleMeta = staleDll + ".meta";
+            File.WriteAllText(staleDll, "stale-dll");
+            File.WriteAllText(staleMeta, "stale-meta");
+
+            using (HybridCLROutputTransaction transaction =
+                   HybridCLROutputTransaction.Begin(projectRoot, targets))
+            {
+                StageSingleArtifact(
+                    transaction,
+                    HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"),
+                    "Game.dll.bytes",
+                    "current-hot");
+                StageSingleArtifact(
+                    transaction,
+                    HybridCLRBuilder.AOTOutputRole,
+                    "Current.dll.bytes",
+                    "current");
+                transaction.ActivateForDownstream();
+                Assert.That(File.Exists(staleDll), Is.False);
+            }
+
+            Assert.That(File.ReadAllText(staleDll), Is.EqualTo("stale-dll"));
+            Assert.That(File.ReadAllText(staleMeta), Is.EqualTo("stale-meta"));
+            Assert.That(
+                File.ReadAllText(Path.Combine(
+                    aotDirectory,
+                    "mscorlib.dll.bytes")),
+                Is.EqualTo("active"));
+        }
+
+        [Test]
+        public void AOTCommit_RejectsUnrelatedUndeclaredFile()
+        {
+            HybridCLROutputTarget[] targets = CreateTargets();
+            SeedManagedOutputs(targets, "active");
+            string unrelated = Path.Combine(aotDirectory, "notes.txt");
+            File.WriteAllText(unrelated, "preserve");
+
+            InvalidOperationException exception =
+                Assert.Throws<InvalidOperationException>(() =>
+                    HybridCLROutputTransaction.Begin(projectRoot, targets));
+
+            StringAssert.Contains("undeclared file", exception.Message);
+            Assert.That(File.ReadAllText(unrelated), Is.EqualTo("preserve"));
+        }
+
+        [Test]
         public void Commit_PublishesArbitraryAssemblyOutputGroupRoles()
         {
             string firstDirectory = Path.Combine(

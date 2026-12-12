@@ -148,10 +148,13 @@ namespace Build.Pipeline.Editor
 
             ObfuzBuildSettingsSnapshot buildSettings =
                 ObfuzIntegrator.CaptureBuildSettingsSnapshot();
+            ObfuzAssemblySettingsSnapshot assemblySettings =
+                ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
             ObfuzSecretSettingsSnapshot secretSettings = null;
             var files = new List<SecretFileBackup>();
             var scope = new ProvisioningScope(
                 buildSettings,
+                assemblySettings,
                 secretSettings,
                 files);
             byte[] staticSecretKey = null;
@@ -163,6 +166,11 @@ namespace Build.Pipeline.Editor
                 ObfuzIntegrator.ApplyBuildPipelineEnabled(
                     plan.PlayerObfuscationEnabled);
                 ObfuzIntegrator.ApplyPassPreset(plan.PassPreset);
+                if (plan.HotUpdateObfuscationEnabled)
+                {
+                    ObfuzIntegrator.ApplyAdditionalObfuscatedAssemblies(
+                        plan.HotUpdateAssemblyNames);
+                }
 
                 ObfuzProvisioningProfile profile = plan.ProvisioningProfile;
                 string provisioningSource = "manual";
@@ -173,6 +181,7 @@ namespace Build.Pipeline.Editor
                         ObfuzIntegrator.CaptureSecretSettingsSnapshot();
                     scope = new ProvisioningScope(
                         buildSettings,
+                        assemblySettings,
                         secretSettings,
                         files);
                 }
@@ -202,6 +211,7 @@ namespace Build.Pipeline.Editor
                         requiredExtension: null));
                     scope = new ProvisioningScope(
                         buildSettings,
+                        assemblySettings,
                         secretSettings,
                         files);
 
@@ -582,17 +592,22 @@ namespace Build.Pipeline.Editor
         private sealed class ProvisioningScope : IDisposable
         {
             private readonly ObfuzBuildSettingsSnapshot buildSettings;
+            private readonly ObfuzAssemblySettingsSnapshot assemblySettings;
             private readonly ObfuzSecretSettingsSnapshot secretSettings;
             private readonly IReadOnlyList<SecretFileBackup> files;
             private bool disposed;
 
             internal ProvisioningScope(
                 ObfuzBuildSettingsSnapshot buildSettings,
+                ObfuzAssemblySettingsSnapshot assemblySettings,
                 ObfuzSecretSettingsSnapshot secretSettings,
                 IReadOnlyList<SecretFileBackup> files)
             {
                 this.buildSettings = buildSettings
                     ?? throw new ArgumentNullException(nameof(buildSettings));
+                this.assemblySettings = assemblySettings
+                    ?? throw new ArgumentNullException(
+                        nameof(assemblySettings));
                 this.secretSettings = secretSettings;
                 this.files = files
                     ?? throw new ArgumentNullException(nameof(files));
@@ -607,6 +622,16 @@ namespace Build.Pipeline.Editor
 
                 disposed = true;
                 Exception failure = null;
+                try
+                {
+                    ObfuzIntegrator.RestoreAssemblySettings(
+                        assemblySettings);
+                }
+                catch (Exception exception)
+                {
+                    failure = exception;
+                }
+
                 if (secretSettings != null)
                 {
                     try

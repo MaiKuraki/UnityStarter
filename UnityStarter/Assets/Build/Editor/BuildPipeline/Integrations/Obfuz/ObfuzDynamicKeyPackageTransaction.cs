@@ -5,7 +5,6 @@ using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
-using Build.Pipeline.Integrations.Obfuz.Runtime;
 using UnityEngine;
 
 namespace Build.Pipeline.Editor

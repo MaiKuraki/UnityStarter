@@ -303,7 +303,7 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(manifest.sourceWorkspace.overallStatus, Is.EqualTo("Dirty"));
             Assert.That(manifest.sourceWorkspace.trackedChanges.changeCount, Is.EqualTo(3));
             StringAssert.Contains(
-                Path.Combine("Build", "LocalPreview", "Windows", "Release"),
+                "Build/LocalPreview/Windows/Release",
                 manifest.outputPath);
         }
 
@@ -873,7 +873,8 @@ namespace Build.Pipeline.Tests.Editor
         private AddressablesBuildConfiguration CreatePersistentConfiguration()
         {
             string assetPath =
-                "Assets/Build/Tests/Editor/BuildResultProvenance-" +
+                BuildTestAssetPaths.GetSourceDirectory() +
+                "/BuildResultProvenance-" +
                 Guid.NewGuid().ToString("N") +
                 ".asset";
             var configuration = ScriptableObject.CreateInstance<AddressablesBuildConfiguration>();

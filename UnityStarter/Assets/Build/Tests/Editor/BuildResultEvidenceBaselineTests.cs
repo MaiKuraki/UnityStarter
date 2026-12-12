@@ -93,6 +93,8 @@ namespace Build.Pipeline.Tests.Editor
             string manifest = File.ReadAllText(result.ResultManifestPath, Encoding.UTF8);
             StringAssert.Contains("\"baseline\": []", manifest);
             StringAssert.Contains("\"cheatSymbolPresent\": false", manifest);
+            StringAssert.Contains("\"buildMetadata\": {", manifest);
+            StringAssert.Contains("\"contributions\": []", manifest);
         }
 
         [Test]
@@ -120,6 +122,35 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void ValidatedCompatibilityHashes_ExcludeRejectedAndDeduplicate()
+        {
+            BuildExecutionContext context = CreateContext(CheatBuildMode.Disabled);
+            context.RecordReleaseBaselineEvidence(
+                new ReleaseBaselineEvidence(
+                    new string('a', 64),
+                    new string('1', 64),
+                    ReleaseBaselineDecision.Created,
+                    "created"));
+            context.RecordReleaseBaselineEvidence(
+                new ReleaseBaselineEvidence(
+                    new string('b', 64),
+                    new string('1', 64),
+                    ReleaseBaselineDecision.Reused,
+                    "reused"));
+            context.RecordReleaseBaselineEvidence(
+                new ReleaseBaselineEvidence(
+                    new string('c', 64),
+                    new string('2', 64),
+                    ReleaseBaselineDecision.Rejected,
+                    "rejected"));
+
+            IReadOnlyList<string> hashes =
+                context.GetValidatedReleaseBaselineCompatibilityHashes();
+
+            Assert.That(hashes, Is.EqualTo(new[] { new string('1', 64) }));
+        }
+
+        [Test]
         public void RecordReleaseBaselineEvidence_AfterSeal_FailsClosed()
         {
             BuildExecutionContext context = CreateContext(CheatBuildMode.Disabled);
@@ -132,6 +163,54 @@ namespace Build.Pipeline.Tests.Editor
                         BaselineCompatibilityHash,
                         ReleaseBaselineDecision.Reused,
                         "late decision.")));
+        }
+
+        [Test]
+        public void Manifest_RecordsSameProviderMetadataAsRuntimeSnapshot()
+        {
+            BuildExecutionContext context = CreateContext(CheatBuildMode.Disabled);
+            context.Version = new BuildVersionContext(
+                "0.1.0",
+                "42",
+                "42",
+                42,
+                "abcdef1",
+                "42",
+                "main",
+                "2026-01-02T03:04:05Z",
+                "git",
+                Build.VersionControl.Editor.VersionControlWorkspaceEvidence.Unknown(
+                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable));
+            context.RegisterBuildMetadataContribution(
+                new BuildMetadataContribution(
+                    "content.addressables",
+                    2,
+                    "{\"catalog\":\"content\"}"));
+            BuildMetadataSnapshot metadata = context.FreezeBuildMetadata(
+                context.Request.VersionInfoAssetPath);
+            BuildRunResult result = CreateResult(context);
+            context.SealForPublication();
+            BuildResultManifestSnapshot snapshot =
+                BuildResultManifestWriter.FreezeForPublication(context, result);
+            BuildResultManifestWriter.ValidatePublicationCapacity(snapshot);
+            BuildResultManifestWriter.Write(snapshot, result);
+
+            string manifest = File.ReadAllText(
+                result.ResultManifestPath,
+                Encoding.UTF8);
+            StringAssert.Contains("\"buildMetadata\": {", manifest);
+            StringAssert.Contains(
+                "\"runtimeAssetPath\": \"" +
+                metadata.RuntimeAssetPath +
+                "\"",
+                manifest);
+            StringAssert.Contains(
+                "\"providerId\": \"content.addressables\"",
+                manifest);
+            StringAssert.Contains("\"schemaVersion\": 2", manifest);
+            StringAssert.Contains(
+                "\"payload\": \"{\\\"catalog\\\":\\\"content\\\"}\"",
+                manifest);
         }
 
         private BuildExecutionContext CreateContext(CheatBuildMode cheatMode)
