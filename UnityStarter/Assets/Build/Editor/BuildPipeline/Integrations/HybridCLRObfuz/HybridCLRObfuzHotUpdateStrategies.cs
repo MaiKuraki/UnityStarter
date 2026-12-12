@@ -74,7 +74,10 @@ namespace Build.Pipeline.Editor
                     request.Context.Request,
                     request.Context.Request.Target,
                     configuration,
-                    new HybridCLRObfuzHotUpdateProcessor(),
+                    new HybridCLRObfuzHotUpdateProcessor(
+                        configuration.ObfuzPolicy.PassPreset,
+                        configuration.GetActiveAssemblyNames(
+                            request.Context.Request)),
                     expectation,
                     baselineEvidenceSource,
                     playerInvocationId,
@@ -115,7 +118,10 @@ namespace Build.Pipeline.Editor
                     request.Context.Request.Target,
                     configuration,
                     baseline,
-                    new HybridCLRObfuzHotUpdateProcessor());
+                    new HybridCLRObfuzHotUpdateProcessor(
+                        configuration.ObfuzPolicy.PassPreset,
+                        configuration.GetActiveAssemblyNames(
+                            request.Context.Request)));
             return new HybridCLRObfuzBuildOutcome(
                 publication,
                 baselinePublication: null);

@@ -78,6 +78,13 @@ Desktop Player 发布前会检查暂存输出中的 `ScriptingAssemblies.json`�
 `HotUpdate.bytes` 与 `AOT.bytes` 是同一目录中二进制 Assembly Payload 的 JSON
 Manifest。
 
+受管输出发布替换完整的 active inventory。已有 Owner 目录可以包含成对的、不在当前
+Owner Manifest 中的陈旧 `*.dll.bytes` 与 `.meta`；事务会把整个旧目录放入备份，
+提交时删除陈旧文件，回滚时恢复完全相同的字节。其他未声明文件仍然失败关闭。
+
+CI 暂存只复制 Owner Marker 中声明的文件。源输出目录里的未声明文件不会进入
+Code Package 或远程 Release Artifact。
+
 ## Clean
 
 ```mermaid

@@ -31,7 +31,12 @@ Build 配置资产是 Build Profile 引用的持久化 `ScriptableObject`。Buil
 | `CycloneGames/Build/Validation/Asset Path Audit` | `AssetPathAuditConfiguration` | `AssetPathAuditConfiguration` |
 | `CycloneGames/Build/Validation/Data Table` | `DataTableValidationConfiguration` | `DataTableValidationConfiguration` |
 | `CycloneGames/Build/Player Extensions/Selection` | `PlayerBuildExtensionSelection` | `PlayerBuildExtensionSelection` |
-| `CycloneGames/Build/Runtime/Version Info Data` | `VersionInfoData` | `VersionInfoData` |
+`VersionInfoData` 与 `PlayerBuildMetadataData` 都没有 Create 菜单。它们由
+Player 构建生成；前者在构建后恢复原资产状态，后者在构建后删除。两种类型都
+不应作为配置资产手工创建。
+
+已有 `VersionInfoData` 仍可作为 Profile 的兼容目标。选中后 Profile 保存其
+资产路径，并在构建前后保留其字节和 `.meta`；生成资产不会复制它的序列化字段。
 
 `BuildProfile` 是分配构建定义前的中性文件名。实例保存前应改名：单一起始
 Profile 使用 `Player.asset`；存在多套环境时使用 `<Environment>_<BuildGoal>`，
@@ -75,6 +80,28 @@ Extension Adapter 按 Selection 顺序启动，并在 `BuildPlayer` 后按相反
 
 Configuration 留空时使用 Step 默认值。默认值、Launcher 解析与失败处理见
 [DataTable 校验](Editor/BuildPipeline/Integrations/DataTable/README.SCH.md)。
+
+## 生成的 Player Metadata
+
+`VersionInfoData` 保存显示信息与源码溯源。Provider 身份和机器身份不写入它的
+序列化字段。Player Step 会在同一目录生成：
+
+```text
+<VersionInfo 目录>/PlayerBuildMetadata.asset
+```
+
+生成资产包含通用 Envelope 字段 `schemaVersion`、`buildInstanceId`、
+`buildNumber`、`target`、`scriptingBackend`、`unityVersion` 和
+`transientGenerated`，并包含有序的 `contributions` 数组。每个 Contribution
+包含 `providerId`、`schemaVersion` 与不透明 `payload`。
+
+Build Step 通过 `BuildExecutionContext.RegisterBuildMetadataContribution`
+登记贡献。Player Requirement 会在安装两个 Runtime 资产前冻结集合，晚到贡献
+会使构建失败。同一组冻结条目写入 Result Manifest 的 `buildMetadata`。
+
+固定文件名 `PlayerBuildMetadata.asset` 是保留的生成路径。中断构建留下
+`transientGenerated` 资产时，下一次 Player 构建会替换它；同一路径存在不兼容
+的手工资产时，构建失败关闭。
 
 ## Asset Factory 契约
 

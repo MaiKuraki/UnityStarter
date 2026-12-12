@@ -48,6 +48,7 @@ namespace Build.Pipeline.Editor
             public bool cheatEnabled;
             public DefinesEntry defines;
             public BaselineEntry[] baseline;
+            public BuildMetadataEntry buildMetadata;
             public string playerExtensionFingerprint;
             public string failure;
             public string[] nonFatalFailures;
@@ -94,6 +95,27 @@ namespace Build.Pipeline.Editor
             public string compatibilityHash;
             public string decision;
             public string reason;
+        }
+
+        [Serializable]
+        internal sealed class BuildMetadataEntry
+        {
+            public int schemaVersion;
+            public string runtimeAssetPath;
+            public string buildInstanceId;
+            public long buildNumber;
+            public string target;
+            public string scriptingBackend;
+            public string unityVersion;
+            public ProviderMetadataEntry[] contributions;
+        }
+
+        [Serializable]
+        internal sealed class ProviderMetadataEntry
+        {
+            public string providerId;
+            public int schemaVersion;
+            public string payload;
         }
 
         [Serializable]

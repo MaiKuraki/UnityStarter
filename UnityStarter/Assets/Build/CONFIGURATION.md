@@ -32,7 +32,14 @@ Configuration assets contain selection and policy. Vendor secrets and large rule
 | `CycloneGames/Build/Validation/Asset Path Audit` | `AssetPathAuditConfiguration` | `AssetPathAuditConfiguration` |
 | `CycloneGames/Build/Validation/Data Table` | `DataTableValidationConfiguration` | `DataTableValidationConfiguration` |
 | `CycloneGames/Build/Player Extensions/Selection` | `PlayerBuildExtensionSelection` | `PlayerBuildExtensionSelection` |
-| `CycloneGames/Build/Runtime/Version Info Data` | `VersionInfoData` | `VersionInfoData` |
+`VersionInfoData` and `PlayerBuildMetadataData` have no Create menu entry.
+They are generated during a Player build; the former restores its previous
+asset state afterward, and the latter is removed. Do not author either type
+as a configuration asset.
+
+An existing `VersionInfoData` remains valid as a Profile compatibility target.
+Selecting it stores its asset path and preserves its bytes and `.meta` around
+the build. Its serialized fields are not copied into the generated asset.
 
 `BuildProfile` is the neutral filename used before a build recipe is assigned. Rename
 the instance before saving it. Use `Player.asset` for a single starter Profile.
@@ -79,6 +86,33 @@ Extension adapters begin in selection order and dispose in reverse order after `
 Leaving the configuration empty selects the step defaults. The
 [DataTable validation guide](Editor/BuildPipeline/Integrations/DataTable/README.md)
 owns the default values, launcher resolution, and failure handling.
+
+## Generated Player metadata
+
+`VersionInfoData` owns display and source provenance. Provider and machine
+identity do not belong in its serialized fields. The Player step writes a
+sibling Runtime asset:
+
+```text
+<VersionInfo Directory>/PlayerBuildMetadata.asset
+```
+
+The generated asset contains the generic envelope fields `schemaVersion`,
+`buildInstanceId`, `buildNumber`, `target`, `scriptingBackend`,
+`unityVersion`, and `transientGenerated`, plus an ordered `contributions`
+array. Each contribution has `providerId`, `schemaVersion`, and opaque
+`payload`.
+
+Build steps register contributions with
+`BuildExecutionContext.RegisterBuildMetadataContribution`. The Player
+requirement freezes the set before either Runtime asset is installed. Late
+contributions fail the build. The same frozen entries are written to the
+Result Manifest under `buildMetadata`.
+
+The fixed `PlayerBuildMetadata.asset` filename is a reserved generated path.
+If an interrupted build leaves a `transientGenerated` asset there, the next
+Player build replaces it. An incompatible authored asset at that path blocks
+the build.
 
 ## Asset factory contract
 

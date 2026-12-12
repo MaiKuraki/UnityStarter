@@ -271,11 +271,6 @@ namespace Build.Pipeline.Tests.Editor
             "CycloneGames/Build/Validation/Data Table",
             "DataTableValidationConfiguration",
             0)]
-        [TestCase(
-            typeof(VersionInfoData),
-            "CycloneGames/Build/Runtime/Version Info Data",
-            "VersionInfoData",
-            0)]
         public void CreateAssetMenu_UsesCanonicalPathAndMatchesScriptFile(
             Type configurationType,
             string expectedMenuName,
@@ -307,6 +302,18 @@ namespace Build.Pipeline.Tests.Editor
             {
                 UnityEngine.Object.DestroyImmediate(instance);
             }
+        }
+
+        [TestCase(typeof(VersionInfoData))]
+        [TestCase(typeof(PlayerBuildMetadataData))]
+        public void GeneratedRuntimeData_HasNoCreateAssetMenu(Type runtimeDataType)
+        {
+            CreateAssetMenuAttribute menu =
+                (CreateAssetMenuAttribute)Attribute.GetCustomAttribute(
+                    runtimeDataType,
+                    typeof(CreateAssetMenuAttribute));
+
+            Assert.That(menu, Is.Null);
         }
 
         private static void WriteAsset(string assetPath, string yaml)
