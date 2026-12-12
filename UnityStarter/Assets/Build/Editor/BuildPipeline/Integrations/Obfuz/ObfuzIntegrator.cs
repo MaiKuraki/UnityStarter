@@ -34,6 +34,11 @@ namespace Build.Pipeline.Editor
         internal int ControlFlowMinimumInstructionCount { get; set; }
     }
 
+    internal sealed class ObfuzAssemblySettingsSnapshot
+    {
+        internal string[] AssembliesToObfuscate { get; set; }
+    }
+
     internal sealed class ObfuzPassContextSnapshot
     {
         internal object ObfuscationPassContext { get; set; }
@@ -48,6 +53,8 @@ namespace Build.Pipeline.Editor
         private const string DebugFlag = "<color=cyan>[Obfuz]</color>";
         private const string ObfuzSettingsTypeName = "Obfuz.Settings.ObfuzSettings";
         private const string BuildPipelineSettingsTypeName = "Obfuz.Settings.BuildPipelineSettings";
+        private const string StaticSecretSeedVariable = "OBFUZ_STATIC_SECRET_SEED";
+        private const string DynamicSecretSeedVariable = "OBFUZ_DYNAMIC_SECRET_SEED";
         private const string EncryptionVirtualMachineTypeName = "Obfuz.EncryptionVM.GeneratedEncryptionVirtualMachine";
         private const string ObfuscateUtilTypeName = "Obfuz4HybridCLR.ObfuscateUtil";
         private const string PrebuildCommandExtTypeName = "Obfuz4HybridCLR.PrebuildCommandExt";
@@ -311,6 +318,94 @@ namespace Build.Pipeline.Editor
                 BindingFlags.Public | BindingFlags.Instance).SetValue(
                     secretSettings,
                     snapshot.DynamicSecretSeed);
+        }
+
+        internal static ObfuzAssemblySettingsSnapshot
+            CaptureAssemblySettingsSnapshot()
+        {
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            object settings = GetSettingsInstance(settingsType);
+            object assemblySettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "assemblySettings");
+            return new ObfuzAssemblySettingsSnapshot
+            {
+                AssembliesToObfuscate =
+                    ReadField(
+                        assemblySettings.GetType(),
+                        assemblySettings,
+                        "assembliesToObfuscate") as string[]
+                    ?? Array.Empty<string>(),
+            };
+        }
+
+        internal static void ApplyAdditionalObfuscatedAssemblies(
+            IEnumerable<string> assemblyNames)
+        {
+            IReadOnlyList<string> additional =
+                ObfuzAssemblySelection.Snapshot(
+                    assemblyNames,
+                    nameof(assemblyNames));
+            if (additional.Count == 0)
+            {
+                return;
+            }
+
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            object settings = GetSettingsInstance(settingsType);
+            object assemblySettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "assemblySettings");
+            Type assemblySettingsType = assemblySettings.GetType();
+            string[] configured =
+                ReadField(
+                    assemblySettingsType,
+                    assemblySettings,
+                    "assembliesToObfuscate") as string[]
+                ?? Array.Empty<string>();
+            string[] merged = configured
+                .Concat(additional)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            if (additional.All(
+                    name => configured.Contains(
+                        name,
+                        StringComparer.Ordinal)))
+            {
+                return;
+            }
+
+            RequireField(
+                assemblySettingsType,
+                "assembliesToObfuscate",
+                BindingFlags.Public | BindingFlags.Instance).SetValue(
+                    assemblySettings,
+                    merged);
+        }
+
+        internal static void RestoreAssemblySettings(
+            ObfuzAssemblySettingsSnapshot snapshot)
+        {
+            if (snapshot == null)
+            {
+                throw new ArgumentNullException(nameof(snapshot));
+            }
+
+            Type settingsType = RequireType(ObfuzSettingsTypeName);
+            object settings = GetSettingsInstance(settingsType);
+            object assemblySettings = GetSettingsSection(
+                settingsType,
+                settings,
+                "assemblySettings");
+            RequireField(
+                assemblySettings.GetType(),
+                "assembliesToObfuscate",
+                BindingFlags.Public | BindingFlags.Instance).SetValue(
+                    assemblySettings,
+                    (snapshot.AssembliesToObfuscate
+                        ?? Array.Empty<string>()).ToArray());
         }
 
         internal static void GenerateSecretKeyFiles()
@@ -707,31 +802,6 @@ namespace Build.Pipeline.Editor
                 .ToArray();
         }
 
-        internal static IReadOnlyList<string> GetMissingObfuscationAssemblies(
-            IEnumerable<string> requiredAssemblyNames)
-        {
-            Type settingsType = RequireType(ObfuzSettingsTypeName);
-            PropertyInfo instanceProperty = RequireProperty(
-                settingsType,
-                "Instance",
-                BindingFlags.Public | BindingFlags.Static);
-            FieldInfo assemblySettingsField = RequireField(
-                settingsType,
-                "assemblySettings",
-                BindingFlags.Public | BindingFlags.Instance);
-            object settings = instanceProperty.GetValue(null)
-                ?? throw new InvalidOperationException("ObfuzSettings.Instance returned null.");
-            object assemblySettings = assemblySettingsField.GetValue(settings)
-                ?? throw new InvalidOperationException(
-                    "ObfuzSettings.assemblySettings returned null.");
-            FieldInfo assembliesField = RequireField(
-                assemblySettings.GetType(),
-                "assembliesToObfuscate",
-                BindingFlags.Public | BindingFlags.Instance);
-            string[] configured = assembliesField.GetValue(assemblySettings) as string[];
-            return FindMissingObfuscationAssemblies(requiredAssemblyNames, configured);
-        }
-
         internal static bool TryGetObfuzBuildPipelineEnabled(out bool enabled)
         {
             enabled = false;
@@ -765,39 +835,133 @@ namespace Build.Pipeline.Editor
 
         internal static void ObfuscateHotUpdateAssemblies(BuildTarget target, string outputDirectory)
         {
+            ObfuscateHotUpdateAssemblies(
+                target,
+                outputDirectory,
+                ObfuzPassPreset.VendorSettings,
+                Array.Empty<string>());
+        }
+
+        internal static void ObfuscateHotUpdateAssemblies(
+            BuildTarget target,
+            string outputDirectory,
+            ObfuzPassPreset passPreset,
+            IEnumerable<string> hotUpdateAssemblyNames)
+        {
             EnsureOutputPath(outputDirectory, nameof(outputDirectory));
-            Type type = RequireType(ObfuscateUtilTypeName);
-            MethodInfo method = RequireStaticMethod(
-                type,
-                "ObfuscateHotUpdateAssemblies",
-                new[] { typeof(BuildTarget), typeof(string) });
-            InvokeStatic(method, new object[] { target, outputDirectory });
+            ObfuzBuildSettingsSnapshot buildSettings =
+                CaptureBuildSettingsSnapshot();
+            ObfuzSecretSettingsSnapshot secretSettings =
+                CaptureSecretSettingsSnapshot();
+            ObfuzAssemblySettingsSnapshot assemblySettings =
+                CaptureAssemblySettingsSnapshot();
+            try
+            {
+                ApplyPassPreset(passPreset);
+                string staticSecretSeed =
+                    Environment.GetEnvironmentVariable(
+                        StaticSecretSeedVariable);
+                string dynamicSecretSeed =
+                    Environment.GetEnvironmentVariable(
+                        DynamicSecretSeedVariable);
+                if (!string.IsNullOrWhiteSpace(staticSecretSeed))
+                {
+                    ApplySecretSeeds(
+                        staticSecretSeed,
+                        dynamicSecretSeed);
+                }
+
+                ApplyAdditionalObfuscatedAssemblies(
+                    hotUpdateAssemblyNames);
+                Type type = RequireType(ObfuscateUtilTypeName);
+                MethodInfo method = RequireStaticMethod(
+                    type,
+                    "ObfuscateHotUpdateAssemblies",
+                    new[] { typeof(BuildTarget), typeof(string) });
+                InvokeStatic(
+                    method,
+                    new object[] { target, outputDirectory });
+            }
+            finally
+            {
+                RestoreAssemblySettings(assemblySettings);
+                RestoreSecretSeeds(secretSettings);
+                RestoreBuildSettings(buildSettings);
+            }
         }
 
         internal static void GenerateMethodBridgeAndReversePInvokeWrapper(
             BuildTarget target,
             string obfuscatedHotUpdateDllPath)
         {
+            GenerateMethodBridgeAndReversePInvokeWrapper(
+                target,
+                obfuscatedHotUpdateDllPath,
+                Array.Empty<string>());
+        }
+
+        internal static void GenerateMethodBridgeAndReversePInvokeWrapper(
+            BuildTarget target,
+            string obfuscatedHotUpdateDllPath,
+            IEnumerable<string> hotUpdateAssemblyNames)
+        {
             EnsureOutputPath(obfuscatedHotUpdateDllPath, nameof(obfuscatedHotUpdateDllPath));
-            Type type = RequireType(PrebuildCommandExtTypeName);
-            MethodInfo method = RequireStaticMethod(
-                type,
-                "GenerateMethodBridgeAndReversePInvokeWrapper",
-                new[] { typeof(BuildTarget), typeof(string) });
-            InvokeStatic(method, new object[] { target, obfuscatedHotUpdateDllPath });
+            ObfuzAssemblySettingsSnapshot assemblySettings =
+                CaptureAssemblySettingsSnapshot();
+            try
+            {
+                ApplyAdditionalObfuscatedAssemblies(
+                    hotUpdateAssemblyNames);
+                Type type = RequireType(PrebuildCommandExtTypeName);
+                MethodInfo method = RequireStaticMethod(
+                    type,
+                    "GenerateMethodBridgeAndReversePInvokeWrapper",
+                    new[] { typeof(BuildTarget), typeof(string) });
+                InvokeStatic(
+                    method,
+                    new object[] { target, obfuscatedHotUpdateDllPath });
+            }
+            finally
+            {
+                RestoreAssemblySettings(assemblySettings);
+            }
         }
 
         internal static void GenerateAOTGenericReference(
             BuildTarget target,
             string obfuscatedHotUpdateDllPath)
         {
+            GenerateAOTGenericReference(
+                target,
+                obfuscatedHotUpdateDllPath,
+                Array.Empty<string>());
+        }
+
+        internal static void GenerateAOTGenericReference(
+            BuildTarget target,
+            string obfuscatedHotUpdateDllPath,
+            IEnumerable<string> hotUpdateAssemblyNames)
+        {
             EnsureOutputPath(obfuscatedHotUpdateDllPath, nameof(obfuscatedHotUpdateDllPath));
-            Type type = RequireType(PrebuildCommandExtTypeName);
-            MethodInfo method = RequireStaticMethod(
-                type,
-                "GenerateAOTGenericReference",
-                new[] { typeof(BuildTarget), typeof(string) });
-            InvokeStatic(method, new object[] { target, obfuscatedHotUpdateDllPath });
+            ObfuzAssemblySettingsSnapshot assemblySettings =
+                CaptureAssemblySettingsSnapshot();
+            try
+            {
+                ApplyAdditionalObfuscatedAssemblies(
+                    hotUpdateAssemblyNames);
+                Type type = RequireType(PrebuildCommandExtTypeName);
+                MethodInfo method = RequireStaticMethod(
+                    type,
+                    "GenerateAOTGenericReference",
+                    new[] { typeof(BuildTarget), typeof(string) });
+                InvokeStatic(
+                    method,
+                    new object[] { target, obfuscatedHotUpdateDllPath });
+            }
+            finally
+            {
+                RestoreAssemblySettings(assemblySettings);
+            }
         }
 
         internal static string GetObfuscatedHotUpdateAssemblyOutputPath(BuildTarget target)

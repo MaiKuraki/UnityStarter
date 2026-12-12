@@ -42,6 +42,18 @@ Obfuz owns:
 - Obfuz compatibility fingerprint validation
 - Obfuz Editor configuration controls
 
+## Assembly ownership
+
+The active asmdefs in `HybridCLRBuildConfiguration` own hot-update assembly
+names. The integration snapshots this plan and temporarily adds any missing
+names to `ObfuzSettings.AssemblySettings.assembliesToObfuscate`. It restores
+the exact previous list after each Obfuz operation and after the build.
+
+Configure assembly groups on the Build configuration asset. Do not add project
+assembly names to shared Build source. A name in
+`nonObfuscatedButReferencingObfuscatedAssemblies` is passthrough only and does
+not satisfy the planned obfuscation set.
+
 ## Clean
 
 ```mermaid

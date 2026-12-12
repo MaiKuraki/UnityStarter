@@ -194,6 +194,17 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void RuntimeVersionInfoDefault_DoesNotDependOnBuildModuleLocation()
+        {
+            Assert.That(
+                BuildProfile.DefaultVersionInfoAssetPath,
+                Does.Not.StartWith("Assets/Build/"));
+            Assert.DoesNotThrow(() =>
+                RuntimeVersionInfoPathPolicy.Validate(
+                    BuildProfile.DefaultVersionInfoAssetPath));
+        }
+
+        [Test]
         public void ProjectRelativeDirectory_UsesHostFileSystemCasingRule()
         {
             string parent = Path.Combine(Path.GetTempPath(), "BuildAuthoringPathFieldCase");

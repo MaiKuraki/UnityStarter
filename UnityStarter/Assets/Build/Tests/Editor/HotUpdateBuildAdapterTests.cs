@@ -213,6 +213,91 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void ObfuzAssemblySelection_SnapshotsUniqueSortedNames()
+        {
+            IReadOnlyList<string> names = ObfuzAssemblySelection.Snapshot(
+                new[]
+                {
+                    "HotUpdate.Secondary",
+                    "HotUpdate.Entry",
+                    "HotUpdate.Secondary"
+                },
+                "assemblyNames");
+
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    "HotUpdate.Entry",
+                    "HotUpdate.Secondary"
+                },
+                names);
+        }
+
+        [Test]
+        public void ObfuzAssemblySelection_RejectsEmptyOrUntrimmedNames()
+        {
+            Assert.Throws<ArgumentException>(() =>
+                ObfuzAssemblySelection.Snapshot(
+                    new[] { "HotUpdate.Entry", " " },
+                    "assemblyNames"));
+            Assert.Throws<ArgumentException>(() =>
+                ObfuzAssemblySelection.Snapshot(
+                    new[] { " HotUpdate.Entry" },
+                    "assemblyNames"));
+        }
+
+        [Test]
+        public void ObfuzProcessor_ReceivesPassPresetAndProjectAssemblyPlan()
+        {
+            var processor = new HybridCLRObfuzHotUpdateProcessor(
+                ObfuzPassPreset.Standard,
+                new[]
+                {
+                    "HotUpdate.Secondary",
+                    "HotUpdate.Entry"
+                });
+
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    "HotUpdate.Entry",
+                    "HotUpdate.Secondary"
+                },
+                processor.HotUpdateAssemblyNames);
+        }
+
+        [Test]
+        public void ObfuzBuildPlan_SnapshotsHotUpdateAssemblyNames()
+        {
+            ObfuzBuildPolicy policy =
+                CreateConfiguration<ObfuzBuildPolicy>();
+            var serialized = new SerializedObject(policy);
+            serialized.FindProperty("passPreset").enumValueIndex =
+                (int)ObfuzPassPreset.Standard;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            var plan = new ObfuzBuildPlan(
+                policy,
+                hotUpdateObfuscationEnabled: true,
+                new[]
+                {
+                    "HotUpdate.Secondary",
+                    "HotUpdate.Entry",
+                    "HotUpdate.Secondary"
+                });
+
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    "HotUpdate.Entry",
+                    "HotUpdate.Secondary"
+                },
+                plan.HotUpdateAssemblyNames);
+            Assert.That(
+                plan.PassPreset,
+                Is.EqualTo(ObfuzPassPreset.Standard));
+        }
+
+        [Test]
         public void PlayerValidation_DoesNotApplyHybridCLRPolicyToAnotherProvider()
         {
             RecordingHotUpdateBuildConfiguration configuration =

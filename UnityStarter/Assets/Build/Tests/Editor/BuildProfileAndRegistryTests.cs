@@ -328,7 +328,8 @@ namespace Build.Pipeline.Tests.Editor
                 Is.True);
             Assert.That(
                 BuildProfileEditor.IsAssetCreationPathOccupied(
-                    $"Assets/Build/Tests/Editor/{Guid.NewGuid():N}.asset"),
+                    BuildTestAssetPaths.GetSourceDirectory() +
+                    $"/{Guid.NewGuid():N}.asset"),
                 Is.False);
         }
 
@@ -376,7 +377,8 @@ namespace Build.Pipeline.Tests.Editor
             CountingContentBuildAdapter.ConstructorCallCount = 0;
             var configuration = ScriptableObject.CreateInstance<CountingContentBuildConfiguration>();
             string configurationPath =
-                $"Assets/Build/Tests/Editor/CountingContent-{Guid.NewGuid():N}.asset";
+                BuildTestAssetPaths.GetSourceDirectory() +
+                $"/CountingContent-{Guid.NewGuid():N}.asset";
             AssetDatabase.CreateAsset(configuration, configurationPath);
             try
             {
@@ -726,7 +728,8 @@ namespace Build.Pipeline.Tests.Editor
         {
             var hybridConfig = ScriptableObject.CreateInstance<HybridCLRBuildConfiguration>();
             string configurationPath =
-                $"Assets/Build/Tests/Editor/HybridCLR-{Guid.NewGuid():N}.asset";
+                BuildTestAssetPaths.GetSourceDirectory() +
+                $"/HybridCLR-{Guid.NewGuid():N}.asset";
             AssetDatabase.CreateAsset(hybridConfig, configurationPath);
             try
             {

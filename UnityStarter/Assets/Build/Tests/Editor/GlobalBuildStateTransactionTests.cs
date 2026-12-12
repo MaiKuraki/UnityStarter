@@ -690,7 +690,7 @@ namespace Build.Pipeline.Editor.Tests
                     standaloneSettingPlatform,
                     "CreateSolution");
             NamedBuildTarget namedTarget = BuildRequestFactory.GetNamedBuildTarget(target);
-            string applicationVersion = PlayerSettings.bundleVersion;
+            const string applicationVersion = "0.0.1";
             long buildNumber = target == BuildTarget.Android
                 ? PlayerSettings.Android.bundleVersionCode
                 : 1L;

@@ -40,6 +40,18 @@ Obfuz 负责：
 - Obfuz Compatibility Fingerprint 校验
 - Obfuz Editor 配置控件
 
+## Assembly 所有权
+
+Hot Update Assembly 名称由 `HybridCLRBuildConfiguration` 中启用的 asmdef
+决定。集成层冻结这份计划，在每次 Obfuz Operation 期间把缺少的名称临时加入
+`ObfuzSettings.AssemblySettings.assembliesToObfuscate`，操作结束后以及构建
+结束后恢复原始列表。
+
+在 Build Configuration 资产中配置 Assembly Group，不要向共享 Build 源码
+加入项目 Assembly 名称。位于
+`nonObfuscatedButReferencingObfuscatedAssemblies` 的名称只用于 Passthrough，
+不能代替计划中的混淆集合。
+
 ## Clean
 
 ```mermaid

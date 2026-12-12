@@ -566,7 +566,9 @@ namespace Build.Pipeline.Tests.Editor
                 ParseCommandLine(extra.ToArray()));
 
             Assert.That(request.SourceCleanlinessPolicy, Is.EqualTo(policy));
-            Assert.That(request.RequireCleanSource, Is.EqualTo(expected));
+            Assert.That(
+                request.RequireCleanSource,
+                Is.EqualTo(expected || Application.isBatchMode));
         }
 
         [Test]
@@ -876,7 +878,9 @@ namespace Build.Pipeline.Tests.Editor
 
         private static string CreateAsset(ScriptableObject configuration)
         {
-            string path = $"Assets/Build/Tests/Editor/RequestFactory-{Guid.NewGuid():N}.asset";
+            string path =
+                BuildTestAssetPaths.GetSourceDirectory() +
+                $"/RequestFactory-{Guid.NewGuid():N}.asset";
             AssetDatabase.CreateAsset(configuration, path);
             return path;
         }

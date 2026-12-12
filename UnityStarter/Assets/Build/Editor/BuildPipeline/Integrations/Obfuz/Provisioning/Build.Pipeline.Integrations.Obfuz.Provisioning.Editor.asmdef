@@ -1,0 +1,19 @@
+{
+    "name": "Build.Pipeline.Integrations.Obfuz.Provisioning.Editor",
+    "rootNamespace": "Build.Pipeline.Editor",
+    "references": [
+        "Build.Pipeline.Editor",
+        "Build.Pipeline.Integrations.Obfuz.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditorInternal;
@@ -21,7 +22,6 @@ namespace Build.Pipeline.Tests.Editor
         private static readonly string[] LowerLayerAssemblyNames =
         {
             "Build.Data",
-            "Build.Pipeline.Integrations.Obfuz.Runtime",
             "Build.VersionControl.Editor"
         };
 
@@ -78,6 +78,140 @@ namespace Build.Pipeline.Tests.Editor
                     assemblyName + " references " + CoreAssemblyName +
                     " and would create an assembly cycle.");
             }
+        }
+
+        [Test]
+        public void CoreAssembly_DoesNotReferenceProjectOrVendorAssemblies()
+        {
+            string[] references = ReadReferenceNames(CoreAssemblyName);
+            string[] forbiddenPrefixes =
+            {
+                "NEGame.",
+                "YooAsset",
+                "Unity.Addressables",
+                "HybridCLR",
+                "Obfuz",
+                "CycloneGames."
+            };
+
+            var invalid = new List<string>();
+            for (int referenceIndex = 0;
+                 referenceIndex < references.Length;
+                 referenceIndex++)
+            {
+                for (int prefixIndex = 0;
+                     prefixIndex < forbiddenPrefixes.Length;
+                     prefixIndex++)
+                {
+                    if (references[referenceIndex].StartsWith(
+                            forbiddenPrefixes[prefixIndex],
+                            StringComparison.Ordinal))
+                    {
+                        invalid.Add(references[referenceIndex]);
+                        break;
+                    }
+                }
+            }
+
+            Assert.That(
+                invalid,
+                Is.Empty,
+                CoreAssemblyName +
+                " contains project or vendor assembly references: " +
+                string.Join(", ", invalid));
+        }
+
+        [Test]
+        public void GenericBuildSource_DoesNotContainProjectAssemblyIdentity()
+        {
+            string coreDefinitionPath =
+                FindAssemblyDefinitionPath(CoreAssemblyName);
+            string editorDirectory =
+                Path.GetDirectoryName(coreDefinitionPath);
+            string buildRoot =
+                Directory.GetParent(
+                    Directory.GetParent(editorDirectory).FullName)
+                    .FullName;
+            var offenders = new List<string>();
+            string[] sourceRoots =
+            {
+                Path.Combine(buildRoot, "Editor"),
+                Path.Combine(buildRoot, "Runtime")
+            };
+            for (int rootIndex = 0;
+                 rootIndex < sourceRoots.Length;
+                 rootIndex++)
+            {
+                string root = sourceRoots[rootIndex];
+                if (!Directory.Exists(root))
+                {
+                    continue;
+                }
+
+                string[] files = Directory.GetFiles(
+                    root,
+                    "*.cs",
+                    SearchOption.AllDirectories);
+                for (int fileIndex = 0;
+                     fileIndex < files.Length;
+                     fileIndex++)
+                {
+                    string path = files[fileIndex];
+                    string source = File.ReadAllText(path);
+                    if (source.IndexOf(
+                            "NEGame",
+                            StringComparison.Ordinal) >= 0)
+                    {
+                        offenders.Add(path);
+                    }
+                }
+            }
+
+            Assert.That(
+                offenders,
+                Is.Empty,
+                "Generic Build source contains a project assembly identity: "
+                + string.Join(", ", offenders));
+        }
+
+        [Test]
+        public void GenericObfuzIntegration_DoesNotTreatPassthroughAsCoverage()
+        {
+            string coreDefinitionPath =
+                FindAssemblyDefinitionPath(CoreAssemblyName);
+            string buildRoot =
+                Directory.GetParent(
+                    Directory.GetParent(
+                        Path.GetDirectoryName(coreDefinitionPath))
+                    .FullName)
+                    .FullName;
+            string obfuzRoot = Path.Combine(
+                buildRoot,
+                "Editor",
+                "BuildPipeline",
+                "Integrations",
+                "Obfuz");
+            string[] files = Directory.GetFiles(
+                obfuzRoot,
+                "*.cs",
+                SearchOption.AllDirectories);
+            var offenders = new List<string>();
+            for (int index = 0; index < files.Length; index++)
+            {
+                string source = File.ReadAllText(files[index]);
+                if (source.IndexOf(
+                        "nonObfuscatedButReferencingObfuscatedAssemblies",
+                        StringComparison.Ordinal) >= 0)
+                {
+                    offenders.Add(files[index]);
+                }
+            }
+
+            Assert.That(
+                offenders,
+                Is.Empty,
+                "Obfuz passthrough assemblies must not satisfy obfuscation coverage: "
+                + string.Join(", ", offenders));
         }
 
         private static string[] ReadReferenceNames(string assemblyName)
