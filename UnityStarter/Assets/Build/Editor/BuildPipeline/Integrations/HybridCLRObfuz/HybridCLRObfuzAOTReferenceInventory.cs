@@ -360,7 +360,7 @@ namespace Build.Pipeline.Editor
             {
                 throw new InvalidDataException(
                     "HybridCLR AOTGenericReferences writer format is not supported. " +
-                    "Expected the HybridCLR 9.1.0 assembly-list, generic-type, and RefMethods sections.");
+                    "Expected the HybridCLR AOT assembly-list, generic-type, and RefMethods sections.");
             }
 
             string[] sortedAssemblies = SortIdentities(assemblies);
