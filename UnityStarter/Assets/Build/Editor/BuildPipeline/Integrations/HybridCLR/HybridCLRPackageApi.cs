@@ -14,25 +14,25 @@ namespace Build.Pipeline.Editor
 
         private static readonly string[] PrebuildCommandCandidates =
         {
-            "HybridCLR.Commands.PrebuildCommand",              // 9.x
+            "HybridCLR.Commands.PrebuildCommand",              // 9.x/10.x
             "HybridCLR.Editor.Commands.PrebuildCommand",       // 8.x
         };
 
         private static readonly string[] CompileDllCommandCandidates =
         {
-            "HybridCLR.Commands.CompileDllCommand",            // 9.x
+            "HybridCLR.Commands.CompileDllCommand",            // 9.x/10.x
             "HybridCLR.Editor.Commands.CompileDllCommand",     // 8.x
         };
 
         private static readonly string[] InstallerControllerCandidates =
         {
-            "HybridCLR.Installer.InstallerController",         // 9.x
+            "HybridCLR.Installer.InstallerController",         // 9.x/10.x
             "HybridCLR.Editor.Installer.InstallerController",  // 8.x
         };
 
         private static readonly string[] SettingsUtilCandidates =
         {
-            "HybridCLR.SettingsUtil",                          // 9.x
+            "HybridCLR.SettingsUtil",                          // 9.x/10.x
             "HybridCLR.Editor.SettingsUtil",                   // 8.x
         };
 
