@@ -167,11 +167,16 @@ namespace Build.Pipeline.Editor
             EnsureAvailable();
             string outputDirectory =
                 ResolveHotUpdateAssemblySourceDirectory(target);
+            string projectRoot = Path.GetFullPath(request.ProjectRoot);
+            string symbolMappingPath = ResolveSymbolMappingPath(projectRoot);
+            HybridCLRReleaseBaselineStore.RestoreSymbolMapping(
+                baseline,
+                symbolMappingPath);
+            trace.Add("RestoreSymbolMapping");
             HybridCLRBuilder.CompileDllOnly(target);
             trace.Add("CompileDll");
             RunObfuzPass(target, outputDirectory, trace);
 
-            string projectRoot = Path.GetFullPath(request.ProjectRoot);
             ObfuzReleaseBaselineEvidence
                 .ValidateIncrementalCompatibility(
                     baseline.ProviderEvidence,
@@ -182,6 +187,56 @@ namespace Build.Pipeline.Editor
                         .ResolveAOTGenericReferencesPath(projectRoot));
             trace.Add("VerifyBaselineCompatibility");
             return outputDirectory;
+        }
+
+        public string GetReleaseBaselineSymbolMappingPath(string projectRoot)
+        {
+            return ResolveSymbolMappingPath(projectRoot);
+        }
+
+        private static string ResolveSymbolMappingPath(string projectRoot)
+        {
+            string root = Path.GetFullPath(projectRoot);
+            Type settingsType =
+                HybridCLRGenerationPlanFactory.RequireType(
+                    "Obfuz.Settings.ObfuzSettings");
+            PropertyInfo instanceProperty =
+                HybridCLRGenerationPlanFactory.RequireProperty(
+                    settingsType,
+                    "Instance",
+                    HybridCLRGenerationPlanFactory.PublicStatic);
+            object settings = instanceProperty.GetValue(null)
+                ?? throw new InvalidOperationException(
+                    "ObfuzSettings.Instance returned null.");
+            object symbolSettings = RequireField(
+                    settingsType,
+                    settings,
+                    "symbolObfusSettings")
+                ?? throw new InvalidOperationException(
+                    "Obfuz symbol obfuscation settings are unavailable.");
+            FieldInfo mappingField = ReflectionCache.GetField(
+                symbolSettings.GetType(),
+                "symbolMappingFile",
+                HybridCLRGenerationPlanFactory.PublicInstance);
+            if (mappingField == null
+                || mappingField.FieldType != typeof(string))
+            {
+                throw new MissingFieldException(
+                    symbolSettings.GetType().FullName,
+                    "symbolMappingFile");
+            }
+
+            string configured =
+                mappingField.GetValue(symbolSettings) as string;
+            if (string.IsNullOrWhiteSpace(configured))
+            {
+                throw new InvalidOperationException(
+                    "Obfuz symbolMappingFile is not configured.");
+            }
+
+            return HybridCLRGenerationPlanFactory.ResolveProjectPath(
+                root,
+                configured);
         }
 
         private static void EnsureAvailable()

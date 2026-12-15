@@ -189,11 +189,17 @@ namespace Build.Pipeline.Editor
 
                         baselineExpectation = baselineExpectation.WithProviderEvidence(
                             baselineEvidenceSource.Capture());
+                        string projectRoot = Path.GetFullPath(
+                            request.ProjectRoot);
+                        string symbolMappingSourcePath =
+                            processor.GetReleaseBaselineSymbolMappingPath(
+                                projectRoot);
                         baselinePublication = HybridCLRReleaseBaselineTransaction.Stage(
                             baselineExpectation,
                             playerInvocationId,
                             aotSourceDirectory,
-                            sourceVersion);
+                            sourceVersion,
+                            symbolMappingSourcePath);
                     }
                     catch
                     {

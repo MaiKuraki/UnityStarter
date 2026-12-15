@@ -174,11 +174,17 @@ namespace Build.Pipeline.Editor
         internal HybridCLRReleaseBaseline(
             string directory,
             string aotDirectory,
+            string symbolMappingPath,
+            long symbolMappingByteLength,
+            string symbolMappingSha256,
             string manifestHash,
             IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> providerEvidence)
         {
             Directory = directory;
             AOTDirectory = aotDirectory;
+            SymbolMappingPath = symbolMappingPath;
+            SymbolMappingByteLength = symbolMappingByteLength;
+            SymbolMappingSha256 = symbolMappingSha256;
             ManifestHash = manifestHash;
             ProviderEvidence = (providerEvidence
                     ?? throw new ArgumentNullException(nameof(providerEvidence)))
@@ -187,6 +193,9 @@ namespace Build.Pipeline.Editor
 
         internal string Directory { get; }
         internal string AOTDirectory { get; }
+        internal string SymbolMappingPath { get; }
+        internal long SymbolMappingByteLength { get; }
+        internal string SymbolMappingSha256 { get; }
         internal string ManifestHash { get; }
         internal IReadOnlyList<HybridCLRReleaseBaselineProviderEvidence> ProviderEvidence { get; }
     }
@@ -291,6 +300,8 @@ namespace Build.Pipeline.Editor
             public string compatibilityHash;
             public string[] assemblyDefinitions;
             public AOTAssembly[] aotAssemblies;
+            public long symbolMappingByteLength;
+            public string symbolMappingSha256;
             public string createdUtc;
             public long sourceBuildNumber;
             public string sourceProvider;
@@ -310,6 +321,8 @@ namespace Build.Pipeline.Editor
         internal const string DocumentType = "hybridclr-release-baseline";
         internal const string ManifestFileName = "baseline.json";
         internal const string AOTDirectoryName = "AOT";
+        internal const string SymbolMappingFileName = "obfuz-symbol-mapping.xml";
+        internal const long MaximumSymbolMappingBytes = 64L * 1024L * 1024L;
         internal const string BaselineRootRelativePath =
             ".buildpipeline/baselines/hybridclr";
         internal const int MaximumAOTAssemblyCount = 4096;
@@ -537,6 +550,8 @@ namespace Build.Pipeline.Editor
             HybridCLRReleaseBaselineExpectation expectation,
             string playerInvocationId,
             IReadOnlyList<AOTAssembly> aotAssemblies,
+            long symbolMappingByteLength,
+            string symbolMappingSha256,
             BuildVersionContext sourceVersion)
         {
             if (expectation == null)
@@ -582,6 +597,8 @@ namespace Build.Pipeline.Editor
                 aotAssemblies = (aotAssemblies
                         ?? throw new ArgumentNullException(nameof(aotAssemblies)))
                     .ToArray(),
+                symbolMappingByteLength = symbolMappingByteLength,
+                symbolMappingSha256 = symbolMappingSha256,
                 createdUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                 sourceBuildNumber = sourceVersion.BuildNumber,
                 sourceProvider = sourceVersion.ProviderId,
@@ -954,14 +971,12 @@ namespace Build.Pipeline.Editor
                 baselineDirectory,
                 "*",
                 SearchOption.TopDirectoryOnly);
-            if (topLevelEntries.Length != 2)
-            {
-                throw new InvalidDataException(
-                    "HybridCLR release baseline must contain exactly baseline.json and the AOT directory.");
-            }
 
             string manifestPath = Path.Combine(baselineDirectory, ManifestFileName);
             string aotDirectory = Path.Combine(baselineDirectory, AOTDirectoryName);
+            string symbolMappingPath = Path.Combine(
+                baselineDirectory,
+                SymbolMappingFileName);
             if (!File.Exists(manifestPath) || !Directory.Exists(aotDirectory))
             {
                 throw new InvalidDataException(
@@ -1010,13 +1025,127 @@ namespace Build.Pipeline.Editor
             }
 
             ValidateAOTDirectory(aotDirectory, manifest.aotAssemblies);
+            bool requiresSymbolMapping = manifest.symbolMappingByteLength > 0;
+            if (requiresSymbolMapping)
+            {
+                if (!File.Exists(symbolMappingPath))
+                {
+                    throw new InvalidDataException(
+                        "HybridCLR release baseline is incomplete: the manifest declares an Obfuz symbol mapping that is missing.");
+                }
+
+                RejectReparsePoint(
+                    symbolMappingPath,
+                    "HybridCLR release-baseline symbol mapping");
+                ValidateSymbolMappingFile(symbolMappingPath, manifest);
+            }
+
+            int expectedEntryCount = requiresSymbolMapping ? 3 : 2;
+            if (topLevelEntries.Length != expectedEntryCount)
+            {
+                throw new InvalidDataException(
+                    requiresSymbolMapping
+                        ? "HybridCLR release baseline must contain exactly baseline.json, the AOT directory, and the Obfuz symbol mapping file."
+                        : "HybridCLR release baseline must contain exactly baseline.json and the AOT directory.");
+            }
+
             return new HybridCLRReleaseBaseline(
                 baselineDirectory,
                 aotDirectory,
+                requiresSymbolMapping ? symbolMappingPath : null,
+                manifest.symbolMappingByteLength,
+                manifest.symbolMappingSha256,
                 ComputeFileSha256(manifestPath),
                 CopyAndValidateProviderEvidence(
                     manifest.providerId,
                     manifest.providerEvidence));
+        }
+
+        private static void ValidateSymbolMappingFile(
+            string symbolMappingPath,
+            Manifest manifest)
+        {
+            var info = new FileInfo(symbolMappingPath);
+            if (info.Length <= 0
+                || info.Length > MaximumSymbolMappingBytes)
+            {
+                throw new InvalidDataException(
+                    $"HybridCLR release-baseline symbol mapping is outside the allowed size range.");
+            }
+
+            if (manifest.symbolMappingByteLength <= 0
+                || manifest.symbolMappingByteLength != info.Length)
+            {
+                throw new InvalidDataException(
+                    "HybridCLR release-baseline symbol mapping length does not match its manifest.");
+            }
+
+            string expectedHash = RequireSha256(
+                manifest.symbolMappingSha256,
+                "symbolMappingSha256");
+            string actualHash = ComputeFileSha256(symbolMappingPath);
+            if (!string.Equals(
+                    expectedHash,
+                    actualHash,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidDataException(
+                    "HybridCLR release-baseline symbol mapping hash does not match its manifest.");
+            }
+        }
+
+        internal static void RestoreSymbolMapping(
+            HybridCLRReleaseBaseline baseline,
+            string destinationPath)
+        {
+            if (baseline == null)
+            {
+                throw new ArgumentNullException(nameof(baseline));
+            }
+
+            if (string.IsNullOrWhiteSpace(destinationPath))
+            {
+                throw new ArgumentException(
+                    "Obfuz symbol mapping destination path is required.",
+                    nameof(destinationPath));
+            }
+
+            string sourcePath = baseline.SymbolMappingPath;
+            if (string.IsNullOrWhiteSpace(sourcePath))
+            {
+                throw new InvalidDataException(
+                    "Release baseline carries no Obfuz symbol mapping; restore requires a baseline published by an Obfuz hot-update processor.");
+            }
+
+            var info = new FileInfo(sourcePath);
+            if (info.Length <= 0
+                || info.Length != baseline.SymbolMappingByteLength)
+            {
+                throw new InvalidDataException(
+                    "Release-baseline symbol mapping changed after validation: length mismatch.");
+            }
+
+            string actualHash = ComputeFileSha256(sourcePath);
+            if (!string.Equals(
+                    actualHash,
+                    baseline.SymbolMappingSha256,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidDataException(
+                    "Release-baseline symbol mapping changed after validation: hash mismatch.");
+            }
+
+            string destination = Path.GetFullPath(destinationPath);
+            string directory = Path.GetDirectoryName(destination);
+            if (string.IsNullOrEmpty(directory))
+            {
+                throw new InvalidOperationException(
+                    $"Obfuz symbol mapping destination has no parent directory: '{destination}'.");
+            }
+
+            Directory.CreateDirectory(directory);
+            byte[] content = File.ReadAllBytes(sourcePath);
+            File.WriteAllBytes(destination, content);
         }
 
         private static void ValidateManifestIdentity(
