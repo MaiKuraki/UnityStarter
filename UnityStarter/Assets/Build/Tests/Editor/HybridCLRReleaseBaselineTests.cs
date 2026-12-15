@@ -17,6 +17,7 @@ namespace Build.Pipeline.Tests.Editor
         private string projectRoot;
         private string buildRoot;
         private string aotSource;
+        private string symbolMappingSource;
 
         [SetUp]
         public void SetUp()
@@ -33,6 +34,14 @@ namespace Build.Pipeline.Tests.Editor
             Directory.CreateDirectory(aotSource);
             WriteAOT("mscorlib.dll", "aot-original");
             WriteAOT("System.dll", "system-original");
+            symbolMappingSource = Path.Combine(
+                projectRoot,
+                "Library",
+                "Obfuz",
+                "SymbolObfus",
+                "symbol-mapping.xml");
+            Directory.CreateDirectory(Path.GetDirectoryName(symbolMappingSource));
+            File.WriteAllText(symbolMappingSource, "<mapping />");
         }
 
         [TearDown]
@@ -69,7 +78,8 @@ namespace Build.Pipeline.Tests.Editor
                        expectation,
                        "player",
                        aotSource,
-                       CreateVersion()))
+                       CreateVersion(),
+                       symbolMappingSource))
             {
                 transaction.CommitForTesting();
             }
@@ -92,6 +102,76 @@ namespace Build.Pipeline.Tests.Editor
                     HybridCLRReleaseBaselineTransaction.GetActiveJournalPathForTesting(
                         projectRoot)),
                 Is.False);
+        }
+
+        [Test]
+        public void Commit_WithoutSymbolMapping_PublishesTwoEntryBaseline()
+        {
+            HybridCLRReleaseBaselineExpectation expectation = CreateExpectation();
+            using (HybridCLRReleaseBaselineTransaction transaction =
+                   HybridCLRReleaseBaselineTransaction.Stage(
+                       expectation,
+                       "player",
+                       aotSource,
+                       CreateVersion(),
+                       symbolMappingSourcePath: null))
+            {
+                transaction.CommitForTesting();
+            }
+
+            string finalDirectory = expectation.FinalDirectory;
+            string[] topLevelEntries = Directory.GetFileSystemEntries(
+                finalDirectory,
+                "*",
+                SearchOption.TopDirectoryOnly);
+            Assert.That(topLevelEntries.Length, Is.EqualTo(2));
+            string manifest = File.ReadAllText(Path.Combine(
+                finalDirectory,
+                HybridCLRReleaseBaselineStore.ManifestFileName));
+            StringAssert.Contains("\"symbolMappingByteLength\": 0", manifest);
+
+            HybridCLRReleaseBaseline baseline =
+                HybridCLRReleaseBaselineStore.ValidateAndResolve(expectation);
+            Assert.That(baseline.SymbolMappingPath, Is.Null);
+            Assert.That(baseline.SymbolMappingByteLength, Is.EqualTo(0));
+            InvalidDataException restoreException = Assert.Throws<InvalidDataException>(
+                () => HybridCLRReleaseBaselineStore.RestoreSymbolMapping(
+                    baseline,
+                    Path.Combine(sandboxRoot, "restored", "symbol-mapping.xml")));
+            StringAssert.Contains(
+                "carries no Obfuz symbol mapping",
+                restoreException.Message);
+        }
+
+        [Test]
+        public void ValidateAndResolve_WhenExtraEntryWithoutMapping_FailsClosed()
+        {
+            HybridCLRReleaseBaselineExpectation expectation =
+                PublishBaselineWithoutSymbolMapping();
+            File.WriteAllText(
+                Path.Combine(expectation.FinalDirectory, "stray.txt"),
+                "stray");
+
+            InvalidDataException exception = Assert.Throws<InvalidDataException>(() =>
+                HybridCLRReleaseBaselineStore.ValidateAndResolve(expectation));
+            StringAssert.Contains(
+                "must contain exactly baseline.json and the AOT directory",
+                exception.Message);
+        }
+
+        [Test]
+        public void ValidateAndResolve_WhenDeclaredMappingIsMissing_FailsClosed()
+        {
+            HybridCLRReleaseBaselineExpectation expectation = PublishBaseline();
+            File.Delete(Path.Combine(
+                expectation.FinalDirectory,
+                HybridCLRReleaseBaselineStore.SymbolMappingFileName));
+
+            InvalidDataException exception = Assert.Throws<InvalidDataException>(() =>
+                HybridCLRReleaseBaselineStore.ValidateAndResolve(expectation));
+            StringAssert.Contains(
+                "declares an Obfuz symbol mapping that is missing",
+                exception.Message);
         }
 
         [Test]
@@ -353,7 +433,8 @@ namespace Build.Pipeline.Tests.Editor
                        expectation,
                        "player",
                        aotSource,
-                       CreateVersion()))
+                       CreateVersion(),
+                       symbolMappingSource))
             {
                 transaction.Publish();
                 Assert.That(
@@ -552,7 +633,25 @@ namespace Build.Pipeline.Tests.Editor
                        expectation,
                        "player",
                        aotSource,
-                       CreateVersion()))
+                       CreateVersion(),
+                       symbolMappingSource))
+            {
+                transaction.CommitForTesting();
+            }
+
+            return expectation;
+        }
+
+        private HybridCLRReleaseBaselineExpectation PublishBaselineWithoutSymbolMapping()
+        {
+            HybridCLRReleaseBaselineExpectation expectation = CreateExpectation();
+            using (HybridCLRReleaseBaselineTransaction transaction =
+                   HybridCLRReleaseBaselineTransaction.Stage(
+                       expectation,
+                       "player",
+                       aotSource,
+                       CreateVersion(),
+                       symbolMappingSourcePath: null))
             {
                 transaction.CommitForTesting();
             }

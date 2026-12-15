@@ -19,6 +19,8 @@ namespace Build.Pipeline.Editor
             BuildTarget target,
             HybridCLRReleaseBaseline baseline,
             HybridCLRIncrementalExecutionTrace trace);
+
+        string GetReleaseBaselineSymbolMappingPath(string projectRoot);
     }
 
     internal sealed class HybridCLRStandardHotUpdateProcessor :
@@ -48,6 +50,11 @@ namespace Build.Pipeline.Editor
             HybridCLRBuilder.CompileDllOnly(target);
             trace.Add("CompileDll");
             return HybridCLRBuilder.GetHybridCLROutputDir(target);
+        }
+
+        public string GetReleaseBaselineSymbolMappingPath(string projectRoot)
+        {
+            return null;
         }
     }
 }
