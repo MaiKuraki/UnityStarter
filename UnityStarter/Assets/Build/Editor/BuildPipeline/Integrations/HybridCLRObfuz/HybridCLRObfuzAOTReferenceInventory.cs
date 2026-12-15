@@ -199,14 +199,68 @@ namespace Build.Pipeline.Editor
             }
             catch (InvalidDataException exception)
             {
+                string diagnosticPath = PreserveGeneratedReferencesForDiagnostics(
+                    projectRoot,
+                    aotGenericReferencesPath);
+                int typesOnlyInBaseline = CountOnlyInExpected(
+                    expectedTypes,
+                    current.Types);
                 Debug.LogError(
                     $"[Obfuz][Compatibility] AOTReference subset=false. {summary} " +
+                    $"baselineAssemblyNames=[{string.Join(", ", expectedAssemblies)}], " +
+                    $"currentAssemblyNames=[{string.Join(", ", current.Assemblies)}], " +
+                    $"typesOnlyInBaseline={typesOnlyInBaseline}, " +
+                    $"diagnostic={diagnosticPath} " +
                     $"error={exception.Message}");
                 throw;
             }
 
             Debug.Log(
                 $"[Obfuz][Compatibility] AOTReference subset=true. {summary}");
+        }
+
+        private static string PreserveGeneratedReferencesForDiagnostics(
+            string projectRoot,
+            string aotGenericReferencesPath)
+        {
+            try
+            {
+                string directory = Path.Combine(
+                    Path.GetFullPath(projectRoot),
+                    ".buildpipeline",
+                    "compatibility");
+                Directory.CreateDirectory(directory);
+                string target = Path.Combine(
+                    directory,
+                    "AOTGenericReferences.failed.cs");
+                File.Copy(
+                    Path.GetFullPath(aotGenericReferencesPath),
+                    target,
+                    overwrite: true);
+                return target;
+            }
+            catch (Exception exception)
+            {
+                return $"unavailable ({exception.GetType().Name})";
+            }
+        }
+
+        private static int CountOnlyInExpected(
+            IReadOnlyList<string> expected,
+            IReadOnlyList<string> current)
+        {
+            var currentSet = new HashSet<string>(current, StringComparer.Ordinal);
+            var expectedSet = new HashSet<string>(expected, StringComparer.Ordinal);
+            int count = 0;
+            foreach (string value in expectedSet)
+            {
+                if (!currentSet.Contains(value))
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         private static Inventory Read(

@@ -105,7 +105,8 @@ namespace Build.Pipeline.Editor
             HybridCLRReleaseBaselineExpectation expectation,
             string playerInvocationId,
             string strippedAOTSourceDirectory,
-            BuildVersionContext sourceVersion)
+            BuildVersionContext sourceVersion,
+            string symbolMappingSourcePath)
         {
             if (expectation == null)
             {
@@ -164,6 +165,7 @@ namespace Build.Pipeline.Editor
                         expectation,
                         playerInvocationId,
                         strippedAOTSourceDirectory,
+                        symbolMappingSourcePath,
                         sourceVersion,
                         journal);
                     journal.phase = StagedPhase;
@@ -437,6 +439,7 @@ namespace Build.Pipeline.Editor
             HybridCLRReleaseBaselineExpectation expectation,
             string playerInvocationId,
             string sourceDirectory,
+            string symbolMappingSourcePath,
             BuildVersionContext sourceVersion,
             Journal journal)
         {
@@ -461,11 +464,19 @@ namespace Build.Pipeline.Editor
                     $"staged AOT assembly '{assembly.fileName}'");
             }
 
+            StageSymbolMapping(
+                symbolMappingSourcePath,
+                journal.stageDirectory,
+                out long symbolMappingByteLength,
+                out string symbolMappingSha256);
+
             HybridCLRReleaseBaselineStore.Manifest manifest =
                 HybridCLRReleaseBaselineStore.CreateManifest(
                     expectation,
                     playerInvocationId,
                     assemblies,
+                    symbolMappingByteLength,
+                    symbolMappingSha256,
                     sourceVersion);
             string manifestPath = Path.Combine(
                 journal.stageDirectory,
@@ -481,6 +492,56 @@ namespace Build.Pipeline.Editor
                     journal.stageDirectory,
                     expectation);
             journal.stagedManifestHash = staged.ManifestHash;
+        }
+
+        private static void StageSymbolMapping(
+            string symbolMappingSourcePath,
+            string stageDirectory,
+            out long byteLength,
+            out string sha256)
+        {
+            if (string.IsNullOrWhiteSpace(symbolMappingSourcePath))
+            {
+                // Non-Obfuz hot-update processors publish no symbol mapping; the
+                // baseline ships without one and the manifest records an absent
+                // mapping so loading accepts a two-entry baseline directory.
+                byteLength = 0;
+                sha256 = null;
+                return;
+            }
+
+            string sourcePath = Path.GetFullPath(symbolMappingSourcePath);
+            if (!File.Exists(sourcePath))
+            {
+                throw new FileNotFoundException(
+                    "Obfuz symbol mapping file was not produced by the clean hot-update generation.",
+                    sourcePath);
+            }
+
+            HybridCLRReleaseBaselineStore.RejectReparsePoint(
+                sourcePath,
+                "Obfuz symbol mapping");
+            var sourceInfo = new FileInfo(sourcePath);
+            if (sourceInfo.Length <= 0
+                || sourceInfo.Length
+                > HybridCLRReleaseBaselineStore.MaximumSymbolMappingBytes)
+            {
+                throw new InvalidDataException(
+                    "Obfuz symbol mapping file is outside the allowed size range.");
+            }
+
+            string destination = Path.Combine(
+                stageDirectory,
+                HybridCLRReleaseBaselineStore.SymbolMappingFileName);
+            CopyFileDurably(sourcePath, destination);
+            byteLength = new FileInfo(destination).Length;
+            sha256 = HybridCLRReleaseBaselineStore.ComputeFileSha256(
+                destination);
+            if (byteLength != sourceInfo.Length)
+            {
+                throw new InvalidDataException(
+                    "Staged Obfuz symbol mapping length does not match its source.");
+            }
         }
 
         private static void CompleteCommittedRecovery(

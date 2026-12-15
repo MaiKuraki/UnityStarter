@@ -647,9 +647,17 @@ namespace Build.Pipeline.Tests.Editor
             File.WriteAllBytes(
                 Path.Combine(aotDirectory, "mscorlib.dll"),
                 new byte[] { 9, 8, 7 });
+            string symbolMappingPath = Path.Combine(
+                baselineDirectory,
+                HybridCLRReleaseBaselineStore.SymbolMappingFileName);
+            File.WriteAllText(symbolMappingPath, "<mapping />");
             return new HybridCLRReleaseBaseline(
                 baselineDirectory,
                 aotDirectory,
+                symbolMappingPath,
+                new FileInfo(symbolMappingPath).Length,
+                HybridCLRReleaseBaselineStore.ComputeFileSha256(
+                    symbolMappingPath),
                 "manifest-hash",
                 Array.Empty<HybridCLRReleaseBaselineProviderEvidence>());
         }
