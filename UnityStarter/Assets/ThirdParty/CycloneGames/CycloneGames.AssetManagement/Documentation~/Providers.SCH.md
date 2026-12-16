@@ -35,6 +35,7 @@ AssetManagement 提供三个 provider（Resources、Addressables、YooAsset）�
 | 异步 scene 加载 | no | yes | yes |
 | 远程 downloader | no | Tags、Locations | All、Tags、Locations |
 | Provider maintenance | no | latest catalog、unused-bundle cleanup、全局 Unity cache | product-version manifest activation、package cache |
+| Unused cache cleanup capability | no | `IAssetPackageCacheCleanup`（仅 Bundle 缓存） | `IAssetPackageCacheCleanup`（Bundle + Manifest 缓存） |
 | 可靠内置存储探测 | no | 仅 desktop/Editor 缓存卷 | 特定 desktop/Editor Host 配置 |
 | Provider runtime 所有权 | 每个 module 一个 owner | 一个进程 owner、一个逻辑 package | 一个进程 owner、多个 package |
 
@@ -203,7 +204,7 @@ bool initialized = await package.InitializeAsync(
 
 `asyncOperationMaxTimeSliceMs` 接受 10-100 ms。它控制 Yoo 主线程异步操作预算，不是网络并发。默认 16 ms 不是 60/120 fps 保证。
 
-`IYooAssetPackageMaintenance` 接受产品提供的 version 进行类型化 manifest 加载，并暴露 `UnloadUnusedProviderAssetsAsync`、类型化缓存清理与 All/Tags/Locations downloader。Unload-unused 调用清理框架 idle 所有权并运行 YooAsset 的 package-local 操作；它不是 Unity 进程全局 Resources 扫描。Package 名称与 manifest version 是 1-128 字符的 ASCII token，带 path-safe 规则。Downloader 并发 1-32，重试 0-16，维护超时 1-3,600 秒。Tag/location 数组使用与 Addressables 相同的边界。Downloader `Cancel`/`Dispose` 取消每个加入的调用方可见等待，请求 provider-native `CancelDownload`，并保持 wrapper 注册直到观察 provider terminal 状态。
+`IYooAssetPackageMaintenance` 接受产品提供的 version 进行类型化 manifest 加载，并暴露 `UnloadUnusedProviderAssetsAsync`、类型化缓存清理与 All/Tags/Locations downloader。`ClearUnusedCacheFilesAsync` 清理活动清单不再引用的 bundle 与 manifest 缓存文件；`ClearAllCacheFilesAsync` 清理这两类缓存，属于破坏性操作。Unload-unused 调用清理框架 idle 所有权并运行 YooAsset 的 package-local 操作；它不是 Unity 进程全局 Resources 扫描。Package 名称与 manifest version 是 1-128 字符的 ASCII token，带 path-safe 规则。Downloader 并发 1-32，重试 0-16，维护超时 1-3,600 秒。Tag/location 数组使用与 Addressables 相同的边界。Downloader `Cancel`/`Dispose` 取消每个加入的调用方可见等待，请求 provider-native `CancelDownload`，并保持 wrapper 注册直到观察 provider terminal 状态。
 
 Desktop/Editor 存储预检只在 Host mode 使用默认 sandbox cache 文件系统且 `PackageRoot` 非空显式时才可靠。其他 mode、自定义文件系统、隐式 root、移动端、WebGL 与主机报告 `Unknown`。
 
