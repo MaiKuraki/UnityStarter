@@ -14,10 +14,15 @@ namespace Build.Pipeline.Editor
         private SerializedProperty applicationDisplayVersion;
         private SerializedProperty contentVersion;
         private SerializedProperty packageVersion;
-        private SerializedProperty commitHash;
-        private SerializedProperty commitCount;
-        private SerializedProperty commitBranch;
-        private SerializedProperty commitDate;
+        private SerializedProperty sourceProvider;
+        private SerializedProperty sourceRevision;
+        private SerializedProperty sourceBranch;
+        private SerializedProperty sourceCommitCount;
+        private SerializedProperty sourceCommitDate;
+        private SerializedProperty identityOrigin;
+        private SerializedProperty buildNumber;
+        private SerializedProperty ciProvider;
+        private SerializedProperty ciRunId;
         private SerializedProperty buildDate;
 
         private bool showProvenance = true;
@@ -35,11 +40,24 @@ namespace Build.Pipeline.Editor
                 nameof(VersionInfoData.contentVersion));
             packageVersion = serializedObject.FindProperty(
                 nameof(VersionInfoData.packageVersion));
-            commitHash = serializedObject.FindProperty("commitHash");
-            commitCount = serializedObject.FindProperty("commitCount");
-            commitBranch = serializedObject.FindProperty("commitBranch");
-            commitDate = serializedObject.FindProperty(
-                nameof(VersionInfoData.commitDate));
+            sourceProvider = serializedObject.FindProperty(
+                nameof(VersionInfoData.sourceProvider));
+            sourceRevision = serializedObject.FindProperty(
+                nameof(VersionInfoData.sourceRevision));
+            sourceBranch = serializedObject.FindProperty(
+                nameof(VersionInfoData.sourceBranch));
+            sourceCommitCount = serializedObject.FindProperty(
+                nameof(VersionInfoData.sourceCommitCount));
+            sourceCommitDate = serializedObject.FindProperty(
+                nameof(VersionInfoData.sourceCommitDate));
+            identityOrigin = serializedObject.FindProperty(
+                nameof(VersionInfoData.identityOrigin));
+            buildNumber = serializedObject.FindProperty(
+                nameof(VersionInfoData.buildNumber));
+            ciProvider = serializedObject.FindProperty(
+                nameof(VersionInfoData.ciProvider));
+            ciRunId = serializedObject.FindProperty(
+                nameof(VersionInfoData.ciRunId));
             buildDate = serializedObject.FindProperty(
                 nameof(VersionInfoData.buildDate));
         }
@@ -63,12 +81,19 @@ namespace Build.Pipeline.Editor
                     warnings);
                 AddMissingWarning(contentVersion, "Content Version", warnings);
                 AddMissingWarning(packageVersion, "Package Version", warnings);
-                AddMissingWarning(commitHash, "Commit Hash", warnings);
-                AddMissingWarning(commitCount, "Commit Count", warnings);
-                AddMissingWarning(commitBranch, "Commit Branch", warnings);
-                AddMissingWarning(commitDate, "Commit Date", warnings);
+                AddMissingWarning(sourceProvider, "Source Provider", warnings);
+                AddMissingWarning(sourceRevision, "Source Revision", warnings);
+                AddMissingWarning(sourceBranch, "Source Branch", warnings);
+                AddMissingWarning(sourceCommitCount, "Source Commit Count", warnings);
+                AddMissingWarning(sourceCommitDate, "Source Commit Date", warnings);
+                AddMissingWarning(identityOrigin, "Identity Origin", warnings);
+                if (buildNumber.longValue <= 0)
+                {
+                    warnings.Add("Build Number is missing.");
+                }
+
                 AddMissingWarning(buildDate, "Build Date", warnings);
-                ValidateTimestamp(commitDate, "Commit Date", warnings);
+                ValidateTimestamp(sourceCommitDate, "Source Commit Date", warnings);
                 ValidateTimestamp(buildDate, "Build Date", warnings);
             }
 
@@ -135,21 +160,41 @@ namespace Build.Pipeline.Editor
                 packageVersion.stringValue,
                 "Default PackageVersion passed to the asset-content provider. Per-package overrides are recorded in the build result.");
             DrawReadOnlyValue(
-                "Revision",
-                commitHash.stringValue,
-                "Git commit, Perforce changelist, or Subversion revision captured for the build.");
+                "Source Provider",
+                sourceProvider.stringValue,
+                "Source provider detected for this build.");
             DrawReadOnlyValue(
-                "Revision Number",
-                commitCount.stringValue,
-                "Provider revision number.");
+                "Source Revision",
+                sourceRevision.stringValue,
+                "Source revision captured for this build.");
             DrawReadOnlyValue(
-                "Branch / Stream / URL",
-                commitBranch.stringValue,
-                "Git branch, Perforce stream, or Subversion repository URL.");
+                "Source Branch",
+                sourceBranch.stringValue,
+                "Branch, stream, or repository URL associated with the source revision.");
             DrawReadOnlyValue(
-                "Revision Date",
-                commitDate.stringValue,
+                "Source Commit Count",
+                sourceCommitCount.stringValue,
+                "Provider revision number captured for the build.");
+            DrawReadOnlyValue(
+                "Source Commit Date",
+                sourceCommitDate.stringValue,
                 "Timestamp of the source revision used by this build.");
+            DrawReadOnlyValue(
+                "Identity Origin",
+                identityOrigin.stringValue,
+                "Build identity origin that resolved this build's versions.");
+            DrawReadOnlyValue(
+                "Build Number",
+                buildNumber.longValue.ToString(CultureInfo.InvariantCulture),
+                "Native build number resolved for this build.");
+            DrawReadOnlyValue(
+                "CI Provider",
+                ciProvider.stringValue,
+                "CI provider identity supplied to this build, when present.");
+            DrawReadOnlyValue(
+                "CI Run Id",
+                ciRunId.stringValue,
+                "CI run identity supplied to this build, when present.");
             BuildInspectorUi.EndPanel();
         }
 
@@ -250,10 +295,15 @@ namespace Build.Pipeline.Editor
                    && string.IsNullOrWhiteSpace(applicationDisplayVersion.stringValue)
                    && string.IsNullOrWhiteSpace(contentVersion.stringValue)
                    && string.IsNullOrWhiteSpace(packageVersion.stringValue)
-                   && string.IsNullOrWhiteSpace(commitHash.stringValue)
-                   && string.IsNullOrWhiteSpace(commitCount.stringValue)
-                   && string.IsNullOrWhiteSpace(commitBranch.stringValue)
-                   && string.IsNullOrWhiteSpace(commitDate.stringValue)
+                   && string.IsNullOrWhiteSpace(sourceProvider.stringValue)
+                   && string.IsNullOrWhiteSpace(sourceRevision.stringValue)
+                   && string.IsNullOrWhiteSpace(sourceBranch.stringValue)
+                   && string.IsNullOrWhiteSpace(sourceCommitCount.stringValue)
+                   && string.IsNullOrWhiteSpace(sourceCommitDate.stringValue)
+                   && string.IsNullOrWhiteSpace(identityOrigin.stringValue)
+                   && buildNumber.longValue == 0
+                   && string.IsNullOrWhiteSpace(ciProvider.stringValue)
+                   && string.IsNullOrWhiteSpace(ciRunId.stringValue)
                    && string.IsNullOrWhiteSpace(buildDate.stringValue);
         }
 

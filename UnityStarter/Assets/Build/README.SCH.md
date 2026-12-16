@@ -6,7 +6,9 @@
 
 项目集成通过 `BuildMetadataContribution` 附加有界机器元数据。Player Step
 在写入 `PlayerBuildMetadata.asset` 前冻结贡献，并把同一组条目写入 Result
-Manifest。`VersionInfoData` 只保存显示版本、内容版本、源码版本和构建时间。
+Manifest。`VersionInfoData` 保存显示、内容、包版本以及来自 `BuildVersionContext`
+的完整构建/源码溯源（Provider、修订号、分支、提交数/日期、身份来源、构建号、
+CI Provider/Run Id 与构建日期）；不保存 Provider Payload 或机器身份。
 
 当前项目使用 Unity `2022.3.62f3`。Package 版本以 `Packages/manifest.json` 和 `Packages/packages-lock.json` 为准，不应把这里的版本复制到其他项目。
 
@@ -442,26 +444,29 @@ Build Profile 保存两个版本字段：
 
 ```text
 BuildNumber = CI 构建号或检测到的源码修订号
-ContentVersion = <revision-number>[-<short-revision>]
+ContentVersion = CI 分配的资源版本（-pipelineContentVersion）
 PackageVersion = 默认继承 ContentVersion
 ```
 
-不同版本控制系统的默认内容基线版本：
+Batch 模式与 Release 构建必须显式传入 `-pipelineContentVersion`。资源版本由
+CI 按不可变规则分配（例如 `res-<major>.<minor>.<build>`）；构建管线不再根据
+Git 提交数或其他版本控制系统修订号推导 `ContentVersion`。检测到的 VCS
+Provider、修订号、分支、提交数与提交日期作为源码元数据记录在结果清单的
+`effectiveIdentity` 与 `VersionInfoData` 的 `source*` 字段中，不再充当资源版本。
 
-| 版本控制系统 | `ContentVersion` |
-| --- | --- |
-| Git | `<commit-count>-<short-commit-hash>` |
-| Perforce | `<submitted-changelist>` |
-| Subversion | `<working-copy-revision>` |
+非 Batch 的本地迭代构建（`Development`、`LocalReleasePreview`、
+`LocalUpdatePreview`）使用保留哨兵号 `9000001`、`9000002`、`9000003`。
+显式传入 `-pipelineContentVersion` 时优先于哨兵号，但本地哨兵版本绝不可发布。
 
-`-pipelineContentRevisionLength` 只控制 Git 短修订号长度，允许 `7` 至 `40`，
-默认 `8`。Perforce changelist 和 Subversion revision 本身是编号，不做截断。
+Batch/Release 构建始终解析为 `BuildIdentityOrigin.ExplicitOverride`；退役的
+`VersionControl` 来源无法再构造，终态 Result Manifest 的 `identityOrigin` 序列化值
+会校验失败并 fail-closed。
 
-例如 Git Commit Count 为 `42`、Commit 为 `abcdef123456`：
+例如 CI 资源版本为 `res-1.0.42`：
 
 ```text
-ContentVersion: <resolved-content-version>
-PackageVersion: <same-as-content-version>
+ContentVersion: res-1.0.42
+PackageVersion: res-1.0.42
 ```
 
 构建管线不会自动拼接这些版本字段。某个内容包需要独立维护版本号时，
@@ -485,9 +490,9 @@ YooAsset 在 `YooAssetPackageProfile` 中保存每个内容包的覆盖值。Add
 分别记录每个内容包实际使用的名称和版本。HybridCLR 发布基线不包含内容包
 版本，因为内容包命名不影响 AOT 兼容性。
 
-同一干净修订版本多次构建时，即使 CI 构建号不同，`ContentVersion` 仍相同。
-使用 `-pipelineContentVersion` 可以显式指定内容基线版本。版本控制元数据
-不可用，但通过命令行提供源码值时，必须同时提供 `-pipelineContentVersion`。
+同一次发布多次构建时，即使 CI 构建号不同，`ContentVersion` 可以相同；但同一
+`ContentVersion` 绝不能对应不同字节或不同 Player 身份。版本控制元数据不可用，
+但通过命令行提供源码值时，也必须提供 `-pipelineContentVersion`。
 
 构建管线默认不会覆盖已存在的内容包版本。只有明确需要替换时，才使用
 `-pipelineReplaceExactVersion`。
@@ -504,8 +509,7 @@ YooAsset 在 `YooAssetPackageProfile` 中保存每个内容包的覆盖值。Add
 | `-pipelineVersion` | `major.minor.patch` |
 | `-pipelineVersionInfo` | 临时 VersionInfo Asset 路径 |
 | `-pipelineBuildNumber` | 原生应用构建号与 CI 构建号 |
-| `-pipelineContentVersion` | 显式指定内容基线版本 |
-| `-pipelineContentRevisionLength` | Git Short Hash 长度，`7` 至 `40`，默认 `8` |
+| `-pipelineContentVersion` | CI 分配的不可变资源版本（Batch/Release 必填） |
 | `-pipelineSourceProvider` | 显式 Source Provider |
 | `-pipelineSourceRevision` | 显式 Source Revision |
 | `-pipelineSourceBranch` | 显式 Source Branch |

@@ -231,8 +231,7 @@ namespace Build.Pipeline.Editor
                 options.StepIncrementalityOverrides,
                 options.StepDependencyOverrides,
                 identityOverride: options.IdentityOverride,
-                replaceExactVersion: options.ReplaceExactVersion,
-                contentRevisionLength: options.ContentRevisionLength);
+                replaceExactVersion: options.ReplaceExactVersion);
         }
 
         private static BuildRequest Create(
@@ -258,8 +257,6 @@ namespace Build.Pipeline.Editor
             IReadOnlyDictionary<string, IReadOnlyList<BuildInvocationDependency>> stepDependencyOverrides,
             BuildIdentityOverride identityOverride,
             bool replaceExactVersion = false,
-            int contentRevisionLength =
-                BuildIdentityPolicy.DefaultContentRevisionCharacters,
             bool? batchModeOverride = null)
         {
             return Create(
@@ -286,7 +283,6 @@ namespace Build.Pipeline.Editor
                 identityOverride,
                 debugBuild ? BuildPurpose.Development : BuildPurpose.Release,
                 replaceExactVersion,
-                contentRevisionLength: contentRevisionLength,
                 batchModeOverride: batchModeOverride);
         }
 
@@ -315,8 +311,6 @@ namespace Build.Pipeline.Editor
             BuildPurpose purpose,
             bool replaceExactVersion = false,
             BuildSourceCleanlinessPolicy? sourceCleanlinessPolicyOverride = null,
-            int contentRevisionLength =
-                BuildIdentityPolicy.DefaultContentRevisionCharacters,
             bool? batchModeOverride = null)
         {
             if (buildProfile == null)
@@ -396,7 +390,6 @@ namespace Build.Pipeline.Editor
                 purpose,
                 replaceExactVersion,
                 buildProfile.IntegrationQualificationPolicy,
-                contentRevisionLength,
                 buildProfile.ApplicationDisplayVersion);
         }
 

@@ -485,16 +485,6 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void CreateForCommandLine_WithContentRevisionLength_PreservesValue()
-        {
-            BuildRequest request = CreateCommandLineRequest(
-                BuildCommandLineOptionNames.ContentRevisionLength,
-                "12");
-
-            Assert.That(request.ContentRevisionLength, Is.EqualTo(12));
-        }
-
-        [Test]
         public void CreateForCommandLine_WithoutReplaceExactVersion_DefaultsToFalse()
         {
             BuildRequest request = CreateCommandLineRequest();
@@ -621,11 +611,13 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That((int)BuildPurpose.Release, Is.Zero);
             Assert.That((int)BuildPurpose.Development, Is.EqualTo(1));
             Assert.That((int)BuildPurpose.LocalReleasePreview, Is.EqualTo(2));
-            Assert.That((int)BuildIdentityOrigin.VersionControl, Is.Zero);
             Assert.That((int)BuildIdentityOrigin.ExplicitOverride, Is.EqualTo(1));
             Assert.That((int)BuildIdentityOrigin.LocalDevelopment, Is.EqualTo(2));
             Assert.That((int)BuildIdentityOrigin.LocalPreview, Is.EqualTo(3));
             Assert.That((int)BuildIdentityOrigin.LocalUpdatePreview, Is.EqualTo(4));
+            Assert.That(
+                Enum.IsDefined(typeof(BuildIdentityOrigin), "VersionControl"),
+                Is.False);
         }
 
         [Test]

@@ -28,7 +28,8 @@ namespace Build.Pipeline.Tests.Editor
                 "tests",
                 "2026-08-11T00:00:00Z",
                 "Test",
-                sourceWorkspace: workspace);
+                sourceWorkspace: workspace,
+                identityOrigin: BuildIdentityOrigin.ExplicitOverride);
         }
     }
 }
