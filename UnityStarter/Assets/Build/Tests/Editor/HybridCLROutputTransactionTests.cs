@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -79,7 +79,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void Commit_WhenAssemblyInventoryChanges_RemovesLegacyDllsAndMetas()
+        public void Commit_WhenAssemblyInventoryChanges_RemovesStaleDllsAndMetas()
         {
             HybridCLROutputTarget[] targets = CreateTargets();
             string hotUpdateRole =
@@ -90,13 +90,13 @@ namespace Build.Pipeline.Tests.Editor
                 StageSingleArtifact(
                     transaction,
                     hotUpdateRole,
-                    "Legacy.HotUpdate.dll.bytes",
-                    "legacy-hot");
+                    "Stale.HotUpdate.dll.bytes",
+                    "stale-hot");
                 StageSingleArtifact(
                     transaction,
                     HybridCLRBuilder.AOTOutputRole,
-                    "Legacy.AOT.dll.bytes",
-                    "legacy-aot");
+                    "Stale.AOT.dll.bytes",
+                    "stale-aot");
                 transaction.Commit();
             }
 
@@ -129,30 +129,30 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(
                 File.Exists(Path.Combine(
                     hotUpdateDirectory,
-                    "Legacy.HotUpdate.dll.bytes")),
+                    "Stale.HotUpdate.dll.bytes")),
                 Is.False);
             Assert.That(
                 File.Exists(Path.Combine(
                     hotUpdateDirectory,
-                    "Legacy.HotUpdate.dll.bytes.meta")),
+                    "Stale.HotUpdate.dll.bytes.meta")),
                 Is.False);
             Assert.That(
                 File.Exists(Path.Combine(
                     aotDirectory,
-                    "Legacy.AOT.dll.bytes")),
+                    "Stale.AOT.dll.bytes")),
                 Is.False);
             Assert.That(
                 File.Exists(Path.Combine(
                     aotDirectory,
-                    "Legacy.AOT.dll.bytes.meta")),
+                    "Stale.AOT.dll.bytes.meta")),
                 Is.False);
             StringAssert.DoesNotContain(
-                "Legacy",
+                "Stale",
                 File.ReadAllText(Path.Combine(
                     hotUpdateDirectory,
                     HybridCLROutputTransaction.OwnershipManifestFileName)));
             StringAssert.DoesNotContain(
-                "Legacy",
+                "Stale",
                 File.ReadAllText(Path.Combine(
                     aotDirectory,
                     HybridCLROutputTransaction.OwnershipManifestFileName)));
@@ -165,7 +165,7 @@ namespace Build.Pipeline.Tests.Editor
             SeedManagedOutputs(targets, "active");
             string staleDll = Path.Combine(
                 aotDirectory,
-                "Obsolete.dll.bytes");
+                "Stale.dll.bytes");
             string staleMeta = staleDll + ".meta";
             File.WriteAllText(staleDll, "stale-dll");
             File.WriteAllText(staleMeta, "stale-meta");
@@ -202,7 +202,7 @@ namespace Build.Pipeline.Tests.Editor
             SeedManagedOutputs(targets, "active");
             string staleDll = Path.Combine(
                 aotDirectory,
-                "Obsolete.dll.bytes");
+                "Stale.dll.bytes");
             string staleMeta = staleDll + ".meta";
             File.WriteAllText(staleDll, "stale-dll");
             File.WriteAllText(staleMeta, "stale-meta");
@@ -810,10 +810,10 @@ namespace Build.Pipeline.Tests.Editor
             {
                 new HybridCLROutputTarget(
                     HybridCLROutputRolePolicy.GetAssemblyOutputRole("fixture-output"),
-                    Path.Combine(projectRoot, "Assets", "GeneratedV2", "HotUpdate")),
+                    Path.Combine(projectRoot, "Assets", "GeneratedAlt", "HotUpdate")),
                 new HybridCLROutputTarget(
                     HybridCLRBuilder.AOTOutputRole,
-                    Path.Combine(projectRoot, "Assets", "GeneratedV2", "AOT"))
+                    Path.Combine(projectRoot, "Assets", "GeneratedAlt", "AOT"))
             };
 
             Assert.That(HybridCLROutputTransaction.RecoverPending(projectRoot), Is.True);

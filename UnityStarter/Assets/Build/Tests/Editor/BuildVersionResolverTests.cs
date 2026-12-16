@@ -68,15 +68,26 @@ namespace Build.Pipeline.Tests.Editor
                     workspace));
 
             BuildVersionContext result = BuildVersionResolver.Resolve(
-                CreateRequest(batchMode: true, debugBuild: false),
+                CreateRequest(
+                    batchMode: true,
+                    debugBuild: false,
+                    identityOverride: new BuildIdentityOverride(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "res-1.0.42")),
                 provider);
 
             Assert.That(provider.CaptureCount, Is.EqualTo(1));
             Assert.That(result.ProviderId, Is.EqualTo("TestVcs"));
-            Assert.That(result.PackageVersion, Is.EqualTo("42-abcdef12"));
+            Assert.That(result.ContentVersion, Is.EqualTo("res-1.0.42"));
+            Assert.That(result.PackageVersion, Is.EqualTo("res-1.0.42"));
             Assert.That(result.DetectedProviderId, Is.EqualTo("TestVcs"));
             Assert.That(result.EffectiveSourceRevision, Is.EqualTo("abcdef123456"));
-            Assert.That(result.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.VersionControl));
+            Assert.That(result.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.ExplicitOverride));
             Assert.That(result.SourceWorkspace, Is.SameAs(workspace));
         }
 
@@ -104,7 +115,8 @@ namespace Build.Pipeline.Tests.Editor
                         null,
                         null,
                         null,
-                        null)),
+                        null,
+                        "res-1.0.7")),
                 provider);
             BuildVersionContext second = BuildVersionResolver.Resolve(
                 CreateRequest(
@@ -116,17 +128,45 @@ namespace Build.Pipeline.Tests.Editor
                         null,
                         null,
                         null,
-                        null)),
+                        null,
+                        "res-1.0.7")),
                 provider);
 
             Assert.That(first.BuildNumber, Is.EqualTo(100));
             Assert.That(second.BuildNumber, Is.EqualTo(101));
-            Assert.That(first.PackageVersion, Is.EqualTo("42-abcdef12"));
+            Assert.That(first.CommitHash, Is.EqualTo("abcdef123456"));
+            Assert.That(second.CommitHash, Is.EqualTo("abcdef123456"));
+            Assert.That(first.PackageVersion, Is.EqualTo("res-1.0.7"));
             Assert.That(second.PackageVersion, Is.EqualTo(first.PackageVersion));
         }
 
         [Test]
-        public void Resolve_ConfiguredContentRevisionLength_ControlsShortRevision()
+        public void Resolve_BatchBuildWithoutExplicitResourceVersion_FailsClosed()
+        {
+            VersionControlWorkspaceEvidence workspace = CreateWorkspace(
+                VersionControlWorkspaceComponentStatus.Clean);
+            var provider = new FakeProvider(
+                new VersionControlMetadata(
+                    "TestVcs",
+                    "abcdef1234567890",
+                    "42",
+                    "main",
+                    "2026-08-02T00:00:00Z",
+                    workspace));
+
+            BuildFailedException exception = Assert.Throws<BuildFailedException>(
+                () => BuildVersionResolver.Resolve(
+                    CreateRequest(
+                        batchMode: true,
+                        debugBuild: false),
+                    provider));
+
+            StringAssert.Contains("-pipelineContentVersion", exception.Message);
+            StringAssert.Contains("explicit resource version", exception.Message);
+        }
+
+        [Test]
+        public void Resolve_ExplicitResourceVersion_IsPreservedAsOpaqueToken()
         {
             VersionControlWorkspaceEvidence workspace = CreateWorkspace(
                 VersionControlWorkspaceComponentStatus.Clean);
@@ -143,11 +183,24 @@ namespace Build.Pipeline.Tests.Editor
                 CreateRequest(
                     batchMode: true,
                     debugBuild: false,
-                    contentRevisionLength: 12),
+                    identityOverride: new BuildIdentityOverride(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "res-1.0.42")),
                 provider);
 
-            Assert.That(result.ContentVersion, Is.EqualTo("42-abcdef123456"));
-            Assert.That(result.PackageVersion, Is.EqualTo("42-abcdef123456"));
+            Assert.That(result.ContentVersion, Is.EqualTo("res-1.0.42"));
+            Assert.That(result.PackageVersion, Is.EqualTo("res-1.0.42"));
+            Assert.That(result.CommitHash, Is.EqualTo("abcdef1234567890"));
+            Assert.That(result.CommitCount, Is.EqualTo("42"));
+            Assert.That(result.Branch, Is.EqualTo("main"));
+            Assert.That(result.CommitDate, Is.EqualTo("2026-08-02T00:00:00Z"));
+            Assert.That(result.ProviderId, Is.EqualTo("TestVcs"));
+            Assert.That(result.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.ExplicitOverride));
         }
 
         [Test]
@@ -185,7 +238,7 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void Resolve_OrderedRevisionIdentity_UsesSingleNumericContentVersion()
+        public void Resolve_PerforceMetadata_KeepsSourceRevisionWithExplicitResourceVersion()
         {
             VersionControlWorkspaceEvidence workspace = CreateWorkspace(
                 VersionControlWorkspaceComponentStatus.Clean);
@@ -199,11 +252,24 @@ namespace Build.Pipeline.Tests.Editor
                     workspace));
 
             BuildVersionContext result = BuildVersionResolver.Resolve(
-                CreateRequest(batchMode: true, debugBuild: false),
+                CreateRequest(
+                    batchMode: true,
+                    debugBuild: false,
+                    identityOverride: new BuildIdentityOverride(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "res-1.0.7")),
                 provider);
 
-            Assert.That(result.ContentVersion, Is.EqualTo("123456"));
-            Assert.That(result.PackageVersion, Is.EqualTo("123456"));
+            Assert.That(result.ContentVersion, Is.EqualTo("res-1.0.7"));
+            Assert.That(result.PackageVersion, Is.EqualTo("res-1.0.7"));
+            Assert.That(result.ProviderId, Is.EqualTo("Perforce"));
+            Assert.That(result.CommitHash, Is.EqualTo("123456"));
+            Assert.That(result.CommitCount, Is.EqualTo("123456"));
         }
 
         [Test]
@@ -223,11 +289,19 @@ namespace Build.Pipeline.Tests.Editor
             BuildVersionContext result = BuildVersionResolver.Resolve(
                 CreateRequest(
                     batchMode: true,
-                    debugBuild: false),
+                    debugBuild: false,
+                    identityOverride: new BuildIdentityOverride(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "res-1.0.42")),
                 provider);
 
-            Assert.That(result.ContentVersion, Is.EqualTo("42-abcdef12"));
-            Assert.That(result.PackageVersion, Is.EqualTo("42-abcdef12"));
+            Assert.That(result.ContentVersion, Is.EqualTo("res-1.0.42"));
+            Assert.That(result.PackageVersion, Is.EqualTo("res-1.0.42"));
         }
 
         [Test]
@@ -248,13 +322,22 @@ namespace Build.Pipeline.Tests.Editor
                 CreateRequest(
                     batchMode: true,
                     debugBuild: false,
-                    applicationDisplayVersion: "6.0.0.8249"),
+                    applicationDisplayVersion: "6.0.0.8249",
+                    identityOverride: new BuildIdentityOverride(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "res-1.0.42")),
                 provider);
 
             Assert.That(result.ApplicationVersion, Is.EqualTo("1.0.0"));
             Assert.That(
                 result.ApplicationDisplayVersion,
                 Is.EqualTo("6.0.0.8249"));
+            Assert.That(result.ContentVersion, Is.EqualTo("res-1.0.42"));
             Assert.That(result.PackageVersion, Is.EqualTo(result.ContentVersion));
         }
 
@@ -506,7 +589,8 @@ namespace Build.Pipeline.Tests.Editor
                 "ABCDEF123456",
                 "release/1.0",
                 "TeamCity",
-                "build-9001");
+                "build-9001",
+                "res-1.0.9001");
             var provider = new FakeProvider(
                 new VersionControlMetadata(
                     "TestVcs",
@@ -524,7 +608,8 @@ namespace Build.Pipeline.Tests.Editor
                 provider);
 
             Assert.That(result.BuildNumber, Is.EqualTo(9001));
-            Assert.That(result.PackageVersion, Is.EqualTo("42-abcdef12"));
+            Assert.That(result.ContentVersion, Is.EqualTo("res-1.0.9001"));
+            Assert.That(result.PackageVersion, Is.EqualTo("res-1.0.9001"));
             Assert.That(result.ProviderId, Is.EqualTo("TestVcs"));
             Assert.That(result.CommitHash, Is.EqualTo("ABCDEF123456"));
             Assert.That(result.Branch, Is.EqualTo("release/1.0"));
@@ -606,6 +691,104 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void Resolve_ExplicitContentVersion_AcceptanceIsOpaqueToBuildModule()
+        {
+            var provider = new FakeProvider(
+                new VersionControlMetadata(
+                    "TestVcs",
+                    "abcdef123456",
+                    "42",
+                    "main",
+                    "2026-08-02T00:00:00Z",
+                    CreateWorkspace(VersionControlWorkspaceComponentStatus.Clean)));
+            var identityOverride = new BuildIdentityOverride(
+                100,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "release-2026.12_v1");
+
+            BuildVersionContext result = BuildVersionResolver.Resolve(
+                CreateRequest(
+                    batchMode: true,
+                    debugBuild: false,
+                    identityOverride: identityOverride),
+                provider);
+
+            Assert.That(result.ContentVersion, Is.EqualTo("release-2026.12_v1"));
+            Assert.That(result.PackageVersion, Is.EqualTo("release-2026.12_v1"));
+            Assert.That(result.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.ExplicitOverride));
+        }
+
+        [TestCase(" res-1.0.1")]
+        [TestCase("res-1.0.1 ")]
+        [TestCase("   ")]
+        [TestCase("RES-1.0.1")]
+        public void BuildIdentityOverride_RejectsUntrimmedBlankOrInvalidContentVersion(
+            string contentVersion)
+        {
+            Assert.Throws<ArgumentException>(() =>
+                new BuildIdentityOverride(
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    contentVersion));
+        }
+
+        [Test]
+        public void BuildIdentityOverride_RejectsOversizedContentVersion()
+        {
+            string oversized = "v" + new string('1', BuildIdentityPolicy.MaximumBuildIdentifierCharacters);
+            Assert.Throws<ArgumentException>(() =>
+                new BuildIdentityOverride(
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    oversized));
+        }
+
+        [Test]
+        public void BuildVersionContext_RejectsRetiredOrUndefinedIdentityOrigin()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new BuildVersionContext(
+                    "1.0.0",
+                    "42",
+                    "42",
+                    42,
+                    "abcdef1",
+                    "42",
+                    "main",
+                    "2026-01-02T03:04:05Z",
+                    "git",
+                    VersionControlWorkspaceEvidence.Unknown(
+                        VersionControlWorkspaceEvidence.MetadataUnavailable),
+                    (BuildIdentityOrigin)0));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new BuildVersionContext(
+                    "1.0.0",
+                    "42",
+                    "42",
+                    42,
+                    "abcdef1",
+                    "42",
+                    "main",
+                    "2026-01-02T03:04:05Z",
+                    "git",
+                    VersionControlWorkspaceEvidence.Unknown(
+                        VersionControlWorkspaceEvidence.MetadataUnavailable),
+                    (BuildIdentityOrigin)99));
+        }
+
+        [Test]
         public void BuildIdentityOverride_RejectsPartialGroupsAndInvalidBuildNumber()
         {
             Assert.Throws<ArgumentException>(
@@ -675,8 +858,6 @@ namespace Build.Pipeline.Tests.Editor
             BuildSourceCleanlinessPolicy sourceCleanlinessPolicy =
                 BuildSourceCleanlinessPolicy.RequireClean,
             BuildPurpose? purpose = null,
-            int contentRevisionLength =
-                BuildIdentityPolicy.DefaultContentRevisionCharacters,
             string applicationDisplayVersion = null)
         {
             string projectRoot = Path.GetFullPath(
@@ -714,7 +895,6 @@ namespace Build.Pipeline.Tests.Editor
                 purpose: purpose ?? (debugBuild
                     ? BuildPurpose.Development
                     : BuildPurpose.Release),
-                contentRevisionLength: contentRevisionLength,
                 applicationDisplayVersion: applicationDisplayVersion);
         }
 
@@ -731,7 +911,8 @@ namespace Build.Pipeline.Tests.Editor
                 "main",
                 "2026-08-02T00:00:00Z",
                 "TestVcs",
-                sourceWorkspace: workspace);
+                sourceWorkspace: workspace,
+                identityOrigin: BuildIdentityOrigin.ExplicitOverride);
         }
 
         private static VersionControlWorkspaceEvidence CreateWorkspace(

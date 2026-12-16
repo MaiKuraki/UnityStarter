@@ -107,7 +107,7 @@ namespace Build.Pipeline.Editor
 
     public enum BuildIdentityOrigin
     {
-        VersionControl = 0,
+        // 0 was the retired VersionControl origin and must not be reused.
         ExplicitOverride = 1,
         LocalDevelopment = 2,
         LocalPreview = 3,

@@ -17,7 +17,6 @@ namespace Build.Pipeline.Tests.Editor
         [TestCase(BuildCommandLineOptionNames.VersionInfo)]
         [TestCase(BuildCommandLineOptionNames.BuildNumber)]
         [TestCase(BuildCommandLineOptionNames.ContentVersion)]
-        [TestCase(BuildCommandLineOptionNames.ContentRevisionLength)]
         [TestCase(BuildCommandLineOptionNames.SourceProvider)]
         [TestCase(BuildCommandLineOptionNames.SourceRevision)]
         [TestCase(BuildCommandLineOptionNames.SourceBranch)]
@@ -556,33 +555,20 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void Parse_WithContentRevisionLength_ValidatesConfiguredLength()
+        public void Parse_WithRetiredContentRevisionLengthOption_FailsAsUnknown()
         {
-            BuildCommandLineOptions options = BuildCommandLine.Parse(new[]
-            {
-                BuildCommandLineOptionNames.BuildTarget,
-                nameof(BuildTarget.StandaloneWindows64),
-                BuildCommandLineOptionNames.ContentRevisionLength,
-                "12"
-            });
+            ArgumentException exception = Assert.Throws<ArgumentException>(() =>
+                BuildCommandLine.Parse(new[]
+                {
+                    BuildCommandLineOptionNames.BuildTarget,
+                    nameof(BuildTarget.StandaloneWindows64),
+                    "-pipelineContentRevisionLength",
+                    "12"
+                }));
 
-            Assert.That(options.ContentRevisionLength, Is.EqualTo(12));
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                BuildCommandLine.Parse(new[]
-                {
-                    BuildCommandLineOptionNames.BuildTarget,
-                    nameof(BuildTarget.StandaloneWindows64),
-                    BuildCommandLineOptionNames.ContentRevisionLength,
-                    "6"
-                }));
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                BuildCommandLine.Parse(new[]
-                {
-                    BuildCommandLineOptionNames.BuildTarget,
-                    nameof(BuildTarget.StandaloneWindows64),
-                    BuildCommandLineOptionNames.ContentRevisionLength,
-                    "41"
-                }));
+            StringAssert.Contains(
+                "Unknown build pipeline option '-pipelineContentRevisionLength'",
+                exception.Message);
         }
 
         [TestCase("0")]

@@ -1,8 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using Build.Pipeline.Editor;
+using Build.VersionControl.Editor;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Build;
@@ -431,6 +432,7 @@ namespace Build.Pipeline.Tests.Editor
         [TestCase(FakeManifestMode.WrongStepResult)]
         [TestCase(FakeManifestMode.WrongContentResult)]
         [TestCase(FakeManifestMode.WrongNonFatalFailure)]
+        [TestCase(FakeManifestMode.UnsupportedIdentityOrigin)]
         public void CommandLine_InvalidFullManifest_IsRejectedAndRetainsStartedMarker(
             FakeManifestMode manifestMode)
         {
@@ -562,7 +564,8 @@ namespace Build.Pipeline.Tests.Editor
             WrongRecipeProvenance,
             WrongStepResult,
             WrongContentResult,
-            WrongNonFatalFailure
+            WrongNonFatalFailure,
+            UnsupportedIdentityOrigin
         }
 
         private sealed class FakeOperations : IBuildEntryPointOperations
@@ -697,6 +700,19 @@ namespace Build.Pipeline.Tests.Editor
                     buildRequest,
                     result.RunId,
                     eventSink);
+                context.Version = new BuildVersionContext(
+                    buildRequest.ApplicationVersion,
+                    "res-1.0.1",
+                    "res-1.0.1",
+                    1,
+                    "0123456789ab",
+                    "1",
+                    "main",
+                    "2026-01-03T00:00:00Z",
+                    "Test",
+                    VersionControlWorkspaceEvidence.Unknown(
+                        VersionControlWorkspaceEvidence.MetadataUnavailable),
+                    BuildIdentityOrigin.ExplicitOverride);
                 if (ManifestMode == FakeManifestMode.WrongContentResult)
                 {
                     context.AddContentResult(
@@ -785,6 +801,13 @@ namespace Build.Pipeline.Tests.Editor
                 else if (ManifestMode == FakeManifestMode.WrongNonFatalFailure)
                 {
                     json = ReplaceRequired(json, "observer-failed", "tampered-observer");
+                }
+                else if (ManifestMode == FakeManifestMode.UnsupportedIdentityOrigin)
+                {
+                    json = ReplaceRequired(
+                        json,
+                        "\"identityOrigin\": \"ExplicitOverride\"",
+                        "\"identityOrigin\": \"VersionControl\"");
                 }
 
                 File.WriteAllText(result.ResultManifestPath, json);
