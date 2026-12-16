@@ -957,10 +957,15 @@ namespace Build.Pipeline.Editor
                 data.applicationDisplayVersion = version.ApplicationDisplayVersion;
                 data.contentVersion = version.ContentVersion;
                 data.packageVersion = version.PackageVersion;
-                data.commitHash = version.CommitHash;
-                data.commitCount = version.CommitCount;
-                data.commitBranch = version.Branch;
-                data.commitDate = version.CommitDate;
+                data.sourceProvider = version.EffectiveSourceProvider;
+                data.sourceRevision = version.EffectiveSourceRevision;
+                data.sourceBranch = version.EffectiveSourceBranch;
+                data.sourceCommitCount = version.CommitCount;
+                data.sourceCommitDate = version.CommitDate;
+                data.identityOrigin = version.IdentityOrigin.ToString();
+                data.buildNumber = version.BuildNumber;
+                data.ciProvider = version.CiProvider;
+                data.ciRunId = version.CiRunId;
                 data.buildDate = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
                 data.name = targetObjectName;
                 EditorUtility.SetDirty(data);
@@ -1029,10 +1034,6 @@ namespace Build.Pipeline.Editor
             }
 
             BuildIdentityOverride identityOverride = request.IdentityOverride;
-            bool allowLocalFallback = !request.BatchMode
-                && (request.Purpose == BuildPurpose.Development
-                    || request.Purpose == BuildPurpose.LocalReleasePreview
-                    || request.Purpose == BuildPurpose.LocalUpdatePreview);
             VersionControlMetadata metadata = null;
             long detectedCommitCount = 0L;
             string detectionFailure = null;
@@ -1080,21 +1081,24 @@ namespace Build.Pipeline.Editor
                     Debug.LogWarning(
                         "[BuildPipeline] Using the explicit source and build identity because local version-control detection is unavailable. " +
                         detectionFailure);
-                    return CreateExplicitVersionWithoutDetection(request, identityOverride);
-                }
-
-                if (allowLocalFallback
-                    && !identityOverride.HasSourceIdentity)
-                {
-                    return CreateLocalVersion(
+                    return CreateExplicitVersion(
                         request,
                         identityOverride,
-                        detectionFailure);
+                        identityOverride.BuildNumber.Value,
+                        identityOverride.SourceProvider,
+                        identityOverride.SourceRevision,
+                        identityOverride.SourceBranch,
+                        string.Empty,
+                        string.Empty,
+                        VersionControlWorkspaceEvidence.Unknown(
+                            VersionControlWorkspaceEvidence.MetadataUnavailable),
+                        detectedMetadata: null,
+                        detectedBuildNumber: null);
                 }
 
                 throw new BuildFailedException(
                     detectionFailure + " Batch-mode and release builds require either reliable local version-control metadata " +
-                    "or a complete explicit source identity and build number.");
+                    "or a complete explicit source identity, explicit build number, and explicit resource version (-pipelineContentVersion).");
             }
 
             ValidateExplicitSourceMatchesDetected(identityOverride, metadata);
@@ -1102,17 +1106,6 @@ namespace Build.Pipeline.Editor
             long detectedBuildNumber = Math.Max(1L, detectedCommitCount);
             long effectiveBuildNumber = identityOverride.BuildNumber
                 ?? detectedBuildNumber;
-            ValidateNativeBuildNumber(request.Target, effectiveBuildNumber);
-            bool hasExplicitIdentity =
-                identityOverride.BuildNumber.HasValue
-                || identityOverride.HasSourceIdentity
-                || identityOverride.HasContentVersion;
-            string contentVersion = identityOverride.HasContentVersion
-                ? identityOverride.ContentVersion
-                : CreateContentVersion(
-                    detectedBuildNumber,
-                    metadata.CommitHash,
-                    request.ContentRevisionLength);
             string effectiveProvider = identityOverride.HasSourceIdentity
                 ? identityOverride.SourceProvider
                 : metadata.ProviderId;
@@ -1122,30 +1115,18 @@ namespace Build.Pipeline.Editor
             string effectiveBranch = identityOverride.HasSourceIdentity
                 ? identityOverride.SourceBranch
                 : metadata.BranchName;
-            string packageVersion = contentVersion;
-            return new BuildVersionContext(
-                request.ApplicationVersion,
-                contentVersion,
-                packageVersion,
+            return CreateExplicitVersion(
+                request,
+                identityOverride,
                 effectiveBuildNumber,
+                effectiveProvider,
                 effectiveRevision,
-                metadata.CommitCount,
                 effectiveBranch,
                 metadata.CommitDate,
-                effectiveProvider,
-                metadata.Workspace,
-                hasExplicitIdentity
-                    ? BuildIdentityOrigin.ExplicitOverride
-                    : BuildIdentityOrigin.VersionControl,
-                metadata.CommitHash,
                 metadata.CommitCount,
-                metadata.BranchName,
-                metadata.CommitDate,
-                metadata.ProviderId,
-                detectedBuildNumber,
-                identityOverride.CiProvider,
-                identityOverride.CiRunId,
-                request.ApplicationDisplayVersion);
+                metadata.Workspace,
+                metadata,
+                detectedBuildNumber);
         }
 
         // Reserved build-number sentinels for interactive local iterations.
@@ -1225,37 +1206,52 @@ namespace Build.Pipeline.Editor
                 applicationDisplayVersion: request.ApplicationDisplayVersion);
         }
 
-        private static BuildVersionContext CreateExplicitVersionWithoutDetection(
+        private static BuildVersionContext CreateExplicitVersion(
             BuildRequest request,
-            BuildIdentityOverride identityOverride)
+            BuildIdentityOverride identityOverride,
+            long buildNumber,
+            string provider,
+            string revision,
+            string branch,
+            string commitDate,
+            string commitCount,
+            VersionControlWorkspaceEvidence sourceWorkspace,
+            VersionControlMetadata detectedMetadata,
+            long? detectedBuildNumber)
         {
-            long buildNumber = identityOverride.BuildNumber.Value;
+            ValidateNativeBuildNumber(request.Target, buildNumber);
             if (!identityOverride.HasContentVersion)
             {
                 throw new BuildFailedException(
-                    "Version-control metadata is unavailable. Provide -pipelineContentVersion " +
-                    "with the explicit source identity and build number.");
+                    "Batch-mode and Release builds require an explicit resource version. " +
+                    "Provide -pipelineContentVersion with the immutable CI-allocated resource " +
+                    "version (for example res-<major>.<minor>.<build>); the value must be a " +
+                    "trimmed, non-empty opaque token of at most " +
+                    BuildIdentityPolicy.MaximumBuildIdentifierCharacters + " characters.");
             }
 
-            ValidateNativeBuildNumber(request.Target, buildNumber);
             string contentVersion = identityOverride.ContentVersion;
-            string packageVersion = contentVersion;
             return new BuildVersionContext(
                 request.ApplicationVersion,
                 contentVersion,
-                packageVersion,
+                contentVersion,
                 buildNumber,
-                identityOverride.SourceRevision,
-                string.Empty,
-                identityOverride.SourceBranch,
-                string.Empty,
-                identityOverride.SourceProvider,
-                VersionControlWorkspaceEvidence.Unknown(
-                    VersionControlWorkspaceEvidence.MetadataUnavailable),
+                revision,
+                commitCount,
+                branch,
+                commitDate,
+                provider,
+                sourceWorkspace,
                 BuildIdentityOrigin.ExplicitOverride,
-                ciProvider: identityOverride.CiProvider,
-                ciRunId: identityOverride.CiRunId,
-                applicationDisplayVersion: request.ApplicationDisplayVersion);
+                detectedMetadata?.CommitHash ?? string.Empty,
+                detectedMetadata?.CommitCount ?? string.Empty,
+                detectedMetadata?.BranchName ?? string.Empty,
+                detectedMetadata?.CommitDate ?? string.Empty,
+                detectedMetadata?.ProviderId ?? string.Empty,
+                detectedBuildNumber,
+                identityOverride.CiProvider,
+                identityOverride.CiRunId,
+                request.ApplicationDisplayVersion);
         }
 
         private static void ValidateExplicitSourceMatchesDetected(
@@ -1307,31 +1303,6 @@ namespace Build.Pipeline.Editor
             }
 
             return count;
-        }
-
-        private static string CreateContentVersion(
-            long commitCount,
-            string commitHash,
-            int revisionCharacters)
-        {
-            BuildIdentityPolicy.ValidateContentRevisionLength(
-                revisionCharacters);
-            string revision = (commitHash ?? string.Empty).Trim().ToLowerInvariant();
-            if (revision.Length == 0)
-            {
-                throw new BuildFailedException(
-                    "Content version requires the detected source revision.");
-            }
-
-            string ordinal = commitCount.ToString(
-                System.Globalization.CultureInfo.InvariantCulture);
-            if (string.Equals(revision, ordinal, StringComparison.Ordinal))
-            {
-                return ordinal;
-            }
-
-            int length = Math.Min(revisionCharacters, revision.Length);
-            return ordinal + "-" + revision.Substring(0, length);
         }
 
         private static void ValidateNativeBuildNumber(

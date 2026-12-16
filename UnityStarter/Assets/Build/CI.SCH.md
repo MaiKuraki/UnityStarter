@@ -34,7 +34,7 @@ CI Job 中的命令步骤直接启动 Unity 时，使用完整的进程命令：
   -pipelineCiProvider TeamCity `
   -pipelineCiRunId "%teamcity.build.id%" `
   -pipelineBuildNumber "%build.counter%" `
-  -pipelineContentRevisionLength 8 `
+  -pipelineContentVersion "<resource-version>" `
   -logFile "<RepositoryPath>/artifacts/unity-editor.log"
 ```
 
@@ -56,7 +56,7 @@ TeamCity Unity Runner 负责启动 Unity 并生成基础进程参数。配置 Ru
 Runner 的 Command line arguments 只填写管线自有参数：
 
 ```text
--pipelineProfile "<Assets/Settings/Build/Release_FullPlayer.asset>" -pipelineScriptingBackend IL2CPP -pipelineCiProvider TeamCity -pipelineCiRunId "%teamcity.build.id%" -pipelineBuildNumber "%build.counter%" -pipelineContentRevisionLength 8
+-pipelineProfile "<Assets/Settings/Build/Release_FullPlayer.asset>" -pipelineScriptingBackend IL2CPP -pipelineCiProvider TeamCity -pipelineCiRunId "%teamcity.build.id%" -pipelineBuildNumber "%build.counter%" -pipelineContentVersion "<resource-version>"
 ```
 
 不要重复填写 Runner 已管理的参数，例如 `-batchmode`、`-projectPath`、
@@ -217,11 +217,11 @@ Provider 专用 Baseline 规则由对应集成 README 定义。
 `-pipelineBuildNumber` 标识 CI 构建，不改变 `ContentVersion` 或
 `PackageVersion`。
 
-| 版本控制系统 | 默认内容基线版本 |
-| --- | --- |
-| Git | `<commit-count>-<short-commit-hash>` |
-| Perforce | `<submitted-changelist>` |
-| Subversion | `<working-copy-revision>` |
+Batch 模式与 Release 构建必须显式传入由 CI 分配的不可变资源版本
+`-pipelineContentVersion`（例如 `res-<major>.<minor>.<build>`）。构建管线
+不再根据 Git 提交数或其他版本控制系统修订号推导 `ContentVersion`。检测到的
+Provider、修订号、分支、提交数与提交日期作为源码元数据保留在终态证据中：
+`contentVersion` 表示资源版本，`effectiveIdentity.sourceRevision` 表示源修订号。
 
 `PackageVersion` 默认继承 `ContentVersion`。只有当某个内容包独立维护版本号时，
 才需要覆盖该内容包的版本。YooAsset 将覆盖值保存在
@@ -229,15 +229,19 @@ Provider 专用 Baseline 规则由对应集成 README 定义。
 `AddressablesBuildConfiguration` 中。终态构建结果清单会记录每个内容包
 实际使用的版本。
 
-同一干净修订版本多次构建会生成相同的 `ContentVersion`。HybridCLR 发布基线
-只检查 Player 与 AOT 兼容性。后续 UpdateBundle 的 `ContentVersion` 发生变化，
-不会单独导致基线校验失败。
+相同字节与 Player 身份可以复用同一个 `ContentVersion`；不同字节或身份复用
+同一版本会在发布阶段被拒绝。HybridCLR 发布基线只检查 Player 与 AOT 兼容性。
+后续 UpdateBundle 的 `ContentVersion` 发生变化，不会单独导致基线校验失败。
 
-`-pipelineContentRevisionLength` 允许 `7` 至 `40`，默认 `8`。该参数只控制
-Git 短修订号长度。Perforce changelist 和 Subversion revision 本身是编号，
-不做截断。只有发布流程独立维护稳定的内容基线版本时，才使用
-`-pipelineContentVersion`。版本控制元数据不可用，但提供显式源码覆盖值时，
-必须传入 `-pipelineContentVersion`。
+Batch/Release 构建始终解析为 `BuildIdentityOrigin.ExplicitOverride`；退役的
+`VersionControl` 来源无法再构造，终态 Result Manifest 的 `identityOrigin` 序列化值
+会校验失败并 fail-closed。
+
+非 Batch 的本地迭代构建（`Development`、`LocalReleasePreview`、
+`LocalUpdatePreview`）使用保留哨兵号 `9000001`、`9000002`、`9000003`；
+显式传入 `-pipelineContentVersion` 时优先于哨兵号，本地哨兵版本绝不可发布。
+版本控制元数据不可用，但提供显式源码覆盖值时，必须传入
+`-pipelineContentVersion`。
 
 源码覆盖值可选。`-pipelineSourceProvider`、`-pipelineSourceRevision` 和
 `-pipelineSourceBranch` 必须三项同时提供或全部省略。提供的值必须与检测到的

@@ -454,6 +454,7 @@ namespace Build.Pipeline.Tests.Editor
                 "2026-08-12T00:00:00Z",
                 "Git",
                 sourceWorkspace: workspace,
+                identityOrigin: BuildIdentityOrigin.ExplicitOverride,
                 detectedBranch: detectedBranch);
         }
 

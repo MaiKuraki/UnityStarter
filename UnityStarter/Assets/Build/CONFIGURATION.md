@@ -89,8 +89,10 @@ owns the default values, launcher resolution, and failure handling.
 
 ## Generated Player metadata
 
-`VersionInfoData` owns display and source provenance. Provider and machine
-identity do not belong in its serialized fields. The Player step writes a
+`VersionInfoData` owns display, content/package versions, and the complete
+build/source provenance projected from `BuildVersionContext` (one canonical
+`source*` field set only). Provider payloads and machine identity do not belong
+in its serialized fields. The Player step writes a
 sibling Runtime asset:
 
 ```text

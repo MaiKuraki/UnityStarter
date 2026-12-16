@@ -93,5 +93,41 @@ namespace Build.Pipeline.Tests.Editor
                     value,
                     "Package version"));
         }
+
+        [TestCase(BuildIdentityOrigin.ExplicitOverride)]
+        [TestCase(BuildIdentityOrigin.LocalDevelopment)]
+        [TestCase(BuildIdentityOrigin.LocalPreview)]
+        [TestCase(BuildIdentityOrigin.LocalUpdatePreview)]
+        public void ValidateIdentityOrigin_WithCurrentOrigin_Succeeds(
+            BuildIdentityOrigin value)
+        {
+            Assert.DoesNotThrow(
+                () => BuildIdentityPolicy.ValidateIdentityOrigin(value));
+            Assert.That(
+                BuildIdentityPolicy.IsCurrentIdentityOriginName(value.ToString()),
+                Is.True);
+        }
+
+        [TestCase(0)]
+        [TestCase(99)]
+        public void ValidateIdentityOrigin_WithRetiredOrUndefinedOrigin_Throws(
+            int rawValue)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                BuildIdentityPolicy.ValidateIdentityOrigin(
+                    (BuildIdentityOrigin)rawValue));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("VersionControl")]
+        [TestCase("explicitoOverride")]
+        public void IsCurrentIdentityOriginName_WithNonCurrentSerializedValue_IsFalse(
+            string value)
+        {
+            Assert.That(
+                BuildIdentityPolicy.IsCurrentIdentityOriginName(value),
+                Is.False);
+        }
     }
 }

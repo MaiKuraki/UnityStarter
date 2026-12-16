@@ -652,7 +652,8 @@ namespace Build.Pipeline.Editor.Tests
                 "2026-01-01T00:00:00Z",
                 "test",
                 Build.VersionControl.Editor.VersionControlWorkspaceEvidence.Unknown(
-                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable));
+                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable),
+                BuildIdentityOrigin.ExplicitOverride);
 
             BuildFailedException first = Assert.Throws<BuildFailedException>(
                 () => BuildGlobalStateScope.CaptureAndApply(request, version));
@@ -738,7 +739,8 @@ namespace Build.Pipeline.Editor.Tests
                 "2026-01-01T00:00:00Z",
                 "test",
                 Build.VersionControl.Editor.VersionControlWorkspaceEvidence.Unknown(
-                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable));
+                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable),
+                BuildIdentityOrigin.ExplicitOverride);
 
             BuildGlobalStateScope scope = BuildGlobalStateScope.CaptureAndApply(request, version);
             try
