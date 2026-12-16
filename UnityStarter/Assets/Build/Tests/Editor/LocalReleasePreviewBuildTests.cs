@@ -139,30 +139,66 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void BatchDevelopment_UsesCommitCountVersionNamespace()
+        public void BatchDevelopmentWithoutExplicitResourceVersion_FailsClosed()
         {
             BuildRequest development = CreateRequest(
                 "0.1.0",
                 BuildPurpose.Development,
                 batchMode: true);
-            BuildVersionContext context = BuildVersionResolver.Resolve(
-                development,
-                new StubVersionControlProvider());
+            BuildFailedException exception = Assert.Throws<BuildFailedException>(
+                () => BuildVersionResolver.Resolve(
+                    development,
+                    new StubVersionControlProvider()));
 
-            Assert.That(context.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.VersionControl));
-            Assert.That(context.PackageVersion, Is.EqualTo("22-deadbeef"));
+            StringAssert.Contains("-pipelineContentVersion", exception.Message);
         }
 
         [Test]
-        public void InteractiveRelease_UsesCommitCountVersionNamespace()
+        public void ReleaseWithExplicitResourceVersion_UsesProvidedVersion()
         {
-            BuildRequest release = CreateRequest("0.1.0", BuildPurpose.Release);
+            BuildRequest release = CreateRequest(
+                "0.1.0",
+                BuildPurpose.Release,
+                identityOverride: new BuildIdentityOverride(
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    "res-1.0.22"));
             BuildVersionContext context = BuildVersionResolver.Resolve(
                 release,
                 new StubVersionControlProvider());
 
-            Assert.That(context.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.VersionControl));
-            Assert.That(context.PackageVersion, Is.EqualTo("22-deadbeef"));
+            Assert.That(context.ContentVersion, Is.EqualTo("res-1.0.22"));
+            Assert.That(context.PackageVersion, Is.EqualTo("res-1.0.22"));
+            Assert.That(context.CommitHash, Is.EqualTo("deadbeef"));
+            Assert.That(context.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.ExplicitOverride));
+        }
+
+        [Test]
+        public void LocalReleasePreview_ExplicitContentVersionOverrideWinsOverSentinel()
+        {
+            BuildRequest preview = CreateRequest(
+                "0.1.0",
+                BuildPurpose.LocalReleasePreview,
+                identityOverride: new BuildIdentityOverride(
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    "res-1.0.9"));
+            BuildVersionContext context = BuildVersionResolver.Resolve(
+                preview,
+                new StubVersionControlProvider());
+
+            Assert.That(context.ContentVersion, Is.EqualTo("res-1.0.9"));
+            Assert.That(context.PackageVersion, Is.EqualTo("res-1.0.9"));
+            Assert.That(context.BuildNumber, Is.EqualTo(9000002L));
+            Assert.That(context.IdentityOrigin, Is.EqualTo(BuildIdentityOrigin.LocalPreview));
         }
 
         [Test]
@@ -259,7 +295,8 @@ namespace Build.Pipeline.Tests.Editor
         private static BuildRequest CreateRequest(
             string applicationVersion,
             BuildPurpose purpose,
-            bool batchMode = false)
+            bool batchMode = false,
+            BuildIdentityOverride identityOverride = null)
         {
             return new BuildRequest(
                 "TestCompany",
@@ -283,7 +320,7 @@ namespace Build.Pipeline.Tests.Editor
                 cheatOverride: null,
                 batchMode: batchMode,
                 applicationVersion: applicationVersion,
-                identityOverride: BuildIdentityOverride.Empty,
+                identityOverride: identityOverride ?? BuildIdentityOverride.Empty,
                 steps: Array.Empty<BuildStepInvocation>(),
                 sourceCleanlinessPolicy: purpose == BuildPurpose.LocalReleasePreview
                     || purpose == BuildPurpose.LocalUpdatePreview

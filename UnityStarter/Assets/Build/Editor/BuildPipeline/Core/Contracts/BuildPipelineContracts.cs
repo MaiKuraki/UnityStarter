@@ -199,7 +199,7 @@ namespace Build.Pipeline.Editor
             string commitDate,
             string providerId,
             Build.VersionControl.Editor.VersionControlWorkspaceEvidence sourceWorkspace,
-            BuildIdentityOrigin identityOrigin = BuildIdentityOrigin.VersionControl,
+            BuildIdentityOrigin identityOrigin,
             string detectedCommitHash = null,
             string detectedCommitCount = null,
             string detectedBranch = null,
@@ -240,6 +240,7 @@ namespace Build.Pipeline.Editor
             Branch = branch ?? string.Empty;
             CommitDate = commitDate ?? string.Empty;
             ProviderId = providerId ?? string.Empty;
+            BuildIdentityPolicy.ValidateIdentityOrigin(identityOrigin);
             IdentityOrigin = identityOrigin;
             DetectedCommitHash = detectedCommitHash ?? string.Empty;
             DetectedCommitCount = detectedCommitCount ?? string.Empty;
@@ -347,8 +348,6 @@ namespace Build.Pipeline.Editor
             bool replaceExactVersion = false,
             IntegrationQualificationPolicy integrationQualificationPolicy =
                 IntegrationQualificationPolicy.AllowPassive,
-            int contentRevisionLength =
-                BuildIdentityPolicy.DefaultContentRevisionCharacters,
             string applicationDisplayVersion = null)
         {
             CompanyName = companyName ?? string.Empty;
@@ -429,9 +428,6 @@ namespace Build.Pipeline.Editor
             }
 
             IntegrationQualificationPolicy = integrationQualificationPolicy;
-            BuildIdentityPolicy.ValidateContentRevisionLength(
-                contentRevisionLength);
-            ContentRevisionLength = contentRevisionLength;
             RequireCleanSource = BuildSourceWorkspacePolicy.RequiresVerifiedClean(
                 batchMode,
                 purpose,
@@ -497,7 +493,6 @@ namespace Build.Pipeline.Editor
         public IntegrationQualificationPolicy IntegrationQualificationPolicy { get; }
         public BuildPurpose Purpose { get; }
         public bool ReplaceExactVersion { get; }
-        public int ContentRevisionLength { get; }
         public bool RequireCleanSource { get; }
         public bool CanPublishReleaseBaseline =>
             Purpose == BuildPurpose.Release && RequireCleanSource;

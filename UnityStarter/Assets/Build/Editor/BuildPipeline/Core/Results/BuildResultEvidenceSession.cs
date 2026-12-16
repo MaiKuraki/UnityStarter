@@ -561,6 +561,13 @@ namespace Build.Pipeline.Editor
                 (manifest.packageVersion, "packageVersion"),
                 (manifest.identityOrigin, "identityOrigin"),
                 (manifest.failure, "failure"));
+            if (!BuildIdentityPolicy.IsCurrentIdentityOriginName(manifest.identityOrigin))
+            {
+                violations.Add(
+                    "identityOrigin is not a current build identity origin: '" +
+                    (manifest.identityOrigin ?? string.Empty) + "'");
+            }
+
             RequireObject(manifest.detectedIdentity, "detectedIdentity", violations);
             RequireObject(manifest.effectiveIdentity, "effectiveIdentity", violations);
             RequireObject(manifest.ciIdentity, "ciIdentity", violations);

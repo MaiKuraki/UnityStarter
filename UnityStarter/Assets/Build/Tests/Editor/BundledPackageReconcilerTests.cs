@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using Build.Pipeline.Integrations.YooAsset3.Publication;
 using NUnit.Framework;
@@ -39,7 +39,7 @@ namespace Build.Pipeline.Tests.Editor
         public void Prune_RemovesOwnedPackagesNotRetained()
         {
             string retained = CreateOwnedPackage("RetainedPackage");
-            string obsolete = CreateOwnedPackage("ObsoletePackage");
+            string removedPackage = CreateOwnedPackage("RemovedPackage");
             bool refreshed = false;
 
             var removed = BundledPackageReconciler.Prune(
@@ -49,10 +49,10 @@ namespace Build.Pipeline.Tests.Editor
                 UnityJournalSerializer.Instance,
                 () => refreshed = true);
 
-            CollectionAssert.AreEqual(new[] { obsolete }, removed);
+            CollectionAssert.AreEqual(new[] { removedPackage }, removed);
             Assert.That(Directory.Exists(retained), Is.True);
-            Assert.That(Directory.Exists(obsolete), Is.False);
-            Assert.That(File.Exists(obsolete + ".meta"), Is.False);
+            Assert.That(Directory.Exists(removedPackage), Is.False);
+            Assert.That(File.Exists(removedPackage + ".meta"), Is.False);
             Assert.That(refreshed, Is.True);
         }
 
@@ -82,7 +82,7 @@ namespace Build.Pipeline.Tests.Editor
             string retained = CreateOwnedPackage("RetainedPackage");
             for (int index = 0; index < 130; index++)
             {
-                CreateOwnedPackage("ObsoletePackage" + index.ToString("D3"));
+                CreateOwnedPackage("RemovedPackage" + index.ToString("D3"));
             }
 
             var removed = BundledPackageReconciler.Prune(

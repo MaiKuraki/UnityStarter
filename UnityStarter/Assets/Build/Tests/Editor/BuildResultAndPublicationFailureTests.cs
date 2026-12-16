@@ -280,7 +280,8 @@ namespace Build.Pipeline.Tests.Editor
                     dirty,
                     clean,
                     notApplicable,
-                    notApplicable));
+                    notApplicable),
+                identityOrigin: BuildIdentityOrigin.LocalPreview);
             string manifestPath = Path.Combine(sandboxRoot, "local-preview.json");
             var result = new BuildRunResult(
                 context.RunId,
@@ -619,7 +620,8 @@ namespace Build.Pipeline.Tests.Editor
                         "release",
                         "2026-08-12T00:00:00Z",
                         "Git",
-                        sourceWorkspace: workspace))
+                        sourceWorkspace: workspace,
+                        identityOrigin: BuildIdentityOrigin.ExplicitOverride))
                 .Run(request);
 
             Assert.That(result.Succeeded, Is.False);

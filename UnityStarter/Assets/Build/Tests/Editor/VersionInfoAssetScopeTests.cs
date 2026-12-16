@@ -78,6 +78,15 @@ namespace Build.Pipeline.Editor.Tests
                         Is.EqualTo("6.0.0.8249"));
                     Assert.That(installed.contentVersion, Is.EqualTo("42"));
                     Assert.That(installed.packageVersion, Is.EqualTo("42"));
+                    Assert.That(installed.sourceProvider, Is.EqualTo("test"));
+                    Assert.That(installed.sourceRevision, Is.EqualTo("transient-success"));
+                    Assert.That(installed.sourceBranch, Is.EqualTo("test-branch"));
+                    Assert.That(installed.sourceCommitCount, Is.EqualTo("42"));
+                    Assert.That(installed.sourceCommitDate, Is.EqualTo("2026-01-02T03:04:05Z"));
+                    Assert.That(installed.identityOrigin, Is.EqualTo("ExplicitOverride"));
+                    Assert.That(installed.buildNumber, Is.EqualTo(42));
+                    Assert.That(installed.ciProvider, Is.EqualTo("TeamCity"));
+                    Assert.That(installed.ciRunId, Is.EqualTo("run-123"));
                 }
                 finally
                 {
@@ -105,10 +114,13 @@ namespace Build.Pipeline.Editor.Tests
             CreateFolder(testRootAssetPath, "Resources");
 
             var originalAsset = ScriptableObject.CreateInstance<VersionInfoData>();
-            originalAsset.commitHash = "original-commit";
-            originalAsset.commitCount = "17";
-            originalAsset.commitBranch = "original-branch";
-            originalAsset.commitDate = "2026-01-02T03:04:05Z";
+            originalAsset.sourceProvider = "original-provider";
+            originalAsset.sourceRevision = "original-source";
+            originalAsset.sourceBranch = "original-source-branch";
+            originalAsset.sourceCommitCount = "17";
+            originalAsset.sourceCommitDate = "2026-01-02T03:04:05Z";
+            originalAsset.identityOrigin = "LocalPreview";
+            originalAsset.buildNumber = 9000002;
             originalAsset.buildDate = "2026-01-02T03:04:06Z";
             AssetDatabase.CreateAsset(originalAsset, versionInfoAssetPath);
             AssetDatabase.SaveAssetIfDirty(originalAsset);
@@ -132,7 +144,7 @@ namespace Build.Pipeline.Editor.Tests
                         VersionInfoData installed =
                             AssetDatabase.LoadAssetAtPath<VersionInfoData>(versionInfoAssetPath);
                         Assert.That(installed, Is.Not.Null);
-                        Assert.That(installed.commitHash, Is.EqualTo("transient-failure"));
+                        Assert.That(installed.sourceRevision, Is.EqualTo("transient-failure"));
                         throw new InvalidOperationException("Simulated build body failure.");
                     }
                 });
@@ -148,7 +160,10 @@ namespace Build.Pipeline.Editor.Tests
                 VersionInfoData restored =
                     AssetDatabase.LoadAssetAtPath<VersionInfoData>(versionInfoAssetPath);
                 Assert.That(restored, Is.Not.Null);
-                Assert.That(restored.commitHash, Is.EqualTo("original-commit"));
+                Assert.That(restored.sourceProvider, Is.EqualTo("original-provider"));
+                Assert.That(restored.sourceRevision, Is.EqualTo("original-source"));
+                Assert.That(restored.identityOrigin, Is.EqualTo("LocalPreview"));
+                Assert.That(restored.buildNumber, Is.EqualTo(9000002));
                 Assert.That(EditorUtility.IsDirty(restored), Is.False);
             });
         }
@@ -284,20 +299,23 @@ namespace Build.Pipeline.Editor.Tests
                 string.Empty);
         }
 
-        private static BuildVersionContext CreateVersionContext(string commitHash)
+        private static BuildVersionContext CreateVersionContext(string sourceRevision)
         {
             return new BuildVersionContext(
                 "1.2.3",
                 "42",
                 "42",
                 42,
-                commitHash,
+                sourceRevision,
                 "42",
                 "test-branch",
                 "2026-01-02T03:04:05Z",
                 "test",
                 Build.VersionControl.Editor.VersionControlWorkspaceEvidence.Unknown(
                     Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable),
+                BuildIdentityOrigin.ExplicitOverride,
+                ciProvider: "TeamCity",
+                ciRunId: "run-123",
                 applicationDisplayVersion: "6.0.0.8249");
         }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -137,11 +137,11 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
             YooAsset3PackageBuildPlan retainedPackage = CreatePackage(
                 "RetainedPackage",
                 EBundledCopyOption.OnlyCopyAll);
-            YooAsset3PackageBuildPlan obsoletePackage = CreatePackage(
-                "ObsoletePackage",
+            YooAsset3PackageBuildPlan removedPackage = CreatePackage(
+                "RemovedPackage",
                 EBundledCopyOption.OnlyCopyAll);
             WriteOwnedPublication(retainedPackage, true, "retained.txt", "retained");
-            WriteOwnedPublication(obsoletePackage, true, "obsolete.txt", "obsolete");
+            WriteOwnedPublication(removedPackage, true, "removed.txt", "removed");
             YooAsset3PublicationTransaction transaction =
                 YooAsset3PublicationTransaction.Create(
                     CreatePlan(retainedPackage),
@@ -152,10 +152,10 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
                 transaction.Prepare(() => refreshed = true);
 
                 Assert.That(
-                    Directory.Exists(obsoletePackage.BundledPackageDirectory),
+                    Directory.Exists(removedPackage.BundledPackageDirectory),
                     Is.False);
                 Assert.That(
-                    File.Exists(obsoletePackage.BundledPackageDirectory + ".meta"),
+                    File.Exists(removedPackage.BundledPackageDirectory + ".meta"),
                     Is.False);
                 Assert.That(
                     Directory.Exists(retainedPackage.BundledPackageDirectory),

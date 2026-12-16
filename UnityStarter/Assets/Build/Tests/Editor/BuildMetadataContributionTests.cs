@@ -73,14 +73,27 @@ namespace Build.Pipeline.Tests.Editor
                     "applicationDisplayVersion",
                     "applicationVersion",
                     "buildDate",
-                    "commitBranch",
-                    "commitCount",
-                    "commitDate",
-                    "commitHash",
+                    "buildNumber",
+                    "ciProvider",
+                    "ciRunId",
                     "contentVersion",
-                    "packageVersion"
+                    "identityOrigin",
+                    "packageVersion",
+                    "sourceBranch",
+                    "sourceCommitCount",
+                    "sourceCommitDate",
+                    "sourceProvider",
+                    "sourceRevision"
                 },
                 actual);
+            CollectionAssert.DoesNotContain(actual, "commitHash");
+            CollectionAssert.DoesNotContain(actual, "commitCount");
+            CollectionAssert.DoesNotContain(actual, "commitBranch");
+            CollectionAssert.DoesNotContain(actual, "commitDate");
+            CollectionAssert.DoesNotContain(actual, "appBuildGuid");
+            CollectionAssert.DoesNotContain(actual, "aotContractVersion");
+            CollectionAssert.DoesNotContain(actual, "hotUpdateReleaseKey");
+            CollectionAssert.DoesNotContain(actual, "contributions");
         }
 
         [Test]
@@ -276,7 +289,8 @@ namespace Build.Pipeline.Tests.Editor
                 "2026-01-02T03:04:05Z",
                 "git",
                 Build.VersionControl.Editor.VersionControlWorkspaceEvidence.Unknown(
-                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable));
+                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable),
+                BuildIdentityOrigin.ExplicitOverride);
             return context;
         }
 

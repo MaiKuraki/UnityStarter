@@ -39,7 +39,7 @@ Use the complete process command when the CI job step starts Unity directly:
   -pipelineCiProvider TeamCity `
   -pipelineCiRunId "%teamcity.build.id%" `
   -pipelineBuildNumber "%build.counter%" `
-  -pipelineContentRevisionLength 8 `
+  -pipelineContentVersion "<resource-version>" `
   -logFile "<RepositoryPath>/artifacts/unity-editor.log"
 ```
 
@@ -63,7 +63,7 @@ additional-arguments field.
 Use only the pipeline-owned arguments in the runner's command-line field:
 
 ```text
--pipelineProfile "<Assets/Settings/Build/Release_FullPlayer.asset>" -pipelineScriptingBackend IL2CPP -pipelineCiProvider TeamCity -pipelineCiRunId "%teamcity.build.id%" -pipelineBuildNumber "%build.counter%" -pipelineContentRevisionLength 8
+-pipelineProfile "<Assets/Settings/Build/Release_FullPlayer.asset>" -pipelineScriptingBackend IL2CPP -pipelineCiProvider TeamCity -pipelineCiRunId "%teamcity.build.id%" -pipelineBuildNumber "%build.counter%" -pipelineContentVersion "<resource-version>"
 ```
 
 Do not repeat runner-owned arguments such as `-batchmode`, `-projectPath`,
@@ -233,11 +233,13 @@ Provide `-pipelineCiProvider` and `-pipelineCiRunId` together. Supply
 `-pipelineBuildNumber` identifies the CI build. It does not change
 `ContentVersion` or `PackageVersion`.
 
-| VCS | Default ContentVersion |
-| --- | --- |
-| Git | `<commit-count>-<short-commit-hash>` |
-| Perforce | `<submitted-changelist>` |
-| Subversion | `<working-copy-revision>` |
+Batch-mode and Release builds require an explicit `-pipelineContentVersion`
+allocated by CI as an immutable resource version (for example
+`res-<major>.<minor>.<build>`). The pipeline no longer derives `ContentVersion`
+from Git commit count or other VCS revisions. Detected provider metadata
+(provider, revision, branch, commit count, commit date) stays in the terminal
+evidence as source metadata: `contentVersion` is the resource version and
+`effectiveIdentity.sourceRevision` is the source revision.
 
 `PackageVersion` defaults to `ContentVersion`. Configure a per-package override
 only when that content set has its own release cadence. YooAsset stores the
@@ -245,16 +247,22 @@ override on `YooAssetPackageProfile`; Addressables stores it on
 `AddressablesBuildConfiguration`. The terminal Result Manifest records the
 actual version for every content result.
 
-Repeated builds of one clean revision keep the same `ContentVersion`. The
+Reusing one `ContentVersion` for the same bytes and Player identity is allowed;
+reusing it for different bytes or identity is rejected by publication. The
 HybridCLR Release Baseline checks Player and AOT compatibility. It does not
 reject a later UpdateBundle because `ContentVersion` changed.
 
-`-pipelineContentRevisionLength` accepts `7` through `40` and defaults to `8`.
-It applies to Git short hashes. Perforce changelists and Subversion revisions
-are numeric values and are not shortened.
-Use `-pipelineContentVersion` only when a release process owns a stable content
-version outside VCS detection. If VCS metadata is unavailable but explicit
-source overrides are supplied, `-pipelineContentVersion` is required.
+Batch-mode and Release builds always resolve
+`BuildIdentityOrigin.ExplicitOverride`; the retired `VersionControl` origin
+cannot be constructed, and terminal Result Manifest `identityOrigin` values are
+validated fail-closed.
+
+Interactive local iterations (non-batch `Development`,
+`LocalReleasePreview`, and `LocalUpdatePreview`) use reserved sentinels
+`9000001`, `9000002`, and `9000003`. An explicit `-pipelineContentVersion`
+wins over the sentinel; local sentinel versions must never be published.
+If VCS metadata is unavailable but explicit source overrides are supplied,
+`-pipelineContentVersion` is required.
 
 Source overrides are optional. Supply `-pipelineSourceProvider`,
 `-pipelineSourceRevision`, and `-pipelineSourceBranch` together, or omit all

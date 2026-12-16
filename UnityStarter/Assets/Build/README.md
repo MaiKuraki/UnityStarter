@@ -7,8 +7,10 @@ English | [简体中文](README.SCH.md)
 Project integrations can attach bounded machine metadata through
 `BuildMetadataContribution`. The Player step freezes those contributions
 before writing `PlayerBuildMetadata.asset` and records the same entries in the
-Result Manifest. `VersionInfoData` remains limited to display, content, source,
-and build-time provenance.
+Result Manifest. `VersionInfoData` stores display, content, package, and complete
+build/source provenance from `BuildVersionContext` (provider, revision, branch,
+commit count/date, identity origin, build number, CI provider/run id, and build
+date); it never stores provider payloads or machine identity.
 
 The current project uses Unity `2022.3.62f3`. Package versions are defined by `Packages/manifest.json` and `Packages/packages-lock.json`; do not copy versions from this document into another project.
 
@@ -460,27 +462,34 @@ The pipeline resolves build and content identity separately:
 
 ```text
 BuildNumber = CI build number or detected revision number
-ContentVersion = <revision-number>[-<short-revision>]
+ContentVersion = CI-allocated resource version (-pipelineContentVersion)
 PackageVersion = ContentVersion by default
 ```
 
-Provider behavior:
+Batch-mode and Release builds require an explicit `-pipelineContentVersion`.
+CI allocates the immutable resource version (for example
+`res-<major>.<minor>.<build>`); the pipeline no longer derives `ContentVersion`
+from Git commit count or from another VCS revision. Detected VCS provider,
+revision, branch, commit count, and commit date are recorded as source metadata
+(`effectiveIdentity` in the Result Manifest and the `source*` fields of
+`VersionInfoData`), not as the resource version.
 
-| Provider | ContentVersion |
-| --- | --- |
-| Git | `<commit-count>-<short-commit-hash>` |
-| Perforce | `<submitted-changelist>` |
-| Subversion | `<working-copy-revision>` |
+Interactive local iterations (non-batch `Development`,
+`LocalReleasePreview`, and `LocalUpdatePreview`) resolve reserved sentinels
+`9000001`, `9000002`, and `9000003`. An explicit `-pipelineContentVersion`
+still wins over the sentinel, but local sentinel versions must never be
+published.
 
-`-pipelineContentRevisionLength` controls the Git short-hash length. It accepts
-`7` through `40` characters and defaults to `8`. Numeric Perforce changelists
-and Subversion revisions are not truncated.
+Batch-mode and Release builds always resolve
+`BuildIdentityOrigin.ExplicitOverride`; the retired `VersionControl` origin
+cannot be constructed, and terminal Result Manifest `identityOrigin` values are
+validated fail-closed.
 
-For Git commit count `42` and commit `abcdef123456`:
+For CI resource version `res-1.0.42`:
 
 ```text
-ContentVersion: <resolved-content-version>
-PackageVersion: <same-as-content-version>
+ContentVersion: res-1.0.42
+PackageVersion: res-1.0.42
 ```
 
 The pipeline does not join these values into a new version string. A package configuration may override `PackageVersion` when that package has its own release cadence:
@@ -507,11 +516,11 @@ records the package name and PackageVersion used by that provider.
 The HybridCLR Release Baseline does not use PackageVersion because package
 naming does not determine AOT compatibility.
 
-Repeated builds of one clean revision use the same `ContentVersion` even when
-their `BuildNumber` values differ. Use `-pipelineContentVersion` to set the
-content version explicitly. An explicit content version is required when VCS
-metadata is unavailable and source values are supplied through command-line
-overrides.
+Repeated builds of one release may reuse the same `ContentVersion` even when
+their `BuildNumber` values differ, but the same `ContentVersion` must never
+describe different bytes or a different Player identity. An explicit content
+version is also required when VCS metadata is unavailable and source values are
+supplied through command-line overrides.
 
 An existing exact Package Version is not overwritten by default. Use
 `-pipelineReplaceExactVersion` only for an intentional replacement.
@@ -528,8 +537,7 @@ An existing exact Package Version is not overwritten by default. Use
 | `-pipelineVersion` | `major.minor.patch` |
 | `-pipelineVersionInfo` | Temporary VersionInfo asset path |
 | `-pipelineBuildNumber` | Native build and CI build number |
-| `-pipelineContentVersion` | Explicit stable content version |
-| `-pipelineContentRevisionLength` | Git short-hash length from `7` to `40`; default `8` |
+| `-pipelineContentVersion` | Explicit immutable resource version allocated by CI (required for batch/release) |
 | `-pipelineSourceProvider` | Explicit source provider |
 | `-pipelineSourceRevision` | Explicit source revision |
 | `-pipelineSourceBranch` | Explicit source branch |

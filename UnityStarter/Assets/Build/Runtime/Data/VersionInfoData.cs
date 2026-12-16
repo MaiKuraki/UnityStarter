@@ -21,17 +21,32 @@ namespace Build.Data
         [Tooltip("Default PackageVersion passed to the asset-content provider. A package override replaces this value for that package.")]
         public string packageVersion;
 
-        [Tooltip("The Git commit, Perforce changelist, or Subversion revision captured for the build.")]
-        public string commitHash;
+        [Tooltip("Source provider that produced this build (for example Git, Perforce, or Subversion).")]
+        public string sourceProvider;
 
-        [Tooltip("The provider revision number captured for the build.")]
-        public string commitCount;
+        [Tooltip("Source revision captured for this build.")]
+        public string sourceRevision;
 
-        [Tooltip("The branch, stream, or repository URL associated with the build revision.")]
-        public string commitBranch;
+        [Tooltip("Branch, stream, or repository URL associated with the source revision.")]
+        public string sourceBranch;
 
-        [Tooltip("The date and time of the source revision used for this build.")]
-        public string commitDate;
+        [Tooltip("Provider revision number captured for the build.")]
+        public string sourceCommitCount;
+
+        [Tooltip("Date and time of the source revision used for this build.")]
+        public string sourceCommitDate;
+
+        [Tooltip("Identity origin that resolved this build's versions (for example ExplicitOverride).")]
+        public string identityOrigin;
+
+        [Tooltip("Native build number resolved for this build.")]
+        public long buildNumber;
+
+        [Tooltip("CI provider identity supplied to this build, when present.")]
+        public string ciProvider;
+
+        [Tooltip("CI run identity supplied to this build, when present.")]
+        public string ciRunId;
 
         [Tooltip("The date and time the build was created.")]
         public string buildDate;

@@ -12,9 +12,6 @@ namespace Build.Pipeline.Editor
         public const int MaximumApplicationIdentifierCharacters = 255;
         public const int MaximumApplicationVersionCharacters = 64;
         public const int MaximumBuildIdentifierCharacters = 64;
-        public const int MinimumContentRevisionCharacters = 7;
-        public const int DefaultContentRevisionCharacters = 8;
-        public const int MaximumContentRevisionCharacters = 40;
         public const int MaximumPackageVersionCharacters = 128;
         public const int MaximumApplicationDisplayVersionCharacters = 128;
 
@@ -194,16 +191,23 @@ namespace Build.Pipeline.Editor
                 MaximumApplicationDisplayVersionCharacters);
         }
 
-        public static void ValidateContentRevisionLength(int value)
+        public static void ValidateIdentityOrigin(BuildIdentityOrigin value)
         {
-            if (value < MinimumContentRevisionCharacters
-                || value > MaximumContentRevisionCharacters)
+            if (!Enum.IsDefined(typeof(BuildIdentityOrigin), value))
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(value),
                     value,
-                    $"Content revision length must be between {MinimumContentRevisionCharacters} and {MaximumContentRevisionCharacters} characters.");
+                    "Undefined build identity origin.");
             }
+        }
+
+        public static bool IsCurrentIdentityOriginName(string value)
+        {
+            return !string.IsNullOrEmpty(value)
+                && Array.IndexOf(
+                    Enum.GetNames(typeof(BuildIdentityOrigin)),
+                    value) >= 0;
         }
 
         /// <summary>

@@ -83,8 +83,9 @@ Configuration 留空时使用 Step 默认值。默认值、Launcher 解析与失
 
 ## 生成的 Player Metadata
 
-`VersionInfoData` 保存显示信息与源码溯源。Provider 身份和机器身份不写入它的
-序列化字段。Player Step 会在同一目录生成：
+`VersionInfoData` 保存显示信息、内容/包版本以及从 `BuildVersionContext` 投影的
+完整构建/源码溯源（仅一套 `source*` 字段）。Provider Payload 与机器身份不写入
+它的序列化字段。Player Step 会在同一目录生成：
 
 ```text
 <VersionInfo 目录>/PlayerBuildMetadata.asset

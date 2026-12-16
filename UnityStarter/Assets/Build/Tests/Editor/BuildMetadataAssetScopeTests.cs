@@ -193,7 +193,8 @@ namespace Build.Pipeline.Tests.Editor
                 "2026-01-02T03:04:05Z",
                 "git",
                 Build.VersionControl.Editor.VersionControlWorkspaceEvidence.Unknown(
-                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable));
+                    Build.VersionControl.Editor.VersionControlWorkspaceEvidence.MetadataUnavailable),
+                BuildIdentityOrigin.ExplicitOverride);
             return context;
         }
 
