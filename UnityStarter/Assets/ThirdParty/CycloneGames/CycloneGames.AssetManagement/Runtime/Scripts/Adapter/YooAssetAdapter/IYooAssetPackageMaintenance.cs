@@ -35,8 +35,15 @@ namespace CycloneGames.AssetManagement.Runtime
             int timeoutSeconds = 60,
             CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Clears both cached bundles and cached manifests owned by this package.
+        /// Destructive; do not call while a rollback policy depends on retained artifacts.
+        /// </summary>
         UniTask<bool> ClearAllCacheFilesAsync(CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Clears cached bundles and cached manifests that the active manifest no longer references.
+        /// </summary>
         UniTask<bool> ClearUnusedCacheFilesAsync(CancellationToken cancellationToken = default);
 
         UniTask<bool> ClearCacheFilesByTagsAsync(

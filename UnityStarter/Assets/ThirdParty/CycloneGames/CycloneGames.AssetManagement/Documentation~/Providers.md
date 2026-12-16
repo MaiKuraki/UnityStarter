@@ -35,6 +35,7 @@ Each provider is exposed as an `IAssetModule` with a distinct capability surface
 | Async scene load | no | yes | yes |
 | Remote downloader | no | Tags, Locations | All, Tags, Locations |
 | Provider maintenance | no | latest catalog, unused-bundle cleanup, global Unity cache | product-version manifest activation, package cache |
+| Unused cache cleanup capability | no | `IAssetPackageCacheCleanup` (bundle cache only) | `IAssetPackageCacheCleanup` (bundle + manifest cache) |
 | Reliable built-in storage probe | no | desktop/Editor cache volume only | specific desktop/Editor Host configuration |
 | Provider runtime ownership | one owner per module | one process owner, one logical package | one process owner, multiple packages |
 
@@ -203,7 +204,7 @@ Create a fresh `InitializePackageOptions` subtype for each package. The adapter 
 
 `asyncOperationMaxTimeSliceMs` accepts 10-100 ms. It controls Yoo's main-thread asynchronous-operation budget, not network concurrency. The default 16 ms is not a 60/120 fps guarantee.
 
-`IYooAssetPackageMaintenance` accepts a product-supplied version for typed manifest loading and exposes `UnloadUnusedProviderAssetsAsync`, typed cache cleanup, and All/Tags/Locations downloaders. The unload-unused call clears idle framework ownership and runs YooAsset's package-local operation; it is not Unity's process-wide Resources pass. Package names and manifest versions are ASCII tokens, 1-128 characters with path-safe rules. Downloader concurrency is 1-32, retry count 0-16, and maintenance timeouts 1-3,600 seconds. Tag/location arrays use the same bounds as Addressables. Downloader `Cancel`/`Dispose` cancels every joined caller-visible wait, requests provider-native `CancelDownload`, and keeps the wrapper registered until it observes provider terminal state.
+`IYooAssetPackageMaintenance` accepts a product-supplied version for typed manifest loading and exposes `UnloadUnusedProviderAssetsAsync`, typed cache cleanup, and All/Tags/Locations downloaders. `ClearUnusedCacheFilesAsync` removes bundle and manifest cache files no longer referenced by the active manifest. `ClearAllCacheFilesAsync` removes both cache classes and is destructive. The unload-unused call clears idle framework ownership and runs YooAsset's package-local operation; it is not Unity's process-wide Resources pass. Package names and manifest versions are ASCII tokens, 1-128 characters with path-safe rules. Downloader concurrency is 1-32, retry count 0-16, and maintenance timeouts 1-3,600 seconds. Tag/location arrays use the same bounds as Addressables. Downloader `Cancel`/`Dispose` cancels every joined caller-visible wait, requests provider-native `CancelDownload`, and keeps the wrapper registered until it observes provider terminal state.
 
 Desktop/Editor storage preflight is reliable only for Host mode using the default sandbox cache file system with a non-empty explicit `PackageRoot`. Other modes, custom file systems, implicit roots, mobile, WebGL, and consoles report `Unknown`.
 

@@ -19,7 +19,7 @@ using CycloneGames.Logging;
 
 namespace CycloneGames.AssetManagement.Runtime
 {
-    internal sealed class AddressablesAssetPackage : IAssetPackage, IMultiAssetLoader, IAssetSceneLoader,
+    internal sealed partial class AddressablesAssetPackage : IAssetPackage, IMultiAssetLoader, IAssetSceneLoader,
         IAddressablesCatalogMaintenance, IAssetCatalogQuery, IAssetCacheMaintenanceOwner, IAssetStoragePreflight
     {
         private static readonly LogChannel Log = AssetManagementAddressablesLog.Channel;
@@ -198,6 +198,7 @@ namespace CycloneGames.AssetManagement.Runtime
         {
             try
             {
+                DisposeStagedManifest();
                 List<Exception> failures = null;
                 var scenes = new List<AddressableSceneHandle>(_sceneHandles.Values);
                 scenes.Sort((left, right) => left.DebugId.CompareTo(right.DebugId));
@@ -1340,10 +1341,21 @@ namespace CycloneGames.AssetManagement.Runtime
 
         private void EnterMaintenanceMutation(string operation)
         {
+            EnterMaintenanceMutation(operation, allowStagedManifest: false);
+        }
+
+        private void EnterMaintenanceMutation(string operation, bool allowStagedManifest)
+        {
             if (_maintenanceMutationInProgress)
             {
                 throw new InvalidOperationException(
                     $"Addressables maintenance mutation '{operation}' cannot overlap another catalog or cache mutation.");
+            }
+
+            if (!allowStagedManifest && _stagedManifest != null)
+            {
+                throw new InvalidOperationException(
+                    $"Addressables maintenance mutation '{operation}' cannot run while a staged catalog set is pending activation or disposal.");
             }
 
             _maintenanceMutationInProgress = true;
