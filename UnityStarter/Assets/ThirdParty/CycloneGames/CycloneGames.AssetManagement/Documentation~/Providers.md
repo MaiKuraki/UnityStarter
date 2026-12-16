@@ -36,6 +36,7 @@ Each provider is exposed as an `IAssetModule` with a distinct capability surface
 | Remote downloader | no | Tags, Locations | All, Tags, Locations |
 | Provider maintenance | no | latest catalog, unused-bundle cleanup, global Unity cache | product-version manifest activation, package cache |
 | Unused cache cleanup capability | no | `IAssetPackageCacheCleanup` (bundle cache only) | `IAssetPackageCacheCleanup` (bundle + manifest cache) |
+| Package state / initial manifest bootstrap | `IAssetPackageState` | `IAssetPackageState` | `IAssetPackageState`, `IAssetManifestBootstrap` |
 | Reliable built-in storage probe | no | desktop/Editor cache volume only | specific desktop/Editor Host configuration |
 | Provider runtime ownership | one owner per module | one process owner, one logical package | one process owner, multiple packages |
 
