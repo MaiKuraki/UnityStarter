@@ -355,7 +355,7 @@ The canonical signed payload binds schema version, manifest version, content roo
 
 ### Product-owned maintenance workflow
 
-The module exposes provider operations, `IDownloader`, storage preflight, and content-trust verification as separate primitives. Product code composes the complete release workflow. Addressables and YooAsset do not guarantee isolated pre-activation download or atomic manifest/catalog activation.
+The module exposes provider operations, `IDownloader`, storage preflight, and content-trust verification as separate primitives. Product code composes the complete release workflow. The optional `IAssetManifestStaging` capability prepares a candidate manifest and explicitly activates it; `AssetManifestReleasePlan` coordinates staging and ordered activation across packages, but it is not a cross-package transaction, so failure recovery and last-known-good remain product-owned. YooAsset implements real two-phase staging with `PrefetchManifestAsync` and candidate downloaders (`IAssetStagedManifestDownloader`, all/tags). Addressables only provides two-phase catalog check and activation via `CheckForCatalogUpdates` / `UpdateCatalogs` and does not expose a candidate downloader. Resources is immutable local content: staging is immediately ready and activation is a no-op. `YooAssetPackageOptionsBuilder` builds initialization options inside the provider (Editor/Host/Web, builtin/cache file systems, manifest verifier callback, remote URL resolver) so composition code does not reference YooAsset types.
 
 Required sequence:
 
