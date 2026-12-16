@@ -36,6 +36,7 @@ AssetManagement 提供三个 provider（Resources、Addressables、YooAsset）�
 | 远程 downloader | no | Tags、Locations | All、Tags、Locations |
 | Provider maintenance | no | latest catalog、unused-bundle cleanup、全局 Unity cache | product-version manifest activation、package cache |
 | Unused cache cleanup capability | no | `IAssetPackageCacheCleanup`（仅 Bundle 缓存） | `IAssetPackageCacheCleanup`（Bundle + Manifest 缓存） |
+| Package state / initial manifest bootstrap | `IAssetPackageState` | `IAssetPackageState` | `IAssetPackageState`, `IAssetManifestBootstrap` |
 | 可靠内置存储探测 | no | 仅 desktop/Editor 缓存卷 | 特定 desktop/Editor Host 配置 |
 | Provider runtime 所有权 | 每个 module 一个 owner | 一个进程 owner、一个逻辑 package | 一个进程 owner、多个 package |
 
