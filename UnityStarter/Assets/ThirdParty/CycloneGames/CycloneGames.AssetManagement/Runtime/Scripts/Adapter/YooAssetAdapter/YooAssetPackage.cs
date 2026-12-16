@@ -14,7 +14,7 @@ using CycloneGames.Logging;
 
 namespace CycloneGames.AssetManagement.Runtime
 {
-    internal sealed class YooAssetPackage : IAssetPackage, IAssetSyncOperations, IMultiAssetLoader,
+    internal sealed partial class YooAssetPackage : IAssetPackage, IAssetSyncOperations, IMultiAssetLoader,
         IAssetRawFileLoader, IAssetBundleFileProvisioner, IAssetSceneLoader, IYooAssetPackageMaintenance,
         IAssetCatalogQuery, IAssetCacheMaintenanceOwner, IAssetReleaseRetryDriver, IAssetStoragePreflight,
         IAssetProviderMemoryReclamation
@@ -125,6 +125,7 @@ namespace CycloneGames.AssetManagement.Runtime
                         $"Bundle loading concurrency must be between 1 and {MAX_BUNDLE_LOADING_CONCURRENCY}, or int.MaxValue to use the platform default.");
                 }
 
+                _manifestObservation = (initializeOptions as IYooAssetObservedOptions)?.Observation;
                 ConfigureStorageProbe(initializeOptions);
                 InitializePackageOperation operation = _rawPackage.InitializePackageAsync(initializeOptions);
                 // YooAsset cannot cancel initialization. Finish deterministically so callers never observe
@@ -298,6 +299,7 @@ namespace CycloneGames.AssetManagement.Runtime
         {
             try
             {
+                DisposeStagedManifest();
                 if (_initializing)
                 {
                     try
@@ -491,7 +493,7 @@ namespace CycloneGames.AssetManagement.Runtime
         {
             return ClearCacheFilesCoreAsync(
                 ClearCacheMethods.ClearAllBundleFiles,
-                null,
+                ClearCacheMethods.ClearAllManifestFiles,
                 cancellationToken);
         }
 
@@ -500,7 +502,7 @@ namespace CycloneGames.AssetManagement.Runtime
         {
             return ClearCacheFilesCoreAsync(
                 ClearCacheMethods.ClearUnusedBundleFiles,
-                null,
+                ClearCacheMethods.ClearUnusedManifestFiles,
                 cancellationToken);
         }
 
@@ -512,15 +514,34 @@ namespace CycloneGames.AssetManagement.Runtime
             cancellationToken.ThrowIfCancellationRequested();
             ThrowIfDestroyed();
             string[] validatedTags = CloneAndValidateScopeValues(tags, nameof(tags));
-            return ClearCacheFilesCoreAsync(
-                ClearCacheMethods.ClearBundleFilesByTags,
-                validatedTags,
-                cancellationToken);
+            return ClearCacheFilesByTagsCoreAsync(validatedTags, cancellationToken);
+        }
+
+        private async UniTask<bool> ClearCacheFilesByTagsCoreAsync(
+            string[] validatedTags,
+            CancellationToken cancellationToken)
+        {
+            AssetRuntimeGuard.EnsureMainThread();
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfDestroyed();
+            EnterMaintenanceMutation(nameof(ClearCacheFilesByTagsAsync));
+            try
+            {
+                ClearCacheOperation operation = _rawPackage.ClearCacheAsync(
+                    new ClearCacheOptions(ClearCacheMethods.ClearBundleFilesByTags, validatedTags));
+                // Cache mutation is not cancellable in YooAsset; finish deterministically once started.
+                await operation;
+                return operation.Status == EOperationStatus.Succeeded;
+            }
+            finally
+            {
+                ExitMaintenanceMutation();
+            }
         }
 
         private async UniTask<bool> ClearCacheFilesCoreAsync(
-            string clearMethod,
-            object clearParam,
+            string bundleClearMethod,
+            string manifestClearMethod,
             CancellationToken cancellationToken)
         {
             AssetRuntimeGuard.EnsureMainThread();
@@ -529,14 +550,19 @@ namespace CycloneGames.AssetManagement.Runtime
             EnterMaintenanceMutation(nameof(ClearCacheFilesCoreAsync));
             try
             {
-                var options = clearParam == null
-                    ? new ClearCacheOptions(clearMethod)
-                    : new ClearCacheOptions(clearMethod, clearParam);
-                ClearCacheOperation operation = _rawPackage.ClearCacheAsync(options);
+                ClearCacheOperation bundles = _rawPackage.ClearCacheAsync(
+                    new ClearCacheOptions(bundleClearMethod));
+                // Cache mutations are not cancellable in YooAsset; finish each stage deterministically.
+                await bundles;
+                if (bundles.Status != EOperationStatus.Succeeded)
+                {
+                    return false;
+                }
 
-                // Cache mutation is not cancellable in YooAsset; finish deterministically once started.
-                await operation;
-                return operation.Status == EOperationStatus.Succeeded;
+                ClearCacheOperation manifests = _rawPackage.ClearCacheAsync(
+                    new ClearCacheOptions(manifestClearMethod));
+                await manifests;
+                return manifests.Status == EOperationStatus.Succeeded;
             }
             finally
             {
@@ -1402,10 +1428,21 @@ namespace CycloneGames.AssetManagement.Runtime
 
         private void EnterMaintenanceMutation(string operation)
         {
+            EnterMaintenanceMutation(operation, allowStagedManifest: false);
+        }
+
+        private void EnterMaintenanceMutation(string operation, bool allowStagedManifest)
+        {
             if (_maintenanceMutationInProgress)
             {
                 throw new InvalidOperationException(
                     $"YooAsset maintenance mutation '{operation}' cannot overlap another manifest or cache mutation.");
+            }
+
+            if (!allowStagedManifest && _stagedManifest != null)
+            {
+                throw new InvalidOperationException(
+                    $"YooAsset maintenance mutation '{operation}' cannot run while a staged manifest is pending activation or disposal.");
             }
 
             _maintenanceMutationInProgress = true;

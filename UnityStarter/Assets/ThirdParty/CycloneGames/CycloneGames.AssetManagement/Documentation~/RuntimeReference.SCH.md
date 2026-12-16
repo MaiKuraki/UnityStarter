@@ -355,7 +355,7 @@ Module 级默认通过 `AssetManagementOptions.DefaultCacheTuning` 配置。Pack
 
 ### 产品持有的维护工作流
 
-模块把 provider 操作、`IDownloader`、存储预检与内容信任校验作为独立原语暴露。产品代码组合完整的发布工作流。Addressables 与 YooAsset 不保证隔离的预激活下载或原子 manifest/catalog 激活。
+模块把 provider 操作、`IDownloader`、存储预检与内容信任校验作为独立原语暴露。产品代码组合完整的发布工作流。可选能力 `IAssetManifestStaging` 先准备候选清单、下载校验，再显式激活；`AssetManifestReleasePlan` 按调用方顺序协调多个 package 的 stage 与激活，但它不是跨 package 事务，失败恢复与 last-known-good 仍由产品层负责。YooAsset 通过 `PrefetchManifestAsync` 实现真实两阶段候选清单与候选下载（`IAssetStagedManifestDownloader`，支持全部/标签）；Addressables 只提供 `CheckForCatalogUpdates` / `UpdateCatalogs` 两阶段 catalog 检查与激活，不暴露候选下载器；Resources 内容不可变，stage 立即就绪、激活为 no-op。`YooAssetPackageOptionsBuilder` 在 Provider 内构造初始化选项（Editor/Host/Web、内置/缓存文件系统、manifest 校验回调、远端解析委托），业务组合层不需要引用 YooAsset 类型。
 
 必需顺序：
 

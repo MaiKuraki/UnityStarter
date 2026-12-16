@@ -10,7 +10,7 @@ using CycloneGames.Logging;
 
 namespace CycloneGames.AssetManagement.Runtime
 {
-    internal sealed class ResourcesAssetPackage : IAssetPackage, IAssetSyncOperations,
+    internal sealed partial class ResourcesAssetPackage : IAssetPackage, IAssetSyncOperations,
         IUnityUnusedAssetCollector, IAssetCacheMaintenanceOwner, IAssetReleaseRetryDriver
     {
         private static readonly LogChannel Log = AssetManagementLog.Channel;
@@ -106,6 +106,7 @@ namespace CycloneGames.AssetManagement.Runtime
         {
             try
             {
+                DisposeStagedManifest();
                 List<Exception> failures = null;
                 var instances = new List<ResourcesInstantiateHandle>(_instantiateHandles.Values);
                 var instanceReleaseTasks = new List<UniTask>(instances.Count);
