@@ -30,9 +30,9 @@ Package asmdefs are rejected. The provider does not interpret group IDs.
 A Capability Gate selects build content. It does not change Unity asmdef
 compilation. A gated assembly must also define matching `defineConstraints`.
 
-Assembly scope is configured in the BuildStep assets: the Assembly Output Groups
-of `BuildStep_HybridCLR` and `BuildStep_HybridCLR_Obfuz`
-(`HybridCLRBuildConfiguration`). Each build writes the active groups into
+Assembly scope is configured in the HybridCLR and HybridCLR + Obfuz hot-update
+step configurations: the Assembly Output Groups of
+`HybridCLRBuildConfiguration`. Each build writes the active groups into
 HybridCLR's own settings asset (`HybridCLRSettings.asset`), so no asmdef entries
 are needed there. A list hand-written into HybridCLR settings applies only to
 manual generation, and the two disagree as soon as either side changes.

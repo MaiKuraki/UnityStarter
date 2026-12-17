@@ -31,16 +31,9 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
 
     internal sealed class YooAsset3PackageBuildPlan
     {
-        // Hash-named YooAsset bundles and their extensions fit this reservation.
-        // Package metadata names are validated exactly below because they include
-        // the configurable package name, version, and YooAsset file prefix.
         private const int YooAssetGeneratedChildPathReserve = 64;
 
-        // The publication transaction replaces the package target directory with
-        // ".yoo-stage-<32-hex transaction id>-<NNN>" (11 + 32 + 1 + 3 = 47
-        // characters) below the same parent, plus one separator. Without
-        // reserving that staged layout here, the per-file validation only failed
-        // after YooAsset had already spent time building content.
+        // ".yoo-stage-<32-hex transaction id>-<NNN>" is 47 characters plus one separator.
         internal const int YooAssetStagingDirectoryReserve = 48;
         private const string PublicationStageNameTemplate = ".yoo-stage-00000000000000000000000000000000-000";
 
@@ -104,15 +97,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             return pipeline.Run(Parameters, true);
         }
 
-        /// <summary>
-        /// The Scriptable Build Pipeline validates the CURRENT Build Settings state through
-        /// DesktopStandaloneBuildWindowExtension.EnabledBuildButton, which fails SILENTLY (the
-        /// SBP package does not define STANDALONE_BUILD_ERROR_CHECK in this configuration, so the
-        /// actionable error message is never logged) and surfaces only as the generic
-        /// "Unable to build with the current configuration, please check the Build Settings."
-        /// This check reproduces the known silent-failure conditions up front so the failure is
-        /// loud and actionable.
-        /// </summary>
+        /// <summary>SBP silently rejects Dedicated Server subtarget without build support.</summary>
         private static void EnsureStandaloneSubtargetCanBuild()
         {
             BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
@@ -138,11 +123,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             }
         }
 
-        /// <summary>
-        /// SBP validates the *selected* subtarget (an internal editor value with no public API),
-        /// which can differ from the public active <c>standaloneBuildSubtarget</c>. Reflection is
-        /// confined to this Editor-only assembly and falls back to the public value.
-        /// </summary>
+        /// <summary>Reads SBP's internal selected subtarget; falls back to the public value.</summary>
         private static StandaloneBuildSubtarget GetSelectedStandaloneBuildSubtarget()
         {
             System.Reflection.PropertyInfo property = typeof(EditorUserBuildSettings).GetProperty(
@@ -163,9 +144,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             string packageVersion,
             string role)
         {
-            // The transaction stages the package directory as
-            // ".yoo-stage-<transaction id>-<index>" beside the target, so every
-            // known artifact is validated in its staged form, not its final form.
+            // Staged artifact paths are longer than their final paths.
             string parent = Path.GetDirectoryName(Path.GetFullPath(directory));
             string stagedDirectory = string.IsNullOrEmpty(parent)
                 ? directory
@@ -212,7 +191,8 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                         bundledPackageDirectoryOverride)
                     {
                         CompressOption = MapCompression(profile.compression),
-                        BuiltinShadersBundleName = GetBuiltinShaderBundleName(profile.packageName)
+                        BuiltinShadersBundleName = GetBuiltinShaderBundleName(profile.packageName),
+                        MonoScriptsBundleName = GetMonoScriptsBundleName(profile.packageName)
                     };
                     parameters = scriptableParameters;
                     pipeline = new ScriptableBuildPipeline();
@@ -308,9 +288,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 profile);
             parameters.PackageNote = profile.packageNote.Trim();
 
-            // YooAsset couples this flag to deleting the whole package root, including
-            // every historical version. Exact-version replacement is handled by the
-            // adapter's guarded collision policy instead.
+            // YooAsset's cache clear deletes every historical package version.
             parameters.ClearBuildCacheFiles = false;
 
             parameters.UseAssetDependencyDB = profile.useAssetDependencyDatabase;
@@ -337,9 +315,6 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 throw new ArgumentNullException(nameof(cryptography));
             }
 
-            // All supported pipeline parameter types derive from BuildParameters.
-            // A null configuration resolves to the explicit unencrypted binding,
-            // whose three service values are intentionally null.
             parameters.BundleEncryptor = cryptography.BundleEncryptor;
             parameters.ManifestEncryptor = cryptography.ManifestEncryptor;
             parameters.ManifestDecryptor = cryptography.ManifestDecryptor;
@@ -349,6 +324,14 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
         {
             bool uniqueBundleName = BundleCollectorSettingData.Setting.UniqueBundleName;
             BundlePackRuleResult packRuleResult = DefaultBundlePackRule.CreateShadersPackRuleResult();
+            return packRuleResult.GetBundleName(packageName, uniqueBundleName);
+        }
+
+        // Without an explicit bundle, SBP distributes MonoScripts across shared bundles.
+        private static string GetMonoScriptsBundleName(string packageName)
+        {
+            bool uniqueBundleName = BundleCollectorSettingData.Setting.UniqueBundleName;
+            BundlePackRuleResult packRuleResult = DefaultBundlePackRule.CreateMonosPackRuleResult();
             return packRuleResult.GetBundleName(packageName, uniqueBundleName);
         }
 

@@ -26,6 +26,31 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3.Tests
         }
 
         [Test]
+        public void Collector_UsesExplicitEditorSimulationCapabilitiesWithoutBuildRequest()
+        {
+            var collector = new BuildCapabilityGateCollector();
+            var data = new YooAsset.Editor.AssetFilterRuleData(
+                "Assets/GameContent/Binary/CompiledDLL/Cheat/Cheat.dll.bytes",
+                "Assets/GameContent/Binary/CompiledDLL/Cheat",
+                "Cheat.Binary",
+                "capability=cheat;when=enabled");
+
+            using (YooAssetEditorSimulationCapabilities.Begin(
+                       new[] { BuildCapabilityIds.Cheat }))
+            {
+                Assert.That(collector.IsCollectAsset(data), Is.True);
+            }
+
+            using (YooAssetEditorSimulationCapabilities.Begin(
+                       Array.Empty<string>()))
+            {
+                Assert.That(collector.IsCollectAsset(data), Is.False);
+            }
+
+            Assert.That(collector.IsCollectAsset(data), Is.False);
+        }
+
+        [Test]
         public void Collector_AlwaysModeDoesNotRequireBuildRequest()
         {
             var collector = new BuildCapabilityGateCollector();
