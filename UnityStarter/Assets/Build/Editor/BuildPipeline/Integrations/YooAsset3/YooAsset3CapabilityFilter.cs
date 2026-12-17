@@ -8,11 +8,6 @@ using YooAsset.Editor;
 
 namespace Build.Pipeline.Integrations.YooAsset3
 {
-    /// <summary>
-    /// Collector filter that excludes assets when their capability expression
-    /// is not satisfied by the active BuildRequest, or by the explicit Editor
-    /// simulation capability set while no BuildRequest is active.
-    /// </summary>
     [DisplayName("Build Capability Gate")]
     public sealed class BuildCapabilityGateCollector : IAssetFilterRule
     {
@@ -52,11 +47,7 @@ namespace Build.Pipeline.Integrations.YooAsset3
         }
     }
 
-    /// <summary>
-    /// Declares the capabilities available to an Editor PlayMode simulation
-    /// build. Simulation builds have no BuildRequest, so collectors evaluate
-    /// gates against this explicit set; outside the scope they stay fail-closed.
-    /// </summary>
+    /// <summary>Editor simulation capabilities used when no BuildRequest is active.</summary>
     public static class YooAssetEditorSimulationCapabilities
     {
         public static IDisposable Begin(
