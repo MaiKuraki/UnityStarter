@@ -7,31 +7,23 @@ using YooAsset;
 
 namespace Build.Pipeline.Editor.Integrations.YooAsset3
 {
-    /// <summary>
-    /// Semantically validates a YooAsset package manifest before it is sealed for
-    /// publication. This mirrors the runtime
-    /// <c>DeserializeManifestOperation</c> byte layout (little-endian) so a corrupt,
-    /// truncated, or version-mismatched manifest fails the build instead of a Player
-    /// at load time.
-    /// </summary>
+    /// <summary>Validates a YooAsset package manifest before publication.</summary>
     internal static class YooAsset3ManifestValidator
     {
-        // These constants are internal in YooAsset, so they are duplicated here.
         private const int MaxFileSize = 104857600;
         private const uint FileMagic = 0x594F4F;
         private const int FileVersion = 2;
         private const int MinFileSize = 41;
 
-        // Collection bounds for the mini-reader. Tag/directory tables and tag/int
-        // arrays are length-prefixed by a ushort, so their counts are inherently
-        // bounded at 65535; asset and bundle counts are int32 and need an explicit cap.
+        // Asset and bundle counts are int32 and need explicit caps.
         private const int MaxAssetCount = 1000000;
         private const int MaxBundleCount = 1000000;
 
-        // EFileNameStyle member values encoded in the manifest.
         private const int HashNameStyle = 0;
         private const int BundleNameStyle = 1;
         private const int BundleNameHashStyle = 2;
+        private const string ScriptableBuildPipelineName = "ScriptableBuildPipeline";
+        private const string MonoScriptBundleSuffix = "unitymonos.bundle";
 
         public static void ValidatePackageManifest(
             string directory,
@@ -41,8 +33,6 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             bool requireAllBundles,
             List<string> failures)
         {
-            // File names follow the default YooAssetConfiguration layout (no
-            // PackageFilePrefix): <Package>_<Version>.bytes, .hash, <Package>.version.
             string manifestPath = Path.GetFullPath(Path.Combine(
                 directory,
                 $"{packageName}_{packageVersion}.bytes"));
@@ -107,6 +97,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
 
             int outputNameStyle;
             var bundleFileNames = new List<string>();
+            var semanticFailures = new List<string>();
             try
             {
                 ParseManifest(
@@ -115,13 +106,16 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                     packageVersion,
                     requireAllBundles,
                     out outputNameStyle,
-                    bundleFileNames);
+                    bundleFileNames,
+                    semanticFailures);
             }
             catch (Exception exception)
             {
                 failures.Add($"YooAsset package manifest is malformed: '{manifestPath}'. {exception.Message}");
                 return;
             }
+
+            failures.AddRange(semanticFailures);
 
             if (requireAllBundles)
             {
@@ -185,11 +179,11 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             string packageVersion,
             bool requireAllBundles,
             out int outputNameStyle,
-            List<string> bundleFileNames)
+            List<string> bundleFileNames,
+            List<string> semanticFailures)
         {
             var reader = new ManifestReader(data);
 
-            // File header: magic + version.
             uint magic = reader.ReadUInt32();
             if (magic != FileMagic)
             {
@@ -211,7 +205,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             reader.ReadBoolean(); // ReplaceAssetPathWithAddress
             outputNameStyle = reader.ReadInt32();
             reader.ReadInt32(); // BuildBundleType
-            reader.ReadString(); // BuildPipeline
+            string buildPipeline = reader.ReadString();
             string manifestPackageName = reader.ReadString();
             string manifestPackageVersion = reader.ReadString();
             reader.ReadString(); // PackageNote
@@ -229,7 +223,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             }
 
             reader.ReadStringArray(); // tag table
-            reader.ReadStringArray(); // directory table
+            string[] directories = reader.ReadStringArray();
 
             int assetCount = reader.ReadInt32();
             if (assetCount < 0 || assetCount > MaxAssetCount)
@@ -237,6 +231,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 throw new InvalidOperationException($"Manifest asset count is invalid: {assetCount}.");
             }
 
+            var assets = new List<ManifestAsset>();
             for (int index = 0; index < assetCount; index++)
             {
                 if (enableAddressable)
@@ -244,8 +239,8 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                     reader.ReadString(); // Address
                 }
 
-                reader.ReadUInt16(); // directory index
-                reader.ReadString(); // file name
+                ushort directoryIndex = reader.ReadUInt16();
+                string fileName = reader.ReadString();
                 if (includeAssetGuid)
                 {
                     reader.ReadHash16(); // AssetGuid
@@ -253,7 +248,14 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
 
                 reader.ReadUInt16Array(); // tags
                 reader.ReadInt32(); // BundleID
-                reader.ReadInt32Array(); // DependentBundleIDs
+                int[] dependentBundleIds = reader.ReadInt32Array();
+
+                string directory = directoryIndex < directories.Length
+                    ? directories[directoryIndex]
+                    : string.Empty;
+                assets.Add(new ManifestAsset(
+                    directory + fileName,
+                    dependentBundleIds));
             }
 
             int bundleCount = reader.ReadInt32();
@@ -263,9 +265,11 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             }
 
             bundleFileNames.Clear();
+            var bundleNames = new List<string>(bundleCount);
             for (int index = 0; index < bundleCount; index++)
             {
                 string bundleName = reader.ReadString();
+                bundleNames.Add(bundleName);
                 reader.ReadUInt32(); // UnityCrc
                 string fileHash = reader.ReadHash16();
                 reader.ReadUInt32(); // FileCrc
@@ -276,6 +280,84 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
 
                 bundleFileNames.Add(GetBundleFileName(outputNameStyle, bundleName, fileHash));
             }
+
+            ValidateMonoScriptDependencies(
+                buildPipeline,
+                packageName,
+                bundleNames,
+                assets,
+                semanticFailures);
+        }
+
+        internal readonly struct ManifestAsset
+        {
+            internal ManifestAsset(
+                string assetPath,
+                int[] dependentBundleIds)
+            {
+                AssetPath = assetPath;
+                DependentBundleIds = dependentBundleIds;
+            }
+
+            internal string AssetPath { get; }
+            internal int[] DependentBundleIds { get; }
+        }
+
+        /// <summary>SBP MonoScript bundle must appear in every prefab's dependencies.</summary>
+        internal static void ValidateMonoScriptDependencies(
+            string buildPipeline,
+            string packageName,
+            IReadOnlyList<string> bundleNames,
+            IReadOnlyList<ManifestAsset> assets,
+            List<string> failures)
+        {
+            if (!string.Equals(
+                    buildPipeline,
+                    ScriptableBuildPipelineName,
+                    StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            int monoScriptBundleId = -1;
+            for (int index = 0; index < bundleNames.Count; index++)
+            {
+                if (bundleNames[index].EndsWith(
+                        MonoScriptBundleSuffix,
+                        StringComparison.Ordinal))
+                {
+                    monoScriptBundleId = index;
+                    break;
+                }
+            }
+
+            var uncovered = new List<string>();
+            for (int index = 0; index < assets.Count; index++)
+            {
+                ManifestAsset asset = assets[index];
+                if (!asset.AssetPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (monoScriptBundleId < 0
+                    || Array.IndexOf(asset.DependentBundleIds, monoScriptBundleId) < 0)
+                {
+                    uncovered.Add(asset.AssetPath);
+                }
+            }
+
+            if (uncovered.Count == 0)
+            {
+                return;
+            }
+
+            string reason = monoScriptBundleId < 0
+                ? "has prefab assets but no MonoScript bundle"
+                : "prefabs do not declare the MonoScript bundle";
+            failures.Add(
+                $"Scriptable Build Pipeline package '{packageName}' {reason}: "
+                + string.Join(", ", uncovered) + ".");
         }
 
         private static string GetBundleFileName(int nameStyle, string bundleName, string fileHash)

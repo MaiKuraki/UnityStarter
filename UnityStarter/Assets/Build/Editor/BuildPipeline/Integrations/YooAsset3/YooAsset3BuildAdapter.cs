@@ -981,10 +981,6 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
                 failures);
         }
 
-        // Internal (rather than private) so the integration test assembly can drive
-        // PlayerBuildSession through InternalsVisibleTo without running YooAsset or
-        // AssetDatabase.Refresh. Production callers still reach these types only
-        // through YooAsset3BuildAdapter.BeginPlayerBuild.
         internal sealed class YooAsset3DeferredPublication : IBuildSourceQualificationPublication
         {
             private YooAsset3PublicationTransaction transaction;
