@@ -29,8 +29,8 @@ Package asmdef 会被拒绝。Provider 不解释 Group ID。
 Capability Gate 只控制构建选择，不改变 Unity asmdef 编译。受控 Assembly 还必须
 声明匹配的 `defineConstraints`。
 
-程序集范围在 BuildStep 里配置：`BuildStep_HybridCLR`、`BuildStep_HybridCLR_Obfuz`
-（`HybridCLRBuildConfiguration`）的 Assembly Output Groups。出包时按已启用的组
+程序集范围在 HybridCLR / HybridCLR + Obfuz 热更步骤配置（`HybridCLRBuildConfiguration`）
+的 Assembly Output Groups 中设置。出包时按已启用的组
 写入 HybridCLR 自己的 Settings（`HybridCLRSettings.asset`），不需要再手工往里
 加 asmdef。手写进去的列表只在手动生成时生效，两边一旦不一致，本地生成的
 结果和出包结果就对不上。

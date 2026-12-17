@@ -93,7 +93,7 @@ Player 构建的必要字段：
 
 `Cheat Build Mode` 决定本次构建是否请求 `ENABLE_CHEAT`。Global State Scope 在任何编译之前改写 PlayerSettings 的符号集合：请求 Cheat 就补上，未请求就移除，构建结束后恢复原值。热更 DLL 编译和 Player 构建读到同一份集合，可选 Cheat 程序集用 `defineConstraints: ["ENABLE_CHEAT"]` 声明自己，没请求时不会出现在产物里。Cheat 内容组仍由对应的 Capability Gate 控制。
 
-用 Build 流程出包时不需要手工维护 `HybridCLRSettings.asset` 的程序集列表，asmdef 在 `BuildStep_HybridCLR` / `BuildStep_HybridCLR_Obfuz` 里配置。其余字段见 [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.SCH.md)。
+用 Build 流程出包时不需要手工维护 `HybridCLRSettings.asset` 的程序集列表，asmdef 在 HybridCLR 与 HybridCLR + Obfuz 的热更步骤配置里设置。其余字段见 [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.SCH.md)。
 
 ### 4. 选择构建定义
 
