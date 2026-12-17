@@ -76,7 +76,7 @@ namespace Build.Pipeline.Tests.Editor
         {
             string text =
                 $"Failed inside {Path.Combine(projectRoot, "Build", "Win64")} " +
-                "after C:\\Agents\\work\\7\\s\\NEGame\\Build\\Win64\\Game.exe vanished.";
+                "after C:\\build-host\\evidence-sample\\Build\\Win64\\Game.exe vanished.";
 
             string redacted =
                 BuildEvidenceRedactionPolicy.RedactText(projectRoot, text);
@@ -84,7 +84,7 @@ namespace Build.Pipeline.Tests.Editor
             StringAssert.Contains(
                 BuildEvidenceRedactionPolicy.ProjectPlaceholder + "\\Build\\Win64",
                 redacted.Replace('/', '\\'));
-            Assert.That(redacted, Does.Not.Contain("Agents"));
+            Assert.That(redacted, Does.Not.Contain("build-host"));
             StringAssert.Contains(
                 BuildEvidenceRedactionPolicy.AbsolutePlaceholder,
                 redacted);
