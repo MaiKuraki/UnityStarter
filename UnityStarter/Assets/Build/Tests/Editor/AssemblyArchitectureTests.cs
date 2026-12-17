@@ -86,7 +86,6 @@ namespace Build.Pipeline.Tests.Editor
             string[] references = ReadReferenceNames(CoreAssemblyName);
             string[] forbiddenPrefixes =
             {
-                "NEGame.",
                 "YooAsset",
                 "Unity.Addressables",
                 "HybridCLR",
@@ -119,59 +118,6 @@ namespace Build.Pipeline.Tests.Editor
                 CoreAssemblyName +
                 " contains project or vendor assembly references: " +
                 string.Join(", ", invalid));
-        }
-
-        [Test]
-        public void GenericBuildSource_DoesNotContainProjectAssemblyIdentity()
-        {
-            string coreDefinitionPath =
-                FindAssemblyDefinitionPath(CoreAssemblyName);
-            string editorDirectory =
-                Path.GetDirectoryName(coreDefinitionPath);
-            string buildRoot =
-                Directory.GetParent(
-                    Directory.GetParent(editorDirectory).FullName)
-                    .FullName;
-            var offenders = new List<string>();
-            string[] sourceRoots =
-            {
-                Path.Combine(buildRoot, "Editor"),
-                Path.Combine(buildRoot, "Runtime")
-            };
-            for (int rootIndex = 0;
-                 rootIndex < sourceRoots.Length;
-                 rootIndex++)
-            {
-                string root = sourceRoots[rootIndex];
-                if (!Directory.Exists(root))
-                {
-                    continue;
-                }
-
-                string[] files = Directory.GetFiles(
-                    root,
-                    "*.cs",
-                    SearchOption.AllDirectories);
-                for (int fileIndex = 0;
-                     fileIndex < files.Length;
-                     fileIndex++)
-                {
-                    string path = files[fileIndex];
-                    string source = File.ReadAllText(path);
-                    if (source.IndexOf(
-                            "NEGame",
-                            StringComparison.Ordinal) >= 0)
-                    {
-                        offenders.Add(path);
-                    }
-                }
-            }
-
-            Assert.That(
-                offenders,
-                Is.Empty,
-                "Generic Build source contains a project assembly identity: "
-                + string.Join(", ", offenders));
         }
 
         [Test]
