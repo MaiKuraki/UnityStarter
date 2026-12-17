@@ -8,10 +8,6 @@ using YooAsset.Editor;
 
 namespace Build.Pipeline.Integrations.YooAsset3
 {
-    /// <summary>
-    /// Collector filter that excludes assets when their capability expression
-    /// is not satisfied by the active BuildRequest.
-    /// </summary>
     [DisplayName("Build Capability Gate")]
     public sealed class BuildCapabilityGateCollector : IAssetFilterRule
     {
@@ -42,7 +38,22 @@ namespace Build.Pipeline.Integrations.YooAsset3
             }
 
             BuildRequest request = YooAssetBuildCapabilityScope.Current;
-            return request != null && gate.IsSatisfied(request);
+            if (request != null)
+            {
+                return gate.IsSatisfied(request);
+            }
+
+            return YooAssetBuildCapabilityScope.IsSimulationGateSatisfied(gate);
+        }
+    }
+
+    /// <summary>Editor simulation capabilities used when no BuildRequest is active.</summary>
+    public static class YooAssetEditorSimulationCapabilities
+    {
+        public static IDisposable Begin(
+            IEnumerable<string> capabilities)
+        {
+            return YooAssetBuildCapabilityScope.BeginSimulation(capabilities);
         }
     }
 
@@ -50,6 +61,8 @@ namespace Build.Pipeline.Integrations.YooAsset3
     {
         private static readonly AsyncLocal<BuildRequest> CurrentRequest =
             new AsyncLocal<BuildRequest>();
+        private static readonly AsyncLocal<HashSet<string>>
+            SimulationCapabilities = new AsyncLocal<HashSet<string>>();
 
         internal static BuildRequest Current => CurrentRequest.Value;
 
@@ -58,6 +71,63 @@ namespace Build.Pipeline.Integrations.YooAsset3
             BuildRequest previous = CurrentRequest.Value;
             CurrentRequest.Value = request;
             return new Scope(previous);
+        }
+
+        internal static IDisposable BeginSimulation(
+            IEnumerable<string> capabilities)
+        {
+            if (capabilities == null)
+            {
+                throw new ArgumentNullException(nameof(capabilities));
+            }
+
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string capability in capabilities)
+            {
+                if (string.IsNullOrWhiteSpace(capability))
+                {
+                    throw new ArgumentException(
+                        "Editor simulation capability cannot be null, empty, or whitespace.",
+                        nameof(capabilities));
+                }
+
+                string normalized = capability.Trim();
+                BuildIdentityPolicy.ValidateBuildIdentifier(
+                    normalized,
+                    "Editor simulation capability");
+                set.Add(normalized);
+            }
+
+            HashSet<string> previous = SimulationCapabilities.Value;
+            SimulationCapabilities.Value = set;
+            return new SimulationScope(previous);
+        }
+
+        internal static bool IsSimulationGateSatisfied(
+            BuildCapabilityGate gate)
+        {
+            if (gate == null)
+            {
+                return false;
+            }
+
+            if (gate.Mode == BuildCapabilityGateMode.Always)
+            {
+                return true;
+            }
+
+            HashSet<string> capabilities = SimulationCapabilities.Value;
+            if (capabilities == null
+                || gate.ValidateConfiguration(
+                    "YooAsset capability collector").Count > 0)
+            {
+                return false;
+            }
+
+            bool enabled = capabilities.Contains(gate.CapabilityId);
+            return gate.Mode == BuildCapabilityGateMode.Enabled
+                ? enabled
+                : !enabled;
         }
 
         private sealed class Scope : IDisposable
@@ -79,6 +149,28 @@ namespace Build.Pipeline.Integrations.YooAsset3
 
                 disposed = true;
                 CurrentRequest.Value = previous;
+            }
+        }
+
+        private sealed class SimulationScope : IDisposable
+        {
+            private readonly HashSet<string> previous;
+            private bool disposed;
+
+            internal SimulationScope(HashSet<string> previous)
+            {
+                this.previous = previous;
+            }
+
+            public void Dispose()
+            {
+                if (disposed)
+                {
+                    return;
+                }
+
+                disposed = true;
+                SimulationCapabilities.Value = previous;
             }
         }
     }

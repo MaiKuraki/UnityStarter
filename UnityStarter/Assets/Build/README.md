@@ -100,7 +100,7 @@ unchanged after the build.
 
 `Cheat Build Mode` decides whether a build requests `ENABLE_CHEAT`. The global-state scope rewrites the PlayerSettings symbol set before any compilation: the symbol is added when cheat is requested and removed otherwise, and the original set returns when the build ends. Hot-update compilation and the Player build read the same set, so an optional cheat assembly declared with `defineConstraints: ["ENABLE_CHEAT"]` stays out of builds that do not request it. Cheat content groups remain gated by their Capability Gate.
 
-Pipeline builds do not require hand-maintaining the assembly lists in `HybridCLRSettings.asset`; asmdefs are configured on `BuildStep_HybridCLR` / `BuildStep_HybridCLR_Obfuz`. For the remaining fields, see [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md).
+Pipeline builds do not require hand-maintaining the assembly lists in `HybridCLRSettings.asset`; asmdefs are configured on the HybridCLR and HybridCLR + Obfuz hot-update step configurations. For the remaining fields, see [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md).
 
 ### 4. Choose a build recipe
 
