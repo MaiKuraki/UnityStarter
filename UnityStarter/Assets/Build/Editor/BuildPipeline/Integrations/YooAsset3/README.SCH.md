@@ -12,17 +12,23 @@ Editor Integration Assembly 由 `BUILD_PIPELINE_HAS_YOOASSET_3` 门控。Package
 2. 创建并保存有效的 Bundle Collector Settings。
 3. 将 Build Profile 使用的 Package 加入 Collector Catalog。
 4. 创建 `CycloneGames/Build/Content/YooAsset`。
-5. 将配置分配给已启用的 `asset-content` 构建节点。
-6. 保存 YooAsset Settings 与 Build Profile。
+5. 将 Bundle Collector Settings 资产指定到配置的 `Bundle Collector Setting` 字段。
+6. 将配置分配给已启用的 `asset-content` 构建节点。
+7. 保存 YooAsset Settings 与 Build Profile。
 
 ## 配置字段
 
 | 字段 | 约定 |
 | --- | --- |
+| `Bundle Collector Setting` | 必填的 `BundleCollectorSetting` 资产显式引用 |
 | `Build Output Root` | 项目相对 YooAsset Build Root |
 | `Bundled File Root` | 可选的项目相对 Built-in File Root |
 | `Packages` | 最多 128 个内容包配置 |
 | `Cryptography` | 可选的内容包加密配置 |
+
+`Bundle Collector Setting` 必须引用当前生效的
+`BundleCollectorSettingData.Setting` 资产。构建预检会拒绝缺失、类型不符或不
+匹配的引用。
 
 各内容包配置字段：
 
@@ -124,8 +130,8 @@ Cheat Collector      → capability=cheat;when=enabled
 ### Package Name
 
 `Package Name` 保存 YooAsset Bundle Collector Settings 中的稳定名称，不保存
-Unity 资产引用。Inspector 从项目唯一的 `BundleCollectorSetting` 读取 Package
-列表，并缓存约一秒。
+Unity 资产引用。Inspector 从 YooAsset 当前生效的 `BundleCollectorSetting` 读取
+Package 列表，并缓存约一秒。
 
 自动同步范围：
 
@@ -215,6 +221,7 @@ YooAsset Staging 与 Publication 使用 `.buildpipeline/transactions` 下的 Dur
 | 现象 | 处理 |
 | --- | --- |
 | Provider 不可用 | 安装受支持的 YooAsset Package 并重新编译 |
+| Collector 引用缺失或不匹配 | 将当前生效的 Bundle Collector Settings 资产指定到 `Bundle Collector Setting` |
 | Catalog 缺少 Package | 将精确 Package Name 加入 Bundle Collector Settings |
 | Version Collision | 使用新 Version，或启用受保护的精确版本替换 |
 | Incremental 被拒绝 | 恢复匹配 Publication 或执行 Clean |
