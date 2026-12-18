@@ -2,6 +2,10 @@ using System;
 using System.Text;
 using System.Threading;
 
+#if UNITY_6000_7_OR_NEWER
+#pragma warning disable UAL0010, UAL0013 // Pure C# assembly: static state is process-owned, not Unity lifecycle-owned.
+#endif
+
 namespace CycloneGames.Logging.Pipeline.Internal
 {
     internal static class StringBuilderPool

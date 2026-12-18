@@ -8,6 +8,7 @@ English | [简体中文](README.SCH.md)
 
 - Automatic Unity lifecycle bootstrap before the first scene.
 - Optional explicit main-thread initialization.
+- Deterministic settings resolution with an optional provider, profile ids, and resolution metadata.
 - Threaded or caller-pumped processing based on target and settings.
 - Bounded Unity Console handoff with source locations in the Editor.
 - Process console, Unity Console, and file sink configuration.
@@ -23,6 +24,7 @@ Business assemblies continue to reference only the logging contract.
 | --- | --- |
 | Package | `com.cyclone-games.logging.unity` `1.0.0` |
 | Unity | `2022.3` |
+| Verified compilation | `2022.3 LTS`, `6000.0 LTS`, `6000.3 LTS`, `6000.7` (zero warnings/errors) |
 | Runtime dependencies | Logging `1.0.0`, Logging.Pipeline `1.0.0` |
 | Runtime assembly | `CycloneGames.Logging.Unity` |
 | Editor assembly | `CycloneGames.Logging.Unity.Editor` |
@@ -84,6 +86,7 @@ If shutdown is incomplete, release the blocking sink or dependency and call `Shu
 - WebGL Player forces single-thread processing and disables file output.
 - Dedicated Server defaults to process console output when settings are absent.
 - Runtime settings are copied at initialization and are not written back to the asset.
+- Settings resolve from explicit input, an optional provider, the Player build override, the Resources asset, then built-in defaults; `LoggingInitializationResult` reports the source, profile id, and platform adjustments.
 - File output is plaintext. Redact secrets before they reach a sink.
 - Build overrides are Editor preprocessing inputs, not Player runtime command-line settings.
 

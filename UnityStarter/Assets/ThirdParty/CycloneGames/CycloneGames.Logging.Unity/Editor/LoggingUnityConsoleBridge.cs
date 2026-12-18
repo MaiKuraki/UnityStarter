@@ -10,6 +10,9 @@ namespace CycloneGames.Logging.Unity.Editor
     /// <summary>
     /// Writes Editor-only Console entries whose row double-click callback retains the original caller location.
     /// </summary>
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     [InitializeOnLoad]
     internal static class LoggingUnityConsoleBridge
     {

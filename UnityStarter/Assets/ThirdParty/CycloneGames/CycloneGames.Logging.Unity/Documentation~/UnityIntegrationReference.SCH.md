@@ -78,6 +78,79 @@ Canonical asset 不存在时，bootstrap 使用 package defaults。直接传入�
 
 `minimumSeverity` 包含阈值本身。`categoryFilter` 选择 `All`、精确且忽略大小写的 `AllowList`，或精确且忽略大小写的 `DenyList`。Settings asset 只选择模式；allow/deny 条目属于 runtime pipeline state，需要时由 owning composition code 添加。
 
+## Settings 解析与 Profile
+
+每次初始化时由 `LoggingSettingsResolver` 选择一次来源，`LoggingBootstrap` 只消费解析后的快照。
+
+### 解析顺序
+
+| 优先级 | 来源 | `SettingsSource` |
+| ---: | --- | --- |
+| 1 | `Initialize(settings)` 或 `Reinitialize(settings)` 参数 | `ExplicitInstance` |
+| 2 | 通过 `LoggingSettingsResolver.SetProvider` 注册的 Provider | `RegisteredProvider` 或 `BuiltInDefaults` |
+| 3 | `Resources/CycloneGames.Logging.Unity/LoggingSettingsBuildOverride` 下的 Player 构建覆盖（仅 Player 构建） | `BuildOverride` |
+| 4 | `Resources/CycloneGames.Logging.Unity/LoggingSettings` 下的 canonical asset | `Resources` |
+| 5 | 包内置默认值 | `BuiltInDefaults` |
+
+`Initialize()` 与 `Reinitialize()` 按上述顺序解析。`Initialize(settings)` 与 `Reinitialize(settings)` 要求传入非空实例，传 null 会抛出 `ArgumentNullException`；`LoggingSettingsResolver.Resolve()` 与 `Resolve(settings)` 采用同样的重载拆分。
+
+未找到任何资产时，初始化使用包默认值继续，不会失败。Editor 不读取构建覆盖，只检查 canonical asset。
+
+默认仍使用 `Resources` 加载，是因为 `BeforeSceneLoad` 早于 Addressables、YooAsset 等资源管线初始化，而这些管线启动时可能产生日志。Resolver 不依赖任何资源管线。
+
+### Provider
+
+`LoggingSettingsResolver` 同时只持有一个 Provider。最后一次 `SetProvider` 生效，`SetProvider(null)` 恢复 Resources 查找。该注册是进程级静态状态，不会被 `SubsystemRegistration` 清空，安装 Provider 的宿主需要在销毁时主动清除。Provider 会在主线程的 bootstrap 生命周期锁内同步执行，不能回调 `LoggingBootstrap` 的生命周期方法。
+
+当前没有适用 profile 时，`TryResolve` 返回 `false` 以回退到下一种来源。返回 `true` 并输出 `LoggingSettingsResolution.FromProvider(settings, profileId, sourceDetail)` 会选用该设置并记录 `RegisteredProvider`；`LoggingSettingsResolution` 暴露 `Settings`、`Source`、`ProfileId` 与 `SourceDetail`。输出 `LoggingSettingsResolution.BuiltInDefaults(profileId)` 则会明确绕过 Provider 结果与任何 Resources 资产。`LoggingSettingsAssetProvider` 是单资产场景的便捷封装。
+
+```csharp
+public sealed class PlatformLoggingProvider : ILoggingSettingsProvider
+{
+    private readonly LoggingSettings _profile;
+    private readonly string _profileId;
+
+    public PlatformLoggingProvider(LoggingSettings profile, string profileId)
+    {
+        _profile = profile;
+        _profileId = profileId;
+    }
+
+    public bool TryResolve(out LoggingSettingsResolution resolution)
+    {
+        if (_profile == null)
+        {
+            resolution = default;
+            return false;
+        }
+
+        resolution = LoggingSettingsResolution.FromProvider(_profile, _profileId);
+        return true;
+    }
+}
+```
+
+### Profile
+
+Profile 就是普通的 `LoggingSettings` 资产。默认 Resources 路径保留一份 canonical baseline，只在环境、平台或发行渠道确实需要不同行为时新增 Profile，例如开发期详细级别、Server console 策略、存储预算或 staging 覆盖。Profile id 由 Provider 传入，不序列化到资产中。
+
+位于 Resources 之外的 Profile 需要由宿主确保打入构建（Addressables、AssetBundle、场景或预制体引用等）。常见接入方式有两种：
+
+- 在 `BeforeSceneLoad` 之前注册 Provider（例如在 `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]` 中）。自动 bootstrap 直接解析 Profile，不先加载默认配置。
+- 允许自动 bootstrap 先用 canonical asset 或内置默认值启动，异步加载 Profile 后在主线程调用 `LoggingBootstrap.Reinitialize(profile)`。`Reinitialize` 会先 drain 旧 pipeline；旧 pipeline 未完成 shutdown 时不会替换。
+
+### 运行时快照与元数据
+
+创建任何 sink 之前，`LoggingRuntimeConfiguration.Create` 会把解析后的设置复制为不可变快照，并应用平台能力规则。`LoggingInitializationResult` 提供最终生效状态：
+
+| 字段 | 内容 |
+| --- | --- |
+| `SettingsSource` | 选中的来源类型 |
+| `SettingsProfileId` | Provider 提供的 Profile id，或 Resolver 默认值（`builtin-defaults`、`resources-default`、`build-override`、`explicit` 或资产名） |
+| `PlatformAdjustments` | 被平台策略调整的项：`ThreadingDisabledForPlatform`、`BlockingOverflowReplacedWithDropNewest`、`FileSinkDisabledForPlatform`、`UnityConsoleSinkDisabledForPlatform` |
+
+实际执行了解析的初始化才会填充这些元数据；`AlreadyInitialized`、`ExistingProcessWriterNotOwned` 等短路结果返回 `None` 与空 Profile id。
+
 ## Bootstrap 生命周期与所有权
 
 Unity 生命周期遵循以下状态：
@@ -216,6 +289,12 @@ Cleanup 是 fail-closed transaction。`journal.json` 记录随机 transaction ID
 | Editor | 独立 Edit Mode lifecycle 与 source-link tooling | Domain reload on/off、Play Mode transition、assembly reload 与 build cleanup |
 
 Runtime code 不使用 unsafe code、动态代码生成、runtime reflection discovery 或 native plugin。Editor Console bridge 只在 Editor assembly 内使用反射，并有 public-API fallback。目标 Player、IL2CPP、stripping、设备文件系统、browser 与 server soak 行为需要在 build 中验证。
+
+## Unity 版本兼容
+
+已验证编译零警告、零错误：Unity 2022.3 LTS、6000.0 LTS、6000.3 LTS、6000.7。
+
+Unity 6000.7 新增 `UAL0010` / `UAL0013` 静态生命周期诊断。引用引擎且含静态状态的类型在 `UNITY_6000_7_OR_NEWER` 下标注 `[NoAutoStaticsCleanup]`，其生命周期已由 `SubsystemRegistration`、Editor 回调或惰性缓存自行管理。纯 C# 包 `CycloneGames.Logging` 与 `CycloneGames.Logging.Pipeline` 保持 `noEngineReferences: true`，无法引用 `Unity.Scripting.LifecycleManagement`，因此使用带同版本守卫的 `#pragma` 并注明原因。旧版本编辑器会忽略两处守卫。
 
 ## Integration 与扩展
 
