@@ -9,6 +9,9 @@ namespace CycloneGames.Logging.Unity.Editor
     /// Owns the default logging pipeline while the Editor is outside Play Mode. Runtime bootstrap
     /// takes ownership during Play Mode, so the two composition roots never share a LogPipeline.
     /// </summary>
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     [InitializeOnLoad]
     internal static class LoggingEditorBootstrap
     {

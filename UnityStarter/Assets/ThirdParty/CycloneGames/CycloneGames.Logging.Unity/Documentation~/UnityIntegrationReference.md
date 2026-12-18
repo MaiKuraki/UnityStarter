@@ -78,6 +78,79 @@ A custom location requires all of the following:
 
 `minimumSeverity` is inclusive. `categoryFilter` selects `All`, exact case-insensitive `AllowList`, or exact case-insensitive `DenyList`. The settings asset selects the mode; allow/deny entries are runtime pipeline state and must be added by the owning composition code where needed.
 
+## Settings resolution and profiles
+
+`LoggingSettingsResolver` selects the source once per initialization, and `LoggingBootstrap` consumes only the resolved snapshot.
+
+### Resolution order
+
+| Priority | Source | `SettingsSource` |
+| ---: | --- | --- |
+| 1 | `Initialize(settings)` or `Reinitialize(settings)` argument | `ExplicitInstance` |
+| 2 | Provider installed by `LoggingSettingsResolver.SetProvider` | `RegisteredProvider` or `BuiltInDefaults` |
+| 3 | Player build override at `Resources/CycloneGames.Logging.Unity/LoggingSettingsBuildOverride` (player builds only) | `BuildOverride` |
+| 4 | Canonical asset at `Resources/CycloneGames.Logging.Unity/LoggingSettings` | `Resources` |
+| 5 | Package defaults | `BuiltInDefaults` |
+
+`Initialize()` and `Reinitialize()` resolve through this order. `Initialize(settings)` and `Reinitialize(settings)` require a non-null instance and throw `ArgumentNullException` for null; `LoggingSettingsResolver.Resolve()` and `Resolve(settings)` follow the same split.
+
+When no asset exists, initialization continues with package defaults instead of failing. In the Editor, the build override path is skipped and only the canonical asset is probed.
+
+Basic `Resources` loading remains the default because `BeforeSceneLoad` runs before Addressables, YooAsset, or other asset pipelines initialize, and those pipelines can emit log records during startup. The resolver has no dependency on them.
+
+### Provider
+
+`LoggingSettingsResolver` holds at most one provider. The last `SetProvider` call wins; `SetProvider(null)` restores the Resources lookup. Registration is process-wide static state and is not cleared by `SubsystemRegistration`, so the host that installs a provider is responsible for clearing it during teardown. A provider runs synchronously on the main thread under the bootstrap lifecycle lock and must not call `LoggingBootstrap` lifecycle methods.
+
+`TryResolve` returns `false` when no profile applies, allowing fallback to the next source. Returning `true` with `LoggingSettingsResolution.FromProvider(settings, profileId, sourceDetail)` selects `settings` and records `RegisteredProvider`; the resolution exposes `Settings`, `Source`, `ProfileId`, and `SourceDetail`. Returning `LoggingSettingsResolution.BuiltInDefaults(profileId)` deliberately bypasses both the provider result and any Resources asset. `LoggingSettingsAssetProvider` wraps a single asset for simple host setups.
+
+```csharp
+public sealed class PlatformLoggingProvider : ILoggingSettingsProvider
+{
+    private readonly LoggingSettings _profile;
+    private readonly string _profileId;
+
+    public PlatformLoggingProvider(LoggingSettings profile, string profileId)
+    {
+        _profile = profile;
+        _profileId = profileId;
+    }
+
+    public bool TryResolve(out LoggingSettingsResolution resolution)
+    {
+        if (_profile == null)
+        {
+            resolution = default;
+            return false;
+        }
+
+        resolution = LoggingSettingsResolution.FromProvider(_profile, _profileId);
+        return true;
+    }
+}
+```
+
+### Profiles
+
+A profile is an ordinary `LoggingSettings` asset. Keep one canonical baseline at the default Resources path and add profiles only when settings differ by environment, platform, or distribution channel, such as development verbosity, server console policy, storage budgets, or staging overrides. The profile id is supplied by the provider; it is not serialized into the asset.
+
+Profiles outside Resources must be included in the build by the host (for example through Addressables, an AssetBundle, or a scene/prefab reference). Two host patterns cover most projects:
+
+- Register a provider before `BeforeSceneLoad` (for example from `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]`). Automatic bootstrap resolves the profile without loading a default first.
+- Let automatic bootstrap start with the canonical asset or built-in defaults, load the profile asynchronously, then call `LoggingBootstrap.Reinitialize(profile)` on the main thread. `Reinitialize` drains the old pipeline first and does not replace it if shutdown is incomplete.
+
+### Runtime snapshot and metadata
+
+Before creating any sink, `LoggingRuntimeConfiguration.Create` copies the resolved settings into an immutable snapshot and applies platform capability rules. `LoggingInitializationResult` carries the effective state:
+
+| Field | Contents |
+| --- | --- |
+| `SettingsSource` | Selected source kind |
+| `SettingsProfileId` | Profile id supplied by the provider, or resolver defaults (`builtin-defaults`, `resources-default`, `build-override`, `explicit`, or the asset name) |
+| `PlatformAdjustments` | Flags for values normalized by platform policy: `ThreadingDisabledForPlatform`, `BlockingOverflowReplacedWithDropNewest`, `FileSinkDisabledForPlatform`, `UnityConsoleSinkDisabledForPlatform` |
+
+Metadata is populated when initialization resolves settings. Short-circuit results such as `AlreadyInitialized` and `ExistingProcessWriterNotOwned` report `None` with an empty profile id.
+
 ## Bootstrap lifecycle and ownership
 
 Unity lifecycle follows this sequence:
@@ -216,6 +289,12 @@ The package does not use `EditorPrefs`, `PlayerPrefs`, or `SessionState`. Runtim
 | Editor | Own Edit Mode lifecycle and source-link tooling | Domain reload on/off, Play Mode transitions, assembly reload, and build cleanup |
 
 Runtime code uses no unsafe code, dynamic code generation, runtime reflection discovery, or native plugin. The Editor Console bridge uses reflection only inside the Editor assembly and has a public-API fallback. Target Player, IL2CPP, stripping, device filesystem, browser, server-soak, and console certification behavior require build validation.
+
+## Unity version compatibility
+
+Verified with zero compiler warnings and errors: Unity 2022.3 LTS, 6000.0 LTS, 6000.3 LTS, and 6000.7.
+
+Unity 6000.7 adds `UAL0010` / `UAL0013` static-lifecycle diagnostics. Engine-referencing types with static state use `[NoAutoStaticsCleanup]` under `UNITY_6000_7_OR_NEWER`; their lifecycle is already owned by `SubsystemRegistration`, Editor callbacks, or lazy caches. The Unity-free packages `CycloneGames.Logging` and `CycloneGames.Logging.Pipeline` keep `noEngineReferences: true` and cannot reference `Unity.Scripting.LifecycleManagement`, so they use a version-guarded `#pragma` with the same rationale. Older editors ignore both guards.
 
 ## Integration and extension
 

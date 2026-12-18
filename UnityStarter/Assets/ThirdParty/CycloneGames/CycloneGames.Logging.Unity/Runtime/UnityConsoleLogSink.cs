@@ -225,6 +225,9 @@ namespace CycloneGames.Logging.Unity
     }
 
 #if UNITY_EDITOR
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal static class LoggingEditorLinkRegistry
     {
         private readonly struct LinkKey : IEquatable<LinkKey>
@@ -386,6 +389,9 @@ namespace CycloneGames.Logging.Unity
 
     }
 
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal static class LoggingEditorPathResolver
     {
         private const int MaxEntries = 2048;
