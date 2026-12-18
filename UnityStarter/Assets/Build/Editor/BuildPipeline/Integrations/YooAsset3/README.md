@@ -12,17 +12,23 @@ The Editor integration assembly is gated by `BUILD_PIPELINE_HAS_YOOASSET_3`. Whe
 2. Create and save one valid Bundle Collector Settings asset.
 3. Add every package used by the Build Profile to the collector catalog.
 4. Create `CycloneGames/Build/Content/YooAsset`.
-5. Assign the configuration to an enabled `asset-content` invocation.
-6. Save the YooAsset settings and Build Profile.
+5. Assign the Bundle Collector Settings asset to the configuration's `Bundle Collector Setting` field.
+6. Assign the configuration to an enabled `asset-content` invocation.
+7. Save the YooAsset settings and Build Profile.
 
 ## Configuration
 
 | Field | Contract |
 | --- | --- |
+| `Bundle Collector Setting` | Required explicit `BundleCollectorSetting` asset reference |
 | `Build Output Root` | Project-relative YooAsset build root |
 | `Bundled File Root` | Optional project-relative built-in file root |
 | `Packages` | Up to 128 package profiles |
 | `Cryptography` | Optional typed package cryptography configuration |
+
+`Bundle Collector Setting` must reference the active
+`BundleCollectorSettingData.Setting` asset. Build preflight rejects missing,
+wrong-type, or mismatched references.
 
 Package profile fields:
 
@@ -124,7 +130,7 @@ Validation currently checks the ID format, not whether the ID exists in a capabi
 
 ### Package names
 
-`Package Name` is a stable name from YooAsset Bundle Collector Settings, not a Unity object reference. The Inspector reads the unique `BundleCollectorSetting` package catalog and caches it for about one second.
+`Package Name` is a stable name from YooAsset Bundle Collector Settings, not a Unity object reference. The Inspector reads YooAsset's active `BundleCollectorSetting` package catalog and caches it for about one second.
 
 | YooAsset change | Result |
 | --- | --- |
@@ -207,6 +213,7 @@ Do not delete journals, backups, staged package folders, or `.yoo-pub.json` owne
 | Symptom | Action |
 | --- | --- |
 | Provider unavailable | Install the supported YooAsset package and recompile |
+| Collector reference missing or mismatched | Assign the active Bundle Collector Settings asset to `Bundle Collector Setting` |
 | Package missing from catalog | Add the exact package name to Bundle Collector Settings |
 | Version collision | Use a new version or enable guarded exact-version replacement |
 | Incremental rejected | Restore the matching publication or run Clean |
