@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Threading;
 using CycloneGames.Logging;
 using CycloneGames.Logging.Pipeline;
@@ -7,6 +6,9 @@ using UnityEngine;
 
 namespace CycloneGames.Logging.Unity
 {
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public static class LoggingBootstrap
     {
         private enum LifecycleState : byte
@@ -44,11 +46,29 @@ namespace CycloneGames.Logging.Unity
         }
 
         /// <summary>
-        /// Initializes the Unity logging backend once. A null settings value loads the configured
-        /// Resources asset and then falls back to package defaults. This method must run on Unity's
-        /// main thread.
+        /// Initializes using the configured provider, Player build override, Resources asset, or
+        /// package defaults. Must run on Unity's main thread.
         /// </summary>
-        public static LoggingInitializationResult Initialize(LoggingSettings settings = null)
+        public static LoggingInitializationResult Initialize()
+        {
+            return InitializeWithSettings(null);
+        }
+
+        /// <summary>
+        /// Initializes with explicit settings that take precedence over provider and Resources lookup.
+        /// Must run on Unity's main thread.
+        /// </summary>
+        public static LoggingInitializationResult Initialize(LoggingSettings settings)
+        {
+            if (settings == null)
+            {
+                throw new ArgumentNullException(nameof(settings));
+            }
+
+            return InitializeWithSettings(settings);
+        }
+
+        private static LoggingInitializationResult InitializeWithSettings(LoggingSettings settings)
         {
             LoggingRuntimeHost.EnsureMainThreadAccess();
             lock (LifecycleLock)
@@ -77,17 +97,44 @@ namespace CycloneGames.Logging.Unity
                         false);
                 }
 
-                return InitializeCore(settings == null ? LoadSettings() : settings);
+                return InitializeCore(ResolveSettings(settings));
             }
         }
 
         /// <summary>
-        /// Drains and shuts down the owned pipeline before applying the supplied settings.
-        /// Initialization does not continue when the previous pipeline cannot stop safely.
+        /// Drains and shuts down the current pipeline, then initializes from the configured sources.
+        /// </summary>
+        public static LoggingReinitializationResult Reinitialize()
+        {
+            return ReinitializeWithSettings(null, LogFlushMode.Buffered);
+        }
+
+        /// <summary>
+        /// Drains and shuts down the current pipeline, then initializes from the configured sources.
+        /// </summary>
+        public static LoggingReinitializationResult Reinitialize(LogFlushMode flushMode)
+        {
+            return ReinitializeWithSettings(null, flushMode);
+        }
+
+        /// <summary>
+        /// Drains and shuts down the current pipeline, then initializes with explicit settings.
         /// </summary>
         public static LoggingReinitializationResult Reinitialize(
-            LoggingSettings settings = null,
+            LoggingSettings settings,
             LogFlushMode flushMode = LogFlushMode.Buffered)
+        {
+            if (settings == null)
+            {
+                throw new ArgumentNullException(nameof(settings));
+            }
+
+            return ReinitializeWithSettings(settings, flushMode);
+        }
+
+        private static LoggingReinitializationResult ReinitializeWithSettings(
+            LoggingSettings settings,
+            LogFlushMode flushMode)
         {
             LoggingRuntimeHost.EnsureMainThreadAccess();
             lock (LifecycleLock)
@@ -109,8 +156,7 @@ namespace CycloneGames.Logging.Unity
                             false));
                 }
 
-                LoggingInitializationResult initialization = InitializeCore(
-                    settings == null ? LoadSettings() : settings);
+                LoggingInitializationResult initialization = InitializeCore(ResolveSettings(settings));
                 return new LoggingReinitializationResult(shutdown, initialization);
             }
         }
@@ -118,7 +164,15 @@ namespace CycloneGames.Logging.Unity
         /// <summary>
         /// Removes the owned process writer, drains the owned pipeline, and releases its sinks.
         /// </summary>
-        public static LogPipelineShutdownResult Shutdown(LogFlushMode flushMode = LogFlushMode.Buffered)
+        public static LogPipelineShutdownResult Shutdown()
+        {
+            return Shutdown(LogFlushMode.Buffered);
+        }
+
+        /// <summary>
+        /// Removes the owned process writer, drains the owned pipeline, and releases its sinks.
+        /// </summary>
+        public static LogPipelineShutdownResult Shutdown(LogFlushMode flushMode)
         {
             LoggingRuntimeHost.EnsureMainThreadAccess();
             lock (LifecycleLock)
@@ -140,11 +194,18 @@ namespace CycloneGames.Logging.Unity
             }
         }
 
-        private static LoggingInitializationResult InitializeCore(LoggingSettings settings)
+        private static LoggingSettingsResolution ResolveSettings(LoggingSettings settings)
+        {
+            return settings == null
+                ? LoggingSettingsResolver.Resolve()
+                : LoggingSettingsResolver.Resolve(settings);
+        }
+
+        private static LoggingInitializationResult InitializeCore(LoggingSettingsResolution resolution)
         {
             try
             {
-                return InitializeCoreTransactional(settings);
+                return InitializeCoreTransactional(resolution);
             }
             catch
             {
@@ -168,57 +229,56 @@ namespace CycloneGames.Logging.Unity
             }
         }
 
-        private static LoggingInitializationResult InitializeCoreTransactional(LoggingSettings settings)
+        private static LoggingInitializationResult InitializeCoreTransactional(
+            LoggingSettingsResolution resolution)
         {
-            LogPipelineOptions processingOptions = CreateProcessingOptions(settings);
-            bool useUnity = settings == null || settings.registerUnityConsoleLogSink;
-            bool useConsole = settings != null && settings.registerConsoleLogSink;
-            bool useFile = settings != null && settings.registerFileLogSink;
+            LoggingRuntimeConfiguration configuration = LoggingRuntimeConfiguration.Create(
+                resolution,
+                LoggingPlatformPolicy.Current);
 
-#if UNITY_SERVER
-            useUnity = false;
-            useConsole = settings == null || settings.registerConsoleLogSink;
-#endif
-#if UNITY_WEBGL && !UNITY_EDITOR
-            useFile = false;
-#endif
-
-            if (!useUnity && !useConsole && !useFile)
+            if (!configuration.UseUnityConsole
+                && !configuration.UseProcessConsole
+                && !configuration.UseFileSink)
             {
                 return new LoggingInitializationResult(
                     LoggingInitializationStatus.NoSinksConfigured,
-                    false);
+                    false,
+                    resolution,
+                    configuration.Adjustments);
             }
 
-            LogPipeline pipeline = CreatePipeline(settings, processingOptions);
+            LogPipeline pipeline = configuration.UseThreadedPipeline
+                ? LogPipelineFactory.CreateThreaded(configuration.PipelineOptions)
+                : LogPipelineFactory.CreateSingleThreaded(configuration.PipelineOptions);
             Volatile.Write(ref _ownedPipeline, pipeline);
             bool registeredAny = false;
-            if (useUnity)
+            if (configuration.UseUnityConsole)
             {
-                UnityConsoleLogSinkOptions unityOptions = CreateUnityConsoleOptions(settings, processingOptions);
                 registeredAny |= RegisterConfiguredSink(
                     pipeline,
-                    new UnityConsoleLogSink(unityOptions));
+                    new UnityConsoleLogSink(configuration.UnityConsoleOptions));
             }
 
-            if (useConsole)
+            if (configuration.UseProcessConsole)
             {
                 registeredAny |= RegisterConfiguredSink(pipeline, new ConsoleLogSink());
             }
 
-            if (useFile && FileLogSink.IsSupported)
+            if (configuration.UseFileSink && FileLogSink.IsSupported)
             {
                 try
                 {
-                    string filePath = ResolveFilePath(settings);
-                    FileLogSinkOptions fileOptions = CreateFileOptions(settings);
+                    string filePath = configuration.ResolveFilePath();
+                    FileLogSinkOptions fileOptions = configuration.CreateFileOptions();
                     var fileSink = new FileLogSink(filePath, fileOptions);
                     registeredAny |= RegisterConfiguredSink(pipeline, fileSink);
                 }
                 catch (Exception exception) when (!(exception is OutOfMemoryException))
                 {
                     string failureType = exception.GetType().Name;
-                    EmergencyLogWriter.TryWrite("File sink initialization failed; available Unity or console sinks remain active. " + failureType);
+                    EmergencyLogWriter.TryWrite(
+                        "File sink initialization failed; available Unity or console sinks remain active. "
+                        + failureType);
                 }
             }
 
@@ -231,19 +291,23 @@ namespace CycloneGames.Logging.Unity
                     LoggingRuntimeHost.ResetAfterOwnedShutdown();
                     return new LoggingInitializationResult(
                         LoggingInitializationStatus.NoSinksConfigured,
-                        false);
+                        false,
+                        resolution,
+                        configuration.Adjustments);
                 }
 
                 Volatile.Write(ref _lifecycleState, (int)LifecycleState.ShutdownIncomplete);
                 return new LoggingInitializationResult(
                     LoggingInitializationStatus.ShutdownFailed,
-                    false);
+                    false,
+                    resolution,
+                    configuration.Adjustments);
             }
 
-            if (settings != null)
+            if (configuration.HasFilteringOverride)
             {
-                pipeline.MinimumSeverity = settings.minimumSeverity;
-                pipeline.CategoryFilter = settings.categoryFilter;
+                pipeline.MinimumSeverity = configuration.MinimumSeverity;
+                pipeline.CategoryFilter = configuration.CategoryFilter;
             }
 
             LoggingRuntimeHost.EnsureBootstrapInstance();
@@ -257,7 +321,9 @@ namespace CycloneGames.Logging.Unity
                 Volatile.Write(ref _lifecycleState, (int)LifecycleState.Running);
                 return new LoggingInitializationResult(
                     LoggingInitializationStatus.Initialized,
-                    true);
+                    true,
+                    resolution,
+                    configuration.Adjustments);
             }
 
             LogPipelineShutdownResult rollback = ShutdownCore(LogFlushMode.Buffered);
@@ -267,12 +333,16 @@ namespace CycloneGames.Logging.Unity
                     "Logging initialization lost the process-writer race and rollback did not complete. Ownership was retained for an explicit shutdown retry.");
                 return new LoggingInitializationResult(
                     LoggingInitializationStatus.ShutdownFailed,
-                    false);
+                    false,
+                    resolution,
+                    configuration.Adjustments);
             }
 
             return new LoggingInitializationResult(
                 LoggingInitializationStatus.ExistingProcessWriterNotOwned,
-                false);
+                false,
+                resolution,
+                configuration.Adjustments);
         }
 
         private static bool RegisterConfiguredSink(LogPipeline pipeline, ILogSink sink)
@@ -359,179 +429,6 @@ namespace CycloneGames.Logging.Unity
             {
                 LogRuntime.TryResetWriter(installed);
             }
-        }
-
-        /// <summary>
-        /// Loads the optional <see cref="LoggingSettings"/> asset. Resources is deliberate here: this
-        /// bootstrap runs at BeforeSceneLoad, before any asset pipeline (Addressables/YooAsset) exists,
-        /// and asset pipeline initialization itself emits log messages. Games that route configuration
-        /// through Addressables pass their own LoggingSettings to Initialize or Reinitialize instead;
-        /// the bootstrap never depends on that path.
-        /// </summary>
-#pragma warning disable CG0014
-        private static LoggingSettings LoadSettings()
-        {
-#if !UNITY_EDITOR
-            LoggingSettings buildOverride = Resources.Load<LoggingSettings>(LoggingSettings.BuildOverrideResourcePath);
-            if (buildOverride != null)
-            {
-                return buildOverride;
-            }
-#endif
-            return Resources.Load<LoggingSettings>(LoggingSettings.SettingsResourcePath);
-        }
-#pragma warning restore CG0014
-
-        private static LogPipelineOptions CreateProcessingOptions(LoggingSettings settings)
-        {
-            if (settings == null)
-            {
-                return LogPipelineOptions.CreateValidated(null);
-            }
-
-            LogQueueOverflowPolicy overflowPolicy = settings.overflowPolicy;
-#if UNITY_WEBGL && !UNITY_EDITOR
-            if (overflowPolicy == LogQueueOverflowPolicy.Block)
-            {
-                overflowPolicy = LogQueueOverflowPolicy.DropNewest;
-                EmergencyLogWriter.TryWrite(
-                    "Block overflow policy is unavailable on WebGL and was replaced with DropNewest.");
-            }
-#endif
-
-            return LogPipelineOptions.CreateValidated(new LogPipelineOptions
-            {
-                MaxQueuedMessages = settings.maxQueuedMessages,
-                MaxQueuedCharacters = settings.maxQueuedCharacters,
-                MaxMessageCharacters = settings.maxMessageCharacters,
-                MaxCategoryCharacters = settings.maxCategoryCharacters,
-                MaxSourcePathCharacters = settings.maxSourcePathCharacters,
-                MaxMemberNameCharacters = settings.maxMemberNameCharacters,
-                MaxFilterCategories = settings.maxFilterCategories,
-                MaxFilterCharacters = settings.maxFilterCharacters,
-                ReservedCriticalMessages = settings.reservedCriticalMessages,
-                ReservedCriticalCharacters = settings.reservedCriticalCharacters,
-                ShutdownDrainTimeoutMs = settings.shutdownDrainTimeoutMs,
-                EnqueueBlockTimeoutMs = settings.enqueueBlockTimeoutMs,
-                MaintenanceIntervalMs = settings.maintenanceIntervalMs,
-                SinkFailureThreshold = settings.sinkFailureThreshold,
-                OverflowPolicy = overflowPolicy,
-                CriticalSeverity = settings.criticalSeverity
-            });
-        }
-
-        private static UnityConsoleLogSinkOptions CreateUnityConsoleOptions(
-            LoggingSettings settings,
-            LogPipelineOptions processingOptions)
-        {
-            var options = new UnityConsoleLogSinkOptions
-            {
-                MaximumRetainedEntryCharacters = UnityConsoleLogSinkOptions.EstimateRetainedCharacters(
-                    processingOptions.MaxMessageCharacters,
-                    processingOptions.MaxCategoryCharacters,
-                    processingOptions.MaxSourcePathCharacters),
-                ReservedCriticalMessages = processingOptions.ReservedCriticalMessages,
-                ReservedCriticalCharacters = processingOptions.ReservedCriticalCharacters,
-                CriticalSeverity = processingOptions.CriticalSeverity
-            };
-
-            if (settings != null)
-            {
-                options.MaxQueuedMessages = settings.unityConsoleMaxQueuedMessages;
-                options.MaxQueuedCharacters = settings.unityConsoleMaxQueuedCharacters;
-                options.OverflowPolicy = settings.unityConsoleOverflowPolicy;
-            }
-
-            return UnityConsoleLogSinkOptions.CreateValidated(options);
-        }
-
-        private static LogPipeline CreatePipeline(LoggingSettings settings, LogPipelineOptions options)
-        {
-            LoggingSettings.ExecutionMode mode = settings == null
-                ? LoggingSettings.ExecutionMode.Automatic
-                : settings.executionMode;
-
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return LogPipelineFactory.CreateSingleThreaded(options);
-#else
-            switch (mode)
-            {
-                case LoggingSettings.ExecutionMode.SingleThreaded:
-                    return LogPipelineFactory.CreateSingleThreaded(options);
-                case LoggingSettings.ExecutionMode.Threaded:
-                case LoggingSettings.ExecutionMode.Automatic:
-                    return LogPipelineFactory.CreateThreaded(options);
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown logging execution mode.");
-            }
-#endif
-        }
-
-        private static FileLogSinkOptions CreateFileOptions(LoggingSettings settings)
-        {
-            return FileLogSinkOptions.CreateValidated(new FileLogSinkOptions
-            {
-                MaintenanceMode = settings.fileMaintenanceMode,
-                MaxFileBytes = settings.maxFileBytes,
-                MaxArchiveFiles = settings.maxArchiveFiles,
-                FlushBatchSize = settings.fileFlushBatchSize,
-                FlushIntervalMs = settings.fileFlushIntervalMs,
-                DurableFlushOnFatal = settings.durableFlushOnFatal,
-                SourcePathMode = settings.fileSourcePathMode
-            });
-        }
-
-        private static string ResolveFilePath(LoggingSettings settings)
-        {
-            if (settings.usePersistentDataPath)
-            {
-                ValidatePortableFileName(settings.fileName);
-                string root = Path.GetFullPath(Application.persistentDataPath);
-                string combined = Path.GetFullPath(Path.Combine(root, settings.fileName));
-                string parent = Path.GetDirectoryName(combined);
-                if (!string.Equals(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                        parent?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                        GetPathComparison()))
-                {
-                    throw new InvalidOperationException("Logging fileName must remain directly inside Application.persistentDataPath.");
-                }
-
-                return combined;
-            }
-
-            if (!settings.allowCustomFilePath || string.IsNullOrWhiteSpace(settings.customFilePath))
-            {
-                throw new InvalidOperationException("A custom logging path requires allowCustomFilePath and a non-empty customFilePath.");
-            }
-
-            if (!Path.IsPathFullyQualified(settings.customFilePath))
-            {
-                throw new InvalidOperationException("Logging customFilePath must be a fully-qualified absolute path.");
-            }
-
-            return Path.GetFullPath(settings.customFilePath);
-        }
-
-        private static void ValidatePortableFileName(string fileName)
-        {
-            if (string.IsNullOrWhiteSpace(fileName)
-                || Path.IsPathRooted(fileName)
-                || fileName == "."
-                || fileName == ".."
-                || fileName.IndexOf('/') >= 0
-                || fileName.IndexOf('\\') >= 0
-                || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            {
-                throw new InvalidOperationException("Logging fileName must be a portable file name without directory segments.");
-            }
-        }
-
-        private static StringComparison GetPathComparison()
-        {
-            return Application.platform == RuntimePlatform.WindowsPlayer
-                || Application.platform == RuntimePlatform.WindowsEditor
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
         }
     }
 }

@@ -14,6 +14,9 @@ using UnityLoggingSettings = CycloneGames.Logging.Unity.LoggingSettings;
 
 namespace CycloneGames.Logging.Unity.Editor
 {
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal sealed class LoggingSettingsBuildProcessor : IPreprocessBuildWithReport, IPostprocessBuildWithReport
     {
         internal const string CanonicalSettingsAssetPath = "Assets/Resources/" + UnityLoggingSettings.SettingsResourcePath + ".asset";

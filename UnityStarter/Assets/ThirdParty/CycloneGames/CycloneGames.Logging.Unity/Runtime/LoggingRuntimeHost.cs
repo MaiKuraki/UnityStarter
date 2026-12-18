@@ -48,6 +48,9 @@ namespace CycloneGames.Logging.Unity
         }
     }
 
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     [DefaultExecutionOrder(-1000)]
     internal sealed class LoggingRuntimeHost : MonoBehaviour
     {

@@ -6,6 +6,9 @@ namespace CycloneGames.Logging.Unity
     /// The single Unity Console output boundary for the package. Callers must invoke it
     /// on Unity's main thread.
     /// </summary>
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal static class UnityConsoleOutput
     {
         private static readonly object[] FormatArguments = new object[1];
