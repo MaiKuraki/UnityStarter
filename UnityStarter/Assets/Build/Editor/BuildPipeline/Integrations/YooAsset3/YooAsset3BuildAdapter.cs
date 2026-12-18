@@ -440,6 +440,7 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
 
             bool capabilityCollectorsRequireBuildRequest =
                 ValidateCollectorSettings(
+                    configuration,
                     out HashSet<string> collectorPackageNames);
             if (capabilityCollectorsRequireBuildRequest
                 && request.BuildRequest == null)
@@ -581,27 +582,19 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
         }
 
         private static bool ValidateCollectorSettings(
+            YooAssetBuildConfiguration configuration,
             out HashSet<string> collectorPackageNames)
         {
-            string[] settingGuids = AssetDatabase.FindAssets($"t:{nameof(BundleCollectorSetting)}");
-            if (settingGuids == null || settingGuids.Length == 0)
+            if (configuration.bundleCollectorSetting == null)
             {
                 throw new InvalidOperationException(
-                    $"No {nameof(BundleCollectorSetting)} asset exists. Create and configure YooAsset Bundle Collector settings before building.");
+                    $"YooAsset build configuration requires an explicit {nameof(BundleCollectorSetting)} reference.");
             }
 
-            if (settingGuids.Length != 1)
+            if (!(configuration.bundleCollectorSetting is BundleCollectorSetting loadedSetting))
             {
                 throw new InvalidOperationException(
-                    $"Expected exactly one {nameof(BundleCollectorSetting)} asset, but found {settingGuids.Length}. Remove ambiguous collector settings before building.");
-            }
-
-            string settingPath = AssetDatabase.GUIDToAssetPath(settingGuids[0]);
-            BundleCollectorSetting loadedSetting = AssetDatabase.LoadAssetAtPath<BundleCollectorSetting>(settingPath);
-            if (loadedSetting == null)
-            {
-                throw new InvalidOperationException(
-                    $"YooAsset Bundle Collector settings could not be loaded from '{settingPath}'.");
+                    $"YooAsset build configuration {nameof(YooAssetBuildConfiguration.bundleCollectorSetting)} must reference a {nameof(BundleCollectorSetting)} asset.");
             }
 
             BundleCollectorSetting setting = BundleCollectorSettingData.Setting;
@@ -609,10 +602,13 @@ namespace Build.Pipeline.Editor.Integrations.YooAsset3
             {
                 throw new InvalidOperationException("YooAsset Bundle Collector settings could not be loaded.");
             }
+
+            // YooAsset resolves collector rules from its process-global setting; the
+            // explicit configuration reference must match that single loaded asset.
             if (setting != loadedSetting)
             {
                 throw new InvalidOperationException(
-                    "YooAsset Bundle Collector settings cache does not match the unique project asset. Reload scripts before building.");
+                    "YooAsset Bundle Collector settings reference does not match the loaded BundleCollectorSetting asset. Reload scripts before building.");
             }
 
             if (setting.Packages.Count > YooAsset3Limits.MaximumCollectorPackageCount)

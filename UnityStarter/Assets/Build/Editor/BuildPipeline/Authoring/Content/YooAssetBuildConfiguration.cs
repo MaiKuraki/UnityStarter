@@ -267,6 +267,9 @@ namespace Build.Pipeline.Editor
         [Tooltip("Project-relative built-in file root. Empty uses YooAsset's configured StreamingAssets root.")]
         public string bundledFileRoot = string.Empty;
 
+        [Tooltip("Explicit YooAsset Bundle Collector settings asset for this package graph. Required and validated by the YooAsset3 integration.")]
+        public UnityEngine.Object bundleCollectorSetting;
+
         [Tooltip("Explicit package profiles. Package selection and pipeline choice never depend on EditorPrefs.")]
         public YooAssetPackageProfile[] packages = { new YooAssetPackageProfile() };
     }

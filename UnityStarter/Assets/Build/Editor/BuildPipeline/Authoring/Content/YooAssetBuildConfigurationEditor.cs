@@ -8,8 +8,12 @@ namespace Build.Pipeline.Editor
     [CustomEditor(typeof(YooAssetBuildConfiguration))]
     public sealed class YooAssetBuildConfigurationEditor : UnityEditor.Editor
     {
+        private const string BundleCollectorSettingTypeName =
+            "YooAsset.Editor.BundleCollectorSetting";
+
         private SerializedProperty buildOutputRoot;
         private SerializedProperty bundledFileRoot;
+        private SerializedProperty bundleCollectorSetting;
         private SerializedProperty packages;
 
         private bool showCatalog = true;
@@ -22,6 +26,7 @@ namespace Build.Pipeline.Editor
         {
             buildOutputRoot = serializedObject.FindProperty("buildOutputRoot");
             bundledFileRoot = serializedObject.FindProperty("bundledFileRoot");
+            bundleCollectorSetting = serializedObject.FindProperty("bundleCollectorSetting");
             packages = serializedObject.FindProperty("packages");
         }
 
@@ -76,6 +81,7 @@ namespace Build.Pipeline.Editor
             }
 
             BuildInspectorUi.BeginPanel();
+            DrawBundleCollectorSetting();
             switch (catalog.Status)
             {
                 case YooAssetPackageCatalogStatus.PackageUnavailable:
@@ -118,6 +124,40 @@ namespace Build.Pipeline.Editor
             }
 
             BuildInspectorUi.EndPanel();
+        }
+
+        private void DrawBundleCollectorSetting()
+        {
+            var label = new GUIContent(
+                "Bundle Collector Setting",
+                "Explicit YooAsset Bundle Collector settings asset for this package graph.");
+            Type collectorType = ReflectionCache.GetType(
+                BundleCollectorSettingTypeName);
+            UnityEngine.Object current =
+                bundleCollectorSetting.objectReferenceValue;
+            if (collectorType == null)
+            {
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUILayout.ObjectField(
+                        label,
+                        current,
+                        typeof(UnityEngine.Object),
+                        allowSceneObjects: false);
+                }
+
+                return;
+            }
+
+            UnityEngine.Object selected = EditorGUILayout.ObjectField(
+                label,
+                collectorType.IsInstanceOfType(current) ? current : null,
+                collectorType,
+                allowSceneObjects: false);
+            if (selected != current)
+            {
+                bundleCollectorSetting.objectReferenceValue = selected;
+            }
         }
 
         private void DrawOutputRootsSection()
@@ -267,6 +307,25 @@ namespace Build.Pipeline.Editor
         {
             var result = new ValidationResult();
             ValidateRootConfiguration(result.Errors);
+            if (bundleCollectorSetting == null
+                || bundleCollectorSetting.objectReferenceValue == null)
+            {
+                result.Errors.Add(
+                    "Bundle Collector Setting reference is required.");
+            }
+            else
+            {
+                Type collectorType = ReflectionCache.GetType(
+                    BundleCollectorSettingTypeName);
+                if (collectorType != null
+                    && !collectorType.IsInstanceOfType(
+                        bundleCollectorSetting.objectReferenceValue))
+                {
+                    result.Errors.Add(
+                        "Bundle Collector Setting must reference a YooAsset BundleCollectorSetting asset.");
+                }
+            }
+
             switch (catalog.Status)
             {
                 case YooAssetPackageCatalogStatus.PackageUnavailable:
