@@ -31,6 +31,9 @@ namespace CycloneGames.Logging.Unity.Editor
     /// Owns the temporary Resources override and its crash-recovery evidence.
     /// Recovery is deliberately explicit; normal builds only inspect and fail closed.
     /// </summary>
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal sealed class LoggingSettingsBuildOverrideTransaction : IDisposable
     {
         internal const string StateDirectoryRelativePath = ".buildpipeline/transactions/logging-settings";

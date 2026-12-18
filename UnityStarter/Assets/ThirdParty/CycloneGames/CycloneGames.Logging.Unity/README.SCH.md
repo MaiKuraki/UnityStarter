@@ -8,6 +8,7 @@
 
 - 首个 scene 前自动执行 Unity lifecycle bootstrap。
 - 可在主线程显式初始化。
+- 确定性的 settings 解析：可选 Provider、Profile id 与解析元数据。
 - 根据目标平台与 settings 使用 threaded 或 caller-pumped processing。
 - Unity Console handoff 有界，并在 Editor 中保留 source location。
 - 可配置 process console、Unity Console 与 file sink。
@@ -23,6 +24,7 @@
 | --- | --- |
 | Package | `com.cyclone-games.logging.unity` `1.0.0` |
 | Unity | `2022.3` |
+| 已验证编译版本 | `2022.3 LTS`、`6000.0 LTS`、`6000.3 LTS`、`6000.7`（零警告零错误） |
 | Runtime 依赖 | Logging `1.0.0`、Logging.Pipeline `1.0.0` |
 | Runtime assembly | `CycloneGames.Logging.Unity` |
 | Editor assembly | `CycloneGames.Logging.Unity.Editor` |
@@ -84,6 +86,7 @@ Shutdown 未完成时，先释放阻塞的 sink 或依赖，再调用 `Shutdown`
 - WebGL Player 强制 single-thread processing，并禁用 file output。
 - 没有 settings 时，Dedicated Server 默认使用 process console output。
 - Runtime settings 在初始化时复制，不回写 asset。
+- Settings 按显式参数、可选 Provider、Player build override、Resources 资产、内置默认值的顺序解析；`LoggingInitializationResult` 返回来源、Profile id 与平台调整项。
 - File output 是明文，密钥和应用数据必须在到达 sink 前完成脱敏。
 - Build override 是 Editor preprocessing 输入，不是 Player runtime command-line setting。
 

@@ -15,6 +15,9 @@ namespace CycloneGames.Logging.Unity
     {
         public readonly LoggingInitializationStatus Status;
         public readonly bool ProcessWriterInstalled;
+        public readonly LoggingSettingsSourceKind SettingsSource;
+        public readonly string SettingsProfileId;
+        public readonly LoggingConfigurationAdjustment PlatformAdjustments;
 
         public bool IsInitialized => Status == LoggingInitializationStatus.Initialized
             || Status == LoggingInitializationStatus.AlreadyInitialized;
@@ -22,9 +25,25 @@ namespace CycloneGames.Logging.Unity
         internal LoggingInitializationResult(
             LoggingInitializationStatus status,
             bool processWriterInstalled)
+            : this(
+                status,
+                processWriterInstalled,
+                default,
+                LoggingConfigurationAdjustment.None)
+        {
+        }
+
+        internal LoggingInitializationResult(
+            LoggingInitializationStatus status,
+            bool processWriterInstalled,
+            LoggingSettingsResolution resolution,
+            LoggingConfigurationAdjustment platformAdjustments)
         {
             Status = status;
             ProcessWriterInstalled = processWriterInstalled;
+            SettingsSource = resolution.Source;
+            SettingsProfileId = resolution.ProfileId ?? string.Empty;
+            PlatformAdjustments = platformAdjustments;
         }
     }
 
