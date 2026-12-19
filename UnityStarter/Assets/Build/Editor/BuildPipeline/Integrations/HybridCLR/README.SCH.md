@@ -5,7 +5,7 @@
 HybridCLR Provider 实现通用 `hot-update` Step，编译配置的 Assembly，发布 DLL
 Output 与共享 AOT Metadata，并登记下游 Content 与 Player Step 使用的暂存输出。
 
-当前 Package：`com.code-philosophy.hybridclr` `9.1.0`。
+当前 Package：`com.code-philosophy.hybridclr` `10.0.0`。
 
 ## 配置
 
@@ -16,7 +16,7 @@ Output 与共享 AOT Metadata，并登记下游 Content 与 Player Step 使用�
 | --- | --- |
 | `Assembly Output Groups` | 一个或多个部署组 |
 | `Deployment Group ID` | 下游 Content 配置使用的稳定身份 |
-| `Assembly Definitions` | `Assets/` 下的项目 asmdef |
+| `Assembly Source` | `HotUpdateAssemblySource` 资产，解析 `Assets/` 或 `Packages/` 下的 asmdef |
 | `DLL Output Directory` | `Assets/` 下的构建专用目录 |
 | `AOT Metadata Directory` | `Assets/` 下的共享构建专用目录 |
 | `Auto-Provision Toolchain` | 允许 Preflight 安装或修复 HybridCLR Toolchain |
@@ -24,16 +24,31 @@ Output 与共享 AOT Metadata，并登记下游 Content 与 Player Step 使用�
 Group Output 与 AOT Directory 不得重叠。非空输出目录必须包含有效的
 `.buildpipeline-owner.json`。
 
-Package asmdef 会被拒绝。Provider 不解释 Group ID。
+Provider 不解释 Group ID。
+
+## 程序集来源与顺序
+
+每个 Output Group 引用一个 `HotUpdateAssemblySource` ScriptableObject。
+`HotUpdateAssemblyDefinitionSource` 是共享层的项目无关来源，保存显式 asmdef
+引用。项目可以提供自己的 `HotUpdateAssemblySource` 实现（例如基于稳定资产标识），
+来源只负责提供 asmdef 路径，不能绕过共享解析与校验。
+
+`HotUpdateAssemblyResolver` 解析位于 `Assets/` 或 `Packages/` 的所有成员 asmdef，
+并在以下情况失败关闭：路径不是持久 `.asmdef` 主资产、名称为空、条目重复、JSON
+无效、成员是 Editor-only 或测试程序集。成员集合之外的引用按 AOT 常驻程序集处理，
+如果解析到 Editor-only 或测试 asmdef 同样失败。
+
+成员按依赖图排序；生成的 `HotUpdate.bytes` 与暂存顺序中，集合内依赖先于依赖方，
+存在依赖环时构建失败。
 
 Capability Gate 只控制构建选择，不改变 Unity asmdef 编译。受控 Assembly 还必须
 声明匹配的 `defineConstraints`。
 
 程序集范围在 HybridCLR / HybridCLR + Obfuz 热更步骤配置（`HybridCLRBuildConfiguration`）
-的 Assembly Output Groups 中设置。出包时按已启用的组
-写入 HybridCLR 自己的 Settings（`HybridCLRSettings.asset`），不需要再手工往里
-加 asmdef。手写进去的列表只在手动生成时生效，两边一旦不一致，本地生成的
-结果和出包结果就对不上。
+的 Assembly Output Groups 中设置，每个组通过 `HotUpdateAssemblySource` 提供来源。
+出包时按已启用的组写入 HybridCLR 自己的 Settings（`HybridCLRSettings.asset`），
+不需要再手工往里加 asmdef。手写进去的列表只在手动生成时生效，两边一旦不一致，
+本地生成的结果和出包结果就对不上。
 
 ## 本次 Editor Session 的程序集设置
 
@@ -76,11 +91,14 @@ Desktop Player 发布前会检查暂存输出中的 `ScriptingAssemblies.json`�
 ```
 
 `HotUpdate.bytes` 与 `AOT.bytes` 是同一目录中二进制 Assembly Payload 的 JSON
-Manifest。
+Manifest。`HotUpdate.bytes` 按依赖优先的拓扑顺序列出成员。
 
 受管输出发布替换完整的 active inventory。已有 Owner 目录可以包含成对的、不在当前
 Owner Manifest 中的陈旧 `*.dll.bytes` 与 `.meta`；事务会把整个旧目录放入备份，
 提交时删除陈旧文件，回滚时恢复完全相同的字节。其他未声明文件仍然失败关闭。
+
+生成的 `.meta` 使用 `\n` 行尾与固定字段布局，使记录的 size 与 SHA-256 身份在
+Windows 与 Unix 构建主机上完全一致。
 
 CI 暂存只复制 Owner Marker 中声明的文件。源输出目录里的未声明文件不会进入
 Code Package 或远程 Release Artifact。

@@ -388,10 +388,14 @@ namespace Build.Pipeline.Editor
             {
                 foreach (HybridCLRAssemblyOutputGroup group in groups)
                 {
+                    HotUpdateAssemblyGraph graph = group.ResolveAssemblies();
+                    Debug.Log(
+                        $"{DEBUG_FLAG} Hot-update load order for '{group.DeploymentGroupId}': " +
+                        string.Join(" -> ", graph.AssemblyNames));
                     StageConfiguredAssemblies(
                         projectRoot,
                         sourceDirectory,
-                        group.AssemblyNames,
+                        graph.AssemblyNames,
                         GetAssemblyOutputRole(group.DeploymentGroupId),
                         HybridCLRArtifactContracts.HotUpdateManifestFileName,
                         transaction);

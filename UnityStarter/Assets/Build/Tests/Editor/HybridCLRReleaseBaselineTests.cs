@@ -7,6 +7,7 @@ using Build.Pipeline.Integrations.Obfuz.Runtime;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEditorInternal;
 using UnityEngine;
 
 namespace Build.Pipeline.Tests.Editor
@@ -582,6 +583,106 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void CreateExpectation_PackageAssembly_ResolvesAuthoringIdentity()
+        {
+            if (!HybridCLRPackageApi.TryGetSettingsInstance(out _))
+            {
+                Assert.Ignore("HybridCLR is not installed in this project.");
+            }
+
+            string packageAssemblyPath =
+                FindRuntimePackageAssemblyDefinitionPath();
+            if (packageAssemblyPath == null)
+            {
+                Assert.Ignore(
+                    "No runtime package assembly definition is installed.");
+            }
+
+            ResolvedHotUpdateAssembly resolved =
+                HotUpdateAssemblyResolver.ResolveAssetPath(packageAssemblyPath);
+            HotUpdateAssemblyDefinitionSource source = null;
+            HybridCLRBuildConfiguration configuration = null;
+            try
+            {
+                source = ScriptableObject.CreateInstance<
+                    HotUpdateAssemblyDefinitionSource>();
+                var sourceSerialized = new SerializedObject(source);
+                SerializedProperty definitions = sourceSerialized.FindProperty(
+                    HotUpdateAssemblyDefinitionSource
+                        .AssemblyDefinitionsPropertyName);
+                definitions.arraySize = 1;
+                definitions.GetArrayElementAtIndex(0).objectReferenceValue =
+                    AssetDatabase.LoadAssetAtPath<AssemblyDefinitionAsset>(
+                        packageAssemblyPath);
+                sourceSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+                configuration = ScriptableObject.CreateInstance<
+                    HybridCLRBuildConfiguration>();
+                var configurationSerialized =
+                    new SerializedObject(configuration);
+                SerializedProperty groups = configurationSerialized.FindProperty(
+                    "assemblyOutputGroups");
+                groups.arraySize = 1;
+                SerializedProperty group = groups.GetArrayElementAtIndex(0);
+                group.FindPropertyRelative("enabled").boolValue = true;
+                group.FindPropertyRelative("deploymentGroupId").stringValue =
+                    "live-content";
+                group.FindPropertyRelative(
+                        HybridCLRAssemblyOutputGroup
+                            .AssemblySourcePropertyName)
+                    .objectReferenceValue = source;
+                configurationSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+                var invocation = new BuildStepInvocation(
+                    "hot-update",
+                    BuildStepTypeIds.HotUpdate,
+                    configuration,
+                    BuildIncrementality.Clean);
+                BuildExecutionContext context = CreateContext(
+                    debugBuild: false,
+                    invocation);
+                context.Version = CreateVersion();
+
+                HybridCLRReleaseBaselineExpectation expectation =
+                    HybridCLRReleaseBaselineStore.CreateExpectation(
+                        context,
+                        invocation,
+                        configuration);
+
+                Assert.That(
+                    expectation.HotUpdateAssemblies,
+                    Is.EqualTo(new[] { resolved.Name }));
+                Assert.That(
+                    expectation.AuthoringConfigurationHash,
+                    Has.Length.EqualTo(64));
+
+                HybridCLRReleaseBaselineExpectation repeated =
+                    HybridCLRReleaseBaselineStore.CreateExpectation(
+                        context,
+                        invocation,
+                        configuration);
+                Assert.That(
+                    repeated.AuthoringConfigurationHash,
+                    Is.EqualTo(expectation.AuthoringConfigurationHash));
+                Assert.That(
+                    repeated.ReleaseKey,
+                    Is.EqualTo(expectation.ReleaseKey));
+            }
+            finally
+            {
+                if (configuration != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(configuration);
+                }
+
+                if (source != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(source);
+                }
+            }
+        }
+
+        [Test]
         public void PlayerConfigurationHash_MatchesAcrossPreflightAndBuildTimeSymbolSets()
         {
             const string authoredSymbols = "PROJECT_AUTHORED;ENABLE_CHEAT";
@@ -989,6 +1090,46 @@ namespace Build.Pipeline.Tests.Editor
                 Path.Combine(aotSource, fileName),
                 content,
                 new UTF8Encoding(false));
+        }
+
+        private static string FindRuntimePackageAssemblyDefinitionPath()
+        {
+            string[] guids = AssetDatabase.FindAssets(
+                "t:AssemblyDefinitionAsset",
+                new[] { "Packages" });
+            for (int index = 0; index < guids.Length; index++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[index]);
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    continue;
+                }
+
+                string normalized = path.Replace('\\', '/');
+                if (!normalized.StartsWith("Packages/", StringComparison.Ordinal)
+                    || !normalized.EndsWith(
+                        ".asmdef",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    ResolvedHotUpdateAssembly resolved =
+                        HotUpdateAssemblyResolver.ResolveAssetPath(normalized);
+                    if (!resolved.IsEditorOnly && !resolved.IsTestAssembly)
+                    {
+                        return normalized;
+                    }
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+            }
+
+            return null;
         }
 
         private sealed class NullEventSink : IBuildEventSink

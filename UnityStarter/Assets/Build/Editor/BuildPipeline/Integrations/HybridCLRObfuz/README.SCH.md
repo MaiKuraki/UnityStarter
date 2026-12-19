@@ -7,7 +7,7 @@ DLL Processing，实现 `IHybridCLRHotUpdateProcessor`。
 
 ## 依赖
 
-- `com.code-philosophy.hybridclr` `9.1.0`
+- `com.code-philosophy.hybridclr` `10.0.0`
 - `com.code-philosophy.obfuz` `4.0.0`
 - `com.code-philosophy.obfuz4hybridclr` `4.0.0`
 - 一份 `ObfuzBuildPolicy`
@@ -42,15 +42,24 @@ Obfuz 负责：
 
 ## Assembly 所有权
 
-Hot Update Assembly 名称由 `HybridCLRBuildConfiguration` 中启用的 asmdef
-决定。集成层冻结这份计划，在每次 Obfuz Operation 期间把缺少的名称临时加入
-`ObfuzSettings.AssemblySettings.assembliesToObfuscate`，操作结束后以及构建
-结束后恢复原始列表。
+Hot Update 成员集合由 `HybridCLRBuildConfiguration` 中启用的 asmdef 决定。
+每个启用的 Assembly Output Group 通过各自的 `HotUpdateAssemblySource` 解析
+成员；构建把完整成员集合写入 HybridCLR Settings，不会把它复制进 Obfuz 的
+混淆列表。
 
-在 Build Configuration 资产中配置 Assembly Group，不要向共享 Build 源码
-加入项目 Assembly 名称。位于
-`nonObfuscatedButReferencingObfuscatedAssemblies` 的名称只用于 Passthrough，
-不能代替计划中的混淆集合。
+Obfuz 混淆集合显式保存在 `ProjectSettings/Obfuz.asset`
+（`assembliesToObfuscate`，开启 `obfuscateObfuzRuntime` 时还包括
+`Obfuz.Runtime`）。只有该显式集合中的热更成员会被混淆。未混淆的热更成员由
+Obfuz4HybridCLR 复制到 Obfuz 输出；其中直接引用被混淆程序集的成员，必须显式
+配置在 `nonObfuscatedButReferencingObfuscatedAssemblies`。缺少该 Passthrough
+条目时，Preflight 会报告成员与被引用程序集名称并失败关闭。集成层不修改
+Obfuz Assembly 设置。
+
+MethodBridge、Reverse PInvoke Wrapper 与 AOT Generic Reference 生成覆盖完整
+热更成员集合，并按同一显式混淆集合选择被混淆或原始输入。在 Build
+Configuration 资产中配置 Assembly Group，不要向共享 Build 源码加入项目
+Assembly 名称。位于 `nonObfuscatedButReferencingObfuscatedAssemblies` 的名称
+只用于 Passthrough，不能代替计划中的混淆集合。
 
 ## Clean
 
@@ -84,8 +93,8 @@ Reference 规则；每条规则自行声明 Evidence Kind、Baseline 捕获与�
 `AOTGenericReferences.cs` 原始文件可以不同。兼容性判断使用规范化 Inventory，
 不使用原始文件哈希作为发布条件。
 
-Inventory Reader 支持 HybridCLR `9.1.0` 的 `AOTGenericReferences` Writer
-格式。遇到未知格式时在发布前失败。
+Inventory Reader 要求 `AOTGenericReferences` 包含 AOT 程序集、泛型类型和引用
+方法三个区段。遇到未知格式时在发布前失败。
 
 ## 兼容性日志
 
@@ -146,3 +155,5 @@ Generated Encryption VM Code、Vendor Settings 或 Staged Output。
 | HotUpdate 与 Player Policy 不同 | 引用同一 Policy Asset |
 | Player Assembly 未混淆 | 添加 Obfuz Player Extension |
 | Output Ownership 不匹配 | 恢复 `HybridCLROutputTransaction` 或使用新的输出根 |
+| HotUpdate DLL 被意外混淆 | 从 `ProjectSettings/Obfuz.asset` 的 `assembliesToObfuscate` 移除 |
+| 未混淆 HotUpdate DLL 缺失 | 确认它是活跃热更成员且不在 `assembliesToObfuscate` |

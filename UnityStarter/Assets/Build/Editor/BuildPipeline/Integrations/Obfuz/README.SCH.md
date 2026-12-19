@@ -19,7 +19,7 @@ Player 构建节点。
 | `HybridCLRObfuzBuildConfiguration` | 为 HybridCLR + Obfuz HotUpdate Provider 引用一份 `ObfuzBuildPolicy` |
 | `ObfuzBuildPolicy` | Player/HotUpdate 范围、Pass Preset、Release 资格、Provisioning |
 | `ObfuzProvisioningProfile` | 环境变量名和激活条件 |
-| `ProjectSettings/Obfuz.asset` | Rule、Assembly、Secret 输出路径、Encryption VM 设置 |
+| `ProjectSettings/Obfuz.asset` | Rule、显式混淆与 Passthrough Assembly 列表、Secret 输出路径、Encryption VM 设置 |
 
 运行时程序集 `Build.Pipeline.Integrations.Obfuz.Runtime` 负责 Dynamic Key
 Package 编解码和 Resolver。该程序集不引用 Obfuz Package 类型。项目 Adapter
@@ -27,6 +27,22 @@ Package 编解码和 Resolver。该程序集不引用 Obfuz Package 类型。项
 `Action<byte[]>` 安装回调。
 
 Build 不负责生成 Encryption VM，也不安装 Obfuz Package。
+
+## 热更程序集与混淆集合分离
+
+热更成员集合与 Obfuz 混淆集合相互独立。启用的 `HybridCLRBuildConfiguration`
+Assembly Output Groups 通过各自的 `HotUpdateAssemblySource` 解析完整的热更成员
+集合。Obfuz 混淆集合只来自 `ProjectSettings/Obfuz.asset` 的
+`assembliesToObfuscate`（开启 `Obfuscate Obfuz Runtime` 时还包括
+`Obfuz.Runtime`）。构建不会把热更成员自动加入 `assembliesToObfuscate`，也不
+修改 Obfuz Assembly 设置。
+
+只有显式列入混淆集合的热更成员会被混淆。其余热更成员由 Obfuz4HybridCLR
+原样输出，仍会进入暂存与 `HotUpdate.bytes`。未混淆但直接引用被混淆程序集的
+活跃热更成员，必须显式登记在 `nonObfuscatedButReferencingObfuscatedAssemblies`；
+缺少 Passthrough 条目时 Preflight 会报告成员与被引用程序集名称并失败关闭。
+MethodBridge、Reverse PInvoke Wrapper 与 AOT Generic Reference 生成仍覆盖完整
+热更成员集合，并按同一显式混淆集合选择被混淆或原始输入。
 
 ## 前置条件
 
@@ -306,3 +322,5 @@ SHA-256 Key 标识。两者都不输出 Key 字节。
 | Resolver 返回缓存的失败结果 | 修正 Package 和期望 Identity 后创建新的 Resolver |
 | Provisioner 后仍提示 Enable 不一致 | 检查首个 Step 前是否执行了 Obfuz Provisioner |
 | Player 指纹与 Build 不同 | 检查是否使用了同一次构建的 Player 和 HotUpdate |
+| HotUpdate DLL 被意外混淆 | 从 `ProjectSettings/Obfuz.asset` 的 `assembliesToObfuscate` 移除；热更成员身份不会自动加入混淆集合 |
+| 未混淆 HotUpdate DLL 未出现在输出 | 确认它是活跃热更成员且不在 `assembliesToObfuscate`；Obfuz4HybridCLR 会复制未混淆热更成员 |
