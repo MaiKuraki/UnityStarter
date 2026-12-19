@@ -13,9 +13,9 @@ namespace Build.Pipeline.Tests.Editor
     public sealed class HybridCLRPlayerBuildArtifactValidationTests
     {
         private const string ActiveAssemblyPath =
-            "Assets/Build/Editor/BuildPipeline/Build.Pipeline.Editor.asmdef";
-        private const string ExcludedAssemblyPath =
             "Assets/Build/Runtime/Data/Build.Data.asmdef";
+        private const string ExcludedAssemblyPath =
+            "Assets/Build/Runtime/Integrations/Obfuz/Build.Pipeline.Integrations.Obfuz.Runtime.asmdef";
 
         private readonly List<ScriptableObject> configurations =
             new List<ScriptableObject>();
@@ -60,7 +60,7 @@ namespace Build.Pipeline.Tests.Editor
         public void Validate_WhenOnlyActiveAssembliesAreListed_Passes()
         {
             ArtifactFixture fixture = CreateFixture(
-                "Build.Pipeline.Editor.dll");
+                "Build.Data.dll");
 
             IReadOnlyList<string> errors =
                 HybridCLRPlayerBuildArtifactValidation.Validate(
@@ -76,8 +76,8 @@ namespace Build.Pipeline.Tests.Editor
         public void Validate_WhenCapabilityGatedAssemblyLeaks_Fails()
         {
             ArtifactFixture fixture = CreateFixture(
-                "Build.Pipeline.Editor.dll",
-                "Build.Data.dll");
+                "Build.Data.dll",
+                "Build.Pipeline.Integrations.Obfuz.Runtime.dll");
 
             IReadOnlyList<string> errors =
                 HybridCLRPlayerBuildArtifactValidation.Validate(
@@ -90,7 +90,7 @@ namespace Build.Pipeline.Tests.Editor
                 errors.Any(
                     error =>
                         error.Contains("excluded") &&
-                        error.Contains("Build.Data")),
+                        error.Contains("Build.Pipeline.Integrations.Obfuz.Runtime")),
                 Is.True);
         }
 
@@ -111,7 +111,7 @@ namespace Build.Pipeline.Tests.Editor
                 errors.Any(
                     error =>
                         error.Contains("missing") &&
-                        error.Contains("Build.Pipeline.Editor")),
+                        error.Contains("Build.Data")),
                 Is.True);
         }
 
@@ -119,7 +119,7 @@ namespace Build.Pipeline.Tests.Editor
         public void Validate_WhenDesktopManifestIsMissing_Fails()
         {
             ArtifactFixture fixture = CreateFixture(
-                "Build.Pipeline.Editor.dll");
+                "Build.Data.dll");
             File.Delete(fixture.ManifestPath);
 
             IReadOnlyList<string> errors =
@@ -142,7 +142,7 @@ namespace Build.Pipeline.Tests.Editor
         public void FindScriptingAssembliesFiles_IgnoresPlayerBackupCopy()
         {
             ArtifactFixture fixture = CreateFixture(
-                "Build.Pipeline.Editor.dll");
+                "Build.Data.dll");
             string backupDirectory = Path.Combine(
                 fixture.OutputRoot,
                 "_BackUpThisFolder_ButDontShipItWithYourGame",
@@ -223,15 +223,37 @@ namespace Build.Pipeline.Tests.Editor
                 "active",
                 BuildCapabilityGateMode.Always,
                 string.Empty,
-                LoadAssemblyDefinition(ActiveAssemblyPath));
+                CreateSource(LoadAssemblyDefinition(ActiveAssemblyPath)));
             ConfigureGroup(
                 groups.GetArrayElementAtIndex(1),
                 "excluded",
                 BuildCapabilityGateMode.Enabled,
                 "cheat",
-                LoadAssemblyDefinition(ExcludedAssemblyPath));
+                CreateSource(LoadAssemblyDefinition(ExcludedAssemblyPath)));
             serialized.ApplyModifiedPropertiesWithoutUndo();
             return configuration;
+        }
+
+        private HotUpdateAssemblyDefinitionSource CreateSource(
+            params AssemblyDefinitionAsset[] assemblies)
+        {
+            HotUpdateAssemblyDefinitionSource source =
+                ScriptableObject.CreateInstance<
+                    HotUpdateAssemblyDefinitionSource>();
+            configurations.Add(source);
+            var serialized = new SerializedObject(source);
+            SerializedProperty definitions = serialized.FindProperty(
+                HotUpdateAssemblyDefinitionSource
+                    .AssemblyDefinitionsPropertyName);
+            definitions.arraySize = assemblies.Length;
+            for (int index = 0; index < assemblies.Length; index++)
+            {
+                definitions.GetArrayElementAtIndex(index)
+                    .objectReferenceValue = assemblies[index];
+            }
+
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return source;
         }
 
         private static void ConfigureGroup(
@@ -239,7 +261,7 @@ namespace Build.Pipeline.Tests.Editor
             string deploymentGroupId,
             BuildCapabilityGateMode mode,
             string capabilityId,
-            AssemblyDefinitionAsset assembly)
+            HotUpdateAssemblyDefinitionSource assemblySource)
         {
             group.FindPropertyRelative("enabled").boolValue = true;
             group.FindPropertyRelative("deploymentGroupId").stringValue =
@@ -249,11 +271,9 @@ namespace Build.Pipeline.Tests.Editor
             gate.FindPropertyRelative("mode").enumValueIndex = (int)mode;
             gate.FindPropertyRelative("capabilityId").stringValue =
                 capabilityId;
-            SerializedProperty definitions =
-                group.FindPropertyRelative("assemblyDefinitions");
-            definitions.arraySize = 1;
-            definitions.GetArrayElementAtIndex(0).objectReferenceValue =
-                assembly;
+            group.FindPropertyRelative(
+                    HybridCLRAssemblyOutputGroup.AssemblySourcePropertyName)
+                .objectReferenceValue = assemblySource;
         }
 
         private static AssemblyDefinitionAsset LoadAssemblyDefinition(

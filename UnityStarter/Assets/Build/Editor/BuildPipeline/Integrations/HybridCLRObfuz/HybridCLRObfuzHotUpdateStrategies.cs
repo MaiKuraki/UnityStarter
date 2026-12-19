@@ -69,6 +69,10 @@ namespace Build.Pipeline.Editor
                     $"release baseline. {ineligibleReason}");
             }
 
+            ObfuzHotUpdateAssemblyScope hotUpdateScope =
+                ObfuzHotUpdateAssemblyScopeResolver.Resolve(
+                    configuration,
+                    request.Context.Request);
             IBuildDownstreamInputPublication publication =
                 HybridCLRBuilder.GenerateAllAndCopy(
                     request.Context.Request,
@@ -76,8 +80,7 @@ namespace Build.Pipeline.Editor
                     configuration,
                     new HybridCLRObfuzHotUpdateProcessor(
                         configuration.ObfuzPolicy.PassPreset,
-                        configuration.GetActiveAssemblyNames(
-                            request.Context.Request)),
+                        hotUpdateScope),
                     expectation,
                     baselineEvidenceSource,
                     playerInvocationId,
@@ -112,6 +115,10 @@ namespace Build.Pipeline.Editor
                     request,
                     configuration,
                     baselineEvidenceSource);
+            ObfuzHotUpdateAssemblyScope hotUpdateScope =
+                ObfuzHotUpdateAssemblyScopeResolver.Resolve(
+                    configuration,
+                    request.Context.Request);
             IBuildDownstreamInputPublication publication =
                 HybridCLRBuilder.CompileDllWithBaselineAndCopy(
                     request.Context.Request,
@@ -120,8 +127,7 @@ namespace Build.Pipeline.Editor
                     baseline,
                     new HybridCLRObfuzHotUpdateProcessor(
                         configuration.ObfuzPolicy.PassPreset,
-                        configuration.GetActiveAssemblyNames(
-                            request.Context.Request)));
+                        hotUpdateScope));
             return new HybridCLRObfuzBuildOutcome(
                 publication,
                 baselinePublication: null);

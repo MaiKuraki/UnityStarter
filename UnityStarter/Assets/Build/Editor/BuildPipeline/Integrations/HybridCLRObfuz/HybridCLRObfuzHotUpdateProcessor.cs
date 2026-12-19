@@ -3,27 +3,30 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using UnityEditor;
+using UnityEngine;
 
 namespace Build.Pipeline.Editor
 {
     internal sealed class HybridCLRObfuzHotUpdateProcessor :
         IHybridCLRHotUpdateProcessor
     {
+        private const string DebugFlag = "<color=cyan>[Obfuz]</color>";
+
         private readonly ObfuzPassPreset passPreset;
-        private readonly IReadOnlyList<string> hotUpdateAssemblyNames;
+        private readonly ObfuzHotUpdateAssemblyScope hotUpdateScope;
 
         internal HybridCLRObfuzHotUpdateProcessor(
-            ObfuzPassPreset passPreset = ObfuzPassPreset.VendorSettings,
-            IEnumerable<string> hotUpdateAssemblyNames = null)
+            ObfuzPassPreset passPreset,
+            ObfuzHotUpdateAssemblyScope hotUpdateScope)
         {
             this.passPreset = passPreset;
-            this.hotUpdateAssemblyNames = ObfuzAssemblySelection.Snapshot(
-                hotUpdateAssemblyNames,
-                nameof(hotUpdateAssemblyNames));
+            this.hotUpdateScope = hotUpdateScope
+                ?? throw new ArgumentNullException(nameof(hotUpdateScope));
         }
 
-        internal IReadOnlyList<string> HotUpdateAssemblyNames =>
-            hotUpdateAssemblyNames;
+        internal ObfuzPassPreset PassPreset => passPreset;
+        internal ObfuzHotUpdateAssemblyScope HotUpdateScope =>
+            hotUpdateScope;
 
         public void ConfigureGenerationPlan(
             HybridCLRGenerationPlan plan,
@@ -152,6 +155,7 @@ namespace Build.Pipeline.Editor
             BuildTarget target)
         {
             EnsureAvailable();
+            LogScope();
             string outputDirectory =
                 ResolveHotUpdateAssemblySourceDirectory(target);
             RunObfuzPass(target, outputDirectory);
@@ -165,6 +169,7 @@ namespace Build.Pipeline.Editor
             HybridCLRIncrementalExecutionTrace trace)
         {
             EnsureAvailable();
+            LogScope();
             string outputDirectory =
                 ResolveHotUpdateAssemblySourceDirectory(target);
             string projectRoot = Path.GetFullPath(request.ProjectRoot);
@@ -327,6 +332,22 @@ namespace Build.Pipeline.Editor
                 ?.GetValue(instance);
         }
 
+        private void LogScope()
+        {
+            Debug.Log(
+                $"{DebugFlag} Hot-update assembly scope: " +
+                $"members=[{FormatNames(hotUpdateScope.HotUpdateAssemblyNames)}], " +
+                $"obfuscated=[{FormatNames(hotUpdateScope.ObfuscatedAssemblyNames)}], " +
+                $"passthrough=[{FormatNames(hotUpdateScope.NonObfuscatedButReferencingObfuscatedAssemblyNames)}].");
+        }
+
+        private static string FormatNames(IReadOnlyList<string> names)
+        {
+            return names == null || names.Count == 0
+                ? "none"
+                : string.Join(", ", names);
+        }
+
         private void RunObfuzPass(
             BuildTarget target,
             string outputDirectory)
@@ -338,17 +359,14 @@ namespace Build.Pipeline.Editor
                 ObfuzIntegrator.ObfuscateHotUpdateAssemblies(
                     target,
                     outputDirectory,
-                    passPreset,
-                    hotUpdateAssemblyNames);
+                    passPreset);
                 ObfuzIntegrator
                     .GenerateMethodBridgeAndReversePInvokeWrapper(
                         target,
-                        outputDirectory,
-                        hotUpdateAssemblyNames);
+                        outputDirectory);
                 ObfuzIntegrator.GenerateAOTGenericReference(
                     target,
-                    outputDirectory,
-                    hotUpdateAssemblyNames);
+                    outputDirectory);
             }
             finally
             {
@@ -368,19 +386,16 @@ namespace Build.Pipeline.Editor
                 ObfuzIntegrator.ObfuscateHotUpdateAssemblies(
                     target,
                     outputDirectory,
-                    passPreset,
-                    hotUpdateAssemblyNames);
+                    passPreset);
                 trace.Add("ObfuscateHotUpdateAssemblies");
                 ObfuzIntegrator
                     .GenerateMethodBridgeAndReversePInvokeWrapper(
                         target,
-                        outputDirectory,
-                        hotUpdateAssemblyNames);
+                        outputDirectory);
                 trace.Add("GenerateMethodBridge");
                 ObfuzIntegrator.GenerateAOTGenericReference(
                     target,
-                    outputDirectory,
-                    hotUpdateAssemblyNames);
+                    outputDirectory);
                 trace.Add("GenerateAOTGenericReferences");
             }
             finally

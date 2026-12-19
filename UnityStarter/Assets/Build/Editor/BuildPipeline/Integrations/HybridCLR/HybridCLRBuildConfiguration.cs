@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEditor;
-using UnityEditorInternal;
 using UnityEngine;
 
 namespace Build.Pipeline.Editor
@@ -17,8 +16,8 @@ namespace Build.Pipeline.Editor
             nameof(deploymentGroupId);
         internal const string CapabilityGatePropertyName =
             nameof(capabilityGate);
-        internal const string AssemblyDefinitionsPropertyName =
-            nameof(assemblyDefinitions);
+        internal const string AssemblySourcePropertyName =
+            nameof(assemblySource);
         internal const string DllOutputDirectoryPropertyName =
             nameof(dllOutputDirectory);
 
@@ -29,9 +28,8 @@ namespace Build.Pipeline.Editor
         [SerializeField] private BuildCapabilityGate capabilityGate =
             new BuildCapabilityGate();
 
-        [Tooltip("Assembly Definition Assets compiled into this assembly output.")]
-        [SerializeField] private List<AssemblyDefinitionAsset> assemblyDefinitions =
-            new List<AssemblyDefinitionAsset>();
+        [Tooltip("Project-owned source of hot-update assembly definitions for this assembly output.")]
+        [SerializeField] private HotUpdateAssemblySource assemblySource;
 
         [Tooltip("Build-exclusive Assets directory for this assembly output.")]
         [SerializeField] private DefaultAsset dllOutputDirectory;
@@ -39,6 +37,7 @@ namespace Build.Pipeline.Editor
         public bool Enabled => enabled;
         public string DeploymentGroupId => deploymentGroupId;
         public BuildCapabilityGate CapabilityGate => capabilityGate;
+        public HotUpdateAssemblySource AssemblySource => assemblySource;
 
         public bool IsActive(BuildRequest request)
         {
@@ -47,88 +46,25 @@ namespace Build.Pipeline.Editor
                     || capabilityGate.IsSatisfied(request));
         }
 
-        public IReadOnlyList<string> AssemblyNames
+        public HotUpdateAssemblyGraph ResolveAssemblies()
         {
-            get
+            if (assemblySource == null)
             {
-                var names = new List<string>();
-                if (assemblyDefinitions == null)
-                {
-                    return names;
-                }
-
-                var seen = new HashSet<string>(StringComparer.Ordinal);
-                foreach (AssemblyDefinitionAsset assembly in assemblyDefinitions)
-                {
-                    if (assembly == null)
-                    {
-                        continue;
-                    }
-
-                    string assetPath = AssetDatabase.GetAssetPath(assembly);
-                    if (string.IsNullOrEmpty(assetPath)
-                        || !assetPath.StartsWith("Assets/", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        var data = JsonUtility.FromJson<AsmDefJson>(assembly.text);
-                        if (!string.IsNullOrWhiteSpace(data?.name) && seen.Add(data.name))
-                        {
-                            names.Add(data.name);
-                        }
-                    }
-                    catch (Exception exception)
-                    {
-                        Debug.LogError(
-                            $"[HybridCLRBuildConfiguration] Failed to parse asmdef '{assetPath}': {exception.Message}");
-                    }
-                }
-
-                return names;
+                throw new InvalidOperationException(
+                    $"assembly output group '{deploymentGroupId}' has no " +
+                    "hot-update assembly source. Assign a HotUpdateAssemblySource " +
+                    "asset to the group.");
             }
-        }
 
-        internal IReadOnlyList<string> AssemblyAssetPaths
-        {
-            get
-            {
-                var paths = new List<string>();
-                if (assemblyDefinitions == null)
-                {
-                    return paths;
-                }
-
-                foreach (AssemblyDefinitionAsset assembly in assemblyDefinitions)
-                {
-                    if (assembly == null)
-                    {
-                        continue;
-                    }
-
-                    string assetPath = AssetDatabase.GetAssetPath(assembly);
-                    if (!string.IsNullOrWhiteSpace(assetPath))
-                    {
-                        paths.Add(assetPath.Replace('\\', '/'));
-                    }
-                }
-
-                return paths;
-            }
+            return HotUpdateAssemblyResolver.Resolve(
+                assemblySource,
+                deploymentGroupId);
         }
 
         public string DllOutputDirectoryPath =>
             dllOutputDirectory == null
                 ? null
                 : AssetDatabase.GetAssetPath(dllOutputDirectory);
-
-        [Serializable]
-        private sealed class AsmDefJson
-        {
-            public string name = string.Empty;
-        }
     }
 
     /// <summary>Stable artifact names consumed by the runtime assembly loader.</summary>
@@ -275,7 +211,7 @@ namespace Build.Pipeline.Editor
             foreach (HybridCLRAssemblyOutputGroup group in
                      GetActiveAssemblyOutputGroups(request))
             {
-                names.AddRange(group.AssemblyNames);
+                names.AddRange(group.ResolveAssemblies().AssemblyNames);
             }
 
             return names;
@@ -288,24 +224,10 @@ namespace Build.Pipeline.Editor
                 var names = new List<string>();
                 foreach (HybridCLRAssemblyOutputGroup group in AssemblyOutputGroups)
                 {
-                    names.AddRange(group.AssemblyNames);
+                    names.AddRange(group.ResolveAssemblies().AssemblyNames);
                 }
 
                 return names;
-            }
-        }
-
-        internal IReadOnlyList<string> AssemblyAssetPaths
-        {
-            get
-            {
-                var paths = new List<string>();
-                foreach (HybridCLRAssemblyOutputGroup group in AssemblyOutputGroups)
-                {
-                    paths.AddRange(group.AssemblyAssetPaths);
-                }
-
-                return paths;
             }
         }
 

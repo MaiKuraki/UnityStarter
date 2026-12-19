@@ -8,7 +8,7 @@ Obfuz4HybridCLR hot-update DLL processing. It implements
 
 ## Requirements
 
-- `com.code-philosophy.hybridclr` `9.1.0`
+- `com.code-philosophy.hybridclr` `10.0.0`
 - `com.code-philosophy.obfuz` `4.0.0`
 - `com.code-philosophy.obfuz4hybridclr` `4.0.0`
 - an `ObfuzBuildPolicy`
@@ -44,13 +44,25 @@ Obfuz owns:
 
 ## Assembly ownership
 
-The active asmdefs in `HybridCLRBuildConfiguration` own hot-update assembly
-names. The integration snapshots this plan and temporarily adds any missing
-names to `ObfuzSettings.AssemblySettings.assembliesToObfuscate`. It restores
-the exact previous list after each Obfuz operation and after the build.
+The active asmdefs in `HybridCLRBuildConfiguration` own the hot-update member
+set. Each active assembly output group resolves its members from its
+`HotUpdateAssemblySource`; the build writes the complete member set to
+HybridCLR settings and does not copy it into Obfuz's obfuscation list.
 
-Configure assembly groups on the Build configuration asset. Do not add project
-assembly names to shared Build source. A name in
+The Obfuz obfuscation set is explicit in `ProjectSettings/Obfuz.asset`
+(`assembliesToObfuscate`, plus `Obfuz.Runtime` when `obfuscateObfuzRuntime` is
+enabled). Only hot-update members in that explicit set are obfuscated.
+Non-obfuscated hot-update members are copied to the Obfuz output by
+Obfuz4HybridCLR. A non-obfuscated hot-update member that directly references an
+obfuscated assembly must be explicitly configured in
+`nonObfuscatedButReferencingObfuscatedAssemblies`; preflight fails closed and
+reports the member and referenced assembly when that passthrough entry is
+missing. The integration does not mutate Obfuz assembly settings.
+
+MethodBridge, Reverse PInvoke Wrapper, and AOT Generic Reference generation
+cover the complete hot-update member set and select obfuscated or raw inputs by
+that same explicit set. Configure assembly groups on the Build configuration
+asset. Do not add project assembly names to shared Build source. A name in
 `nonObfuscatedButReferencingObfuscatedAssemblies` is passthrough only and does
 not satisfy the planned obfuscation set.
 
@@ -88,8 +100,9 @@ The raw `AOTGenericReferences.cs` file may differ when the hot-update inventory
 is a textual subset of the Player inventory. The compatibility decision uses
 the normalized inventory rather than the raw file hash.
 
-The inventory reader supports the `AOTGenericReferences` writer format from
-HybridCLR `9.1.0`. An unknown writer format fails before publication.
+The inventory reader requires the HybridCLR `AOTGenericReferences` sections for
+AOT assemblies, generic types, and reference methods. An unknown writer format
+fails before publication.
 
 ## Compatibility logs
 
@@ -151,3 +164,5 @@ markers, generated Encryption VM code, vendor settings, or staged output.
 | HotUpdate and Player policies differ | Reference the same policy asset |
 | Player assemblies remain unobfuscated | Add the Obfuz Player extension |
 | Output ownership mismatch | Recover `HybridCLROutputTransaction` or use a new output root |
+| Hot-update DLL was obfuscated unexpectedly | Remove it from `ProjectSettings/Obfuz.asset` `assembliesToObfuscate` |
+| Unobfuscated hot-update DLL is missing | Verify it is an active hot-update member and not listed in `assembliesToObfuscate` |

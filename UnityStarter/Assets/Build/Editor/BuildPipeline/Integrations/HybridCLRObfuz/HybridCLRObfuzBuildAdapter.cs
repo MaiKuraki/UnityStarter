@@ -48,15 +48,15 @@ namespace Build.Pipeline.Editor
             {
                 try
                 {
-                    ObfuzAssemblySelection.Snapshot(
-                        configuration.GetActiveAssemblyNames(
-                            request.Context.Request),
-                        "active HybridCLR assembly names");
+                    ObfuzHotUpdateAssemblyScopeResolver.Resolve(
+                        configuration,
+                        request.Context.Request);
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (
+                    !(exception is OutOfMemoryException))
                 {
                     errors.Add(
-                        "Failed to validate active Obfuz assemblies: "
+                        "HybridCLR + Obfuz hot-update assembly scope is invalid: "
                         + exception.Message);
                 }
             }

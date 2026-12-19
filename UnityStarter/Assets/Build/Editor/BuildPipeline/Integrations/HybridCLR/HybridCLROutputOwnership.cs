@@ -1025,19 +1025,21 @@ namespace Build.Pipeline.Editor
 
         private static string CreateMetaContent(string guid, bool folderAsset)
         {
-            var builder = new StringBuilder(192);
-            builder.AppendLine("fileFormatVersion: 2");
-            builder.Append("guid: ").AppendLine(guid);
+            // Explicit LF keeps generated metas independent of the build host
+            // newline so identity hashes match across Windows/Unix checkouts.
+            var builder = new StringBuilder(160);
+            builder.Append("fileFormatVersion: 2\n");
+            builder.Append("guid: ").Append(guid).Append('\n');
             if (folderAsset)
             {
-                builder.AppendLine("folderAsset: yes");
+                builder.Append("folderAsset: yes\n");
             }
 
-            builder.AppendLine("DefaultImporter:");
-            builder.AppendLine("  externalObjects: {}");
-            builder.AppendLine("  userData:");
-            builder.AppendLine("  assetBundleName:");
-            builder.AppendLine("  assetBundleVariant:");
+            builder.Append("DefaultImporter:\n");
+            builder.Append("  externalObjects: {}\n");
+            builder.Append("  userData:\n");
+            builder.Append("  assetBundleName:\n");
+            builder.Append("  assetBundleVariant:\n");
             return builder.ToString();
         }
 
