@@ -769,65 +769,28 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void ObfuzAssemblySettings_PlannedAssemblyScopeRestoresVendorState()
+        public void EffectiveAssemblySets_AreReadOnlyProjectionsOfObfuzSettings()
         {
             if (!ObfuzIntegrator.IsBaseObfuzAvailable())
             {
                 Assert.Ignore("Requires the Obfuz package.");
             }
 
-            ObfuzAssemblySettingsSnapshot original =
-                ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
-            string plannedAssembly =
-                "Build.Tests.Planned." + Guid.NewGuid().ToString("N");
-            try
-            {
-                ObfuzIntegrator.ApplyAdditionalObfuscatedAssemblies(
-                    new[] { plannedAssembly });
-                ObfuzAssemblySettingsSnapshot modified =
-                    ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
-                Assert.That(
-                    modified.AssembliesToObfuscate,
-                    Has.Some.EqualTo(plannedAssembly));
-            }
-            finally
-            {
-                ObfuzIntegrator.RestoreAssemblySettings(original);
-            }
-
-            ObfuzAssemblySettingsSnapshot restored =
-                ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
+            IReadOnlyList<string> obfuscated =
+                ObfuzIntegrator.GetEffectiveObfuscatedAssemblyNames();
+            IReadOnlyList<string> relative =
+                ObfuzIntegrator.GetEffectiveObfuscationRelativeAssemblyNames();
+            Assert.That(relative, Is.SupersetOf(obfuscated));
+            string notConfigured =
+                "Build.Tests.NotConfigured." + Guid.NewGuid().ToString("N");
+            CollectionAssert.DoesNotContain(obfuscated, notConfigured);
+            CollectionAssert.DoesNotContain(relative, notConfigured);
             CollectionAssert.AreEqual(
-                original.AssembliesToObfuscate,
-                restored.AssembliesToObfuscate);
-        }
-
-        [Test]
-        public void ObfuzAssemblySettings_InvalidPlanDoesNotMutateVendorState()
-        {
-            if (!ObfuzIntegrator.IsBaseObfuzAvailable())
-            {
-                Assert.Ignore("Requires the Obfuz package.");
-            }
-
-            ObfuzAssemblySettingsSnapshot original =
-                ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
-            try
-            {
-                Assert.Throws<ArgumentException>(() =>
-                    ObfuzIntegrator.ApplyAdditionalObfuscatedAssemblies(
-                        new[] { " HotUpdate.Entry" }));
-            }
-            finally
-            {
-                ObfuzIntegrator.RestoreAssemblySettings(original);
-            }
-
-            ObfuzAssemblySettingsSnapshot restored =
-                ObfuzIntegrator.CaptureAssemblySettingsSnapshot();
+                obfuscated,
+                ObfuzIntegrator.GetEffectiveObfuscatedAssemblyNames());
             CollectionAssert.AreEqual(
-                original.AssembliesToObfuscate,
-                restored.AssembliesToObfuscate);
+                relative,
+                ObfuzIntegrator.GetEffectiveObfuscationRelativeAssemblyNames());
         }
 
         private static ObfuzBuildPolicy CreateBuildPolicy(

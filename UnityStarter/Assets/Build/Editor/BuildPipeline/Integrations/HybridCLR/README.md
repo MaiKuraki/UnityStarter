@@ -6,7 +6,7 @@ The HybridCLR provider implements the generic `hot-update` step. It compiles the
 configured assemblies, publishes their DLL outputs and shared AOT metadata, and
 registers the staged output for downstream content and Player steps.
 
-Current package: `com.code-philosophy.hybridclr` `9.1.0`.
+Current package: `com.code-philosophy.hybridclr` `10.0.0`.
 
 ## Configuration
 
@@ -17,7 +17,7 @@ Create `CycloneGames/Build/Hot Update/HybridCLR` and assign it to an enabled
 | --- | --- |
 | `Assembly Output Groups` | One or more deployment groups |
 | `Deployment Group ID` | Stable identity used by downstream content configuration |
-| `Assembly Definitions` | Project asmdef assets below `Assets/` |
+| `Assembly Source` | `HotUpdateAssemblySource` asset resolving asmdefs below `Assets/` or `Packages/` |
 | `DLL Output Directory` | Build-exclusive folder below `Assets/` |
 | `AOT Metadata Directory` | Shared build-exclusive folder below `Assets/` |
 | `Auto-Provision Toolchain` | Allows preflight to install or repair the HybridCLR toolchain |
@@ -25,17 +25,36 @@ Create `CycloneGames/Build/Hot Update/HybridCLR` and assign it to an enabled
 Group outputs and the AOT directory must not overlap. A non-empty output folder
 must contain a valid `.buildpipeline-owner.json`.
 
-Package asmdefs are rejected. The provider does not interpret group IDs.
+The provider does not interpret group IDs.
+
+## Assembly source and ordering
+
+Each output group references a `HotUpdateAssemblySource` ScriptableObject.
+`HotUpdateAssemblyDefinitionSource` is the shared project-neutral source that
+stores explicit asmdef references. A project may provide its own
+`HotUpdateAssemblySource` implementation, for example one backed by stable asset
+identities; sources only supply asmdef paths and do not bypass shared resolution.
+
+`HotUpdateAssemblyResolver` resolves every member asmdef below `Assets/` or
+`Packages/` and fails closed when a path is not a persistent `.asmdef` main
+asset, names are missing, entries are duplicated, JSON is invalid, or a member
+is Editor-only or a test assembly. References outside the member set are treated
+as AOT-resident assemblies and must not resolve to Editor-only or test asmdefs.
+
+Members are sorted into a dependency graph. In-set dependencies precede their
+dependents in generated `HotUpdate.bytes` manifests and staging order; cycles
+fail the build.
 
 A Capability Gate selects build content. It does not change Unity asmdef
 compilation. A gated assembly must also define matching `defineConstraints`.
 
 Assembly scope is configured in the HybridCLR and HybridCLR + Obfuz hot-update
 step configurations: the Assembly Output Groups of
-`HybridCLRBuildConfiguration`. Each build writes the active groups into
-HybridCLR's own settings asset (`HybridCLRSettings.asset`), so no asmdef entries
-are needed there. A list hand-written into HybridCLR settings applies only to
-manual generation, and the two disagree as soon as either side changes.
+`HybridCLRBuildConfiguration`, each backed by a `HotUpdateAssemblySource`. Each
+build writes the active groups into HybridCLR's own settings asset
+(`HybridCLRSettings.asset`), so no asmdef entries are needed there. A list
+hand-written into HybridCLR settings applies only to manual generation, and the
+two disagree as soon as either side changes.
 
 ## Run-scoped assembly settings
 
@@ -85,7 +104,8 @@ baselines. The next incremental build needs a Clean run first.
 ```
 
 `HotUpdate.bytes` and `AOT.bytes` are JSON manifests for the binary assembly
-payloads beside them.
+payloads beside them. `HotUpdate.bytes` lists members in dependency-first
+topological order.
 
 Managed output publication replaces the complete active inventory. An existing
 owned directory may contain paired stale `*.dll.bytes` and `.meta` files that
@@ -93,6 +113,10 @@ are absent from the current owner manifest; these are treated as generated
 cleanup candidates. The transaction archives the whole previous directory,
 removes the stale pair on commit, and restores the same bytes on rollback. Any
 other undeclared file fails closed.
+
+Generated `.meta` files use `\n` line endings with a fixed field layout, so
+their recorded size and SHA-256 identity are identical on Windows and Unix
+build hosts.
 
 CI staging copies only files listed by the owner marker. An unlisted file in a
 source output directory never enters a Code package or remote release artifact.

@@ -19,7 +19,7 @@ HotUpdate-only build does not require a Player invocation.
 | `HybridCLRObfuzBuildConfiguration` | References one `ObfuzBuildPolicy` for the combined HotUpdate provider |
 | `ObfuzBuildPolicy` | Player/HotUpdate scope, pass preset, release rules, provisioning |
 | `ObfuzProvisioningProfile` | Environment variable names and activation rules |
-| `ProjectSettings/Obfuz.asset` | Rules, assemblies, key paths, Encryption VM settings |
+| `ProjectSettings/Obfuz.asset` | Rules, explicit obfuscation and passthrough assembly lists, key paths, Encryption VM settings |
 
 The runtime assembly `Build.Pipeline.Integrations.Obfuz.Runtime` owns the
 dynamic-key package codec and resolver. It does not reference Obfuz package
@@ -27,6 +27,26 @@ types. A project adapter supplies `ObfuzRuntimeBootstrap.InitializeDynamicSecret
 or another implementation of the `Action<byte[]>` installation callback.
 
 The Build module does not install Obfuz or generate the Encryption VM.
+
+## Hot-update assembly separation
+
+Hot-update membership and Obfuz obfuscation are separate sets. Active
+`HybridCLRBuildConfiguration` assembly output groups resolve the complete
+hot-update member set from their `HotUpdateAssemblySource` assets. The Obfuz
+obfuscation set comes only from `ProjectSettings/Obfuz.asset`
+(`assembliesToObfuscate`, plus `Obfuz.Runtime` when `Obfuscate Obfuz Runtime`
+is enabled). The build never adds hot-update members to
+`assembliesToObfuscate` and does not mutate Obfuz assembly settings.
+
+Only hot-update members explicitly listed in that set are obfuscated. Other
+members are emitted unobfuscated by Obfuz4HybridCLR and still enter staging and
+`HotUpdate.bytes`. A hot-update member that is not obfuscated but directly
+references an obfuscated assembly must be explicitly listed in
+`nonObfuscatedButReferencingObfuscatedAssemblies`; preflight fails closed with
+the member and referenced assembly names when the passthrough entry is missing.
+MethodBridge, Reverse PInvoke Wrapper, and AOT Generic Reference generation
+still cover the complete hot-update member set, selecting obfuscated or raw
+inputs by the same explicit obfuscation set.
 
 ## Requirements
 
@@ -320,3 +340,5 @@ the key bytes.
 | Resolver returns a cached failure | Create a new resolver only after the package and expected identity inputs are corrected |
 | Enable still differs after provisioning | Verify that the Obfuz provisioner ran before the first step |
 | Player fingerprint differs from the build | Verify that Player and HotUpdate came from the same build |
+| Hot-update DLL was obfuscated unexpectedly | Remove it from `ProjectSettings/Obfuz.asset` `assembliesToObfuscate`; hot-update membership does not add it |
+| Unobfuscated hot-update DLL is missing from output | Verify it is an active hot-update member and not listed in `assembliesToObfuscate`; Obfuz4HybridCLR copies non-obfuscated hot-update members |

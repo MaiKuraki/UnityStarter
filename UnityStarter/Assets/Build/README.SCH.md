@@ -15,6 +15,7 @@ CI Provider/Run Id 与构建日期）；不保存 Provider Payload 或机器身�
 ## 目录
 
 - [快速开始](#快速开始)
+- [构建情景配方](#构建情景配方)
 - [构建模型](#构建模型)
 - [执行模型](#执行模型)
 - [内置 Step](#内置-step)
@@ -93,7 +94,7 @@ Player 构建的必要字段：
 
 `Cheat Build Mode` 决定本次构建是否请求 `ENABLE_CHEAT`。Global State Scope 在任何编译之前改写 PlayerSettings 的符号集合：请求 Cheat 就补上，未请求就移除，构建结束后恢复原值。热更 DLL 编译和 Player 构建读到同一份集合，可选 Cheat 程序集用 `defineConstraints: ["ENABLE_CHEAT"]` 声明自己，没请求时不会出现在产物里。Cheat 内容组仍由对应的 Capability Gate 控制。
 
-用 Build 流程出包时不需要手工维护 `HybridCLRSettings.asset` 的程序集列表，asmdef 在 HybridCLR 与 HybridCLR + Obfuz 的热更步骤配置里设置。其余字段见 [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.SCH.md)。
+用 Build 流程出包时不需要手工维护 `HybridCLRSettings.asset` 的程序集列表，热更程序集由 HybridCLR 与 HybridCLR + Obfuz 热更步骤配置中每个组引用的 `HotUpdateAssemblySource` 资产提供。其余字段见 [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.SCH.md)。
 
 ### 4. 选择构建定义
 
@@ -176,6 +177,209 @@ Standalone Player 构建期间会临时关闭 Unity 的 **Create Visual Studio S
 CI Artifact Rule 只发布所选 Profile 声明的产物。Player Profile 发布最终
 Player 输出；Update、Content 或 HotUpdate Profile 发布各自的产物。如果输出
 文件数超过 Server 的 Artifact 数量限制，应把输出目录发布为单个压缩包。
+
+## 构建情景配方
+
+本节用 Build Profile 组合常见商业发布形态：单机 Player、单机 Player 加追加内容
+（DLC），以及同时带热更产物和追加内容的完整 Player。所有配方只使用已注册的构建
+节点、Step 配置和依赖边。
+
+一个 Build Profile 保存一条构建定义。每个启用的构建节点（`Invocation`）声明
+Step 类型、可选配置资产、Incrementality 和依赖关系。Runner 按拓扑顺序串行执行
+选中节点，恢复临时 Unity 状态后才发布暂存产物。
+
+```mermaid
+flowchart LR
+    P["Build Profile"] --> R["已保存构建定义"]
+    R --> H["hot-update"]
+    R --> C["asset-content"]
+    R --> D["dlc-content<br/>asset-content"]
+    R --> L["player"]
+    H --> C
+    C --> L
+```
+
+| 情景 | Quick Setup 预设 | 构建节点 | 额外配置 |
+| --- | --- | --- | --- |
+| 单机 Player | `Player Only` | `player` | 填写 Player 字段和可选 Player 扩展 |
+| 内容打入 Player 的单机 | `Player + Content` | `asset-content`、`player` | 分配一个内容配置；建立 `asset-content -> player` 依赖 |
+| 追加内容（DLC） | 任意基础配方 | 增加 `dlc-content = asset-content` | 创建第二个内容配置，使用独立的输出根与供应商资产 |
+| 带热更的完整 Player | `Full Player` | `hot-update`、`asset-content`、`player` | 分配热更与内容配置；保持 `hot-update -> asset-content -> player` |
+| 不发 Player 的内容与热更更新 | `Content + Hot Update` | `hot-update`、`asset-content` | 使用 `Incremental` 消费兼容的 Baseline |
+| 完整 Player 加追加内容 | `Full Player` 加 `dlc-content` | `hot-update`、`asset-content`、`dlc-content`、`player` | 增加 `dlc-content` 节点及其配置 |
+
+`Incremental` 需要上一次发布留下的兼容 Provider Evidence。无法证明兼容时构建
+失败；先用 `Clean` 重建前置产物。
+
+### 单机 Player
+
+Player 只依赖自身编译内容、不需要内容构建时使用这个配方。
+
+```mermaid
+flowchart LR
+    L["player"]
+```
+
+1. 创建 Build Profile，应用 `Player Only` 预设。
+2. 填写必需的 Player 字段：`Launch Scene`、`Application Version`、
+   `Output Base Directory`、`Company Name`、`Product Name` 和
+   `Application Identifier`。
+3. `VersionInfoData` 指向 `Assets/` 下包含 `Resources` 目录段的目录。
+4. 不需要 Player 扩展时，`player` 的 Configuration 保持为空。需要扩展时创建
+   `PlayerBuildExtensionSelection`，按执行顺序加入供应商 Marker。
+5. 按发布策略设置 `Cheat Build Mode`，保存 Profile，然后执行
+   **Run Saved Recipe / Distributable**。
+
+只执行单个节点时的命令行：
+
+```powershell
+& "<UnityEditorPath>" -batchmode -nographics `
+  -projectPath "<UnityProjectPath>" -buildTarget Win64 `
+  -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine `
+  -pipelineProfile "Assets/Settings/Build/Standalone.asset" `
+  -pipelineScriptingBackend IL2CPP -pipelineSelect player `
+  -pipelineBuildNumber 100 -pipelineContentVersion "res-1.0.100"
+```
+
+核对 Result Manifest 的 `status` 与 `player` 节点，确认构建根目录下存在声明的输出
+路径，并确认临时生成的 `VersionInfoData.asset` 和 `PlayerBuildMetadata.asset` 已按
+[输出与证据](#输出与证据) 恢复或删除。
+
+### 单机 Player 加内容
+
+Player 依赖内容构建时使用 `Player + Content`。内容构建必须先于 Player 执行。
+
+```mermaid
+flowchart LR
+    C["asset-content"] -->|"IfSelected"| L["player"]
+```
+
+1. 创建 Build Profile，应用 `Player + Content`。
+2. 从 `asset-content` 节点创建配置资产并保存到 `Assets/` 下。YooAsset 示例见
+   [YooAsset 配置](Editor/BuildPipeline/Integrations/YooAsset3/README.SCH.md#配置步骤)。
+3. 保留 `asset-content -> player` 的 `IfSelected` 边，以便仍可按节点聚焦选择；
+   要求 Player 必须带内容时改为 `Required`。
+4. 保存 Profile 并执行构建定义。
+
+`Clean` 创建新的内容基线。同一次构建中消费内容的 Player 在内容节点通过校验后
+拿到暂存发布结果；发布失败时 Player 节点不会发布。
+
+### 追加内容（DLC）
+
+管线没有内置的 DLC 类型。追加内容就是一份独立配置、独立目的地的额外内容输出。
+按内容的消费方式选择布局。
+
+#### 追加内容放进现有内容节点
+
+在现有供应商配置中增加一个 Package Profile；发布节奏不同的包填写独立的
+`Package Version Override`。这种方式保留一个 `asset-content` 节点和一个输出根。
+
+适用于基础内容与追加内容共用供应商输出根、构建节奏一致、由同一次发布决定的情况。
+
+#### 追加内容单独使用 `asset-content` 节点
+
+追加内容有独立输出根、配置资产、发布节奏或 CI 发布任务时使用第二个内容节点。
+
+1. 增加一个构建节点，例如 id 为 `dlc-content`，Step 类型为 `asset-content`。
+2. 创建独立配置资产。YooAsset 中设置与其它节点不重叠的 `Build Output Root` 和
+   `Bundled File Root`。
+3. 追加内容作为独立产物发布时，不要从 `player` 向 `dlc-content` 加依赖边。节点
+   在构建定义中启用就会执行，产物作为独立产物发布。
+4. 只有节点之间存在顺序要求时才添加 `IfSelected` 边。
+
+```mermaid
+flowchart LR
+    C["asset-content<br/>基础内容"] -->|"IfSelected"| L["player"]
+    D["dlc-content<br/>追加内容"] -.->|"独立发布"| O["追加内容输出根"]
+```
+
+保存包含 `dlc-content` 节点的 Profile 后，可以执行完整构建定义，也可以聚焦该节点
+只发布追加内容：
+
+```powershell
+& "<UnityEditorPath>" -batchmode -nographics `
+  -projectPath "<UnityProjectPath>" -buildTarget Win64 `
+  -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine `
+  -pipelineProfile "Assets/Settings/Build/Release_WithAddOn.asset" `
+  -pipelineScriptingBackend IL2CPP -pipelineSelect dlc-content `
+  -pipelineBuildNumber 100 -pipelineContentVersion "res-1.0.100"
+```
+
+`-pipelineRecipe` 会替换整条已保存构建定义，显式配方必须列出全部节点和依赖，且不能
+与 `-pipelineSelect` 同时使用。多节点情景直接在 Profile Inspector 中为节点分配配置，
+不要用命令行重建整条配方。
+
+约束：
+
+- Provider 配置声明了输出根和包名。重复的包名、重叠的输出根、冲突的输出所有权
+  会在 Preflight 或发布阶段失败。
+- 部分 Provider 占用进程级 Editor 会话并声明独占 Player 会话键。两个内容节点
+  若向同一个 Player 供货且抢占同一键，Preflight 会报告两个节点 id 并失败。
+  Addressables 不允许两个内容节点同时供入一次 Player 构建。
+- Capability Gate（`Enabled` / `Disabled` / `Always`）只接受 `BuildRequest` 中存在
+  的能力 ID。当前 Build 核心只注册 `cheat`，在 Inspector 里填写任意字符串不会注册
+  新能力。
+- 管线只负责发布文件，不定义下载、授权或运行时加载。新增的 Provider 包名在项目
+  运行时显式消费之前，不是运行时的逻辑包。
+
+### 带热更的完整 Player
+
+Player 需要携带 AOT 代码、热更程序集产物和内容时使用 `Full Player`。内容节点
+收集热更产物，Player 节点最后执行。
+
+```mermaid
+flowchart LR
+    H["hot-update"] -->|"IfSelected"| C["asset-content"]
+    H -->|"IfSelected"| L["player"]
+    C -->|"IfSelected"| L["player"]
+```
+
+1. 创建 Build Profile，应用 `Full Player`。
+2. 分配 `hot-update` 配置。HybridCLR 中为每个输出组指定
+   `HotUpdateAssemblySource`，输出目录不得与 AOT Metadata 目录重叠。说明见
+   [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.SCH.md)。
+3. 分配收集热更产物的 `asset-content` 配置。
+4. 按要求的顺序分配 Player 扩展（例如先配置热更 Provider，再挂 Obfuz Marker）。
+5. 清洁发布时保持所有节点为 `Clean`。先执行一次 `Clean`，发布后续 `Incremental`
+   更新构建所需的 Provider Baseline。
+
+要把追加内容与同一个 Player 一起发布，按上一节增加 `dlc-content` 节点。追加内容
+需要代码时，在热更配置中增加一个独立的 Assembly Output Group，并在对应内容配置
+中收集该组的输出目录与元数据。
+
+```mermaid
+flowchart LR
+    H["hot-update"] -->|"IfSelected"| C["asset-content<br/>基础内容"]
+    H -->|"IfSelected"| L["player"]
+    C -->|"IfSelected"| L
+    D["dlc-content<br/>追加内容"]
+```
+
+### 仅更新配方
+
+不需要构建 Player 时使用 `Content + Hot Update` 或 `Hot Update Only`。更新构建
+消费兼容 Baseline 的 Provider Evidence，只产出更新产物。
+
+1. 从产出 Baseline 的 `Full Player` Profile 复制一份。
+2. 切换为更新预设，或在副本上禁用 `player`。
+3. 按兼容性需要把 `hot-update` 与 `asset-content` 设为 `Incremental`。
+4. 保存更新 Profile，执行 **Run Saved Recipe / Local Validation**。
+
+更新 Profile 必须保持与 Baseline 相同的 Target、Scripting Backend、Unity 版本、
+程序集范围和 Provider 输入。
+
+### 核对情景产物
+
+| 检查项 | 证据 |
+| --- | --- |
+| 节点成员与顺序 | Result Manifest 的节点列表与各节点状态 |
+| 输出与所有权 | Result Manifest 的输出路径；每个自有输出包含所有权标记 |
+| Baseline 兼容性 | 构建日志中的 Baseline 校验记录；`Incremental` 失败会指出不匹配的输入 |
+| Unity 设置恢复 | Scope 修改过的设置在一次运行结束后回到保存值 |
+| 追加内容输出隔离 | 追加内容输出根与基础内容、Player 的输出根均不重叠 |
+
+构建失败时保留 Result Manifest 和日志，修正报告指出的 owner 和约束后重跑。不要
+手工修改所有权标记、Journal 或 Baseline 文件。
 
 ## 构建模型
 
@@ -261,14 +465,14 @@ Preflight 会检查本次食谱选中的配置，发现问题就不开始构建�
 - 部署组 ID、YooAsset 包名在本次构建里重复。
 - 能力门引用的能力 ID 不在构建请求能提供的范围内（当前只有 `cheat`），写错的 ID 永远匹配不上。
 - DLL 输出目录没设置、不在 `Assets/` 下、与其他组相同，或与 AOT 输出目录相同。
-- 热更程序集不是 `Assets/` 下的 `.asmdef`。
+- 热更输出组的程序集来源无法解析出 `Assets/` 或 `Packages/` 下的有效成员 asmdef。
 
-最后一条来自热更程序集的剥离方式：构建 Player 时，HybridCLR 的
-`FilterHotFixAssemblies` 会把热更列表里的程序集从 Player 剔除。Packages 下的
-asmdef 属于不可修改的依赖，被剔除后引用它的代码在 Player 里就缺这个程序集。
-热更程序集因此只接受项目自己 `Assets/` 下的 asmdef。
+最后一条由共享解析器按每个组引用的 `HotUpdateAssemblySource` 执行。路径缺失或
+非持久 asmdef、条目重复、JSON 无效、名称为空、成员为 Editor-only 或测试程序集、
+引用成环都会失败。成员集合之外的引用按 AOT 常驻程序集处理，同样不得解析到
+Editor-only 或测试 asmdef。
 
-没装 HybridCLR 或 YooAsset 的项目不会命中前三条，校验器只读取食谱里选中的配置。
+没装 HybridCLR 或 YooAsset 的项目会跳过供应商相关检查，校验器只读取食谱里选中的配置。
 
 ## 内置 Step
 

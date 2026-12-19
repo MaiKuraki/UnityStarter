@@ -200,19 +200,6 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void ObfuzAssemblyCoverage_ReportsMissingConfiguredAssemblies()
-        {
-            IReadOnlyList<string> missing =
-                ObfuzIntegrator.FindMissingObfuscationAssemblies(
-                    new[] { "HotUpdate.Main", "HotUpdate.Cheat", "HotUpdate.Main" },
-                    new[] { "HotUpdate.Cheat" });
-
-            CollectionAssert.AreEqual(
-                new[] { "HotUpdate.Main" },
-                missing);
-        }
-
-        [Test]
         public void ObfuzAssemblySelection_SnapshotsUniqueSortedNames()
         {
             IReadOnlyList<string> names = ObfuzAssemblySelection.Snapshot(
@@ -247,27 +234,59 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
-        public void ObfuzProcessor_ReceivesPassPresetAndProjectAssemblyPlan()
+        public void ObfuzProcessor_ReceivesPassPresetAndHotUpdateScope()
         {
+            ObfuzHotUpdateAssemblyScope scope =
+                ObfuzHotUpdateAssemblyScopeResolver.Resolve(
+                    new[]
+                    {
+                        new ResolvedHotUpdateAssembly(
+                            "HotUpdate.Secondary",
+                            "Assets/Tests/HotUpdate.Secondary.asmdef",
+                            null,
+                            Array.Empty<string>(),
+                            isEditorOnly: false,
+                            isTestAssembly: false),
+                        new ResolvedHotUpdateAssembly(
+                            "HotUpdate.Entry",
+                            "Assets/Tests/HotUpdate.Entry.asmdef",
+                            null,
+                            new[] { "HotUpdate.Secondary" },
+                            isEditorOnly: false,
+                            isTestAssembly: false)
+                    },
+                    new[] { "HotUpdate.Secondary" },
+                    new[]
+                    {
+                        "HotUpdate.Secondary",
+                        "HotUpdate.Entry"
+                    });
             var processor = new HybridCLRObfuzHotUpdateProcessor(
                 ObfuzPassPreset.Standard,
-                new[]
-                {
-                    "HotUpdate.Secondary",
-                    "HotUpdate.Entry"
-                });
+                scope);
 
+            Assert.That(
+                processor.PassPreset,
+                Is.EqualTo(ObfuzPassPreset.Standard));
+            Assert.That(processor.HotUpdateScope, Is.SameAs(scope));
             CollectionAssert.AreEqual(
                 new[]
                 {
                     "HotUpdate.Entry",
                     "HotUpdate.Secondary"
                 },
-                processor.HotUpdateAssemblyNames);
+                processor.HotUpdateScope.HotUpdateAssemblyNames);
+            CollectionAssert.AreEqual(
+                new[] { "HotUpdate.Secondary" },
+                processor.HotUpdateScope.ObfuscatedAssemblyNames);
+            CollectionAssert.AreEqual(
+                new[] { "HotUpdate.Entry" },
+                processor.HotUpdateScope
+                    .NonObfuscatedButReferencingObfuscatedAssemblyNames);
         }
 
         [Test]
-        public void ObfuzBuildPlan_SnapshotsHotUpdateAssemblyNames()
+        public void ObfuzBuildPlan_CarriesExplicitHotUpdateScope()
         {
             ObfuzBuildPolicy policy =
                 CreateConfiguration<ObfuzBuildPolicy>();
@@ -275,26 +294,50 @@ namespace Build.Pipeline.Tests.Editor
             serialized.FindProperty("passPreset").enumValueIndex =
                 (int)ObfuzPassPreset.Standard;
             serialized.ApplyModifiedPropertiesWithoutUndo();
+            ObfuzHotUpdateAssemblyScope scope =
+                ObfuzHotUpdateAssemblyScopeResolver.Resolve(
+                    new[]
+                    {
+                        new ResolvedHotUpdateAssembly(
+                            "HotUpdate.Secondary",
+                            "Assets/Tests/HotUpdate.Secondary.asmdef",
+                            null,
+                            Array.Empty<string>(),
+                            isEditorOnly: false,
+                            isTestAssembly: false),
+                        new ResolvedHotUpdateAssembly(
+                            "HotUpdate.Entry",
+                            "Assets/Tests/HotUpdate.Entry.asmdef",
+                            null,
+                            new[] { "HotUpdate.Secondary" },
+                            isEditorOnly: false,
+                            isTestAssembly: false)
+                    },
+                    new[] { "HotUpdate.Secondary" },
+                    new[]
+                    {
+                        "HotUpdate.Secondary",
+                        "HotUpdate.Entry"
+                    });
             var plan = new ObfuzBuildPlan(
                 policy,
                 hotUpdateObfuscationEnabled: true,
-                new[]
-                {
-                    "HotUpdate.Secondary",
-                    "HotUpdate.Entry",
-                    "HotUpdate.Secondary"
-                });
+                scope);
 
+            Assert.That(plan.HotUpdateScope, Is.SameAs(scope));
+            Assert.That(
+                plan.PassPreset,
+                Is.EqualTo(ObfuzPassPreset.Standard));
             CollectionAssert.AreEqual(
                 new[]
                 {
                     "HotUpdate.Entry",
                     "HotUpdate.Secondary"
                 },
-                plan.HotUpdateAssemblyNames);
-            Assert.That(
-                plan.PassPreset,
-                Is.EqualTo(ObfuzPassPreset.Standard));
+                plan.HotUpdateScope.HotUpdateAssemblyNames);
+            CollectionAssert.AreEqual(
+                new[] { "HotUpdate.Secondary" },
+                plan.HotUpdateScope.ObfuscatedAssemblyNames);
         }
 
         [Test]

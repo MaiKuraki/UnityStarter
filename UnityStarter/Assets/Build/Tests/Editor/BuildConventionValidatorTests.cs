@@ -305,11 +305,21 @@ namespace Build.Pipeline.Tests.Editor
             SerializedProperty gate = group.FindPropertyRelative("capabilityGate");
             gate.FindPropertyRelative("mode").enumValueIndex = (int)mode;
             gate.FindPropertyRelative("capabilityId").stringValue = capabilityId;
-            SerializedProperty definitions =
-                group.FindPropertyRelative("assemblyDefinitions");
-            definitions.arraySize = 1;
-            definitions.GetArrayElementAtIndex(0).objectReferenceValue =
+            HotUpdateAssemblyDefinitionSource source =
+                ScriptableObject.CreateInstance<
+                    HotUpdateAssemblyDefinitionSource>();
+            ownedConfigurations.Add(source);
+            var sourceSerialized = new SerializedObject(source);
+            SerializedProperty sourceDefinitions = sourceSerialized.FindProperty(
+                HotUpdateAssemblyDefinitionSource
+                    .AssemblyDefinitionsPropertyName);
+            sourceDefinitions.arraySize = 1;
+            sourceDefinitions.GetArrayElementAtIndex(0).objectReferenceValue =
                 LoadAssemblyDefinition();
+            sourceSerialized.ApplyModifiedPropertiesWithoutUndo();
+            group.FindPropertyRelative(
+                    HybridCLRAssemblyOutputGroup.AssemblySourcePropertyName)
+                .objectReferenceValue = source;
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 

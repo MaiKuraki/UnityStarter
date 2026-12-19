@@ -17,6 +17,7 @@ The current project uses Unity `2022.3.62f3`. Package versions are defined by `P
 ## Contents
 
 - [Quick start](#quick-start)
+- [Build scenario recipes](#build-scenario-recipes)
 - [Build model](#build-model)
 - [Execution](#execution)
 - [Built-in steps](#built-in-steps)
@@ -100,7 +101,7 @@ unchanged after the build.
 
 `Cheat Build Mode` decides whether a build requests `ENABLE_CHEAT`. The global-state scope rewrites the PlayerSettings symbol set before any compilation: the symbol is added when cheat is requested and removed otherwise, and the original set returns when the build ends. Hot-update compilation and the Player build read the same set, so an optional cheat assembly declared with `defineConstraints: ["ENABLE_CHEAT"]` stays out of builds that do not request it. Cheat content groups remain gated by their Capability Gate.
 
-Pipeline builds do not require hand-maintaining the assembly lists in `HybridCLRSettings.asset`; asmdefs are configured on the HybridCLR and HybridCLR + Obfuz hot-update step configurations. For the remaining fields, see [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md).
+Pipeline builds do not require hand-maintaining the assembly lists in `HybridCLRSettings.asset`; hot-update assemblies are supplied by per-group `HotUpdateAssemblySource` assets referenced from the HybridCLR and HybridCLR + Obfuz hot-update step configurations. For the remaining fields, see [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md).
 
 ### 4. Choose a build recipe
 
@@ -189,6 +190,236 @@ profile. Player profiles publish the final Player output; Update, Content, and
 HotUpdate profiles publish their own outputs. If the server artifact-count limit
 is below the output file count, publish the output directory as one archive.
 
+## Build scenario recipes
+
+This section composes Build Profiles for common commercial release layouts:
+standalone Players, standalone Players with add-on content, and full Players
+that ship hot-update output and add-on content together. Every recipe uses only
+registered build nodes, step configurations, and dependency edges.
+
+A Build Profile owns one saved recipe. Each enabled build node (`Invocation`)
+names a step type, an optional configuration asset, incrementality, and
+dependencies. The runner executes selected nodes serially in topological order
+and publishes staged outputs only after temporary Unity state is restored.
+
+```mermaid
+flowchart LR
+    P["Build Profile"] --> R["Saved recipe"]
+    R --> H["hot-update"]
+    R --> C["asset-content"]
+    R --> D["dlc-content<br/>asset-content"]
+    R --> L["player"]
+    H --> C
+    C --> L
+```
+
+| Scenario | Quick Setup preset | Saved recipe nodes | Extra work |
+| --- | --- | --- | --- |
+| Standalone Player | `Player Only` | `player` | Assign Player fields and optional Player extensions |
+| Standalone Player with content in the Player build | `Player + Content` | `asset-content`, `player` | Assign one content configuration; add `asset-content -> player` dependency |
+| Add-on (DLC) content | any base recipe | add `dlc-content = asset-content` | Create a second content configuration with its own output root and provider assets |
+| Full Player with hot update | `Full Player` | `hot-update`, `asset-content`, `player` | Assign hot-update and content configurations; keep `hot-update -> asset-content -> player` |
+| Content and hot-update update without a Player | `Content + Hot Update` | `hot-update`, `asset-content` | Use `Incremental` to consume a compatible baseline |
+| Full Player plus add-on content | `Full Player` plus `dlc-content` | `hot-update`, `asset-content`, `dlc-content`, `player` | Add the `dlc-content` node and its configuration |
+
+`Incremental` requires compatible provider evidence from a previous
+publication. When compatibility cannot be proven, the build fails; rebuild the
+prerequisite output with `Clean`.
+
+### Standalone Player
+
+Use this recipe when the Player ships with whatever is compiled into it and no
+content build is needed.
+
+```mermaid
+flowchart LR
+    L["player"]
+```
+
+1. Create a Build Profile and apply the `Player Only` preset.
+2. Fill the required Player fields: `Launch Scene`, `Application Version`,
+   `Output Base Directory`, `Company Name`, `Product Name`, and
+   `Application Identifier`.
+3. Keep `VersionInfoData` pointed at a directory below `Assets/` that contains a
+   `Resources` segment.
+4. Leave `player` configuration empty unless a Player extension is required. For
+   an extension, create `PlayerBuildExtensionSelection` and add the provider
+   markers in execution order.
+5. Set `Cheat Build Mode` according to the release policy, save the profile, and
+   run **Run Saved Recipe / Distributable**.
+
+Focused invocation through the command line:
+
+```powershell
+& "<UnityEditorPath>" -batchmode -nographics `
+  -projectPath "<UnityProjectPath>" -buildTarget Win64 `
+  -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine `
+  -pipelineProfile "Assets/Settings/Build/Standalone.asset" `
+  -pipelineScriptingBackend IL2CPP -pipelineSelect player `
+  -pipelineBuildNumber 100 -pipelineContentVersion "res-1.0.100"
+```
+
+Check the Result Manifest `status` and the `player` invocation, confirm the
+declared output paths under the Build Root, and confirm the temporary
+`VersionInfoData.asset` and `PlayerBuildMetadata.asset` are restored or removed
+as described in [Outputs and evidence](#outputs-and-evidence).
+
+### Standalone Player with content
+
+Use `Player + Content` when the Player depends on a content build. The content
+build must run before the Player.
+
+```mermaid
+flowchart LR
+    C["asset-content"] -->|"IfSelected"| L["player"]
+```
+
+1. Create a Build Profile and apply `Player + Content`.
+2. Create the `asset-content` configuration from the invocation and save it
+   below `Assets/`. YooAsset example: follow
+   [YooAsset configuration](Editor/BuildPipeline/Integrations/YooAsset3/README.md#setup).
+3. Keep the `asset-content -> player` edge as `IfSelected` so focused selections
+   remain possible, or `Required` if the Player must never build without it.
+4. Save the profile and run the recipe.
+
+`Clean` builds a new content baseline. A Player that consumes content built in
+the same run receives the staged publication after the content step passes
+validation. If publication fails, the Player step does not publish.
+
+### Add-on (DLC) content
+
+The pipeline has no built-in DLC type. An add-on is another content output with
+its own configuration and destination. Choose one of these layouts depending on
+who consumes the content.
+
+#### Add-on packaged inside the existing content invocation
+
+Add a package profile to the existing provider configuration and give the
+package its own `Package Version Override` when it releases on a different
+cadence. This keeps one `asset-content` invocation and one output root.
+
+Use this layout when the base content and add-on content share the same provider
+root, the same build cadence, and one publication decision.
+
+#### Separate `asset-content` invocation for add-on content
+
+Use a second content invocation when the add-on has its own output root,
+configuration asset, release cadence, or CI publication job.
+
+1. Add a build node with a new invocation id, for example `dlc-content`, and
+   step type `asset-content`.
+2. Create a separate configuration asset. In YooAsset, use a distinct
+   `Build Output Root` and `Bundled File Root` that do not overlap another
+   invocation's roots.
+3. Do not add a dependency edge from `player` to `dlc-content` when the add-on is
+   published as an independent artifact. The node still runs because it is
+   enabled in the recipe, and its output is published as its own artifact.
+4. Add `IfSelected` edges only when ordering between invocations is required.
+
+```mermaid
+flowchart LR
+    C["asset-content<br/>base content"] -->|"IfSelected"| L["player"]
+    D["dlc-content<br/>add-on content"] -.->|"independent publication"| O["Add-on output root"]
+```
+
+After saving the profile with the `dlc-content` node, run the whole saved recipe or
+focus that node to publish only the add-on output:
+
+```powershell
+& "<UnityEditorPath>" -batchmode -nographics `
+  -projectPath "<UnityProjectPath>" -buildTarget Win64 `
+  -executeMethod Build.Pipeline.Editor.BuildEntryPoints.RunCommandLine `
+  -pipelineProfile "Assets/Settings/Build/Release_WithAddOn.asset" `
+  -pipelineScriptingBackend IL2CPP -pipelineSelect dlc-content `
+  -pipelineBuildNumber 100 -pipelineContentVersion "res-1.0.100"
+```
+
+`-pipelineRecipe` replaces the complete saved recipe, so an explicit recipe must
+list every node and every dependency; it cannot be combined with
+`-pipelineSelect`. Assign the add-on node's configuration in the profile instead
+of rebuilding a multi-node recipe on the command line.
+
+Constraints:
+
+- Provider configurations declare output roots and package names. Duplicate
+  package names, overlapping roots, and shared output ownership fail preflight
+  or publication.
+- Some providers own a process-global Editor session and declare an exclusive
+  Player session key. If two content invocations feeding one Player claim the
+  same key, preflight fails with both invocation ids. Addressables cannot feed
+  two content invocations into one Player build.
+- Capability gates (`Enabled` / `Disabled` / `Always`) only accept capability ids
+  present in `BuildRequest`. The current Build core registers `cheat`; adding an
+  arbitrary Inspector capability id does not register a new capability.
+- The Build pipeline publishes files. It does not define download, entitlement,
+  or runtime loading. A new provider package name does not become a runtime
+  logical package unless the project runtime consumes it.
+
+### Full Player with hot update
+
+Use `Full Player` when the Player ships AOT code and staged hot-update
+assemblies plus content. The content step collects hot-update output, and the
+Player step runs last.
+
+```mermaid
+flowchart LR
+    H["hot-update"] -->|"IfSelected"| C["asset-content"]
+    H -->|"IfSelected"| L["player"]
+    C -->|"IfSelected"| L["player"]
+```
+
+1. Create a Build Profile and apply `Full Player`.
+2. Assign a `hot-update` configuration. For HybridCLR, set each output group's
+   `HotUpdateAssemblySource` and keep output directories disjoint from the AOT
+   metadata directory. See [HybridCLR](Editor/BuildPipeline/Integrations/HybridCLR/README.md).
+3. Assign the `asset-content` configuration that collects the hot-update output.
+4. Assign Player extensions in the required order (for example an Obfuz marker
+   after the hot-update provider is configured).
+5. For a clean release, keep all nodes `Clean`. Run `Clean` once to publish the
+   provider baseline required by later `Incremental` update builds.
+
+To ship an add-on with the same Player, add the `dlc-content` node described
+above. If the add-on requires code, place its assemblies in the hot-update
+configuration as a separate assembly output group and collect the corresponding
+directory and metadata in the matching content configuration.
+
+```mermaid
+flowchart LR
+    H["hot-update"] -->|"IfSelected"| C["asset-content<br/>base content"]
+    H -->|"IfSelected"| L["player"]
+    C -->|"IfSelected"| L
+    D["dlc-content<br/>add-on content"]
+```
+
+### Update-only recipes
+
+Use `Content + Hot Update` or `Hot Update Only` when no Player build is
+required. Update builds consume provider evidence from a compatible baseline and
+produce the update outputs only.
+
+1. Start from the `Full Player` profile that produced the baseline.
+2. Switch the profile to the update preset or disable `player` on a copy of the
+   profile.
+3. Set `hot-update` and `asset-content` to `Incremental` where compatible.
+4. Save the update profile and run **Run Saved Recipe / Local Validation**.
+
+The update profile must keep the same target, scripting backend, Unity version,
+assembly scope, and provider inputs that were captured by the baseline.
+
+### Verifying a scenario
+
+| Check | Evidence |
+| --- | --- |
+| Recipe membership and order | Result Manifest invocations and status per node |
+| Outputs and ownership | Result Manifest output paths; each owned output contains its ownership marker |
+| Baseline compatibility | Build log baseline validation entries; `Incremental` failures name the mismatched input |
+| Unchanged Unity settings | Settings touched by scopes return to their saved values after the run |
+| DLC output isolation | Add-on output root differs from base content and Player roots |
+
+When a build fails, keep the Result Manifest and log, fix the reported owner and
+constraint, and rerun. Do not edit ownership markers, journals, or baseline files
+by hand.
+
 ## Build model
 
 | Name | Meaning |
@@ -275,15 +506,16 @@ Preflight inspects the configurations selected by the recipe and blocks the buil
 - a deployment group id or YooAsset package name repeated within one build;
 - a capability gate that references an id the request cannot expose (only `cheat` today), which can never match;
 - a DLL output directory that is unset, outside `Assets/`, shared with another group, or equal to the AOT output directory;
-- a hot-update assembly that is not an `.asmdef` below `Assets/`.
+- a hot-update output group whose assembly source does not resolve to valid member asmdefs below `Assets/` or `Packages/`.
 
-The last rule comes from how hot-update assemblies are stripped:
-`FilterHotFixAssemblies` removes every assembly named in the hot-update list from
-the Player build. An asmdef under `Packages/` is immutable third-party code, and
-once it is stripped, code that references it has a missing assembly in the Player.
-Hot-update assemblies therefore come from the project's own `Assets/` tree.
+The last check is performed by the shared assembly resolver from the
+`HotUpdateAssemblySource` assigned to each group. It rejects missing or
+non-persistent asmdef paths, duplicate entries, invalid JSON, missing names,
+Editor-only or test member assemblies, and reference cycles. References outside
+the member set are treated as AOT-resident assemblies and must not resolve to
+Editor-only or test asmdefs.
 
-Projects without HybridCLR or YooAsset never reach the first three checks, because
+Projects without HybridCLR or YooAsset skip the provider-specific checks, because
 the validator reads only selected configurations.
 
 ## Built-in steps
