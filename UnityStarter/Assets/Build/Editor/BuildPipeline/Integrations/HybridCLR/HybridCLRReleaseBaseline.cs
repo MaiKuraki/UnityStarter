@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
+using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 
 namespace Build.Pipeline.Editor
 {
@@ -380,7 +381,7 @@ namespace Build.Pipeline.Editor
             IReadOnlyList<HybridCLRAssemblyOutputGroup> activeGroups =
                 configuration.GetActiveAssemblyOutputGroups(request);
             string[] assemblyNames = activeGroups
-                .SelectMany(group => group.AssemblyNames)
+                .SelectMany(group => group.ResolveAssemblies().AssemblyNames)
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(value => value, StringComparer.Ordinal)
                 .ToArray();
@@ -1650,6 +1651,7 @@ namespace Build.Pipeline.Editor
                 Append(builder, group.DeploymentGroupId);
                 Append(builder, group.DllOutputDirectoryPath);
                 foreach (string assemblyName in group
+                             .ResolveAssemblies()
                              .AssemblyNames
                              .OrderBy(value => value, StringComparer.Ordinal))
                 {
@@ -1657,23 +1659,71 @@ namespace Build.Pipeline.Editor
                 }
             }
 
-            string assetsRoot = Path.Combine(projectRoot, "Assets");
-            foreach (string assetPath in activeGroups
-                         .SelectMany(group => group.AssemblyAssetPaths)
-                         .Distinct(StringComparer.Ordinal)
-                         .OrderBy(value => value, StringComparer.Ordinal))
+            foreach (ResolvedHotUpdateAssembly assembly in activeGroups
+                         .SelectMany(
+                             group => group.ResolveAssemblies()
+                                 .OrderedAssemblies)
+                         .GroupBy(
+                             assembly => assembly.AssetPath,
+                             StringComparer.Ordinal)
+                         .Select(group => group.First())
+                         .OrderBy(
+                             assembly => assembly.AssetPath,
+                             StringComparer.Ordinal))
             {
+                string assetPath = assembly.AssetPath;
                 BuildPathPolicy.ValidatePortableProjectRelativePath(
                     assetPath,
                     "HybridCLR hot-update assembly asset path");
-                string absolutePath = BuildPathPolicy.EnsureSafeReadableFile(
-                    assetsRoot,
-                    Path.Combine(projectRoot, assetPath));
+                string absolutePath = ResolveAssemblyDefinitionPhysicalPath(
+                    projectRoot,
+                    assetPath);
                 Append(builder, assetPath);
                 Append(builder, ComputeFileSha256(absolutePath));
             }
 
             return ComputeTextSha256(builder.ToString());
+        }
+
+        private static string ResolveAssemblyDefinitionPhysicalPath(
+            string projectRoot,
+            string assetPath)
+        {
+            if (assetPath.StartsWith("Assets/", StringComparison.Ordinal))
+            {
+                string assetsRoot = Path.Combine(projectRoot, "Assets");
+                return BuildPathPolicy.EnsureSafeReadableFile(
+                    assetsRoot,
+                    Path.Combine(projectRoot, assetPath));
+            }
+
+            PackageInfo package = PackageInfo.FindForAssetPath(assetPath);
+            if (package == null
+                || string.IsNullOrWhiteSpace(package.resolvedPath))
+            {
+                throw new InvalidOperationException(
+                    "Hot-update package assembly definition could not be " +
+                    $"resolved to a physical package path: '{assetPath}'.");
+            }
+
+            string packageNamePrefix = "Packages/" + package.name + "/";
+            if (!assetPath.StartsWith(
+                    packageNamePrefix,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "Hot-update package assembly definition path does not match " +
+                    $"its resolved package '{package.name}': '{assetPath}'.");
+            }
+
+            string packageRoot = Path.GetFullPath(package.resolvedPath);
+            string relativePath = assetPath.Substring(
+                packageNamePrefix.Length);
+            return BuildPathPolicy.EnsureSafeReadableFile(
+                packageRoot,
+                Path.Combine(
+                    packageRoot,
+                    relativePath.Replace('/', Path.DirectorySeparatorChar)));
         }
 
         private static string ComputeHybridCLRSettingsHash(

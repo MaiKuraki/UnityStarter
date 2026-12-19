@@ -131,9 +131,22 @@ namespace Build.Pipeline.Editor
                     errors.Add(exception.Message);
                 }
 
-                IReadOnlyList<string> names =
-                    group.AssemblyNames;
-                if (names.Count == 0)
+                IReadOnlyList<string> names = Array.Empty<string>();
+                bool assembliesResolved = false;
+                try
+                {
+                    names = group.ResolveAssemblies().AssemblyNames;
+                    assembliesResolved = true;
+                }
+                catch (Exception exception) when (
+                    !(exception is OutOfMemoryException))
+                {
+                    errors.Add(
+                        $"assembly output group '{groupId}': " +
+                        exception.Message);
+                }
+
+                if (assembliesResolved && names.Count == 0)
                 {
                     errors.Add(
                         $"assembly output group '{groupId}' requires at least one hot-update assembly.");
@@ -577,7 +590,8 @@ namespace Build.Pipeline.Editor
                 string groupDirectory = ResolveProjectAssetPath(
                     request.ProjectRoot,
                     group.DllOutputDirectoryPath);
-                foreach (string assemblyName in group.AssemblyNames)
+                foreach (string assemblyName in
+                         group.ResolveAssemblies().AssemblyNames)
                 {
                     string path = Path.Combine(
                         groupDirectory,

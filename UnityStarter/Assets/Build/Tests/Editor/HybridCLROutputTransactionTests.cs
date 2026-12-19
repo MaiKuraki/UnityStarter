@@ -79,6 +79,65 @@ namespace Build.Pipeline.Tests.Editor
         }
 
         [Test]
+        public void GeneratedMeta_UsesLfLineEndingsOnAllHosts()
+        {
+            const string folderGuid = "0123456789abcdef0123456789abcdef";
+            const string fileGuid = "fedcba9876543210fedcba9876543210";
+            string folderMeta = Path.Combine(projectRoot, "GeneratedFolder.meta");
+            string fileMeta = Path.Combine(projectRoot, "GeneratedFile.meta");
+
+            HybridCLRFileIdentity folderIdentity =
+                HybridCLROutputOwnership.WriteGeneratedMeta(
+                    folderMeta,
+                    folderGuid,
+                    folderAsset: true);
+            HybridCLRFileIdentity fileIdentity =
+                HybridCLROutputOwnership.WriteGeneratedMeta(
+                    fileMeta,
+                    fileGuid,
+                    folderAsset: false);
+
+            HybridCLRFileIdentity expectedFolder =
+                HybridCLROutputOwnership.CreateGeneratedMetaIdentity(
+                    folderGuid,
+                    folderAsset: true);
+            HybridCLRFileIdentity expectedFile =
+                HybridCLROutputOwnership.CreateGeneratedMetaIdentity(
+                    fileGuid,
+                    folderAsset: false);
+            Assert.That(folderIdentity.size, Is.EqualTo(expectedFolder.size));
+            Assert.That(folderIdentity.sha256, Is.EqualTo(expectedFolder.sha256));
+            Assert.That(fileIdentity.size, Is.EqualTo(expectedFile.size));
+            Assert.That(fileIdentity.sha256, Is.EqualTo(expectedFile.sha256));
+
+            string folderContent = File.ReadAllText(folderMeta);
+            string fileContent = File.ReadAllText(fileMeta);
+            Assert.That(folderContent.IndexOf('\r'), Is.EqualTo(-1));
+            Assert.That(fileContent.IndexOf('\r'), Is.EqualTo(-1));
+            Assert.That(
+                folderContent,
+                Is.EqualTo(
+                    "fileFormatVersion: 2\n"
+                    + "guid: " + folderGuid + "\n"
+                    + "folderAsset: yes\n"
+                    + "DefaultImporter:\n"
+                    + "  externalObjects: {}\n"
+                    + "  userData:\n"
+                    + "  assetBundleName:\n"
+                    + "  assetBundleVariant:\n"));
+            Assert.That(
+                fileContent,
+                Is.EqualTo(
+                    "fileFormatVersion: 2\n"
+                    + "guid: " + fileGuid + "\n"
+                    + "DefaultImporter:\n"
+                    + "  externalObjects: {}\n"
+                    + "  userData:\n"
+                    + "  assetBundleName:\n"
+                    + "  assetBundleVariant:\n"));
+        }
+
+        [Test]
         public void Commit_WhenAssemblyInventoryChanges_RemovesStaleDllsAndMetas()
         {
             HybridCLROutputTarget[] targets = CreateTargets();

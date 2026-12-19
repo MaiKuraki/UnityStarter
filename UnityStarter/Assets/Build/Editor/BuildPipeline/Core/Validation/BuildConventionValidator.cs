@@ -100,11 +100,22 @@ namespace Build.Pipeline.Editor
                     groupOwners[groupId] = groupOwner;
                 }
 
-                if (group.AssemblyNames.Count == 0)
+                try
+                {
+                    HotUpdateAssemblyGraph graph =
+                        group.ResolveAssemblies();
+                    if (graph.AssemblyNames.Count == 0)
+                    {
+                        errors.Add(
+                            groupOwner + ": no assembly definition is assigned. " +
+                            "Assign an assembly source that provides the .asmdef assets this group ships.");
+                    }
+                }
+                catch (Exception exception) when (
+                    !(exception is OutOfMemoryException))
                 {
                     errors.Add(
-                        groupOwner + ": no assembly definition is assigned. " +
-                        "Add the .asmdef assets this group ships.");
+                        groupOwner + ": " + exception.Message);
                 }
 
                 string outputDirectory = DescribeDirectory(

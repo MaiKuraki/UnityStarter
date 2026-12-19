@@ -337,7 +337,6 @@ namespace Build.Pipeline.Editor
 
             var groupIds = new HashSet<string>(StringComparer.Ordinal);
             var assemblyNames = new HashSet<string>(StringComparer.Ordinal);
-            var assemblyPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int index = 0; index < groups.Count; index++)
             {
                 HybridCLRAssemblyOutputGroup group = groups[index];
@@ -358,35 +357,28 @@ namespace Build.Pipeline.Editor
                     issues.Add($"assembly output group id '{groupId}' is configured more than once.");
                 }
 
-                IReadOnlyList<string> groupAssemblyNames =
-                    group.AssemblyNames;
-                if (groupAssemblyNames.Count == 0)
+                HotUpdateAssemblyGraph graph = null;
+                try
                 {
-                    issues.Add($"assembly output group '{groupId}' requires at least one assembly definition.");
+                    graph = group.ResolveAssemblies();
+                }
+                catch (Exception exception) when (
+                    !(exception is OutOfMemoryException))
+                {
+                    issues.Add(
+                        $"assembly output group '{groupId}': " +
+                        exception.Message);
                 }
 
-                foreach (string assemblyName in groupAssemblyNames)
+                if (graph != null)
                 {
-                    if (!assemblyNames.Add(assemblyName))
+                    foreach (string assemblyName in graph.AssemblyNames)
                     {
-                        issues.Add(
-                            $"Assembly '{assemblyName}' is assigned to more than one assembly output group.");
-                    }
-                }
-
-                foreach (string assetPath in group.AssemblyAssetPaths)
-                {
-                    string normalized = assetPath.Replace('\\', '/');
-                    if (!normalized.StartsWith("Assets/", StringComparison.Ordinal)
-                        || !normalized.EndsWith(".asmdef", StringComparison.OrdinalIgnoreCase))
-                    {
-                        issues.Add(
-                            $"assembly output group '{groupId}' assembly '{assetPath}' must be an .asmdef below Assets.");
-                    }
-                    else if (!assemblyPaths.Add(normalized))
-                    {
-                        issues.Add(
-                            $"Assembly '{normalized}' is configured more than once.");
+                        if (!assemblyNames.Add(assemblyName))
+                        {
+                            issues.Add(
+                                $"Assembly '{assemblyName}' is assigned to more than one assembly output group.");
+                        }
                     }
                 }
 
@@ -486,7 +478,7 @@ namespace Build.Pipeline.Editor
             HybridCLRAssemblyOutputGroup.EnabledPropertyName,
             HybridCLRAssemblyOutputGroup.DeploymentGroupIdPropertyName,
             HybridCLRAssemblyOutputGroup.CapabilityGatePropertyName,
-            HybridCLRAssemblyOutputGroup.AssemblyDefinitionsPropertyName,
+            HybridCLRAssemblyOutputGroup.AssemblySourcePropertyName,
             HybridCLRAssemblyOutputGroup.DllOutputDirectoryPropertyName
         };
 
@@ -523,12 +515,14 @@ namespace Build.Pipeline.Editor
 
             SerializedProperty groupId = property.FindPropertyRelative(
                 HybridCLRAssemblyOutputGroup.DeploymentGroupIdPropertyName);
-            SerializedProperty assemblies = property.FindPropertyRelative(
-                HybridCLRAssemblyOutputGroup.AssemblyDefinitionsPropertyName);
+            SerializedProperty assemblySource = property.FindPropertyRelative(
+                HybridCLRAssemblyOutputGroup.AssemblySourcePropertyName);
             string groupName = string.IsNullOrWhiteSpace(groupId?.stringValue)
                 ? "<Unnamed Group>"
                 : groupId.stringValue;
-            int assemblyCount = assemblies?.arraySize ?? 0;
+            string assemblySummary = DescribeAssemblySource(
+                assemblySource?.objectReferenceValue as HotUpdateAssemblySource,
+                groupId?.stringValue);
             Rect foldoutRect = new Rect(
                 position.x,
                 position.y,
@@ -537,7 +531,7 @@ namespace Build.Pipeline.Editor
             property.isExpanded = EditorGUI.Foldout(
                 foldoutRect,
                 property.isExpanded,
-                $"{groupName}  ({assemblyCount} {(assemblyCount == 1 ? "assembly" : "assemblies")})",
+                $"{groupName}  ({assemblySummary})",
                 toggleOnLabelClick: true);
 
             if (property.isExpanded)
@@ -595,16 +589,38 @@ namespace Build.Pipeline.Editor
                     "Optional capability condition evaluated from the active Build Profile before this output group is generated.");
             }
 
-            if (fieldName == HybridCLRAssemblyOutputGroup.AssemblyDefinitionsPropertyName)
+            if (fieldName == HybridCLRAssemblyOutputGroup.AssemblySourcePropertyName)
             {
                 return new GUIContent(
-                    "Assembly Definitions",
-                    "Project-owned asmdefs compiled into this output group.");
+                    "Assembly Source",
+                    "Project-owned source of hot-update assembly definitions. Assets/ and Packages/ asmdefs are supported.");
             }
 
             return new GUIContent(
                 "DLL Output Directory",
                 "Build-exclusive directory below Assets for this group's DLL.bytes files.");
+        }
+
+        private static string DescribeAssemblySource(
+            HotUpdateAssemblySource source,
+            string groupId)
+        {
+            if (source == null)
+            {
+                return "no source";
+            }
+
+            try
+            {
+                IReadOnlyList<string> paths =
+                    source.GetAssemblyDefinitionPaths(groupId);
+                int count = paths?.Count ?? 0;
+                return $"{count} {(count == 1 ? "assembly" : "assemblies")}";
+            }
+            catch (Exception)
+            {
+                return "invalid source";
+            }
         }
     }
 }

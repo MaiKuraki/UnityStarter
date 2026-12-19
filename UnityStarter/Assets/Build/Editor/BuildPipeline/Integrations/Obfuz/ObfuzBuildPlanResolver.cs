@@ -41,8 +41,7 @@ namespace Build.Pipeline.Editor
                     HybridCLRObfuzProviderIds.ProviderId,
                     StringComparison.OrdinalIgnoreCase);
             ObfuzBuildPolicy hotUpdatePolicy = null;
-            IReadOnlyList<string> hotUpdateAssemblyNames =
-                Array.Empty<string>();
+            ObfuzHotUpdateAssemblyScope hotUpdateScope = null;
             if (hotUpdateObfuscated)
             {
                 var obfuzConfiguration =
@@ -65,16 +64,16 @@ namespace Build.Pipeline.Editor
 
                     try
                     {
-                        hotUpdateAssemblyNames =
-                            ObfuzAssemblySelection.Snapshot(
-                                obfuzConfiguration.GetActiveAssemblyNames(
-                                    context.Request),
-                                "active HybridCLR assembly names");
+                        hotUpdateScope =
+                            ObfuzHotUpdateAssemblyScopeResolver.Resolve(
+                                obfuzConfiguration,
+                                context.Request);
                     }
-                    catch (Exception exception)
+                    catch (Exception exception) when (
+                        !(exception is OutOfMemoryException))
                     {
                         errors.Add(
-                            "HybridCLR + Obfuz active assembly names are invalid: "
+                            "HybridCLR + Obfuz hot-update assembly scope is invalid: "
                             + exception.Message);
                     }
                 }
@@ -107,14 +106,14 @@ namespace Build.Pipeline.Editor
                 policy,
                 hotUpdateObfuscated,
                 context.Request.Purpose,
-                hotUpdateAssemblyNames);
+                hotUpdateScope);
         }
 
         internal static ObfuzBuildPlanResolution ResolvePolicy(
             ObfuzBuildPolicy policy,
             bool hotUpdateObfuscated,
             BuildPurpose purpose,
-            IEnumerable<string> hotUpdateAssemblyNames = null)
+            ObfuzHotUpdateAssemblyScope hotUpdateScope = null)
         {
             if (policy == null)
             {
@@ -190,7 +189,9 @@ namespace Build.Pipeline.Editor
             ObfuzBuildPlan plan = new ObfuzBuildPlan(
                 policy,
                 effectiveHotUpdateObfuscation,
-                hotUpdateAssemblyNames);
+                effectiveHotUpdateObfuscation
+                    ? hotUpdateScope
+                    : ObfuzHotUpdateAssemblyScope.Empty);
             return new ObfuzBuildPlanResolution(plan, errors);
         }
 

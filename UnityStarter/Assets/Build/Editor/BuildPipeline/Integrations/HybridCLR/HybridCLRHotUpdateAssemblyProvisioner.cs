@@ -358,46 +358,29 @@ namespace Build.Pipeline.Editor
                 throw new ArgumentNullException(nameof(activeGroups));
             }
 
-            var paths = new List<string>();
+            var definitions = new List<AssemblyDefinitionAsset>();
+            var seenPaths = new HashSet<string>(StringComparer.Ordinal);
+            var seenNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (HybridCLRAssemblyOutputGroup group in activeGroups
                          .OrderBy(
                              value => value.DeploymentGroupId,
                              StringComparer.Ordinal))
             {
-                paths.AddRange(group.AssemblyAssetPaths);
-            }
-
-            var definitions = new List<AssemblyDefinitionAsset>();
-            foreach (string rawPath in paths
-                         .Distinct(StringComparer.Ordinal)
-                         .OrderBy(value => value, StringComparer.Ordinal))
-            {
-                string path = rawPath?.Replace('\\', '/');
-                if (string.IsNullOrWhiteSpace(path)
-                    || !path.StartsWith("Assets/", StringComparison.Ordinal)
-                    || !path.EndsWith(
-                        ".asmdef",
-                        StringComparison.OrdinalIgnoreCase))
+                HotUpdateAssemblyGraph graph = group.ResolveAssemblies();
+                foreach (ResolvedHotUpdateAssembly assembly in
+                         graph.OrderedAssemblies)
                 {
-                    throw new InvalidOperationException(
-                        "HybridCLR hot-update assembly definitions must be " +
-                        $".asmdef assets below Assets: '{path ?? "<null>"}'.");
-                }
+                    if (!seenPaths.Add(assembly.AssetPath)
+                        || !seenNames.Add(assembly.Name))
+                    {
+                        throw new InvalidOperationException(
+                            "Hot-update assembly '" + assembly.Name + "' " +
+                            $"('{assembly.AssetPath}') is listed by more than " +
+                            "one active assembly output group.");
+                    }
 
-                AssemblyDefinitionAsset definition =
-                    AssetDatabase.LoadAssetAtPath<AssemblyDefinitionAsset>(
-                        path);
-                if (definition == null
-                    || !ReferenceEquals(
-                        AssetDatabase.LoadMainAssetAtPath(path),
-                        definition))
-                {
-                    throw new InvalidOperationException(
-                        "HybridCLR hot-update assembly definition is not a " +
-                        $"persistent main asset: '{path}'.");
+                    definitions.Add(assembly.Definition);
                 }
-
-                definitions.Add(definition);
             }
 
             if (definitions.Count == 0)

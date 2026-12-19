@@ -14,9 +14,9 @@ namespace Build.Pipeline.Tests.Editor
     public sealed class HybridCLRHotUpdateAssemblyProvisionerTests
     {
         private const string AlwaysAssemblyPath =
-            "Assets/Build/Editor/BuildPipeline/Build.Pipeline.Editor.asmdef";
-        private const string OptionalAssemblyPath =
             "Assets/Build/Runtime/Data/Build.Data.asmdef";
+        private const string OptionalAssemblyPath =
+            "Assets/Build/Runtime/Integrations/Obfuz/Build.Pipeline.Integrations.Obfuz.Runtime.asmdef";
 
         private readonly List<ScriptableObject> configurations =
             new List<ScriptableObject>();
@@ -32,10 +32,10 @@ namespace Build.Pipeline.Tests.Editor
             configurations.Clear();
         }
 
-        [TestCase(false, new[] { "Build.Pipeline.Editor" })]
+        [TestCase(false, new[] { "Build.Data" })]
         [TestCase(
             true,
-            new[] { "Build.Data", "Build.Pipeline.Editor" })]
+            new[] { "Build.Data", "Build.Pipeline.Integrations.Obfuz.Runtime" })]
         public void Begin_UsesActiveGroupsAndRestoresGlobalSettings(
             bool cheatEnabled,
             string[] expectedAssemblies)
@@ -228,7 +228,7 @@ namespace Build.Pipeline.Tests.Editor
                 "always",
                 BuildCapabilityGateMode.Always,
                 string.Empty,
-                alwaysAssembly);
+                CreateSource(alwaysAssembly));
             if (requireCheat)
             {
                 ConfigureGroup(
@@ -236,11 +236,33 @@ namespace Build.Pipeline.Tests.Editor
                     "optional",
                     BuildCapabilityGateMode.Enabled,
                     "cheat",
-                    LoadAssemblyDefinition(OptionalAssemblyPath));
+                    CreateSource(LoadAssemblyDefinition(OptionalAssemblyPath)));
             }
 
             serialized.ApplyModifiedPropertiesWithoutUndo();
             return configuration;
+        }
+
+        private HotUpdateAssemblyDefinitionSource CreateSource(
+            params AssemblyDefinitionAsset[] assemblies)
+        {
+            HotUpdateAssemblyDefinitionSource source =
+                ScriptableObject.CreateInstance<
+                    HotUpdateAssemblyDefinitionSource>();
+            configurations.Add(source);
+            var serialized = new SerializedObject(source);
+            SerializedProperty definitions = serialized.FindProperty(
+                HotUpdateAssemblyDefinitionSource
+                    .AssemblyDefinitionsPropertyName);
+            definitions.arraySize = assemblies.Length;
+            for (int index = 0; index < assemblies.Length; index++)
+            {
+                definitions.GetArrayElementAtIndex(index)
+                    .objectReferenceValue = assemblies[index];
+            }
+
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return source;
         }
 
         private static void ConfigureGroup(
@@ -248,7 +270,7 @@ namespace Build.Pipeline.Tests.Editor
             string deploymentGroupId,
             BuildCapabilityGateMode mode,
             string capabilityId,
-            AssemblyDefinitionAsset assembly)
+            HotUpdateAssemblyDefinitionSource assemblySource)
         {
             group.FindPropertyRelative("enabled").boolValue = true;
             group.FindPropertyRelative("deploymentGroupId").stringValue =
@@ -258,11 +280,9 @@ namespace Build.Pipeline.Tests.Editor
             gate.FindPropertyRelative("mode").enumValueIndex = (int)mode;
             gate.FindPropertyRelative("capabilityId").stringValue =
                 capabilityId;
-            SerializedProperty definitions =
-                group.FindPropertyRelative("assemblyDefinitions");
-            definitions.arraySize = 1;
-            definitions.GetArrayElementAtIndex(0).objectReferenceValue =
-                assembly;
+            group.FindPropertyRelative(
+                    HybridCLRAssemblyOutputGroup.AssemblySourcePropertyName)
+                .objectReferenceValue = assemblySource;
         }
 
         private static AssemblyDefinitionAsset LoadAssemblyDefinition(

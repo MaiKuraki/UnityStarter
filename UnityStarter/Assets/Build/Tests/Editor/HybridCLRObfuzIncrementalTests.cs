@@ -53,7 +53,9 @@ namespace Build.Pipeline.Tests.Editor
             string projectRoot = Directory.GetParent(
                 Application.dataPath).FullName;
             BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
-            var processor = new HybridCLRObfuzHotUpdateProcessor();
+            var processor = new HybridCLRObfuzHotUpdateProcessor(
+                ObfuzPassPreset.VendorSettings,
+                ObfuzHotUpdateAssemblyScope.Empty);
             HybridCLRGenerationPlan fullPlan =
                 HybridCLRGenerationPlanFactory.Create(
                     target,
