@@ -1,6 +1,6 @@
 # CycloneGames.Logging.Unity
 
-`CycloneGames.Logging.Unity` 是 Unity-free 日志契约与 Pipeline 的 Unity composition 包。它拥有 Unity 生命周期接入、`LoggingSettings` authoring、Unity Console 投递、Editor 工具、构建期 settings override 与示例。
+`CycloneGames.Logging.Unity` 是 Unity-free 日志契约与 Pipeline 的 Unity composition 包。它拥有 Unity 生命周期接入、`LoggingSettings` authoring、Unity Console 投递、Editor 工具与构建期 settings override。
 
 包版本为 `1.0.0`。它依赖 `com.cyclone-games.logging` 与 `com.cyclone-games.logging.pipeline`，版本均为 `1.0.0`。业务包仍然只依赖 `com.cyclone-games.logging`；本包属于应用 composition root。
 
@@ -10,8 +10,9 @@
 | --- | --- | --- |
 | `CycloneGames.Logging.Unity` | Runtime settings、bootstrap、hidden host 与 Unity Console sink | Runtime 与 Editor |
 | `CycloneGames.Logging.Unity.Editor` | Inspector、Edit Mode owner、build processor 与 Console hyperlink support | 仅 Editor |
-| `CycloneGames.Logging.Unity.Samples` | 教学与本地诊断 | 可选，`autoReferenced: false` |
 | `CycloneGames.Logging.Unity.Tests.Editor` | 聚焦 EditMode 测试 | 仅 Editor test |
+
+可选的 `CycloneGames.Logging.Unity.Samples` 程序集与示例内容不属于本包，位于独立的 [CycloneGames.Logging.Unity.Sample](../../CycloneGames.Logging.Unity.Sample/README.SCH.md) 包中，`autoReferenced: false`。
 
 `LogRuntime.Writer` 仍是唯一 ambient writer 槽位。`LoggingBootstrap` 是其创建 pipeline 的 owner，不是另一套生产者 API 或静态 pipeline accessor。Package 与业务代码始终通过 `LogChannel`/`ILogWriter` 写入。
 
@@ -341,4 +342,4 @@ Release validation 还应执行：
 
 ## 示例
 
-Sample scene、producer example、finite load generator、queue/pool monitor 与本地 comparison harness 见 `Samples/README.md` 或 `Samples/README.SCH.md`。
+Sample scene、producer example、finite load generator、queue/pool monitor 与本地 comparison harness 见 [CycloneGames.Logging.Unity.Sample](../../CycloneGames.Logging.Unity.Sample/README.SCH.md) 包及其 `Samples/README.md` 或 `Samples/README.SCH.md`。

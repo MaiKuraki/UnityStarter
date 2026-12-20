@@ -18,12 +18,5 @@
     "name": "CycloneGames",
     "email": "",
     "url": ""
-  },
-  "samples": [
-    {
-      "displayName": "Logging Unity Samples",
-      "description": "Unity examples for pipeline bootstrap, bounded queue observation, file output, and local performance diagnostics.",
-      "path": "Samples"
-    }
-  ]
+  }
 }

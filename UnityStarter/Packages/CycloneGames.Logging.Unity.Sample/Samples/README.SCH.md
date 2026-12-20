@@ -29,7 +29,7 @@ Scene 中没有 `LoggingPoolMonitor`，需要该练习时将它添加到临时 G
 
 1. 打开：
 
-   `UnityStarter/Packages/CycloneGames.Logging.Unity/Samples/SampleScene.unity`
+   `UnityStarter/Packages/CycloneGames.Logging.Unity.Sample/Samples/SampleScene.unity`
 
 2. 等待 `CycloneGames.Logging.Core`、`CycloneGames.Logging.Pipeline`、`CycloneGames.Logging.Unity` 与 `CycloneGames.Logging.Unity.Samples` 完成编译。
 3. 创建或检查 `Assets/Resources/CycloneGames.Logging.Unity/LoggingSettings.asset`。
@@ -227,4 +227,4 @@ public sealed class ExampleSink : ILogSink
 | Timing 很大或不稳定 | 减少无关 Editor/Console 工作，再迁移到受控 Player protocol |
 | 临时文件无法写入 | 检查 sandbox、quota、permission、sharing 与 `FileLogSink.Statistics` |
 
-完整 lifecycle、build override、platform behavior、persistence 与 shipping validation 见 package-level `README.md` 或 `README.SCH.md`。
+完整 lifecycle、build override、platform behavior、persistence 与 shipping validation 见核心包 `../../CycloneGames.Logging.Unity/README.md` 或 `../../CycloneGames.Logging.Unity/README.SCH.md`。

@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-`CycloneGames.Logging.Unity` 在 Unity 中组合日志契约与 Pipeline。它提供 Unity 生命周期接入、序列化 `LoggingSettings` asset、Unity Console 投递、Editor 工具、构建期覆盖与示例。
+`CycloneGames.Logging.Unity` 在 Unity 中组合日志契约与 Pipeline。它提供 Unity 生命周期接入、序列化 `LoggingSettings` asset、Unity Console 投递、Editor 工具与构建期覆盖。
 
 ## 特性
 
@@ -14,7 +14,6 @@
 - 可配置 process console、Unity Console 与 file sink。
 - Edit Mode pipeline owner 处理 domain reload。
 - 构建期 settings override 与恢复流程采用 fail-closed。
-- 提供 sample scene 与本地诊断 harness。
 
 业务 assembly 仍只引用 logging contract。
 
@@ -28,9 +27,10 @@
 | Runtime 依赖 | Logging `1.0.0`、Logging.Pipeline `1.0.0` |
 | Runtime assembly | `CycloneGames.Logging.Unity` |
 | Editor assembly | `CycloneGames.Logging.Unity.Editor` |
-| Sample assembly | `CycloneGames.Logging.Unity.Samples` |
 
-本包放在应用 composition root。需要可选示例时从 `Samples/` 导入。
+可选的 `CycloneGames.Logging.Unity.Samples` 程序集与示例内容不属于本包，位于独立的 [CycloneGames.Logging.Unity.Sample](../CycloneGames.Logging.Unity.Sample/README.SCH.md) 包中，`autoReferenced: false`。
+
+本包放在应用 composition root。
 
 ## 快速开始
 
@@ -100,8 +100,9 @@ Shutdown 未完成时，先释放阻塞的 sink 或依赖，再调用 `Shutdown`
 
 ## 示例
 
-- [示例工作流与所有权指南](Samples/README.SCH.md)
-- [Sample workflow and ownership guide](Samples/README.md)
+- [CycloneGames.Logging.Unity.Sample](../CycloneGames.Logging.Unity.Sample/README.SCH.md)
+- [示例工作流与所有权指南](../CycloneGames.Logging.Unity.Sample/Samples/README.SCH.md)
+- [Sample workflow and ownership guide](../CycloneGames.Logging.Unity.Sample/Samples/README.md)
 
 ## 深层参考
 

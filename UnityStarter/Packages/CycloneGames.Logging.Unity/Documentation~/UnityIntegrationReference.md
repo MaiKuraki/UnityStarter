@@ -1,6 +1,6 @@
 # CycloneGames.Logging.Unity
 
-`CycloneGames.Logging.Unity` is the Unity composition package for the Unity-free logging contract and pipeline. It owns Unity lifecycle integration, `LoggingSettings` authoring, Unity Console delivery, Editor tooling, build-time settings overrides, and samples.
+`CycloneGames.Logging.Unity` is the Unity composition package for the Unity-free logging contract and pipeline. It owns Unity lifecycle integration, `LoggingSettings` authoring, Unity Console delivery, Editor tooling, and build-time settings overrides.
 
 The package version is `1.0.0`. It depends on `com.cyclone-games.logging` and `com.cyclone-games.logging.pipeline`, both at `1.0.0`. Business packages still depend only on `com.cyclone-games.logging`; this package belongs at the application composition root.
 
@@ -10,8 +10,9 @@ The package version is `1.0.0`. It depends on `com.cyclone-games.logging` and `c
 | --- | --- | --- |
 | `CycloneGames.Logging.Unity` | Runtime settings, bootstrap, hidden host, and Unity Console sink | Runtime and Editor |
 | `CycloneGames.Logging.Unity.Editor` | Inspector, Edit Mode owner, build processor, and Console hyperlink support | Editor only |
-| `CycloneGames.Logging.Unity.Samples` | Teaching and local diagnostics | Optional, `autoReferenced: false` |
 | `CycloneGames.Logging.Unity.Tests.Editor` | Focused EditMode tests | Editor tests only |
+
+The opt-in `CycloneGames.Logging.Unity.Samples` assembly and sample content are not part of this package. They live in the separate [CycloneGames.Logging.Unity.Sample](../../CycloneGames.Logging.Unity.Sample/README.md) package with `autoReferenced: false`.
 
 `LogRuntime.Writer` remains the only ambient writer slot. `LoggingBootstrap` is an owner for the pipeline it creates; it is not another producer API or a static pipeline accessor. Package and business code continues to write through `LogChannel`/`ILogWriter`.
 
@@ -341,4 +342,4 @@ The repository currently defines an Editor test assembly, not Player or PlayMode
 
 ## Samples
 
-See `Samples/README.md` or `Samples/README.SCH.md` for the sample scene, producer example, finite load generator, queue/pool monitor, and local comparison harness.
+See the [CycloneGames.Logging.Unity.Sample](../../CycloneGames.Logging.Unity.Sample/README.md) package and its `Samples/README.md` or `Samples/README.SCH.md` for the sample scene, producer example, finite load generator, queue/pool monitor, and local comparison harness.

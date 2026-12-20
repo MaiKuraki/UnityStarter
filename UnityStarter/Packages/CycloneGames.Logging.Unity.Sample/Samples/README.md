@@ -29,7 +29,7 @@ The sample assembly demonstrates producer usage, deferred hot-path formatting, b
 
 1. Open:
 
-   `UnityStarter/Packages/CycloneGames.Logging.Unity/Samples/SampleScene.unity`
+   `UnityStarter/Packages/CycloneGames.Logging.Unity.Sample/Samples/SampleScene.unity`
 
 2. Wait for `CycloneGames.Logging.Core`, `CycloneGames.Logging.Pipeline`, `CycloneGames.Logging.Unity`, and `CycloneGames.Logging.Unity.Samples` to compile.
 3. Create or verify `Assets/Resources/CycloneGames.Logging.Unity/LoggingSettings.asset`.
@@ -227,4 +227,4 @@ Minimum sample validation:
 | Timing is large or unstable | Reduce unrelated Editor/Console work, then move the investigation to a controlled Player protocol |
 | Temporary file cannot be written | Inspect sandbox, quota, permission, sharing, and `FileLogSink.Statistics` |
 
-For lifecycle, build overrides, platform behavior, persistence, and shipping validation, read the package-level `README.md` or `README.SCH.md`.
+For lifecycle, build overrides, platform behavior, persistence, and shipping validation, read the core package `../../CycloneGames.Logging.Unity/README.md` or `../../CycloneGames.Logging.Unity/README.SCH.md`.
