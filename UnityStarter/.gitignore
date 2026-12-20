@@ -53,7 +53,7 @@ UpgradeLog.htm
 ExportedObj/
 .consulo/
 *.csproj
-!/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/*.csproj
+!/Packages/CycloneGames.DataTable/Tools~/CodeGen/*.csproj
 !/Analyzers/CycloneGames.Analyzers.Unity/CycloneGames.Analyzers.Unity.csproj
 /Analyzers/CycloneGames.Analyzers.Unity/bin/
 /Analyzers/CycloneGames.Analyzers.Unity/obj/
@@ -180,8 +180,8 @@ AppLog.txt
 [Aa]nalyzers/CycloneGames.Analyzers.Verifier/obj
 
 # DataTable local .NET tool build cache
-/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/bin/
-/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/obj/
+/Packages/CycloneGames.DataTable/Tools~/CodeGen/bin/
+/Packages/CycloneGames.DataTable/Tools~/CodeGen/obj/
 
 # BuildPipeline
 .buildpipeline/

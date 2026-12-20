@@ -1,0 +1,24 @@
+{
+  "name": "com.cyclone-games.persistence.messagepack",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.Persistence.MessagePack",
+  "description": "Optional source-generated MessagePack codec provider for CycloneGames.Persistence. Requires com.messagepack-csharp.unity 4.x and matching MessagePack NuGet binaries installed separately.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.persistence": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "Persistence",
+    "MessagePack",
+    "Binary",
+    "Codec"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  },
+  "samples": []
+}

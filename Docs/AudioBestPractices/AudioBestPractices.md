@@ -10,8 +10,8 @@ A comprehensive guide to audio asset preparation, Unity import settings, and opt
 
 ## Related CycloneGames.Audio Docs
 
-- [Main plugin docs (English)](../../UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Audio/README.md)
-- [Main plugin docs (简体中文)](../../UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Audio/README.SCH.md)
+- [Main plugin docs (English)](../../UnityStarter/Packages/CycloneGames.Audio/README.md)
+- [Main plugin docs (简体中文)](../../UnityStarter/Packages/CycloneGames.Audio/README.SCH.md)
 
 ## Runtime Residency with CycloneGames.Audio
 
