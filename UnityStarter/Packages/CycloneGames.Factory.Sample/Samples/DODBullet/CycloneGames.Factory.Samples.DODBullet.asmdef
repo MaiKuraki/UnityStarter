@@ -1,14 +1,11 @@
 {
-    "name": "CycloneGames.Factory.Samples",
+    "name": "CycloneGames.Factory.Samples.DODBullet",
     "rootNamespace": "",
     "references": [
-        "CycloneGames.Logging.Core",
+        "CycloneGames.Factory.DOD.Runtime",
         "Unity.Burst",
         "Unity.Mathematics",
-        "Unity.Collections",
-        "CycloneGames.Factory.Runtime",
-        "CycloneGames.Factory.Unity.Runtime",
-        "CycloneGames.Factory.DOD.Runtime"
+        "Unity.Collections"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -16,7 +13,11 @@
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": false,
-    "defineConstraints": [],
+    "defineConstraints": [
+        "PRESENT_BURST",
+        "PRESENT_COLLECTIONS",
+        "PRESENT_MATHEMATICS"
+    ],
     "versionDefines": [
         {
             "name": "com.unity.mathematics",
