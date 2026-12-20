@@ -101,10 +101,13 @@
     "com.cyclone-games.gameplay-framework-gameplay-tags",
     "com.cyclone-games.gameplay-framework-networking",
     "com.cyclone-games.gameplay-framework",
+    "com.cyclone-games.gameplay-framework.sample",
     "com.cyclone-games.gameplay-tags.data-table",
     "com.cyclone-games.gameplay-tags",
     "com.cyclone-games.hash",
     "com.cyclone-games.io",
+    "com.cyclone-games.inputsystem",
+    "com.cyclone-games.inputsystem.sample",
     "com.cyclone-games.integration-tests.playmode",
     "com.cyclone-games.localization",
     "com.cyclone-games.logging.pipeline",
@@ -125,6 +128,7 @@
     "com.cyclone-games.settings",
     "com.cyclone-games.ui-framework-localization",
     "com.cyclone-games.ui-framework",
+    "com.cyclone-games.ui-framework.sample",
     "com.cyclone-games.utility"
   ]
 }

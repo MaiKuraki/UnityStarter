@@ -27,7 +27,6 @@ namespace CycloneGames.UIFramework.Tests.Editor
             "Runtime/Scripts/CycloneGames.UIFramework.Runtime.asmdef",
             "Editor/CycloneGames.UIFramework.Editor.asmdef",
             "Tests/Editor/CycloneGames.UIFramework.Tests.Editor.asmdef",
-            "Samples/CycloneGames.UIFramework.Samples.asmdef",
         };
 
         private static readonly string[] IntegrationAsmDefs =
@@ -139,7 +138,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
             }
 
             Assert.That(offenders, Is.Empty,
-                "Core, Editor, core tests and samples must compile with AssetManagement absent. " +
+                "Core, Editor and core tests must compile with AssetManagement absent. " +
                 "Offenders: " + string.Join(", ", offenders));
         }
 

@@ -6,7 +6,6 @@ using CycloneGames.InputSystem.Editor;
 using CycloneGames.InputSystem.Runtime;
 using NUnit.Framework;
 using UnityEngine;
-using VYaml.Serialization;
 
 namespace CycloneGames.InputSystem.Tests.Editor
 {
@@ -100,31 +99,6 @@ namespace CycloneGames.InputSystem.Tests.Editor
 
             Assert.That(generated, Is.False);
             Assert.That(error, Does.Contain("control"));
-        }
-
-        [Test]
-        public void Generate_SampleFixtureMatchesCheckedInConstants()
-        {
-            string packageRoot = Path.Combine(
-                Application.dataPath,
-                "..",
-                "Packages",
-                "CycloneGames.InputSystem");
-            string fixturePath = Path.Combine(packageRoot, "Samples", "Fixtures", "input_config.txt");
-            string generatedPath = Path.Combine(packageRoot, "Samples", "Generated", "InputActions.cs");
-            InputConfiguration configuration =
-                YamlSerializer.Deserialize<InputConfiguration>(File.ReadAllBytes(fixturePath));
-
-            bool generated = InputConstantsCodeGenerator.TryGenerate(
-                configuration,
-                "CycloneGames.InputSystem.Runtime.Generated",
-                out string source,
-                out string error);
-
-            Assert.That(generated, Is.True, error);
-            Assert.That(
-                NormalizeLineEndings(File.ReadAllText(generatedPath, Encoding.UTF8)),
-                Is.EqualTo(NormalizeLineEndings(source)));
         }
 
         [Test]
@@ -420,11 +394,6 @@ namespace CycloneGames.InputSystem.Tests.Editor
                 offset += pattern.Length;
             }
             return count;
-        }
-
-        private static string NormalizeLineEndings(string value)
-        {
-            return value.Replace("\r\n", "\n").Replace('\r', '\n');
         }
     }
 }

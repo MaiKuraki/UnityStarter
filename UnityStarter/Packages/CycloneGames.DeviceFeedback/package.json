@@ -19,12 +19,5 @@
     "name": "CycloneGames",
     "email": "",
     "url": ""
-  },
-  "samples": [
-    {
-      "displayName": "Mobile Vibration Example",
-      "description": "Demo scene showing presets, custom patterns, curve vibration, HapticClip and the master switch.",
-      "path": "Samples~/MobileVibrationExample"
-    }
-  ]
+  }
 }

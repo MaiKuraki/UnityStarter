@@ -1,0 +1,26 @@
+{
+    "name": "CycloneGames.DeviceFeedback.Sample",
+    "rootNamespace": "",
+    "references": [
+        "CycloneGames.DeviceFeedback.Runtime"
+    ],
+    "includePlatforms": [
+        "Android",
+        "Editor",
+        "iOS",
+        "LinuxStandalone64",
+        "macOSStandalone",
+        "tvOS",
+        "VisionOS",
+        "WebGL",
+        "WindowsStandalone64"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

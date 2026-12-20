@@ -20,12 +20,5 @@
     "name": "CycloneGames",
     "email": "",
     "url": ""
-  },
-  "samples": [
-    {
-      "displayName": "Gameplay Ability Samples",
-      "description": "Playable sample scene and authoring assets for fireball, poison, purify, buffs, targeting, pooling, manual setup, and optional DI setup patterns.",
-      "path": "Samples"
-    }
-  ]
+  }
 }

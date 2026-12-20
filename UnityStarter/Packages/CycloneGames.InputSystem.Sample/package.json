@@ -1,0 +1,26 @@
+{
+  "name": "com.cyclone-games.inputsystem.sample",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.InputSystem.Sample",
+  "description": "Sample package for CycloneGames.InputSystem: opt-in sample scene, fixtures, generated constants, and diagnostics log channel.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.inputsystem": "1.0.0",
+    "com.cyclone-games.logging": "1.0.0",
+    "com.cysharp.unitask": "2.5.0",
+    "com.cysharp.r3": "1.0.0",
+    "com.unity.inputsystem": "1.7.0",
+    "jp.hadashikick.vyaml": "1.4.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "InputSystem",
+    "Sample"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  }
+}

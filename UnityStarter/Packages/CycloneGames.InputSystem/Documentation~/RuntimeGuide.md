@@ -84,7 +84,7 @@ IInputPlayer player0 = await manager.JoinPlayerOnSharedDeviceAsync(0);
 IInputPlayer player1 = await manager.JoinPlayerOnSharedDeviceAsync(1);
 ```
 
-Both slots must declare actions and schemes that make sense for the shared device. Avoid overlapping controls unless the product deliberately allows simultaneous responses.
+Both slots must declare actions and schemes that make sense for the shared device. Avoid overlapping controls unless simultaneous responses are intended.
 
 **Lobby join:**
 
@@ -316,7 +316,7 @@ Do not initialize a disposed manager. Construct a new manager for a new session.
 | --- | --- | --- |
 | Player creation returns `null` | No device matches the declared scheme, or device is already paired/reserved | Check Input Debugger for paired users and device availability. |
 | Context commands don't fire | Context not pushed, case mismatch in identity, or context blocked by higher priority | Verify `ActiveContextName` and context push order. |
-| `ActiveDeviceKind` shows `Unknown` consistently | No action has received meaningful device input yet | Trigger a configured action, or subscribe to `InputPlayer.DeviceActivity` for button-level activity with full device identity. |
+| `ActiveDeviceKind` shows `Unknown` consistently | No action has received device input yet | Trigger a configured action, or subscribe to `InputPlayer.DeviceActivity` for button-level activity with full device identity. |
 | Rebind doesn't take effect | Wrong binding path used as `oldBinding`, or action identity mismatch | Use context-qualified overloads and the original configured path. |
 | Binding profile import fails | Schema mismatch, identity selectors outdated, or budget exceeded | Keep defaults active, preserve the profile, and provide a product-owned reset. |
 | Manager disposed unexpectedly | Subsystem registration triggered during domain-reload-disabled play | Dispose the manager explicitly during teardown; construct a new one for the next session. |

@@ -1,6 +1,6 @@
 # CycloneGames.Logging.Unity
 
-`CycloneGames.Logging.Unity` 是 Unity-free 日志契约与 Pipeline 的 Unity composition 包。它拥有 Unity 生命周期接入、`LoggingSettings` authoring、Unity Console 投递、Editor 工具、构建期 settings override 与示例。
+`CycloneGames.Logging.Unity` 是 Unity-free 日志契约与 Pipeline 的 Unity composition 包。它拥有 Unity 生命周期接入、`LoggingSettings` authoring、Unity Console 投递、Editor 工具与构建期 settings override。
 
 包版本为 `1.0.0`。它依赖 `com.cyclone-games.logging` 与 `com.cyclone-games.logging.pipeline`，版本均为 `1.0.0`。业务包仍然只依赖 `com.cyclone-games.logging`；本包属于应用 composition root。
 
@@ -10,8 +10,9 @@
 | --- | --- | --- |
 | `CycloneGames.Logging.Unity` | Runtime settings、bootstrap、hidden host 与 Unity Console sink | Runtime 与 Editor |
 | `CycloneGames.Logging.Unity.Editor` | Inspector、Edit Mode owner、build processor 与 Console hyperlink support | 仅 Editor |
-| `CycloneGames.Logging.Unity.Samples` | 教学与本地诊断 | 可选，`autoReferenced: false` |
 | `CycloneGames.Logging.Unity.Tests.Editor` | 聚焦 EditMode 测试 | 仅 Editor test |
+
+示例包：[CycloneGames.Logging.Unity.Sample](../../CycloneGames.Logging.Unity.Sample/README.SCH.md)（`autoReferenced: false`）。
 
 `LogRuntime.Writer` 仍是唯一 ambient writer 槽位。`LoggingBootstrap` 是其创建 pipeline 的 owner，不是另一套生产者 API 或静态 pipeline accessor。Package 与业务代码始终通过 `LogChannel`/`ILogWriter` 写入。
 
@@ -102,7 +103,7 @@ Canonical asset 不存在时，bootstrap 使用 package defaults。直接传入�
 
 `LoggingSettingsResolver` 同时只持有一个 Provider。最后一次 `SetProvider` 生效，`SetProvider(null)` 恢复 Resources 查找。该注册是进程级静态状态，不会被 `SubsystemRegistration` 清空，安装 Provider 的宿主需要在销毁时主动清除。Provider 会在主线程的 bootstrap 生命周期锁内同步执行，不能回调 `LoggingBootstrap` 的生命周期方法。
 
-当前没有适用 profile 时，`TryResolve` 返回 `false` 以回退到下一种来源。返回 `true` 并输出 `LoggingSettingsResolution.FromProvider(settings, profileId, sourceDetail)` 会选用该设置并记录 `RegisteredProvider`；`LoggingSettingsResolution` 暴露 `Settings`、`Source`、`ProfileId` 与 `SourceDetail`。输出 `LoggingSettingsResolution.BuiltInDefaults(profileId)` 则会明确绕过 Provider 结果与任何 Resources 资产。`LoggingSettingsAssetProvider` 是单资产场景的便捷封装。
+当前没有适用 profile 时，`TryResolve` 返回 `false` 以回退到下一种来源。返回 `true` 并输出 `LoggingSettingsResolution.FromProvider(settings, profileId, sourceDetail)` 会选用该设置并记录 `RegisteredProvider`；`LoggingSettingsResolution` 暴露 `Settings`、`Source`、`ProfileId` 与 `SourceDetail`。输出 `LoggingSettingsResolution.BuiltInDefaults(profileId)` 会跳过 Provider 结果与任何 Resources 资产。`LoggingSettingsAssetProvider` 是单资产场景的便捷封装。
 
 ```csharp
 public sealed class PlatformLoggingProvider : ILoggingSettingsProvider
@@ -308,13 +309,13 @@ Unity 6000.7 新增 `UAL0010` / `UAL0013` 静态生命周期诊断。引用引�
 
 | 现象 | 检查项 |
 | --- | --- |
-| 初始化返回 `ExistingProcessWriterNotOwned` | 另一个 composition root 拥有 `LogRuntime.Writer`；通过其 owner 关闭，或有意保留 |
+| 初始化返回 `ExistingProcessWriterNotOwned` | 另一个 composition root 拥有 `LogRuntime.Writer`；通过其 owner 关闭，或保留 |
 | 初始化返回 `NoSinksConfigured` | 启用至少一个受支持 sink，并检查 file-sink initialization diagnostics |
 | 初始化返回 `ShutdownFailed` | 释放阻塞 sink/dependency，保留所有权，再重试 `Shutdown` 或 `Reinitialize` |
 | 没有记录 | 检查 `minimumSeverity`、`categoryFilter`、active sink、pipeline drop 与 Unity handoff drop |
 | Burst 时 Unity Console 丢记录 | 检查两层 queue；不能把 critical reserve 当作投递保证 |
 | 文件不存在 | 检查 WebGL exclusion、path mode、绝对 custom path、sandbox、quota 与 `FileLogSink` health |
-| LoggingSettings recovery 阻止 build | 检查 `.buildpipeline/transactions/logging-settings/` 与 generated asset，再通过 owning build workspace 调用 `LoggingSettingsBuildRecovery.Recover(projectRoot)`；identity mismatch 会有意拒绝删除 |
+| LoggingSettings recovery 阻止 build | 检查 `.buildpipeline/transactions/logging-settings/` 与 generated asset，再通过 owning build workspace 调用 `LoggingSettingsBuildRecovery.Recover(projectRoot)`；identity mismatch 会拒绝删除 |
 | Play 中 settings 修改未生效 | Runtime state 在初始化时已经复制；在 main thread 调用 `Reinitialize` 并检查结果 |
 
 ## 验证
@@ -337,8 +338,8 @@ Release validation 还应执行：
 8. 在 browser 中验证 WebGL，并在真实 service/container supervisor 下验证 Dedicated Server；
 9. 每次只运行一个 sample scenario，并把 timing 仅作为本地诊断。
 
-仓库目前只有 Editor test assembly，没有 Player 或 PlayMode test assembly。只通过 EditMode test 不能证明 Player、AOT、平台、durability 或性能 readiness。
+仓库目前只包含 Editor test assembly，不包含 Player 或 PlayMode test assembly。
 
 ## 示例
 
-Sample scene、producer example、finite load generator、queue/pool monitor 与本地 comparison harness 见 `Samples/README.md` 或 `Samples/README.SCH.md`。
+Sample scene、producer example、finite load generator、queue/pool monitor 与本地 comparison harness 见 [CycloneGames.Logging.Unity.Sample](../../CycloneGames.Logging.Unity.Sample/README.SCH.md) 包及其 `Samples/README.md` 或 `Samples/README.SCH.md`。

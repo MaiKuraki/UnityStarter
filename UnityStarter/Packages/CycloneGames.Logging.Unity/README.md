@@ -2,7 +2,7 @@
 
 English | [简体中文](README.SCH.md)
 
-`CycloneGames.Logging.Unity` composes the logging contract and pipeline for Unity. It provides Unity lifecycle integration, a serialized `LoggingSettings` asset, Unity Console delivery, Editor tooling, build-time overrides, and samples.
+`CycloneGames.Logging.Unity` composes the logging contract and pipeline for Unity. It provides Unity lifecycle integration, a serialized `LoggingSettings` asset, Unity Console delivery, Editor tooling, and build-time overrides.
 
 ## Features
 
@@ -14,7 +14,6 @@ English | [简体中文](README.SCH.md)
 - Process console, Unity Console, and file sink configuration.
 - Edit Mode pipeline ownership with domain-reload handling.
 - Fail-closed build-time settings overrides and recovery tooling.
-- Sample scene and local diagnostic harnesses.
 
 Business assemblies continue to reference only the logging contract.
 
@@ -28,9 +27,10 @@ Business assemblies continue to reference only the logging contract.
 | Runtime dependencies | Logging `1.0.0`, Logging.Pipeline `1.0.0` |
 | Runtime assembly | `CycloneGames.Logging.Unity` |
 | Editor assembly | `CycloneGames.Logging.Unity.Editor` |
-| Sample assembly | `CycloneGames.Logging.Unity.Samples` |
 
-Use this package at the application composition root. Optional samples can be imported from `Samples/`.
+Sample package: [CycloneGames.Logging.Unity.Sample](../CycloneGames.Logging.Unity.Sample/README.md) (`autoReferenced: false`).
+
+Use this package at the application composition root.
 
 ## Quick start
 
@@ -100,8 +100,9 @@ If shutdown is incomplete, release the blocking sink or dependency and call `Shu
 
 ## Samples
 
-- [Sample workflow and ownership guide](Samples/README.md)
-- [示例工作流与所有权指南](Samples/README.SCH.md)
+- [CycloneGames.Logging.Unity.Sample](../CycloneGames.Logging.Unity.Sample/README.md)
+- [Sample workflow and ownership guide](../CycloneGames.Logging.Unity.Sample/Samples/README.md)
+- [示例工作流与所有权指南](../CycloneGames.Logging.Unity.Sample/Samples/README.SCH.md)
 
 ## Deep references
 

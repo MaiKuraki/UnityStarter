@@ -48,7 +48,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
         private static string Fixture(string name)
         {
             return Path.Combine(
-                Application.dataPath, "..", "Packages", "CycloneGames.InputSystem", "Samples", "Fixtures", name);
+                Application.dataPath, "..", "Packages", "CycloneGames.InputSystem", "Tests", "Editor", "Fixtures", name);
         }
 
         private static InputActionAsset AssetOf(InputPlayer player)

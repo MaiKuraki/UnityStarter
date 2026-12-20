@@ -35,11 +35,10 @@ Factory 回答一个问题：谁在什么契约下构造这个对象？CycloneGa
 | `CycloneGames.Factory.DOD.Runtime` | `DOD/Runtime/` | `NativePool<T>`、`NativeDensePool<T>`、`NativeDenseColumnPool2/3/4`。仅当已安装的 `com.unity.collections` 包定义 `PRESENT_COLLECTIONS` 时编译。 |
 | `CycloneGames.Factory.Tests.Editor` | `Tests/Editor/` | 核心与 Unity adapter 契约测试。 |
 | `CycloneGames.Factory.DOD.Tests.Editor` | `DOD/Tests/Editor/` | Native ownership 与 handle 测试。仅在安装 Collections 时启用。 |
-| `CycloneGames.Factory.Samples` | `Samples/` | 使用 `CycloneGames.Logging` 的可选示例。`autoReferenced: false`。 |
 
-生产 Runtime assembly 不输出日志。可选 sample 通过 `LogChannel` 使用 category `CycloneGames.Factory.Samples`；未安装 backend 时，由 `NullLogWriter` 静默处理这些教学诊断。
+示例位于独立的 [CycloneGames.Factory.Sample](../CycloneGames.Factory.Sample/README.SCH.md) 包（`autoReferenced: false`）。生产 Runtime assembly 不输出日志。示例通过 `LogChannel` 使用 category `CycloneGames.Factory.Samples`；未安装 backend 时，`NullLogWriter` 丢弃这些记录。
 
-Sample asmdef 持有 `Samples/Diagnostics/FactorySamplesLog.cs`，提供标准的 `Category`、ambient `Channel` 和严格绑定的 `Create(ILogWriter logWriter)` 成员。Sample component 通过 class-local `Log` 字段缓存该 channel，不再各自构造 channel。
+示例包中的 `Samples/Diagnostics/FactorySamplesLog.cs` 提供 `Category`、ambient `Channel` 与 `Create(ILogWriter logWriter)`。示例组件在 class-local `Log` 字段缓存该 channel。
 
 所有者把构造与复用策略转换成 `PoolCapacitySettings` 值，pool 据此构建有界生命周期，所有者决定何时 spawn、despawn、trim 与 dispose。容量、溢出与 trim 策略都在调用处可见，绝不隐藏在隐式配置背后。
 

@@ -1,0 +1,24 @@
+{
+  "name": "com.cyclone-games.cheat.sample",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.Cheat.Sample",
+  "description": "Sample package for CycloneGames.Cheat: opt-in multi-router sample scene, publishing benchmark, and sample log channel.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cysharp.unitask": "2.0.0",
+    "com.cyclone-games.cheat": "1.0.0",
+    "com.cyclone-games.logging": "1.0.0",
+    "jp.hadashikick.vitalrouter.unity": "2.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "Cheat",
+    "Sample"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  }
+}

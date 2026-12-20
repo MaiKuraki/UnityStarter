@@ -12,11 +12,11 @@ CycloneGames.InputSystem adds validated YAML authoring, per-player device owners
 - Priority-based mapping contexts with blocking, capture scopes, and global input blocks.
 - R3 action streams, synchronous reads, press buffering, long press, and chords.
 - Rebinding operations and bounded per-player or manager profile JSON.
-- Optional UGUI, VContainer, recording tools, Editor authoring, and a sample.
+- Optional UGUI, VContainer, recording tools, and Editor authoring.
 
 The package owns input configuration, local player routing, device ownership, overrides, and input diagnostics. It does not own gameplay actions, UI localization, account identity, cloud save policy, or platform SDK integration.
 
-Runtime, Editor, UGUI, VContainer, Tools, Sample, and test code use separate assemblies.
+Runtime, Editor, UGUI, VContainer, Tools, and test code use separate assemblies. The opt-in sample assembly lives in the separate [CycloneGames.InputSystem.Sample](../CycloneGames.InputSystem.Sample/README.md) package.
 
 ## Installation
 
@@ -28,7 +28,7 @@ Runtime, Editor, UGUI, VContainer, Tools, Sample, and test code use separate ass
 | Project Unity version in this repository | `2022.3.62f3` |
 | Declared dependencies | `com.unity.inputsystem` `1.7.0`, `com.cysharp.unitask` `2.5.0`, `com.cysharp.r3` `1.0.0`, `com.cyclone-games.hash` `1.0.0`, `com.cyclone-games.logging` `1.0.0`, `jp.hadashikick.vyaml` `1.4.0` |
 
-This repository currently resolves Unity Input System `1.20.2` from `UnityStarter/Packages/manifest.json`. Add an asmdef reference to `CycloneGames.InputSystem.Runtime`. Reference `CycloneGames.InputSystem.Editor` only from Editor code. UGUI, VContainer, Tools, and Sample assemblies are opt-in.
+This repository currently resolves Unity Input System `1.20.2` from `UnityStarter/Packages/manifest.json`. Add an asmdef reference to `CycloneGames.InputSystem.Runtime`. Reference `CycloneGames.InputSystem.Editor` only from Editor code. UGUI, VContainer, and Tools assemblies are opt-in.
 
 ## Quick start
 
@@ -238,5 +238,6 @@ The PlayMode suite is the coverage that observes real Input System `performed` c
 - [Getting started](Documentation~/GettingStarted.md)
 - [Configuration](Documentation~/Configuration.md)
 - [Runtime guide](Documentation~/RuntimeGuide.md)
-- [Sample](Samples/README.md)
+- [CycloneGames.InputSystem.Sample](../CycloneGames.InputSystem.Sample/README.md)
+- [Sample workflow guide](../CycloneGames.InputSystem.Sample/Samples/README.md)
 - [Unity Input System manual](https://docs.unity3d.com/Manual/com.unity.inputsystem.html)

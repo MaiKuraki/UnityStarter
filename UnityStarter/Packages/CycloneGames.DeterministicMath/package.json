@@ -7,6 +7,5 @@
   "unityRelease": "0f1",
   "dependencies": {},
   "keywords": ["CycloneGames", "Deterministic", "FixedPoint", "Lockstep", "Rollback"],
-  "author": { "name": "CycloneGames", "email": "", "url": "" },
-  "samples": []
+  "author": { "name": "CycloneGames", "email": "", "url": "" }
 }

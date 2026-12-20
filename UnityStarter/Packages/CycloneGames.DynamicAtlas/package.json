@@ -22,12 +22,5 @@
     "name": "CycloneGames",
     "email": "",
     "url": ""
-  },
-  "samples": [
-    {
-      "displayName": "Dynamic Atlas Lease Sample",
-      "description": "Acquire, retain, and dispose sprite leases through DynamicAtlasService.",
-      "path": "Samples"
-    }
-  ]
+  }
 }
