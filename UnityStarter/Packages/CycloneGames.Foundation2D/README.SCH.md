@@ -104,13 +104,12 @@ flowchart LR
 | `CycloneGames.Foundation2D.Runtime` | Controller、有界播放状态、SpriteRenderer 与 UGUI adapter | 常规 Editor 和 Player 编译 |
 | `CycloneGames.Foundation2D.Integrations.Burst` | Burst/Jobs 批处理 coordinator | 仅在兼容的 Burst 与 Collections 包存在时编译 |
 | `CycloneGames.Foundation2D.Editor` | Inspector、校验、预览和材质 authoring | 仅 Editor |
-| `CycloneGames.Foundation2D.Sample.Runtime` / `.Editor` | 端到端 benchmark sample | 位于 Assets 下的 Sample assembly 会在条件满足时参与编译；需要 Burst integration 和 Factory Unity adapter |
+
+可选 benchmark sample 不属于本包，位于独立的 [CycloneGames.Foundation2D.Sample](../CycloneGames.Foundation2D.Sample/README.SCH.md) 包中，其示例 assembly 均设置 `autoReferenced: false`。
 
 Foundation2D 使用 `CycloneGames.Logging` 输出诊断，并通过 Unity UI 支持 `Image` adapter。稳定的 `LogChannel` category 以 `CycloneGames.Foundation2D` 为根。本包不会初始化、替换、flush 或关闭 logging writer；未安装 backend 时 contract 的 `NullLogWriter` 可安全兜底。应用 composition root 可以安装可选的 `com.cyclone-games.logging.pipeline` backend，需要 Unity lifecycle 与 Console integration 时再加入 `com.cyclone-games.logging.unity`，也可以提供其他 `ILogWriter`。Burst 和 Collections 是可选 integration 依赖；基础 Runtime assembly 不引用它们。本包是位于 `Packages/CycloneGames.Foundation2D` 的嵌入式 UPM 包，`package.json` 中的依赖由 Unity Package Manager 解析。当前 checkout 的 `Packages/manifest.json`、lock file、asmdef 和实际编译结果才是依赖事实来源。
 
-每个产生诊断的 asmdef 都在 `Diagnostics/` 下持有唯一命名的 internal `<FeatureName>Log` facade。Facade 统一定义 `Category`、ambient `Channel` 和严格绑定的 `Create(ILogWriter logWriter)`；消费端以 `Log` 表示 class-local ambient channel，以 `_log` 表示显式注入的实例 channel。
-
-Benchmark Runtime asmdef 通过 `Samples/Benchmark/Runtime/Diagnostics/Foundation2DBenchmarkLog.cs` 遵循同一约定，并保留 `CycloneGames.Foundation2D.Benchmark`。
+每个产生诊断的 asmdef 都在 `Diagnostics/` 下持有唯一命名的 internal `<FeatureName>Log` facade。Facade 统一定义 `Category`、ambient `Channel` 和严格绑定的 `Create(ILogWriter logWriter)`；消费端以 `Log` 表示 class-local ambient channel，以 `_log` 表示显式注入的实例 channel。示例包中的 benchmark runtime asmdef 遵循同一约定，并保留 `CycloneGames.Foundation2D.Benchmark` category。
 
 模块不需要 PlayerSettings Scripting Define Symbols。Burst integration 通过 package `versionDefines` 和 assembly `defineConstraints` 激活。
 
@@ -226,7 +225,7 @@ Controller 通过显式注册或 manager 子级范围收集。默认不存在 wh
 - Renderer UV 与几何校验是初始化冷路径。兼容的 UV rect 会被缓存并在播放期间复用。
 - SpriteSwap 只改变 Sprite 引用；实际 batching 和 rebuild 行为仍取决于 renderer、Canvas、材质、atlas、渲染管线和平台。
 - SpriteRenderer shared-material flipbook 通过 `MaterialPropertyBlock` 写入逐 renderer UV 状态。在 SRP 中，这些 renderer 不参与 SRP Batcher。共享材质可以避免逐实例材质副本，但不能证明 draw-call batching；必须在 Frame Debugger 和目标硬件上与 SpriteSwap 对比。
-- Burst integration 会把状态复制到 persistent native buffer。它不保证自动更快；必须通过自带 benchmark 和目标硬件上的 Release Player 决策。
+- Burst integration 会把状态复制到 persistent native buffer。它不保证自动更快；必须通过 benchmark sample 包和目标硬件上的 Release Player 决策。
 - Editor 静态缓存只保存有界、不可变的 UI 数据。冷路径操作结束后，scratch collection 会清除资源引用。
 
 零分配或容量声明只有在目标 backend、内容、renderer 层级和 Profiler 配置下可复现时才成立。
@@ -256,7 +255,7 @@ Benchmark 通过 `CycloneGames.Foundation2D.Benchmark` category 输出文本报�
 
 ### Benchmark 方法
 
-自带 Sample 比较 baseline、MonoUpdate 和 Burst-managed 的端到端帧。Burst 阶段要求显式指定 active `SpriteSequenceBurstManager`；Harness 会临时注册被测 controller，并在所有权或容量失败时取消运行，不会把 MonoUpdate fallback 报告为 Burst。它会缓存 yield instruction，因此测量循环不会每帧创建新的 `WaitForEndOfFrame`。Harness 会恢复现有 controller 的 driver、播放/暂停状态、可见帧和 enabled 状态，但无法重建精确的子帧 elapsed time 或已完成 cycle phase；需要保持线上状态连续时应使用专用 benchmark target。全局 `GC.Alloc`、帧时间、batch 和 SetPass 计数仍包含同一帧中的其他系统，不能把它们解释为 Foundation2D 独立 CPU 成本。
+独立的 [CycloneGames.Foundation2D.Sample](../CycloneGames.Foundation2D.Sample/README.SCH.md) 包中的 benchmark harness 比较 baseline、MonoUpdate 和 Burst-managed 的端到端帧。Burst 阶段要求显式指定 active `SpriteSequenceBurstManager`；Harness 会临时注册被测 controller，并在所有权或容量失败时取消运行，不会把 MonoUpdate fallback 报告为 Burst。它会缓存 yield instruction，因此测量循环不会每帧创建新的 `WaitForEndOfFrame`。Harness 会恢复现有 controller 的 driver、播放/暂停状态、可见帧和 enabled 状态，但无法重建精确的子帧 elapsed time 或已完成 cycle phase；需要保持线上状态连续时应使用专用 benchmark target。全局 `GC.Alloc`、帧时间、batch 和 SetPass 计数仍包含同一帧中的其他系统，不能把它们解释为 Foundation2D 独立 CPU 成本。
 
 文本报告输出平均值、最小值和最大值。p50、p95 与 p99 必须从 Unity Profiler 数据或外部 trace 获取；Sample 本身不计算 percentile。
 
@@ -298,7 +297,7 @@ Snapshot 提供 controller/registration count、native buffer capacity/limit、�
 
 最小手动检查：
 
-1. Reimport 模块，确认 Runtime、可选 Burst integration、Editor、Sample 和 Test asmdef 在当前 package profile 下按预期编译。
+1. Reimport 模块，确认 Runtime、可选 Burst integration、Editor 和 Test asmdef 在当前 package profile 下按预期编译；独立的 sample 包在安装 Burst 与 Collections 时参与编译。
 2. 覆盖 Once、Loop、PingPong、reverse、单帧、interval、有限循环、pause/resume 和 catch-up clamp。
 3. 使用 Frame Debugger 和 Profiler 验证 SpriteSwap 与 flipbook 输出。
 4. 验证 UGUI Mask、RectMask2D、CanvasGroup alpha、nested Canvas 和 required additional shader channel。

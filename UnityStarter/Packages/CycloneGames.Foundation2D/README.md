@@ -104,13 +104,14 @@ flowchart LR
 | `CycloneGames.Foundation2D.Runtime` | Controller, bounded playback state, SpriteRenderer and UGUI adapters | Normal Editor and Player compilation |
 | `CycloneGames.Foundation2D.Integrations.Burst` | Burst/Jobs batch coordinator | Compiles only when compatible Burst and Collections packages are present |
 | `CycloneGames.Foundation2D.Editor` | Inspectors, validation, previews, and material authoring | Editor only |
-| `CycloneGames.Foundation2D.Sample.Runtime` / `.Editor` | End-to-end benchmark sample | Asset-hosted sample assemblies compile when their constraints are met; require the Burst integration and Factory Unity adapter |
+
+The optional benchmark sample is not part of this package. It lives in the separate
+[CycloneGames.Foundation2D.Sample](../CycloneGames.Foundation2D.Sample/README.md) package with
+`autoReferenced: false` sample assemblies.
 
 Foundation2D uses `CycloneGames.Logging` for diagnostics and Unity UI for the `Image` adapter. Stable `LogChannel` categories are rooted at `CycloneGames.Foundation2D`. The package does not initialize, replace, flush, or shut down a logging writer; the contract's `NullLogWriter` is safe when no backend is installed. The application composition root may install the optional `com.cyclone-games.logging.pipeline` backend, add `com.cyclone-games.logging.unity` for Unity lifecycle and Console integration, or provide another `ILogWriter`. Burst and Collections are optional integration dependencies; the base Runtime assembly does not reference them. The package is an embedded UPM package under `Packages/CycloneGames.Foundation2D`, so its `package.json` dependencies are resolved by Unity Package Manager. The current checkout's `Packages/manifest.json`, lock file, asmdefs, and compilation result are the dependency source of truth.
 
-Each diagnostic-producing asmdef owns an internal `<FeatureName>Log` facade under `Diagnostics/`. The facade centralizes `Category`, ambient `Channel`, and strict `Create(ILogWriter logWriter)` binding; consumers use `Log` for ambient class-local channels and `_log` for explicitly injected instance channels.
-
-The benchmark runtime asmdef applies the same convention through `Samples/Benchmark/Runtime/Diagnostics/Foundation2DBenchmarkLog.cs` and preserves `CycloneGames.Foundation2D.Benchmark`.
+Each diagnostic-producing asmdef owns an internal `<FeatureName>Log` facade under `Diagnostics/`. The facade centralizes `Category`, ambient `Channel`, and strict `Create(ILogWriter logWriter)` binding; consumers use `Log` for ambient class-local channels and `_log` for explicitly injected instance channels. The benchmark runtime asmdef in the sample package follows the same convention and preserves the `CycloneGames.Foundation2D.Benchmark` category.
 
 No PlayerSettings scripting define is required. The Burst integration uses package `versionDefines` and assembly `defineConstraints`.
 
@@ -226,7 +227,7 @@ All Unity object reads, result commits, renderer calls, and events remain on the
 - Renderer UV and geometry validation is a cold initialization operation. Compatible UV rectangles are cached and reused during playback.
 - SpriteSwap changes the sprite reference; actual batching and rebuild behavior remains renderer-, Canvas-, material-, atlas-, pipeline-, and platform-dependent.
 - The SpriteRenderer shared-material flipbook writes per-renderer UV state through `MaterialPropertyBlock`. In an SRP, those renderers are not eligible for the SRP Batcher. Sharing the material avoids per-instance material clones, but it does not prove draw-call batching; compare this mode with SpriteSwap in Frame Debugger and on target hardware.
-- The Burst integration copies state into persistent native buffers. It is not automatically faster; use the included benchmark and a Release Player on target hardware.
+- The Burst integration copies state into persistent native buffers. It is not automatically faster; use the benchmark sample package and a Release Player on target hardware.
 - Editor static caches contain only bounded immutable UI data. Scratch collections clear asset references after each cold-path operation.
 
 A zero-allocation or capacity claim is valid only when reproduced with the target backend, content, renderer hierarchy, and profiler configuration.
@@ -256,7 +257,7 @@ The benchmark emits its text report through the `CycloneGames.Foundation2D.Bench
 
 ### Benchmarking
 
-The included sample compares baseline, MonoUpdate, and Burst-managed end-to-end frames. Burst phases require an explicitly assigned, active `SpriteSequenceBurstManager`; the harness temporarily registers measured controllers and cancels the run on an ownership or capacity failure instead of reporting MonoUpdate fallback as Burst. It caches its yield instruction so its measurement loop does not allocate a new `WaitForEndOfFrame` each sample. The harness restores each existing controller's driver, playing/paused status, visible frame, and enabled state, but it cannot reconstruct the exact sub-frame elapsed time or completed-cycle phase. Use dedicated benchmark targets when exact live-game continuity matters. The global `GC.Alloc`, frame time, batch, and SetPass counters still include the rest of the frame; they do not isolate only Foundation2D CPU time.
+The benchmark harness in the separate [CycloneGames.Foundation2D.Sample](../CycloneGames.Foundation2D.Sample/README.md) package compares baseline, MonoUpdate, and Burst-managed end-to-end frames. Burst phases require an explicitly assigned, active `SpriteSequenceBurstManager`; the harness temporarily registers measured controllers and cancels the run on an ownership or capacity failure instead of reporting MonoUpdate fallback as Burst. It caches its yield instruction so its measurement loop does not allocate a new `WaitForEndOfFrame` each sample. The harness restores each existing controller's driver, playing/paused status, visible frame, and enabled state, but it cannot reconstruct the exact sub-frame elapsed time or completed-cycle phase. Use dedicated benchmark targets when exact live-game continuity matters. The global `GC.Alloc`, frame time, batch, and SetPass counters still include the rest of the frame; they do not isolate only Foundation2D CPU time.
 
 The text report emits average/minimum/maximum frame values. Capture p50, p95, and p99 from Unity Profiler data or an external trace; the sample does not calculate percentiles.
 
@@ -298,7 +299,7 @@ From `<repo-root>`, run the Foundation2D tests through Unity Test Framework in a
 
 Minimum manual checks:
 
-1. Reimport the module and confirm Runtime, optional Burst integration, Editor, Sample, and Test asmdefs compile as expected for the installed-package profile.
+1. Reimport the module and confirm Runtime, optional Burst integration, Editor, and Test asmdefs compile as expected for the installed-package profile; the separate sample package compiles when Burst and Collections are installed.
 2. Exercise Once, Loop, PingPong, reverse, single-frame, interval, finite-loop, pause/resume, and catch-up-clamp cases.
 3. Verify SpriteSwap and flipbook output with Frame Debugger and Profiler.
 4. Test UGUI Mask, RectMask2D, CanvasGroup alpha, nested Canvas, and required additional shader channels.
