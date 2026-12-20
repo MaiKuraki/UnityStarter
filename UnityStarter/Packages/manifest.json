@@ -125,6 +125,7 @@
     "com.cyclone-games.settings",
     "com.cyclone-games.ui-framework-localization",
     "com.cyclone-games.ui-framework",
+    "com.cyclone-games.ui-framework.sample",
     "com.cyclone-games.utility"
   ]
 }

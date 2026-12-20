@@ -19,12 +19,5 @@
     "name": "CycloneGames",
     "email": "",
     "url": ""
-  },
-  "samples": [
-    {
-      "displayName": "UI Framework Sample",
-      "description": "UI Framework Sample",
-      "path": "Samples"
-    }
-  ]
+  }
 }

@@ -8,7 +8,7 @@
 
 ## 安装
 
-安装 `CycloneGames.UIFramework` 与 UniTask。示例程序集为
+本包为 `com.cyclone-games.ui-framework.sample`，依赖 `CycloneGames.UIFramework` 与 UniTask。示例程序集为
 `CycloneGames.UIFramework.Samples`，其 `autoReferenced` 为 `false`，宿主程序集需要显式引用。
 
 ## 文件说明
@@ -26,7 +26,7 @@ Sample 程序集的 `autoReferenced` 为 `false`，不会成为无关项目程�
 
 ## 快速开始：Classic 示例
 
-1. 从 Unity 项目根目录打开 `Packages/CycloneGames.UIFramework/Samples/SampleScene.unity`。
+1. 从 Unity 项目根目录打开 `Packages/CycloneGames.UIFramework.Sample/Samples/SampleScene.unity`。
 2. 选择 `Boot` GameObject。
 3. 确认 `UI Root` 引用了场景中的 `UIRoot` 组件。
 4. 确认 `First Window Configuration` 引用了 `UIWindow_SampleUI_Config`。

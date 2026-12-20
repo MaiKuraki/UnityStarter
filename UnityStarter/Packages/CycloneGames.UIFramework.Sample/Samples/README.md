@@ -8,9 +8,9 @@ These samples demonstrate explicit, provider-free composition with a directly re
 
 ## Installation
 
-Install `CycloneGames.UIFramework` and UniTask. This sample assembly is
-`CycloneGames.UIFramework.Samples` with `autoReferenced: false`, so a host assembly must reference
-it explicitly.
+This package is `com.cyclone-games.ui-framework.sample` and depends on `CycloneGames.UIFramework` and UniTask.
+Its sample assembly is `CycloneGames.UIFramework.Samples` with `autoReferenced: false`, so a host assembly must
+reference it explicitly.
 
 ## Contents
 
@@ -27,7 +27,7 @@ The sample assembly has `autoReferenced: false`; it does not become a default de
 
 ## Quick Start: Classic sample
 
-1. From the Unity project root, open `Packages/CycloneGames.UIFramework/Samples/SampleScene.unity`.
+1. From the Unity project root, open `Packages/CycloneGames.UIFramework.Sample/Samples/SampleScene.unity`.
 2. Select the `Boot` GameObject.
 3. Verify that `UI Root` references the `UIRoot` component in the scene.
 4. Verify that `First Window Configuration` references `UIWindow_SampleUI_Config`.

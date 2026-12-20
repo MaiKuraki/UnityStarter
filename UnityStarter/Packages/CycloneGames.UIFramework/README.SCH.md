@@ -29,7 +29,7 @@ CycloneGames.UIFramework 负责 Unity 中 UGUI 窗口的生命周期管理。它
 
 - **`UIService`** 作为单一主线程受限的窗口会话 owner，提供支持取消的 `UniTask` 操作。
 - **显式 Binder 组合**：面向 MVP、DI、分析、无障碍或项目 policy 的事务型单窗口扩展。
-- **Provider 加载**：直接 Prefab 或任意 `IUIWindowAssetProvider`；可选 AssetManagement adapter 与零依赖的参考 Provider 独立提供，Lease 由会话持有。
+- **Provider 加载**：直接 Prefab 或任意 `IUIWindowAssetProvider`；可选 AssetManagement adapter 已内建，独立的 [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md) 包提供零依赖参考 Provider，Lease 由会话持有。
 - **因果导航**：活动窗口图，支持协调进入/离开过渡和调用方缓冲查询。
 - **生命周期状态机**：`UIWindowState` 仅由 `UIService` 持有；回滚、清理与聚合失败上报。
 - **可选运行时图集**：运行时 Sprite Packing 位于独立的 [CycloneGames.DynamicAtlas](../CycloneGames.DynamicAtlas/README.SCH.md) 包；本包不引用它。
@@ -91,13 +91,14 @@ flowchart LR
 | `...Integrations.LitMotion` | 窗口过渡 driver | 存在 `com.annulusgames.lit-motion` 包 |
 | `...Integrations.DOTween` | 窗口过渡 driver | 存在 `com.demigiant.dotween` 包 |
 | `...Integrations.PrimeTween` | 窗口过渡 driver | 存在 `com.kyrylokuzyk.primetween` 包 |
-| `CycloneGames.UIFramework.Samples` | 选择性示例 | `autoReferenced: false` |
+
+可选的 `CycloneGames.UIFramework.Samples` 程序集与示例内容不属于本包，位于独立的 [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md) 包中，`autoReferenced: false`。
 
 核心 Runtime 引用 `UniTask`、`CycloneGames.Logging.Core` 与 Unity UGUI API。可选的 DI 与 Motion Integration 通过 asmdef 的 `versionDefines` 加 `defineConstraints` 启用：当依赖以 UPM 包形式安装时自动激活。AssetManagement 集成遵循同一规则：`versionDefines` 监视 `com.cyclone-games.asset-management` UPM 包并生成 `CYCLONEGAMES_HAS_ASSETMANAGEMENT`，再由 `defineConstraints` 消费。
 
 三者均设置 `autoReferenced: false`，其作用是阻止预定义程序集隐式引用它们。Runtime adapter 与其聚焦测试必须由宿主 composition asmdef 显式引用，且该 asmdef 必须重复同一条 `versionDefines` 规则，因为 version-defined symbol 不会在程序集之间传播。Editor location resolver 不需要这类引用：核心 Editor 通过 `TypeCache` 发现 `IUIWindowLocationResolver` 实现，因此只要后端 UPM 包使门控命中，该 resolver 就会自动激活。关闭方式是删除 Integration 目录或收紧其 `defineConstraints`。没有 resolver 注册时，location 解析返回空字符串，authoring 回退到 Editor GUID 与资源路径。
 
-本包以 UPM 消费为目标形态（registry、git URL、local 或 embedded package）。`versionDefines` 只读取已解析的 UPM 包清单，因此 `Assets/` 下的裸目录不会触发门控，三个 Integration Assembly 会被跳过。不要把 `CYCLONEGAMES_HAS_ASSETMANAGEMENT` 加进 PlayerSettings：那样会绕过版本校验，并让宿主绑定到未必随包发布的后端布局。使用私有资源管理框架的宿主可直接实现 `IUIWindowAssetProvider`，或以 `Samples/` 中的 `DelegatedUIWindowAssetProvider` 为起点。`UIAssetLoadContext` 的字段是可选 hint，这类 Provider 可以忽略。
+本包以 UPM 消费为目标形态（registry、git URL、local 或 embedded package）。`versionDefines` 只读取已解析的 UPM 包清单，因此 `Assets/` 下的裸目录不会触发门控，三个 Integration Assembly 会被跳过。不要把 `CYCLONEGAMES_HAS_ASSETMANAGEMENT` 加进 PlayerSettings：那样会绕过版本校验，并让宿主绑定到未必随包发布的后端布局。使用私有资源管理框架的宿主可直接实现 `IUIWindowAssetProvider`，或以 [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md) 包中的 `DelegatedUIWindowAssetProvider` 为起点。`UIAssetLoadContext` 的字段是可选 hint，这类 Provider 可以忽略。
 
 Localization 绑定不属于本包。它位于可选的 companion 模块 [CycloneGames.UIFramework.Localization](../CycloneGames.UIFramework.Localization/README.SCH.md) 中，因此本包在没有 `CycloneGames.Localization`、也没有任何条件编译宏的情况下照样编译。
 
@@ -109,7 +110,7 @@ Runtime 与 Sample 诊断使用稳定的 `CycloneGames.UIFramework` `LogChannel`
 
 每个产生诊断的 asmdef 都在 `Diagnostics/` 下持有唯一命名的 internal `<FeatureName>Log` facade。Facade 统一定义 `Category`、ambient `Channel` 和严格绑定的 `Create(ILogWriter logWriter)`；消费端以 `Log` 表示 class-local ambient channel，以 `_log` 表示显式注入的实例 channel。
 
-可选 sample asmdef 通过 `Samples/Diagnostics/UIFrameworkSampleLog.cs` 遵循同一约定，同时保留既有 `CycloneGames.UIFramework` category。
+可选示例程序集位于 [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md) 包，通过 `Samples/Diagnostics/UIFrameworkSampleLog.cs` 遵循同一约定，同时保留既有 `CycloneGames.UIFramework` category。
 
 ## 快速开始
 
@@ -188,7 +189,7 @@ public sealed class GameUiBootstrap : MonoBehaviour
 }
 ```
 
-当配置的 `Source` 为 `PrefabReference` 时，通过显式配置打开窗口不需要 Asset Provider。按稳定窗口 ID 通过 Provider 加载时，由 composition root 提供任意 `IUIWindowAssetProvider`；UIFramework 不依赖特定的 Asset Backend。可选的 AssetManagement adapter 接收由应用持有的 `IAssetPackage` 与 `IAssetPathBuilder`；`Samples/` 中的 `DelegatedUIWindowAssetProvider` 是零依赖参考实现：由 composition root 注入两个加载委托。
+当配置的 `Source` 为 `PrefabReference` 时，通过显式配置打开窗口不需要 Asset Provider。按稳定窗口 ID 通过 Provider 加载时，由 composition root 提供任意 `IUIWindowAssetProvider`；UIFramework 不依赖特定的 Asset Backend。可选的 AssetManagement adapter 接收由应用持有的 `IAssetPackage` 与 `IAssetPathBuilder`；[CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md) 包中的 `DelegatedUIWindowAssetProvider` 是零依赖参考实现：由 composition root 注入两个加载委托。
 
 ## 核心概念
 
@@ -604,7 +605,7 @@ Open 与 Close 是生命周期操作，不是零分配热循环。一个会话�
   -testResults <result-path> -quit
 ```
 
-打开 `Samples/SampleScene.unity`，在 Play Mode 中观察打开、过渡与干净 Shutdown。Sample Assembly 不 Auto Reference。具体 Scene 设置与运行步骤见 [Samples/README.SCH.md](Samples/README.SCH.md)。不得把 EditMode 通过扩大为 Player、IL2CPP、WebGL、移动端、主机、长期稳定或全局零 GC 结论。
+打开 `Packages/CycloneGames.UIFramework.Sample/Samples/SampleScene.unity`，在 Play Mode 中观察打开、过渡与干净 Shutdown。Sample Assembly 不 Auto Reference。具体 Scene 设置与运行步骤见 [CycloneGames.UIFramework.Sample/Samples/README.SCH.md](../CycloneGames.UIFramework.Sample/Samples/README.SCH.md)。不得把 EditMode 通过扩大为 Player、IL2CPP、WebGL、移动端、主机、长期稳定或全局零 GC 结论。
 
 验证 dynamic-atlas governance 时，配置较小的 page/entry/byte budget，保留一个 active lease，释放另外若干 lease，并以单条 entry budget 调用 `TrimUnused`。确认只移除一个 eligible entry、active lease 仍有效、capacity 字段与配置一致，且 rejection/eviction counter 与操作相符。
 
