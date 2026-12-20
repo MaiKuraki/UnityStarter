@@ -414,7 +414,7 @@ public sealed class RotatingActor : Actor
 }
 ~~~
 
-Add this component to a scene object or spawn it through World. World begins dispatch only after BeginPlay. Call `SetActorTickEnabled(false)` to pause this Actor without disabling its GameObject; call `SetActorTickPhase` to change phases on the owner thread. The package provides a compilable counterpart at `Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`.
+Add this component to a scene object or spawn it through World. World begins dispatch only after BeginPlay. Call `SetActorTickEnabled(false)` to pause this Actor without disabling its GameObject; call `SetActorTickPhase` to change phases on the owner thread. The [CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.md) package provides a compilable counterpart at `Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`.
 
 ## Forward a Directly Composed GameInstance
 

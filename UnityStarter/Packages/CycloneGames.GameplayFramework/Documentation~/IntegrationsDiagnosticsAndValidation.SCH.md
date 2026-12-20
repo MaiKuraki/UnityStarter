@@ -414,7 +414,7 @@ public sealed class RotatingActor : Actor
 }
 ~~~
 
-可以把该 component 添加到 scene object，也可以通过 World spawn。World 只会在 BeginPlay 后开始 dispatch。调用 `SetActorTickEnabled(false)` 可以暂停该 Actor，而无需禁用 GameObject；调用 `SetActorTickPhase` 可以在 owner thread 上切换 phase。Package 内提供可编译的对应示例：`Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`。
+可以把该 component 添加到 scene object，也可以通过 World spawn。World 只会在 BeginPlay 后开始 dispatch。调用 `SetActorTickEnabled(false)` 可以暂停该 Actor，而无需禁用 GameObject；调用 `SetActorTickPhase` 可以在 owner thread 上切换 phase。[CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包提供可编译的对应示例：`Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`。
 
 ## 转发直接组合的 GameInstance
 
