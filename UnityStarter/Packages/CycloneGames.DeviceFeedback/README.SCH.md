@@ -112,7 +112,8 @@ if (result.IsRejected)
 | `Runtime/Plugins/WebGL/` | `navigator.vibrate` JavaScript 桥接 |
 | `Editor/` | `HapticClip` Inspector |
 | `Tests/Editor/` | EditMode 测试 |
-| `Samples~/` | 可选示例场景 |
+
+可选的示例程序集与示例场景不属于本包，位于独立的 [CycloneGames.DeviceFeedback.Sample](../CycloneGames.DeviceFeedback.Sample/README.SCH.md) 包中，`autoReferenced: false`。
 
 ### 程序集
 
