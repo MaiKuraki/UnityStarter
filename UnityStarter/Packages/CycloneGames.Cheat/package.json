@@ -19,12 +19,5 @@
     "name": "CycloneGames",
     "email": "",
     "url": ""
-  },
-  "samples": [
-    {
-      "displayName": "Cheat Sample",
-      "description": "Cheat Sample",
-      "path": "Samples"
-    }
-  ]
+  }
 }

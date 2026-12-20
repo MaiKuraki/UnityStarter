@@ -54,7 +54,9 @@ defined.
 | `CycloneGames.Cheat.Runtime` | `Runtime/` | `CheatCommandRuntime`, stable publisher/control/runtime contracts, optional admission and logging capabilities, and `CheatCommandExecutionOptions`. References `UniTask`, `VitalRouter.Unity`, Core, and Logging. |
 | `CycloneGames.Cheat.Runtime.Integrations.VContainer` | `Runtime/Integrations/DI/VContainer/` | `CheatVContainerInstaller`. Compiled only when `VCONTAINER_PRESENT` is defined. |
 | `CycloneGames.Cheat.Tests.Editor` | `Tests/Editor/` | Core and Runtime contract tests. |
-| `CycloneGames.Cheat.Sample` | `Samples/` | Opt-in samples and benchmarks. |
+
+The opt-in `CycloneGames.Cheat.Sample` assembly and sample content are not part of this package. They live in the
+separate [CycloneGames.Cheat.Sample](../CycloneGames.Cheat.Sample/README.md) package with `autoReferenced: false`.
 
 ```mermaid
 flowchart LR
@@ -331,7 +333,7 @@ Cheat logs use category `CycloneGames.Cheat`. Most hosts install an application 
 
 Runtime channel construction is centralized in the internal `Runtime/Diagnostics/CheatRuntimeLog.cs` facade. Package code uses its `Channel` member for ambient logging and `Create(ILogWriter)` for an explicitly supplied non-null writer; call sites do not repeat category strings or construct `LogChannel` directly. `Create` rejects `null`; the separately named compatibility helper preserves the runtime's atomic nullable-writer fallback. This internal organization does not change the public injection or replacement API.
 
-The opt-in sample asmdef follows the same boundary through `Samples/Diagnostics/CheatSampleLog.cs`. Its standard `Category` and `Channel` preserve `CycloneGames.Cheat.Sample`; the separately named `BenchmarkCategory`, `BenchmarkChannel`, and `CreateBenchmark(ILogWriter logWriter)` members preserve `CycloneGames.Cheat.Sample.Benchmark` without duplicating category literals at call sites.
+The opt-in sample assembly in the [CycloneGames.Cheat.Sample](../CycloneGames.Cheat.Sample/README.md) package follows the same boundary through `Samples/Diagnostics/CheatSampleLog.cs`. Its standard `Category` and `Channel` preserve `CycloneGames.Cheat.Sample`; the separately named `BenchmarkCategory`, `BenchmarkChannel`, and `CreateBenchmark(ILogWriter logWriter)` members preserve `CycloneGames.Cheat.Sample.Benchmark` without duplicating category literals at call sites.
 
 ```csharp
 var runtime = new CheatCommandRuntime(
