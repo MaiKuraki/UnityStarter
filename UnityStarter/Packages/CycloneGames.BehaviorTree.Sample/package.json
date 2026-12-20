@@ -1,0 +1,21 @@
+{
+  "name": "com.cyclone-games.behavior-tree.sample",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.BehaviorTree.Sample",
+  "description": "Sample package for CycloneGames.BehaviorTree: opt-in sample behavior tree asset.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.behavior-tree": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "BehaviorTree",
+    "Sample"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  }
+}

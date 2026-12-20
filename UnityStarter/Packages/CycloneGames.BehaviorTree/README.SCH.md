@@ -35,6 +35,8 @@
 
 只有 `com.unity.burst`、`com.unity.collections` 与 `com.unity.mathematics` 满足 `defineConstraints` 和 `versionDefines` 时，DOD 程序集才会激活。
 
+可选的示例资产不属于本包，位于独立的 [CycloneGames.BehaviorTree.Sample](../CycloneGames.BehaviorTree.Sample/README.SCH.md) 包中。
+
 ## 快速开始
 
 创建并 tick 一棵最小托管树：

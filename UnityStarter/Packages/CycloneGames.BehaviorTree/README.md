@@ -35,6 +35,9 @@ The package declares:
 
 The DOD assembly activates only when `com.unity.burst`, `com.unity.collections`, and `com.unity.mathematics` satisfy its `defineConstraints` and `versionDefines`.
 
+The opt-in sample asset is not part of this package. It lives in the separate
+[CycloneGames.BehaviorTree.Sample](../CycloneGames.BehaviorTree.Sample/README.md) package.
+
 ## Quick start
 
 Create and tick the smallest managed tree:
