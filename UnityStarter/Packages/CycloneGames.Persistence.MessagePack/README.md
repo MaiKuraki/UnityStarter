@@ -19,11 +19,12 @@ English | [简体中文](README.SCH.md)
 | --- | --- |
 | Package | `com.cyclone-games.persistence.messagepack` `1.0.0` |
 | Unity | `2022.3` |
-| Runtime dependencies | Persistence `1.0.0`, MessagePack Unity provider `4.0.0` |
+| Runtime dependency | Persistence `1.0.0` |
+| External provider | MessagePack Unity provider `com.messagepack-csharp.unity` `4.0.0` (installed separately) |
 | Assembly | `CycloneGames.Persistence.MessagePack` |
 | Capability symbol | `CYCLONEGAMES_HAS_MESSAGEPACK` |
 
-The provider is compiled when `com.messagepack-csharp.unity` is in `[4.0.0,5.0.0)`. The consumer asmdef must reference `CycloneGames.Persistence.MessagePack`.
+`com.messagepack-csharp.unity` is not a package dependency. Install it separately in `[4.0.0,5.0.0)` together with the matching MessagePack NuGet binaries; Unity then defines `CYCLONEGAMES_HAS_MESSAGEPACK` through `versionDefines` and compiles the provider. Without it the package resolves but its runtime and test assemblies are excluded from compilation. The consumer asmdef must reference `CycloneGames.Persistence.MessagePack`.
 
 ## Quick start
 

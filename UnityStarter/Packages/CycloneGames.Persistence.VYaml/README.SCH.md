@@ -19,11 +19,12 @@
 | --- | --- |
 | Package | `com.cyclone-games.persistence.vyaml` `1.0.0` |
 | Unity | `2022.3` |
-| Runtime 依赖 | Persistence `1.0.0`、VYaml Unity package `1.4.0` |
+| Runtime 依赖 | Persistence `1.0.0` |
+| 外部 Provider | VYaml Unity package `jp.hadashikick.vyaml` `1.4.0`（单独安装） |
 | Assembly | `CycloneGames.Persistence.VYaml` |
 | Capability symbol | `CYCLONEGAMES_HAS_VYAML` |
 
-`jp.hadashikick.vyaml` 位于 `[1.4.0,2.0.0)` 时编译 provider 与 tests。NuGet assemblies 与 source generator 仍需单独安装。
+`jp.hadashikick.vyaml` 不是包依赖，需要在消费方项目中单独安装 `[1.4.0,2.0.0)` 范围内的版本及匹配的 NuGet assemblies 与 source generator；Unity 会通过 `versionDefines` 定义 `CYCLONEGAMES_HAS_VYAML` 并编译 provider 与 tests。未安装时包可以正常解析，但其程序集不参与编译。
 
 ## 快速开始
 

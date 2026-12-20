@@ -19,11 +19,12 @@
 | --- | --- |
 | Package | `com.cyclone-games.persistence.messagepack` `1.0.0` |
 | Unity | `2022.3` |
-| Runtime 依赖 | Persistence `1.0.0`、MessagePack Unity provider `4.0.0` |
+| Runtime 依赖 | Persistence `1.0.0` |
+| 外部 Provider | MessagePack Unity provider `com.messagepack-csharp.unity` `4.0.0`（单独安装） |
 | Assembly | `CycloneGames.Persistence.MessagePack` |
 | Capability symbol | `CYCLONEGAMES_HAS_MESSAGEPACK` |
 
-`com.messagepack-csharp.unity` 位于 `[4.0.0,5.0.0)` 时编译 provider。Consumer asmdef 需要引用 `CycloneGames.Persistence.MessagePack`。
+`com.messagepack-csharp.unity` 不是包依赖，需要在消费方项目中单独安装 `[4.0.0,5.0.0)` 范围内的版本及匹配的 MessagePack NuGet 二进制；Unity 会通过 `versionDefines` 定义 `CYCLONEGAMES_HAS_MESSAGEPACK` 并编译 provider。未安装时包可以正常解析，但 runtime 与 test 程序集不参与编译。Consumer asmdef 需要引用 `CycloneGames.Persistence.MessagePack`。
 
 ## 快速开始
 
