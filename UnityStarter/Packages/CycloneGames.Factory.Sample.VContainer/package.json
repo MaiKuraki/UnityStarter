@@ -1,0 +1,23 @@
+{
+  "name": "com.cyclone-games.factory.sample.vcontainer",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.Factory.Sample.VContainer",
+  "description": "VContainer dependency injection samples for CycloneGames.Factory.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.factory": "1.0.0",
+    "com.cyclone-games.logging": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "Factory",
+    "VContainer",
+    "Sample"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  }
+}

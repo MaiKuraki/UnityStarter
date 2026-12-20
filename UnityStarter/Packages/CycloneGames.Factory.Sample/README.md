@@ -23,4 +23,4 @@ Sample package for `CycloneGames.Factory`. Package ID: `com.cyclone-games.factor
 
 ## Usage
 
-Add an explicit reference to `CycloneGames.Factory.Samples` for the base examples, or to `CycloneGames.Factory.Samples.DODBullet` for the DOD examples. `PureCSharp` is a console entry point (`Program.Main`); `PureUnity`, `OOPBullet`, and `DODBullet` provide MonoBehaviour components, with `Samples/DODBullet/SampleScene.unity` wiring the DOD bullet managers. See the [Factory README](../CycloneGames.Factory/README.md) for core API details.
+Add an explicit reference to `CycloneGames.Factory.Samples` for the base examples, or to `CycloneGames.Factory.Samples.DODBullet` for the DOD examples. `PureCSharp` is a console entry point (`Program.Main`); `PureUnity`, `OOPBullet`, and `DODBullet` provide MonoBehaviour components, with `Samples/DODBullet/SampleScene.unity` wiring the DOD bullet managers. VContainer samples live in [CycloneGames.Factory.Sample.VContainer](../CycloneGames.Factory.Sample.VContainer/README.md). See the [Factory README](../CycloneGames.Factory/README.md) for core API details.

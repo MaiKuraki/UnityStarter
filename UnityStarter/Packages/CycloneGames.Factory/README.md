@@ -36,7 +36,7 @@ Add `"com.cyclone-games.factory": "1.0.0"` to the consuming package. Reference
 | `CycloneGames.Factory.Tests.Editor` | `Tests/Editor/` | Core and Unity adapter contract tests. |
 | `CycloneGames.Factory.DOD.Tests.Editor` | `DOD/Tests/Editor/` | Native ownership and handle tests. Active only when Collections is installed. |
 
-Samples live in the separate [CycloneGames.Factory.Sample](../CycloneGames.Factory.Sample/README.md) package (`autoReferenced: false`). Production Runtime assemblies do not emit logs. Samples use `LogChannel` with category `CycloneGames.Factory.Samples`; without an installed backend, `NullLogWriter` discards those records.
+Samples live in the separate [CycloneGames.Factory.Sample](../CycloneGames.Factory.Sample/README.md) package (`autoReferenced: false`). Production Runtime assemblies do not emit logs. Samples use `LogChannel` with category `CycloneGames.Factory.Samples`; without an installed backend, `NullLogWriter` discards those records. VContainer samples live in [CycloneGames.Factory.Sample.VContainer](../CycloneGames.Factory.Sample.VContainer/README.md).
 
 `Samples/Diagnostics/FactorySamplesLog.cs` in the sample package provides `Category`, ambient `Channel`, and `Create(ILogWriter logWriter)`. Sample components cache it in a class-local `Log` field.
 

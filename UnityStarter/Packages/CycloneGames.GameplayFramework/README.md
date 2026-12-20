@@ -123,6 +123,8 @@ The camera sample in the [CycloneGames.GameplayFramework.Sample](../CycloneGames
 Samples/Sample.CameraModes/
 ```
 
+VContainer composition samples live in [CycloneGames.GameplayFramework.Sample.VContainer](../CycloneGames.GameplayFramework.Sample.VContainer/README.md).
+
 For direct composition without `GameplayWorldHost`, create a `GameInstance`, forward the required Unity phases through `GameInstance.Tick`, and keep the composition root alive until terminal cleanup completes. The detailed contract is in the architecture reference.
 
 ## Lifecycle and Threading

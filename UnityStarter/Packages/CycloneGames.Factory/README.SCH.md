@@ -36,7 +36,7 @@ Factory 回答一个问题：谁在什么契约下构造这个对象？CycloneGa
 | `CycloneGames.Factory.Tests.Editor` | `Tests/Editor/` | 核心与 Unity adapter 契约测试。 |
 | `CycloneGames.Factory.DOD.Tests.Editor` | `DOD/Tests/Editor/` | Native ownership 与 handle 测试。仅在安装 Collections 时启用。 |
 
-示例位于独立的 [CycloneGames.Factory.Sample](../CycloneGames.Factory.Sample/README.SCH.md) 包（`autoReferenced: false`）。生产 Runtime assembly 不输出日志。示例通过 `LogChannel` 使用 category `CycloneGames.Factory.Samples`；未安装 backend 时，`NullLogWriter` 丢弃这些记录。
+示例位于独立的 [CycloneGames.Factory.Sample](../CycloneGames.Factory.Sample/README.SCH.md) 包（`autoReferenced: false`）。生产 Runtime assembly 不输出日志。示例通过 `LogChannel` 使用 category `CycloneGames.Factory.Samples`；未安装 backend 时，`NullLogWriter` 丢弃这些记录。VContainer 示例位于 [CycloneGames.Factory.Sample.VContainer](../CycloneGames.Factory.Sample.VContainer/README.SCH.md)。
 
 示例包中的 `Samples/Diagnostics/FactorySamplesLog.cs` 提供 `Category`、ambient `Channel` 与 `Create(ILogWriter logWriter)`。示例组件在 class-local `Log` 字段缓存该 channel。
 

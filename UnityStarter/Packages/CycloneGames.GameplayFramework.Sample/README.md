@@ -25,4 +25,4 @@ Sample package for `CycloneGames.GameplayFramework`. Package ID: `com.cyclone-ga
 
 ## Usage
 
-Add explicit references to `CycloneGames.GameplayFramework.Sample.CameraModes` or `CycloneGames.GameplayFramework.Sample.PureUnity`. Open `Samples/Sample.PureUnity/Scene/UnitySampleScene.unity` to run the PureUnity sample, or use the camera mode components with a `CameraManager`. See the [GameplayFramework README](../CycloneGames.GameplayFramework/README.md) for core API details.
+Add explicit references to `CycloneGames.GameplayFramework.Sample.CameraModes` or `CycloneGames.GameplayFramework.Sample.PureUnity`. Open `Samples/Sample.PureUnity/Scene/UnitySampleScene.unity` to run the PureUnity sample, or use the camera mode components with a `CameraManager`. VContainer samples live in [CycloneGames.GameplayFramework.Sample.VContainer](../CycloneGames.GameplayFramework.Sample.VContainer/README.md). See the [GameplayFramework README](../CycloneGames.GameplayFramework/README.md) for core API details.

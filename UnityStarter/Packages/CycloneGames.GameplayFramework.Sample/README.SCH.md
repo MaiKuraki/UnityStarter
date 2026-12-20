@@ -25,4 +25,4 @@
 
 ## 使用
 
-显式引用 `CycloneGames.GameplayFramework.Sample.CameraModes` 或 `CycloneGames.GameplayFramework.Sample.PureUnity`。打开 `Samples/Sample.PureUnity/Scene/UnitySampleScene.unity` 运行 PureUnity 示例，或将 Camera 示例组件与 `CameraManager` 配合使用。核心 API 见 [GameplayFramework README](../CycloneGames.GameplayFramework/README.SCH.md)。
+显式引用 `CycloneGames.GameplayFramework.Sample.CameraModes` 或 `CycloneGames.GameplayFramework.Sample.PureUnity`。打开 `Samples/Sample.PureUnity/Scene/UnitySampleScene.unity` 运行 PureUnity 示例，或将 Camera 示例组件与 `CameraManager` 配合使用。VContainer 示例位于 [CycloneGames.GameplayFramework.Sample.VContainer](../CycloneGames.GameplayFramework.Sample.VContainer/README.SCH.md)。核心 API 见 [GameplayFramework README](../CycloneGames.GameplayFramework/README.SCH.md)。

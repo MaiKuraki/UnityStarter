@@ -23,4 +23,4 @@
 
 ## 使用
 
-基础示例显式引用 `CycloneGames.Factory.Samples`，DOD 示例显式引用 `CycloneGames.Factory.Samples.DODBullet`。`PureCSharp` 为控制台入口（`Program.Main`）；`PureUnity`、`OOPBullet` 与 `DODBullet` 提供 MonoBehaviour 组件，`Samples/DODBullet/SampleScene.unity` 包含 DOD bullet managers。核心 API 见 [Factory README](../CycloneGames.Factory/README.SCH.md)。
+基础示例显式引用 `CycloneGames.Factory.Samples`，DOD 示例显式引用 `CycloneGames.Factory.Samples.DODBullet`。`PureCSharp` 为控制台入口（`Program.Main`）；`PureUnity`、`OOPBullet` 与 `DODBullet` 提供 MonoBehaviour 组件，`Samples/DODBullet/SampleScene.unity` 包含 DOD bullet managers。VContainer 示例位于 [CycloneGames.Factory.Sample.VContainer](../CycloneGames.Factory.Sample.VContainer/README.SCH.md)。核心 API 见 [Factory README](../CycloneGames.Factory/README.SCH.md)。
