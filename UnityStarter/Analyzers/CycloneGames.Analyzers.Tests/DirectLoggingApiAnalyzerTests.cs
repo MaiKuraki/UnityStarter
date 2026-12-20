@@ -15,9 +15,9 @@ namespace CycloneGames.Analyzers.Tests
     public sealed class DirectLoggingApiAnalyzerTests
     {
         private const string RuntimeAssembly = "CycloneGames.Feature.Runtime";
-        private const string RuntimePath = "Assets/ThirdParty/CycloneGames/Feature/Runtime/Consumer.cs";
+        private const string RuntimePath = "Packages/CycloneGames.Logging.Unity/Runtime/Consumer.cs";
         private const string EditorAssembly = "CycloneGames.Feature.Editor";
-        private const string EditorPath = "Assets/ThirdParty/CycloneGames/Feature/Editor/Consumer.cs";
+        private const string EditorPath = "Packages/CycloneGames.Logging.Unity/Editor/Consumer.cs";
 
         private static readonly ImmutableArray<MetadataReference> PlatformReferences = LoadPlatformReferences();
         private static readonly MetadataReference FrameworkReference = CreateFrameworkReference();
@@ -308,10 +308,10 @@ namespace CycloneGames.Analyzers.Tests
 
         [TestCase(
             "CycloneGames.Feature.Samples",
-            "Assets/ThirdParty/CycloneGames/Feature/Samples/Consumer.cs")]
+            "Packages/CycloneGames.Logging.Unity/Samples/Consumer.cs")]
         [TestCase(
             "CycloneGames.Feature.Benchmarks",
-            "Assets/ThirdParty/CycloneGames/Feature/Benchmarks/Consumer.cs")]
+            "Packages/CycloneGames.Logging.Unity/Benchmarks/Consumer.cs")]
         public async Task ReportsInCopyableSampleAndBenchmarkCode(
             string assemblyName,
             string sourcePath)
@@ -358,7 +358,7 @@ namespace CycloneGames.Analyzers.Tests
             ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(
                 source,
                 assemblyName: "CycloneGames.Logging.Unity.Samples",
-                sourcePath: "Assets/ThirdParty/CycloneGames/CycloneGames.Logging.Unity/Samples/Consumer.cs");
+                sourcePath: "Packages/CycloneGames.Logging.Unity/Samples/Consumer.cs");
 
             AssertDiagnosticIds(
                 diagnostics,
@@ -397,16 +397,16 @@ namespace CycloneGames.Analyzers.Tests
                 DiagnosticIds.DirectLoggingApi);
         }
 
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Test/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Test~/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Tests/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Tests~/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Tool/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Tool~/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Tools/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Tools~/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/CodeGen/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/CodeGen~/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Logging.Unity/Test/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Logging.Unity/Test~/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Logging.Unity/Tests/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Logging.Unity/Tests~/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Logging.Unity/Tool/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Logging.Unity/Tool~/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Logging.Unity/Tools/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Logging.Unity/Tools~/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Logging.Unity/CodeGen/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Logging.Unity/CodeGen~/Consumer.cs")]
         public async Task DoesNotReportInAllowlistedSourcePath(string sourcePath)
         {
             const string source = """

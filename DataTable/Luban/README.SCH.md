@@ -2,7 +2,7 @@
 
 [English](./README.md) | 简体中文
 
-本目录是 Luban DataTable 代码与二进制数据的仓库可见配置、生成和发布入口。本指南是首次配置、数据制作、profile、Unity Inspector 操作、命令行操作、输出程序集归属、CI、事务与恢复的用户级规范文档。运行时表 API 与 Provider 组合详见 [CycloneGames.DataTable 包指南](../../UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/README.SCH.md)。
+本目录是 Luban DataTable 代码与二进制数据的仓库可见配置、生成和发布入口。本指南是首次配置、数据制作、profile、Unity Inspector 操作、命令行操作、输出程序集归属、CI、事务与恢复的用户级规范文档。运行时表 API 与 Provider 组合详见 [CycloneGames.DataTable 包指南](../../UnityStarter/Packages/CycloneGames.DataTable/README.SCH.md)。
 
 当 `build_config.ini` 仍包含 `REPLACE_WITH_APPROVED_...` 身份占位值、已配置身份与输入不再一致，或必需工作簿/工件缺失时，工作流会失败关闭。新 provision 的项目因此可能从 `status: "blocked"` 和 Unity Inspector 的 **SETUP REQUIRED** 开始。始终以当前 `inspect` 结果作为 readiness 权威事实；不要通过编造哈希、删除事务证据或直接写入已发布输出根目录来绕过问题。
 
@@ -38,7 +38,7 @@ Luban 只会收到事务 candidate 路径，不会收到 live output 路径。�
 从 `<repo-root>` 运行仓库命令。工具的 SDK 解析范围由以下文件限定：
 
 ```text
-UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/global.json
+UnityStarter/Packages/CycloneGames.DataTable/Tools~/CodeGen/global.json
 ```
 
 当前文件要求 .NET SDK `8.0.100` 或更高版本，并使用 `rollForward: latestMajor`，因此本机安装的 8/9/10 SDK 都满足要求。项目目标为 `net8.0` 与 C# 12，并通过 `RollForward=Major` 让产物在只有更高版本运行时的机器上也能运行。启动脚本会先进入 CodeGen 目录再执行 `dotnet run`，因此只在该工具范围内应用 SDK 策略，不会改变仓库其他工具。
@@ -169,7 +169,7 @@ Bridge 文件会被复制到 code candidate，并进行哈希校验和 receipt �
 
 | 消费方布局 | `codegen_project` 取值 | 说明 |
 | --- | --- | --- |
-| 本仓库 | `../../UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/CycloneGames.DataTable.CodeGen.csproj` | 同仓库相对路径，任何 clone 都能解析。 |
+| 本仓库 | `../../UnityStarter/Packages/CycloneGames.DataTable/Tools~/CodeGen/CycloneGames.DataTable.CodeGen.csproj` | 同仓库相对路径，任何 clone 都能解析。 |
 | 下游项目，vendor 工具（推荐） | `../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj` | 从 pin 的 package commit 把 `*.cs`、`.csproj` 与 `global.json` 拷入下游仓库并提交；应配套同步脚本，从新 pin 重新拷贝并重跑 `--self-test`。 |
 | 上游协同开发 | `<parent>/unity_starter/UnityStarter/.../Tools~/CodeGen/...` | 仅适用于本仓库与产品仓库检出在同一父目录的布局。 |
 
@@ -589,7 +589,7 @@ Generate/check 后：
 从 `<repo-root>` 执行工具验证：
 
 ```bash
-cd UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen
+cd UnityStarter/Packages/CycloneGames.DataTable/Tools~/CodeGen
 dotnet build CycloneGames.DataTable.CodeGen.csproj --configuration Release
 dotnet format CycloneGames.DataTable.CodeGen.csproj --verify-no-changes --no-restore
 dotnet run --project CycloneGames.DataTable.CodeGen.csproj --configuration Release --no-build -- --self-test
