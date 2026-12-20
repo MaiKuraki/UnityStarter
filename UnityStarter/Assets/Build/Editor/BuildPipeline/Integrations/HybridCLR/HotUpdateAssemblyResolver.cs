@@ -218,6 +218,11 @@ namespace Build.Pipeline.Editor
                 string reference = ResolveReference(
                     rawReferences[index],
                     normalizedPath);
+                if (string.IsNullOrEmpty(reference))
+                {
+                    continue;
+                }
+
                 if (seenReferences.Add(reference))
                 {
                     references.Add(reference);
@@ -266,6 +271,16 @@ namespace Build.Pipeline.Editor
             string referencedPath = AssetDatabase.GUIDToAssetPath(guid);
             if (string.IsNullOrWhiteSpace(referencedPath))
             {
+                // Installed packages can reference assemblies from packages absent
+                // from this project; Unity ignores those GUIDs, so package asmdefs
+                // skip them while project asmdefs remain fail-closed.
+                if (ownerPath.StartsWith(
+                        PackagesRootPrefix,
+                        StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
                 throw new InvalidOperationException(
                     $"Assembly definition '{ownerPath}' references missing " +
                     $"assembly definition GUID '{guid}'.");

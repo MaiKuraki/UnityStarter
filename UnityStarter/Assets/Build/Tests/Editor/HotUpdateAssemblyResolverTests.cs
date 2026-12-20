@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Build.Pipeline.Editor;
 using NUnit.Framework;
 using UnityEditor;
@@ -108,6 +109,45 @@ namespace Build.Pipeline.Tests.Editor
             Assert.That(assembly.AssetPath, Does.StartWith("Packages/"));
             Assert.That(assembly.IsPackageAssembly, Is.True);
             Assert.That(assembly.Name, Is.Not.Empty);
+        }
+
+        [Test]
+        public void ResolveReference_PackageAsmdefMissingGuid_IsSkipped()
+        {
+            MethodInfo resolveReference = ResolveReferenceMethod();
+
+            object result = resolveReference.Invoke(
+                null,
+                new object[]
+                {
+                    "GUID:ffffffffffffffffffffffffffffffff",
+                    "Packages/com.example.package/Runtime/Example.asmdef"
+                });
+
+            Assert.That(result, Is.Null);
+        }
+
+        [Test]
+        public void ResolveReference_ProjectAsmdefMissingGuid_FailsClosed()
+        {
+            MethodInfo resolveReference = ResolveReferenceMethod();
+
+            TargetInvocationException exception =
+                Assert.Throws<TargetInvocationException>(() =>
+                    resolveReference.Invoke(
+                        null,
+                        new object[]
+                        {
+                            "GUID:ffffffffffffffffffffffffffffffff",
+                            RuntimeAssetPath
+                        }));
+
+            Assert.That(
+                exception.InnerException,
+                Is.InstanceOf<InvalidOperationException>());
+            StringAssert.Contains(
+                "missing assembly definition GUID",
+                exception.InnerException.Message);
         }
 
         [Test]
@@ -375,6 +415,15 @@ namespace Build.Pipeline.Tests.Editor
                 Is.Not.Null,
                 $"Missing test assembly definition '{path}'.");
             return definition;
+        }
+
+        private static MethodInfo ResolveReferenceMethod()
+        {
+            MethodInfo method = typeof(HotUpdateAssemblyResolver).GetMethod(
+                "ResolveReference",
+                BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(method, Is.Not.Null);
+            return method;
         }
 
         private static ResolvedHotUpdateAssembly CreateSyntheticAssembly(
