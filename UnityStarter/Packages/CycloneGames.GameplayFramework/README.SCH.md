@@ -123,6 +123,8 @@ public sealed class RotatingActor : Actor
 Samples/Sample.CameraModes/
 ```
 
+Zenject 示例见 [CycloneGames.GameplayFramework.Sample.Zenject](../CycloneGames.GameplayFramework.Sample.Zenject/README.SCH.md)。
+
 若直接组合 `GameInstance` 而不使用 `GameplayWorldHost`，应用需要创建 GameInstance、通过 `GameInstance.Tick` 转发所需 Unity phase，并让 composition root 存活到 terminal cleanup 完成。完整契约见架构文档。
 
 ## 生命周期与线程

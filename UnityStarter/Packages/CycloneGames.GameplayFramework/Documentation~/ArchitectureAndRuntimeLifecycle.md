@@ -75,9 +75,10 @@ These relationships have distinct meanings:
 | `CycloneGames.GameplayFramework.Tests.PlayMode` | No | Runtime test Player | Run with Unity Test Framework |
 | `CycloneGames.GameplayFramework.Sample.PureUnity` | No | Runtime and Editor | Use its sample scene or reference its code explicitly |
 | `CycloneGames.GameplayFramework.Sample.CameraModes` | No | Runtime and Editor | Use the camera samples or reference their code explicitly |
+| `CycloneGames.GameplayFramework.Sample.Zenject` | No | Runtime and Editor when Zenject is installed and Factory is available | Reference only from a Zenject assembly |
 | `CycloneGames.GameplayFramework.Runtime.Integrations.Cinemachine` | No | Runtime and Editor when Cinemachine is installed | Reference only from a Cinemachine integration assembly |
 
-`CycloneGames.GameplayFramework.Runtime` references Core directly. This does not grant a consumer compile-time access to Core types: consumer asmdefs add every assembly whose types appear in their own source. Integration assemblies are not auto-referenced either. The two sample assemblies live in the separate [CycloneGames.GameplayFramework.Sample](../../CycloneGames.GameplayFramework.Sample/README.md) package.
+`CycloneGames.GameplayFramework.Runtime` references Core directly. This does not grant a consumer compile-time access to Core types: consumer asmdefs add every assembly whose types appear in their own source. Integration assemblies are not auto-referenced either. Sample assemblies are in separate packages: [CycloneGames.GameplayFramework.Sample](../../CycloneGames.GameplayFramework.Sample/README.md) and [CycloneGames.GameplayFramework.Sample.Zenject](../../CycloneGames.GameplayFramework.Sample.Zenject/README.md).
 
 ## Assembly Integration
 
