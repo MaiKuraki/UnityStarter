@@ -1,0 +1,26 @@
+{
+  "name": "com.cyclone-games.integration-tests.playmode",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.IntegrationTestsPlayMode",
+  "description": "Cross-package PlayMode integration tests for CycloneGames modules.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.choreography": "1.0.0",
+    "com.cyclone-games.choreography.animation-runtime": "1.0.0",
+    "com.cyclone-games.choreography.asset-management": "1.0.0",
+    "com.cyclone-games.animation-runtime": "1.0.0",
+    "com.cyclone-games.asset-management": "1.0.0",
+    "com.cysharp.unitask": "2.5.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "Tests",
+    "PlayMode"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  }
+}

@@ -49,6 +49,16 @@ namespace CycloneGames.Analyzers.Tests
 
             CreateUnityProjectMarker(_projectRoot);
             CreateUnityProjectMarker(_reverseDnsAncestorProjectRoot);
+            CreatePackage(_projectRoot, "Packages/EmbeddedFixturePackage", "com.cyclone-games.fixture.package");
+            CreatePackage(_projectRoot, "Packages/com.vendor.package", "com.vendor.package");
+            CreatePackage(_projectRoot, "Packages/CycloneGames.Fake", "com.vendor.fake");
+            CreatePackage(_projectRoot, "Assets/GovernedAssetPackage", "com.cyclone-games.asset-package");
+            CreatePackage(_projectRoot, "Assets/VendorPackages/VendorAssetPackage", "com.vendor.asset");
+            CreatePackage(_reverseDnsAncestorProjectRoot, "Packages/NestedCyclonePackage", "com.cyclone-games.nested");
+            CreatePackage(
+                _projectRoot,
+                "Library/PackageCache/com.cyclone-games.fixture.package@1.0.0",
+                "com.cyclone-games.fixture.package");
         }
 
         [OneTimeTearDown]
@@ -63,8 +73,9 @@ namespace CycloneGames.Analyzers.Tests
         [TestCase("Library/PackageCache/com.unity.test-framework/Runtime/Consumer.cs")]
         [TestCase("Packages/com.vendor.package/Runtime/Consumer.cs")]
         [TestCase("Library/PackageCache/com.vendor/Assets/Consumer.cs")]
+        [TestCase("Library/PackageCache/com.cyclone-games.fixture.package@1.0.0/Runtime/Consumer.cs")]
         [TestCase("Packages/com.vendor/Assets/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/Vendor/Runtime/Consumer.cs")]
+        [TestCase("Assets/VendorPackages/VendorAssetPackage/Runtime/Consumer.cs")]
         [TestCase("Temp/Generated/Consumer.g.cs")]
         [TestCase("External/Runtime/Consumer.cs")]
         public async Task DoesNotReportDiagnosticsForExternalSource(string pathBelowFixture)
@@ -116,8 +127,9 @@ namespace CycloneGames.Analyzers.Tests
 
         [TestCase("Assets/Game/Runtime/Consumer.cs")]
         [TestCase("Assets/Build/Runtime/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Runtime/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames.MemoryGovernance/Main/Runtime/Consumer.cs")]
+        [TestCase("Assets/ThirdParty/Vendor/Runtime/Consumer.cs")]
+        [TestCase("Assets/GovernedAssetPackage/Runtime/Consumer.cs")]
+        [TestCase("Packages/EmbeddedFixturePackage/Runtime/Consumer.cs")]
         public async Task ReportsDiagnosticsForVerifiedRepositorySource(string projectRelativePath)
         {
             string sourcePath = Path.Combine(
@@ -128,6 +140,57 @@ namespace CycloneGames.Analyzers.Tests
 
             Assert.That(diagnostics.Select(diagnostic => diagnostic.Id),
                 Is.EqualTo(new[] { DiagnosticIds.GameObjectFind }));
+        }
+
+        [TestCase("Packages/com.vendor.package/Runtime/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Fake/Runtime/Consumer.cs")]
+        [TestCase("Assets/VendorPackages/VendorAssetPackage/Runtime/Consumer.cs")]
+        public async Task DoesNotReportDiagnosticsForNonCycloneGamesPackages(
+            string projectRelativePath)
+        {
+            string sourcePath = Path.Combine(
+                _projectRoot,
+                projectRelativePath.Replace('/', Path.DirectorySeparatorChar));
+
+            ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(sourcePath);
+
+            Assert.That(diagnostics, Is.Empty);
+        }
+
+        [Test]
+        public async Task ReportsForAnEmbeddedCycloneGamesPackageBelowAReverseDnsAncestor()
+        {
+            string sourcePath = Path.Combine(
+                _reverseDnsAncestorProjectRoot,
+                "Packages",
+                "NestedCyclonePackage",
+                "Runtime",
+                "Consumer.cs");
+
+            ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(sourcePath);
+
+            Assert.That(diagnostics.Select(diagnostic => diagnostic.Id),
+                Is.EqualTo(new[] { DiagnosticIds.GameObjectFind }));
+        }
+
+        [TestCase("Packages/EmbeddedFixturePackage/Runtime/Consumer.cs", true)]
+        [TestCase("Packages/com.vendor.package/Runtime/Consumer.cs", false)]
+        [TestCase("Packages/CycloneGames.Fake/Runtime/Consumer.cs", false)]
+        [TestCase("Assets/GovernedAssetPackage/Runtime/Consumer.cs", true)]
+        [TestCase("Assets/VendorPackages/VendorAssetPackage/Runtime/Consumer.cs", false)]
+        public void ClassifiesSourceByPackageIdentity(
+            string projectRelativePath,
+            bool expected)
+        {
+            string sourcePath = Path.Combine(
+                _projectRoot,
+                projectRelativePath.Replace('/', Path.DirectorySeparatorChar));
+            SyntaxTree tree = CSharpSyntaxTree.ParseText(
+                Source,
+                new CSharpParseOptions(LanguageVersion.CSharp9),
+                sourcePath);
+
+            Assert.That(AnalyzerSourceScope.IsRepositoryOwned(tree), Is.EqualTo(expected));
         }
 
         [Test]
@@ -146,8 +209,8 @@ namespace CycloneGames.Analyzers.Tests
                 Is.EqualTo(new[] { DiagnosticIds.GameObjectFind }));
         }
 
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Editor/Windows/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/Feature/Tests/Editor/Consumer.cs")]
+        [TestCase("Assets/Game/Editor/Windows/Consumer.cs")]
+        [TestCase("Assets/Game/Tests/Editor/Consumer.cs")]
         [TestCase("Assets/Game/Samples/Demo/Runtime/Consumer.cs")]
         [TestCase("Assets/Game/Sample/Demo/Runtime/Consumer.cs")]
         public async Task DoesNotReportSceneScanDiagnosticsForEditorTestAndSampleFolders(
@@ -181,8 +244,12 @@ namespace CycloneGames.Analyzers.Tests
         }
 
         [TestCase("Assets/Build/Runtime/Consumer.cs", true)]
-        [TestCase("Assets/ThirdParty/CycloneGames/Runtime/Consumer.cs", true)]
-        [TestCase("Assets/ThirdParty/Vendor/Runtime/Consumer.cs", false)]
+        [TestCase("Assets/ThirdParty/Vendor/Runtime/Consumer.cs", true)]
+        [TestCase("Assets/GovernedAssetPackage/Runtime/Consumer.cs", true)]
+        [TestCase("Assets/VendorPackages/VendorAssetPackage/Runtime/Consumer.cs", false)]
+        [TestCase("Packages/EmbeddedFixturePackage/Runtime/Consumer.cs", true)]
+        [TestCase("Packages/com.vendor.package/Runtime/Consumer.cs", false)]
+        [TestCase("Packages/CycloneGames.Fake/Runtime/Consumer.cs", false)]
         [TestCase("Packages/com.vendor/Assets/Consumer.cs", false)]
         [TestCase("Library/PackageCache/com.vendor/Assets/Consumer.cs", false)]
         [TestCase("Temp/Generated/Consumer.g.cs", false)]
@@ -199,7 +266,28 @@ namespace CycloneGames.Analyzers.Tests
         }
 
         [Test]
-        public void RejectsRelativeAssetsWhenTheBaseDirectoryIsNotAVerifiedUnityRoot()
+        public void FrameworkSourceIdentificationUsesPackageIdentity()
+        {
+            Assert.That(
+                AnalyzerSourceScope.IsCycloneGamesFrameworkSource(
+                    Path.Combine(_projectRoot, "Packages", "EmbeddedFixturePackage", "Runtime", "Consumer.cs")),
+                Is.True);
+            Assert.That(
+                AnalyzerSourceScope.IsCycloneGamesFrameworkSource(
+                    Path.Combine(_projectRoot, "Packages", "com.vendor.package", "Runtime", "Consumer.cs")),
+                Is.False);
+            Assert.That(
+                AnalyzerSourceScope.IsCycloneGamesFrameworkSource(
+                    Path.Combine(_projectRoot, "Assets", "GovernedAssetPackage", "Runtime", "Consumer.cs")),
+                Is.True);
+            Assert.That(
+                AnalyzerSourceScope.IsCycloneGamesFrameworkSource(
+                    Path.Combine(_projectRoot, "Assets", "VendorPackages", "VendorAssetPackage", "Runtime", "Consumer.cs")),
+                Is.False);
+        }
+
+        [Test]
+        public void RejectsRelativeSourceWhenTheBaseDirectoryIsNotAVerifiedUnityRoot()
         {
             Assert.That(
                 AnalyzerSourceScope.IsRepositoryOwned(
@@ -208,53 +296,20 @@ namespace CycloneGames.Analyzers.Tests
                 Is.False);
         }
 
-        [TestCase("Assets/Build/Runtime/Consumer.cs", StringComparison.Ordinal, true)]
-        [TestCase("assets/Build/Runtime/Consumer.cs", StringComparison.Ordinal, false)]
-        [TestCase("assets/Build/Runtime/Consumer.cs", StringComparison.OrdinalIgnoreCase, true)]
-        public void RelativeAssetRootUsesTheHostFilesystemComparison(
+        [TestCase("Assets/Build/Consumer.cs", true)]
+        [TestCase("Packages/EmbeddedFixturePackage/Runtime/Consumer.cs", true)]
+        [TestCase("./Assets/Build/Consumer.cs", false)]
+        [TestCase("Assets/../Packages/Consumer.cs", false)]
+        [TestCase("Assets/Build/Consumer.cs/", false)]
+        [TestCase("Consumer.cs", false)]
+        [TestCase("", false)]
+        public void ValidatesCanonicalRelativeSourcePaths(
             string sourcePath,
-            StringComparison pathComparison,
             bool expected)
         {
             Assert.That(
-                AnalyzerSourceScope.IsCanonicalRelativeAssetPath(
-                    sourcePath,
-                    pathComparison),
+                AnalyzerSourceScope.IsCanonicalRelativeSourcePath(sourcePath),
                 Is.EqualTo(expected));
-        }
-
-        [TestCase("/Assets/ThirdParty/CycloneGames/Runtime/Consumer.cs/", StringComparison.Ordinal, true)]
-        [TestCase("/Assets/ThirdParty/cyclonegames/Runtime/Consumer.cs/", StringComparison.Ordinal, false)]
-        [TestCase("/Assets/ThirdParty/cyclonegames/Runtime/Consumer.cs/", StringComparison.OrdinalIgnoreCase, true)]
-        [TestCase("/Assets/thirdparty/Vendor/Runtime/Consumer.cs/", StringComparison.Ordinal, true)]
-        [TestCase("/Assets/thirdparty/Vendor/Runtime/Consumer.cs/", StringComparison.OrdinalIgnoreCase, false)]
-        [TestCase("/assets/Build/Runtime/Consumer.cs/", StringComparison.Ordinal, false)]
-        public void AssetAllowlistUsesTheHostFilesystemComparison(
-            string normalizedAssetPath,
-            StringComparison pathComparison,
-            bool expected)
-        {
-            Assert.That(
-                AnalyzerSourceScope.IsOwnedAssetPath(
-                    normalizedAssetPath,
-                    pathComparison),
-                Is.EqualTo(expected));
-        }
-
-        [TestCase("/repo/Assets/Build/Consumer.cs", StringComparison.Ordinal, 5)]
-        [TestCase("/repo/assets/Build/Consumer.cs", StringComparison.Ordinal, -1)]
-        [TestCase("/repo/assets/Build/Consumer.cs", StringComparison.OrdinalIgnoreCase, 5)]
-        [TestCase("/repo/Assets/Outer/Assets/Build/Consumer.cs", StringComparison.Ordinal, 18)]
-        public void CandidateAssetsRootUsesTheHostFilesystemComparison(
-            string normalizedFullPath,
-            StringComparison pathComparison,
-            int expectedIndex)
-        {
-            Assert.That(
-                AnalyzerSourceScope.FindAssetsRootIndex(
-                    normalizedFullPath,
-                    pathComparison),
-                Is.EqualTo(expectedIndex));
         }
 
         [Test]
@@ -265,17 +320,15 @@ namespace CycloneGames.Analyzers.Tests
         }
 
         [TestCase("Assets/Build/Runtime/Consumer.cs", true)]
+        [TestCase("Packages/EmbeddedFixturePackage/Runtime/Consumer.cs", true)]
         [TestCase("Packages/com.vendor.package/Runtime/Consumer.cs", false)]
         public void ReturnsStableOwnershipForTheSameTreeDuringConcurrentAccess(
             string sourcePath,
             bool expected)
         {
-            if (sourcePath.StartsWith("Assets/", StringComparison.Ordinal))
-            {
-                sourcePath = Path.Combine(
-                    _projectRoot,
-                    sourcePath.Replace('/', Path.DirectorySeparatorChar));
-            }
+            sourcePath = Path.Combine(
+                _projectRoot,
+                sourcePath.Replace('/', Path.DirectorySeparatorChar));
 
             SyntaxTree tree = CSharpSyntaxTree.ParseText(
                 Source,
@@ -298,6 +351,27 @@ namespace CycloneGames.Analyzers.Tests
             File.WriteAllText(
                 Path.Combine(projectSettings, "ProjectVersion.txt"),
                 "m_EditorVersion: 2022.3.62f3\n");
+        }
+
+        private static void CreatePackage(
+            string projectRoot,
+            string packageFolderRelative,
+            string packageName)
+        {
+            string packageRoot = Path.Combine(
+                projectRoot,
+                packageFolderRelative.Replace(
+                    Path.AltDirectorySeparatorChar,
+                    Path.DirectorySeparatorChar));
+            if (!Path.IsPathRooted(packageRoot))
+            {
+                packageRoot = Path.Combine(projectRoot, packageRoot);
+            }
+
+            Directory.CreateDirectory(packageRoot);
+            File.WriteAllText(
+                Path.Combine(packageRoot, "package.json"),
+                "{ \"name\": \"" + packageName + "\", \"version\": \"1.0.0\" }\n");
         }
 
         private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string sourcePath)

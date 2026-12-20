@@ -7,17 +7,9 @@ using Microsoft.CodeAnalysis;
 namespace CycloneGames.Analyzers
 {
     /// <summary>
-    /// Limits repository analyzers to source below a verified Unity project Assets root.
-    /// Package, generated, and otherwise unknown non-empty paths fail closed so external
-    /// compiler inputs cannot break a consumer build through repository policy.
+    /// Bounds analyzer diagnostics to source owned by the verified Unity project or by an embedded
+    /// package whose <c>package.json</c> declares a governed package name.
     /// </summary>
-    /// <remarks>
-    /// The ThirdParty allowlist names the in-repository CycloneGames layout
-    /// (/Assets/ThirdParty/CycloneGames*/) by design. When CycloneGames packages are consumed as
-    /// UPM packages (Packages/...), their source contains no /Assets/ segment and therefore falls
-    /// outside repository ownership: host projects never police package code, and package-side
-    /// governance belongs to the package repository's own analyzer build.
-    /// </remarks>
     internal static class AnalyzerSourceScope
     {
         private sealed class CachedOwnership
@@ -34,21 +26,12 @@ namespace CycloneGames.Analyzers
         }
 
         private const int MAX_PROJECT_ROOT_CACHE_ENTRIES = 32;
+        private const int MAX_PROJECT_ROOT_ASCENT = 64;
         private const long MAX_PROJECT_VERSION_BYTES = 16 * 1024;
-        private const string ASSETS_PREFIX = "Assets/";
-        private const string ASSETS_SEGMENT = "/Assets/";
-        // Layout policy, not project-name coupling: only the in-repository CycloneGames folders are
-        // governed under Assets/ThirdParty. UPM package sources (Packages/...) fail closed above.
-        private const string THIRD_PARTY_SEGMENT = "/Assets/ThirdParty/";
-        private const string CYCLONEGAMES_SEGMENT = "/Assets/ThirdParty/CycloneGames/";
-        private const string MEMORY_GOVERNANCE_SEGMENT =
-            "/Assets/ThirdParty/CycloneGames.MemoryGovernance/";
         private const string PROJECT_VERSION_MARKER = "m_EditorVersion:";
+        private const string ASSETS_DIRECTORY = "Assets/";
+        private const string PACKAGES_DIRECTORY = "Packages/";
 
-        // Unity Editor/Test/Sample layout folders. Sources below these segments are Editor tooling,
-        // validators, debug windows, or tests: on-demand scene scans there are legitimate tool and
-        // test behavior, so production-runtime-only rules (for example the scene-wide find family)
-        // stay silent. Segment comparisons follow the host filesystem, matching the ownership policy.
         private const string EDITOR_SEGMENT = "/Editor/";
         private const string TESTS_SEGMENT = "/Tests/";
         private const string SAMPLES_SEGMENT = "/Samples/";
@@ -77,11 +60,6 @@ namespace CycloneGames.Analyzers
                 .IsRepositoryOwned;
         }
 
-        /// <summary>
-        /// Returns true when the tree lives below an Editor/Test/Sample layout folder and is
-        /// therefore tooling or test code rather than production runtime. The empty Roslyn test
-        /// path stays classified as production runtime so focused hosts remain governed.
-        /// </summary>
         internal static bool IsNonProductionRuntimePath(SyntaxTree syntaxTree)
         {
             if (syntaxTree == null)
@@ -126,75 +104,18 @@ namespace CycloneGames.Analyzers
         {
             if (string.IsNullOrEmpty(filePath))
             {
-                // Roslyn-focused tests can provide no physical path. Production compiler
-                // inputs carry a path and therefore must pass the checks below.
                 return true;
             }
 
-            string slashPath = filePath!.Replace('\\', '/');
-            string fullPath;
-            try
-            {
-                string pathForResolution = filePath;
-                if (!Path.IsPathRooted(filePath))
-                {
-                    if (!IsCanonicalRelativeAssetPath(
-                            slashPath,
-                            FileSystemPathComparison) ||
-                        string.IsNullOrEmpty(relativeBaseDirectory) ||
-                        !Path.IsPathRooted(relativeBaseDirectory))
-                    {
-                        return false;
-                    }
-
-                    pathForResolution = Path.Combine(relativeBaseDirectory!, filePath);
-                }
-
-                fullPath = Path.GetFullPath(pathForResolution);
-            }
-            catch (Exception exception) when (
-                exception is ArgumentException ||
-                exception is NotSupportedException ||
-                exception is PathTooLongException ||
-                exception is System.Security.SecurityException)
-            {
-                return false;
-            }
-
-            string normalizedFullPath = fullPath.Replace('\\', '/');
-            int assetsRootIndex = FindAssetsRootIndex(
-                normalizedFullPath,
-                FileSystemPathComparison);
-            if (assetsRootIndex < 0)
-            {
-                return false;
-            }
-
-            string projectRoot = normalizedFullPath.Substring(0, assetsRootIndex);
-            if (projectRoot.Length == 0)
-            {
-                projectRoot = "/";
-            }
-            else if (projectRoot.Length == 2 && projectRoot[1] == ':')
-            {
-                projectRoot += "/";
-            }
-
-            if (!HasVerifiedUnityProjectMarker(projectRoot))
-            {
-                return false;
-            }
-
-            string assetPath = normalizedFullPath.Substring(assetsRootIndex) + "/";
-            return IsOwnedAssetPath(assetPath, FileSystemPathComparison);
+            return TryResolveFullPath(filePath!, relativeBaseDirectory, out string normalizedFullPath) &&
+                   IsOwnedProjectSource(normalizedFullPath);
         }
 
-        internal static bool IsCanonicalRelativeAssetPath(
-            string slashPath,
-            StringComparison pathComparison)
+        internal static bool IsCanonicalRelativeSourcePath(string slashPath)
         {
-            if (!slashPath.StartsWith(ASSETS_PREFIX, pathComparison) ||
-                slashPath.EndsWith("/", StringComparison.Ordinal))
+            if (string.IsNullOrEmpty(slashPath) ||
+                slashPath.EndsWith("/", StringComparison.Ordinal) ||
+                slashPath.IndexOf('/') <= 0)
             {
                 return false;
             }
@@ -213,34 +134,186 @@ namespace CycloneGames.Analyzers
             return true;
         }
 
-        internal static int FindAssetsRootIndex(
-            string normalizedFullPath,
-            StringComparison pathComparison)
+        internal static bool IsCycloneGamesFrameworkSource(string? filePath)
         {
-            return normalizedFullPath.LastIndexOf(
-                ASSETS_SEGMENT,
-                pathComparison);
-        }
-
-        internal static bool IsOwnedAssetPath(
-            string normalizedAssetPath,
-            StringComparison pathComparison)
-        {
-            if (!normalizedAssetPath.StartsWith(ASSETS_SEGMENT, pathComparison))
+            if (string.IsNullOrEmpty(filePath))
             {
                 return false;
             }
 
-            int thirdPartyIndex = normalizedAssetPath.IndexOf(
-                THIRD_PARTY_SEGMENT,
-                pathComparison);
-            return thirdPartyIndex < 0 ||
-                   normalizedAssetPath.IndexOf(
-                       CYCLONEGAMES_SEGMENT,
-                       pathComparison) >= 0 ||
-                   normalizedAssetPath.IndexOf(
-                       MEMORY_GOVERNANCE_SEGMENT,
-                       pathComparison) >= 0;
+            if (!TryResolveFullPath(filePath!, Environment.CurrentDirectory, out string normalizedFullPath) ||
+                !TryFindProjectRoot(normalizedFullPath, out string projectRoot, out string projectRelativePath) ||
+                !IsProjectSourceTree(projectRelativePath))
+            {
+                return false;
+            }
+
+            string? packageRoot = FindEnclosingPackageRoot(normalizedFullPath, projectRoot);
+            return packageRoot != null && CycloneGamesPackageIdentity.IsGovernedPackageRoot(packageRoot);
+        }
+
+        private static bool IsOwnedProjectSource(string normalizedFullPath)
+        {
+            if (!TryFindProjectRoot(
+                    normalizedFullPath,
+                    out string projectRoot,
+                    out string projectRelativePath) ||
+                !IsProjectSourceTree(projectRelativePath))
+            {
+                return false;
+            }
+
+            string? packageRoot = FindEnclosingPackageRoot(normalizedFullPath, projectRoot);
+            if (packageRoot != null)
+            {
+                return CycloneGamesPackageIdentity.IsGovernedPackageRoot(packageRoot);
+            }
+
+            return projectRelativePath.StartsWith(ASSETS_DIRECTORY, FileSystemPathComparison);
+        }
+
+        private static bool IsProjectSourceTree(string projectRelativePath)
+        {
+            return projectRelativePath.StartsWith(ASSETS_DIRECTORY, FileSystemPathComparison) ||
+                   projectRelativePath.StartsWith(PACKAGES_DIRECTORY, FileSystemPathComparison);
+        }
+
+        private static bool TryResolveFullPath(
+            string filePath,
+            string? relativeBaseDirectory,
+            out string normalizedFullPath)
+        {
+            string slashPath = filePath.Replace('\\', '/');
+            string pathForResolution = filePath;
+            if (!Path.IsPathRooted(filePath))
+            {
+                if (!IsCanonicalRelativeSourcePath(slashPath) ||
+                    string.IsNullOrEmpty(relativeBaseDirectory) ||
+                    !Path.IsPathRooted(relativeBaseDirectory))
+                {
+                    normalizedFullPath = string.Empty;
+                    return false;
+                }
+
+                pathForResolution = Path.Combine(relativeBaseDirectory!, filePath);
+            }
+
+            try
+            {
+                normalizedFullPath = Path.GetFullPath(pathForResolution).Replace('\\', '/');
+                return true;
+            }
+            catch (Exception exception) when (
+                exception is ArgumentException ||
+                exception is NotSupportedException ||
+                exception is PathTooLongException ||
+                exception is System.Security.SecurityException)
+            {
+                normalizedFullPath = string.Empty;
+                return false;
+            }
+        }
+
+        private static bool TryFindProjectRoot(
+            string normalizedFullPath,
+            out string projectRoot,
+            out string projectRelativePath)
+        {
+            string directory = GetDirectoryPath(normalizedFullPath);
+            for (int depth = 0;
+                 depth < MAX_PROJECT_ROOT_ASCENT && !string.IsNullOrEmpty(directory);
+                 depth++)
+            {
+                if (HasVerifiedUnityProjectMarker(directory))
+                {
+                    string prefix = directory.EndsWith("/", StringComparison.Ordinal)
+                        ? directory
+                        : directory + "/";
+                    if (!normalizedFullPath.StartsWith(prefix, FileSystemPathComparison))
+                    {
+                        break;
+                    }
+
+                    projectRoot = directory;
+                    projectRelativePath = normalizedFullPath.Substring(prefix.Length);
+                    return true;
+                }
+
+                string parent = GetParentDirectory(directory);
+                if (string.IsNullOrEmpty(parent) ||
+                    string.Equals(parent, directory, FileSystemPathComparison))
+                {
+                    break;
+                }
+
+                directory = parent;
+            }
+
+            projectRoot = string.Empty;
+            projectRelativePath = string.Empty;
+            return false;
+        }
+
+        private static string? FindEnclosingPackageRoot(string normalizedFullPath, string projectRoot)
+        {
+            string directory = GetDirectoryPath(normalizedFullPath);
+            while (!string.IsNullOrEmpty(directory) &&
+                   !string.Equals(directory, projectRoot, FileSystemPathComparison))
+            {
+                if (CycloneGamesPackageIdentity.HasPackageManifest(directory))
+                {
+                    return directory;
+                }
+
+                string parent = GetParentDirectory(directory);
+                if (string.IsNullOrEmpty(parent) ||
+                    string.Equals(parent, directory, FileSystemPathComparison))
+                {
+                    break;
+                }
+
+                directory = parent;
+            }
+
+            return null;
+        }
+
+        private static string GetDirectoryPath(string normalizedFullPath)
+        {
+            int slash = normalizedFullPath.LastIndexOf('/');
+            if (slash < 0)
+            {
+                return string.Empty;
+            }
+
+            return slash == 0 ? "/" : normalizedFullPath.Substring(0, slash);
+        }
+
+        private static string GetParentDirectory(string directory)
+        {
+            if (directory.Length <= 1)
+            {
+                return string.Empty;
+            }
+
+            int slash = directory.LastIndexOf('/');
+            if (slash < 0)
+            {
+                return string.Empty;
+            }
+
+            if (slash == 0)
+            {
+                return "/";
+            }
+
+            string parent = directory.Substring(0, slash);
+            if (parent.Length == 2 && parent[1] == ':')
+            {
+                return parent + "/";
+            }
+
+            return parent;
         }
 
         private static bool HasVerifiedUnityProjectMarker(string projectRoot)

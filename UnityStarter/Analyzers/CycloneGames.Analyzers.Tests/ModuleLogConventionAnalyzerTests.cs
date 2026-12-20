@@ -15,9 +15,9 @@ namespace CycloneGames.Analyzers.Tests
     {
         private const string RuntimeAssembly = "CycloneGames.Feature.Runtime";
         private const string RuntimePath =
-            "Assets/ThirdParty/CycloneGames/Feature/Runtime/Consumer.cs";
+            "Packages/CycloneGames.Logging.Unity/Runtime/Consumer.cs";
         private const string FacadePath =
-            "Assets/ThirdParty/CycloneGames/Feature/Runtime/Diagnostics/FeatureLog.cs";
+            "Packages/CycloneGames.Logging.Unity/Runtime/Diagnostics/FeatureLog.cs";
 
         private static readonly ImmutableArray<MetadataReference> PlatformReferences =
             LoadPlatformReferences();
@@ -211,10 +211,10 @@ namespace CycloneGames.Analyzers.Tests
 
         [TestCase(
             "CycloneGames.Feature.Samples",
-            "Assets/ThirdParty/CycloneGames/Feature/Samples/Consumer.cs")]
+            "Packages/CycloneGames.Logging.Unity/Samples/Consumer.cs")]
         [TestCase(
             "CycloneGames.Feature.Benchmarks",
-            "Assets/ThirdParty/CycloneGames/Feature/Benchmarks/Consumer.cs")]
+            "Packages/CycloneGames.Logging.Unity/Benchmarks/Consumer.cs")]
         public async Task ReportsCreateOutsideFacadeInCopyableSampleAndBenchmarkCode(
             string assemblyName,
             string sourcePath)

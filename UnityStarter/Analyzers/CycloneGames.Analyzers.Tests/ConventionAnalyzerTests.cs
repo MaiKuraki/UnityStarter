@@ -14,7 +14,7 @@ namespace CycloneGames.Analyzers.Tests
     public sealed class ConventionAnalyzerTests
     {
         private const string AssemblyName = "CycloneGames.Utility.Runtime";
-        private const string SourcePath = "Assets/ThirdParty/CycloneGames/CycloneGames.Utility/Runtime/Consumer.cs";
+        private const string SourcePath = "Packages/CycloneGames.Utility/Runtime/Consumer.cs";
 
         private static readonly ImmutableArray<MetadataReference> PlatformReferences = LoadPlatformReferences();
         private static readonly MetadataReference FrameworkReference = CreateFrameworkReference();
@@ -172,8 +172,8 @@ namespace CycloneGames.Analyzers.Tests
             Assert.That(diagnostics, Is.Empty);
         }
 
-        [TestCase("Assets/ThirdParty/CycloneGames/CycloneGames.Utility/Editor/Consumer.cs")]
-        [TestCase("Assets/ThirdParty/CycloneGames/CycloneGames.Utility/Tests/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Utility/Editor/Consumer.cs")]
+        [TestCase("Packages/CycloneGames.Utility/Tests/Consumer.cs")]
         public async Task DoesNotReportInAllowlistedSourcePath(string sourcePath)
         {
             const string source = """
