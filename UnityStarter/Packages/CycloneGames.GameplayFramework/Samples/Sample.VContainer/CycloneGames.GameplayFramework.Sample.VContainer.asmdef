@@ -17,13 +17,19 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [
-        "CYCLONEGAMES_HAS_VCONTAINER"
+        "CYCLONEGAMES_HAS_VCONTAINER",
+        "CYCLONEGAMES_HAS_FACTORY"
     ],
     "versionDefines": [
         {
             "name": "jp.hadashikick.vcontainer",
             "expression": "",
             "define": "CYCLONEGAMES_HAS_VCONTAINER"
+        },
+        {
+            "name": "com.cyclone-games.factory",
+            "expression": "[1.0.0,2.0.0)",
+            "define": "CYCLONEGAMES_HAS_FACTORY"
         }
     ],
     "noEngineReferences": false
