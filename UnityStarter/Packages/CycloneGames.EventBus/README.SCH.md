@@ -313,7 +313,7 @@ Observable<ValueChangedEvent> observable = bus.ToObservable();
 
 ## 示例
 
-`Samples/` 目录内置了一个 Demo。把 `EventBusSampleBootstrap` 组件挂到场景中任意 GameObject 上并进入 Play 模式：它会构建 `EventBusContext` 并通过每种容器驱动真实流量：直接发布、批量 `EventStream`、后台线程 `MpscEventQueue`，外加可选的故障注入（会抛异常的订阅者、订阅抖动、销毁未退订的泄漏目标、触发深度上限的递归发布链），让调试窗口的每个计数器都有真实数据可看。它还会注册所有容器，并故意灌满一个偏小的 Stream，使调试器的 **Containers** 标签页里 `Rejected`（被拒绝的写入）与 `Dropped`（缓冲区事件被丢弃未读）双双上升：这正是总线计数器无法提供的背压视图。Editor 桥接会自动注册 context；打开 `Tools/CycloneGames/EventBus/Debugger` 后按 Play 即可。流量速率与故障注入均可在 Inspector 调整。删除 `Samples` 文件夹即可完全移除。
+自包含的 Demo 位于独立的 [CycloneGames.EventBus.Sample](../CycloneGames.EventBus.Sample/README.SCH.md) 包中。把 `EventBusSampleBootstrap` 组件挂到场景中任意 GameObject 上并进入 Play 模式：它会构建 `EventBusContext` 并通过每种容器驱动真实流量：直接发布、批量 `EventStream`、后台线程 `MpscEventQueue`，外加可选的故障注入（会抛异常的订阅者、订阅抖动、销毁未退订的泄漏目标、触发深度上限的递归发布链），让调试窗口的每个计数器都有真实数据可看。它还会注册所有容器，并故意灌满一个偏小的 Stream，使调试器的 **Containers** 标签页里 `Rejected`（被拒绝的写入）与 `Dropped`（缓冲区事件被丢弃未读）双双上升：这正是总线计数器无法提供的背压视图。Editor 桥接会自动注册 context；打开 `Tools/CycloneGames/EventBus/Debugger` 后按 Play 即可。流量速率与故障注入均可在 Inspector 调整。删除该示例包即可完全移除 Demo。
 
 ## 验证
 
