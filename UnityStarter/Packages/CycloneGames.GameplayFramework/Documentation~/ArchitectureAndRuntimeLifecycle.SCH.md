@@ -75,9 +75,10 @@ flowchart TD
 | `CycloneGames.GameplayFramework.Tests.PlayMode` | 否 | Runtime test Player | 使用 Unity Test Framework 运行 |
 | `CycloneGames.GameplayFramework.Sample.PureUnity` | 否 | Runtime 和 Editor | 使用 sample scene，或从 sample 代码显式引用 |
 | `CycloneGames.GameplayFramework.Sample.CameraModes` | 否 | Runtime 和 Editor | 使用 camera 示例，或从 sample 代码显式引用 |
+| `CycloneGames.GameplayFramework.Sample.StrangeIoC` | 否 | StrangeIoC 插件存在且安装 Factory 时参与 Runtime 和 Editor | 仅从 StrangeIoC composition assembly 显式引用 |
 | `CycloneGames.GameplayFramework.Runtime.Integrations.Cinemachine` | 否 | 安装 Cinemachine 时参与 Runtime 和 Editor | 仅从 Cinemachine integration assembly 显式引用 |
 
-`CycloneGames.GameplayFramework.Runtime` 直接引用 Core。这不会让 consumer 源码自动获得 Core 类型的 compile-time reference：consumer asmdef 应添加自身源码直接使用的每个 assembly。Integration assembly 同样不会被自动引用。两个 sample assembly 位于独立的 [CycloneGames.GameplayFramework.Sample](../../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包。
+`CycloneGames.GameplayFramework.Runtime` 直接引用 Core。这不会让 consumer 源码自动获得 Core 类型的 compile-time reference：consumer asmdef 应添加自身源码直接使用的每个 assembly。Integration assembly 同样不会被自动引用。示例程序集位于独立包：[CycloneGames.GameplayFramework.Sample](../../CycloneGames.GameplayFramework.Sample/README.SCH.md) 与 [CycloneGames.GameplayFramework.Sample.StrangeIoC](../../CycloneGames.GameplayFramework.Sample.StrangeIoC/README.SCH.md)。
 
 ## Assembly 接入
 
