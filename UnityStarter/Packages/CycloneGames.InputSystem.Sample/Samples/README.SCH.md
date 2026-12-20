@@ -1,6 +1,6 @@
 # InputSystem 示例
 
-[English](README.md) | 简体中文 | [快速上手](../Documentation~/GettingStarted.SCH.md) | [配置](../Documentation~/Configuration.SCH.md) | [Runtime 指南](../Documentation~/RuntimeGuide.SCH.md)
+[English](README.md) | 简体中文 | [快速上手](../../CycloneGames.InputSystem/Documentation~/GettingStarted.SCH.md) | [配置](../../CycloneGames.InputSystem/Documentation~/Configuration.SCH.md) | [Runtime 指南](../../CycloneGames.InputSystem/Documentation~/RuntimeGuide.SCH.md)
 
 示例展示完整的本地输入 session：加载已验证配置、加入本地 player、压入 gameplay context、观察 active device，并释放全部自有资源。
 
@@ -19,7 +19,7 @@
 
 ## 安装与依赖
 
-Package 引用与 Unity Input System 要求见[包入口](../README.SCH.md)。通过 package Samples 导入示例，或直接打开本仓库中的示例。
+示例包要求见[示例包入口](../README.SCH.md)，runtime 包与 Unity Input System 要求见[核心包入口](../../CycloneGames.InputSystem/README.SCH.md)。通过 Package Manager 安装示例包，或直接打开本仓库中的示例。
 
 示例文件：
 
@@ -146,7 +146,8 @@ User store 在 `Application.persistentDataPath` 下写入 `user_input_settings_<
 
 ## 文档
 
-- [包入口](../README.SCH.md)
-- [快速上手](../Documentation~/GettingStarted.SCH.md)
-- [配置](../Documentation~/Configuration.SCH.md)
-- [Runtime 指南](../Documentation~/RuntimeGuide.SCH.md)
+- [示例包入口](../README.SCH.md)
+- [核心包入口](../../CycloneGames.InputSystem/README.SCH.md)
+- [快速上手](../../CycloneGames.InputSystem/Documentation~/GettingStarted.SCH.md)
+- [配置](../../CycloneGames.InputSystem/Documentation~/Configuration.SCH.md)
+- [Runtime 指南](../../CycloneGames.InputSystem/Documentation~/RuntimeGuide.SCH.md)

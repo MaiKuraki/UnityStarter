@@ -1,6 +1,6 @@
 # InputSystem sample
 
-English | [简体中文](README.SCH.md) | [Getting started](../Documentation~/GettingStarted.md) | [Configuration](../Documentation~/Configuration.md) | [Runtime](../Documentation~/RuntimeGuide.md)
+English | [简体中文](README.SCH.md) | [Getting started](../../CycloneGames.InputSystem/Documentation~/GettingStarted.md) | [Configuration](../../CycloneGames.InputSystem/Documentation~/Configuration.md) | [Runtime](../../CycloneGames.InputSystem/Documentation~/RuntimeGuide.md)
 
 The sample shows a complete local-input session: load a validated configuration, join local players, push gameplay contexts, observe active devices, and release every owned resource.
 
@@ -19,7 +19,7 @@ The sample assembly is opt-in, the scene is not in Build Settings, and the fixtu
 
 ## Installation
 
-The package reference and Unity Input System requirements are the same as the [package entry](../README.md). Add the sample through the package Samples section or open it directly from this repository.
+The sample package requirements are described in the [sample package entry](../README.md), and the runtime package and Unity Input System requirements are the same as the [core package entry](../../CycloneGames.InputSystem/README.md). Add the sample package through Package Manager or open it directly from this repository.
 
 The sample uses:
 
@@ -146,7 +146,8 @@ The sample logs the selected startup mode, fixture name, user key, and `InputSys
 
 ## Documentation
 
-- [Package entry](../README.md)
-- [Getting started](../Documentation~/GettingStarted.md)
-- [Configuration](../Documentation~/Configuration.md)
-- [Runtime guide](../Documentation~/RuntimeGuide.md)
+- [Sample package entry](../README.md)
+- [Core package entry](../../CycloneGames.InputSystem/README.md)
+- [Getting started](../../CycloneGames.InputSystem/Documentation~/GettingStarted.md)
+- [Configuration](../../CycloneGames.InputSystem/Documentation~/Configuration.md)
+- [Runtime guide](../../CycloneGames.InputSystem/Documentation~/RuntimeGuide.md)

@@ -105,6 +105,8 @@
     "com.cyclone-games.gameplay-tags",
     "com.cyclone-games.hash",
     "com.cyclone-games.io",
+    "com.cyclone-games.inputsystem",
+    "com.cyclone-games.inputsystem.sample",
     "com.cyclone-games.integration-tests.playmode",
     "com.cyclone-games.localization",
     "com.cyclone-games.logging.pipeline",
