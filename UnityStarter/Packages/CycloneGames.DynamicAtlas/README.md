@@ -53,8 +53,7 @@ The package ID is `com.cyclone-games.dynamic-atlas`, targeting Unity `2022.3`. I
 package is under `UnityStarter/Packages/CycloneGames.DynamicAtlas/`.
 
 Runtime code is in `CycloneGames.DynamicAtlas.Runtime`; Editor diagnostics are in
-`CycloneGames.DynamicAtlas.Editor`. The opt-in `CycloneGames.DynamicAtlas.Samples` assembly is
-provided by the separate [CycloneGames.DynamicAtlas.Sample](../CycloneGames.DynamicAtlas.Sample/README.md) package.
+`CycloneGames.DynamicAtlas.Editor`.
 
 ## Architecture
 
@@ -77,8 +76,7 @@ flowchart LR
 | `CycloneGames.DynamicAtlas.Runtime` | Core runtime | Always |
 | `CycloneGames.DynamicAtlas.Editor` | Debugger, inspector, SpriteAtlas compatibility tooling | Editor only |
 
-The opt-in `CycloneGames.DynamicAtlas.Samples` assembly is not part of this package. It lives in the
-[CycloneGames.DynamicAtlas.Sample](../CycloneGames.DynamicAtlas.Sample/README.md) package with `autoReferenced: false`.
+Sample package: [CycloneGames.DynamicAtlas.Sample](../CycloneGames.DynamicAtlas.Sample/README.md) (`autoReferenced: false`).
 
 The runtime assembly references `UniTask` (main-thread detection) and the backend-neutral `CycloneGames.Logging.Core`. No assembly in this package references `UnityEngine.UI`, TextMeshPro, `UnityEngine.U2D`, or any CycloneGames UI package. The quick start below shows a UGUI consumer; the package itself compiles without UGUI.
 

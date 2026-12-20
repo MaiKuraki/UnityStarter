@@ -77,7 +77,7 @@ flowchart TD
 | `CycloneGames.GameplayFramework.Sample.CameraModes` | 否 | Runtime 和 Editor | 使用 camera 示例，或从 sample 代码显式引用 |
 | `CycloneGames.GameplayFramework.Runtime.Integrations.Cinemachine` | 否 | 安装 Cinemachine 时参与 Runtime 和 Editor | 仅从 Cinemachine integration assembly 显式引用 |
 
-`CycloneGames.GameplayFramework.Runtime` 直接引用 Core。这不会让 consumer 源码自动获得 Core 类型的 compile-time reference：consumer asmdef 应添加自身源码直接使用的每个 assembly。Integration assembly 同样不会被自动引用。两个 sample assembly 位于独立的 [CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包。
+`CycloneGames.GameplayFramework.Runtime` 直接引用 Core。这不会让 consumer 源码自动获得 Core 类型的 compile-time reference：consumer asmdef 应添加自身源码直接使用的每个 assembly。Integration assembly 同样不会被自动引用。两个 sample assembly 位于独立的 [CycloneGames.GameplayFramework.Sample](../../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包。
 
 ## Assembly 接入
 
@@ -118,7 +118,7 @@ GameplayFramework 只产生日志。其 package dependency 是 `com.cyclone-game
 
 模块不初始化、持有或关闭具体 backend。应用未安装 `ILogWriter` 时，process writer 是 `NullLogWriter`，所有记录都是安全 no-op。只有应用 composition root 应通过 `LogRuntime` 安装或替换 writer。需要标准 Unity Console 与文件输出时，组合 `com.cyclone-games.logging.pipeline` 和 `com.cyclone-games.logging.unity`，由 `LoggingBootstrap` 持有 pipeline 生命周期。这两个 backend package 都不是 GameplayFramework 的依赖。
 
-Runtime、Editor 与 PureUnity sample 分别拥有 assembly 本地门面 `Runtime/Scripts/Diagnostics/GameplayFrameworkLog.cs`、`Editor/Diagnostics/GameplayFrameworkEditorLog.cs`，以及独立的 [CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包中的 `Samples/Sample.PureUnity/Diagnostics/GameplayFrameworkSampleLog.cs`，所有门面都提供 `Category`、`Channel` 与 `Create(ILogWriter logWriter)`。包内 ambient 字段命名为 `Log`，显式注入的 instance 字段命名为 `_log`。所有记录都通过这些缓存 channel 使用统一的 `Trace`、`Debug`、`Info`、`Warning`、`Error` 与 `Fatal` 方法，不直接调用平台原生日志或具体 pipeline API。异常使用对应严重级别的重载传递完整 `Exception` 和说明失败操作的 message；包含动态值的普通日志使用 deferred generic-state builder。项目 extension 应在自身产生日志的 assembly 中定义同类门面，不应由 extension 自行初始化 backend。Ambient channel 每次写入都会解析当前 process writer，因此成功执行 `LogRuntime.TryReplaceWriter(expected, replacement)` 交接后不需要重新初始化 GameplayFramework。
+Runtime、Editor 与 PureUnity sample 分别拥有 assembly 本地门面 `Runtime/Scripts/Diagnostics/GameplayFrameworkLog.cs`、`Editor/Diagnostics/GameplayFrameworkEditorLog.cs`，以及独立的 [CycloneGames.GameplayFramework.Sample](../../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包中的 `Samples/Sample.PureUnity/Diagnostics/GameplayFrameworkSampleLog.cs`，所有门面都提供 `Category`、`Channel` 与 `Create(ILogWriter logWriter)`。包内 ambient 字段命名为 `Log`，显式注入的 instance 字段命名为 `_log`。所有记录都通过这些缓存 channel 使用统一的 `Trace`、`Debug`、`Info`、`Warning`、`Error` 与 `Fatal` 方法，不直接调用平台原生日志或具体 pipeline API。异常使用对应严重级别的重载传递完整 `Exception` 和说明失败操作的 message；包含动态值的普通日志使用 deferred generic-state builder。项目 extension 应在自身产生日志的 assembly 中定义同类门面，不应由 extension 自行初始化 backend。Ambient channel 每次写入都会解析当前 process writer，因此成功执行 `LogRuntime.TryReplaceWriter(expected, replacement)` 交接后不需要重新初始化 GameplayFramework。
 
 Logging 不新增 serialized state，也不会自行写文件。持久化、轮转、flush、shutdown 与损坏恢复由所选 backend 及其应用级 owner 负责。
 

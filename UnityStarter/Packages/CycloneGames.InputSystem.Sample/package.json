@@ -10,7 +10,8 @@
     "com.cyclone-games.logging": "1.0.0",
     "com.cysharp.unitask": "2.5.0",
     "com.cysharp.r3": "1.0.0",
-    "com.unity.inputsystem": "1.7.0"
+    "com.unity.inputsystem": "1.7.0",
+    "jp.hadashikick.vyaml": "1.4.0"
   },
   "keywords": [
     "CycloneGames",

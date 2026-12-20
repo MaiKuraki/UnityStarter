@@ -28,7 +28,7 @@
 | Runtime assembly | `CycloneGames.Logging.Unity` |
 | Editor assembly | `CycloneGames.Logging.Unity.Editor` |
 
-可选的 `CycloneGames.Logging.Unity.Samples` 程序集与示例内容不属于本包，位于独立的 [CycloneGames.Logging.Unity.Sample](../CycloneGames.Logging.Unity.Sample/README.SCH.md) 包中，`autoReferenced: false`。
+示例包：[CycloneGames.Logging.Unity.Sample](../CycloneGames.Logging.Unity.Sample/README.SCH.md)（`autoReferenced: false`）。
 
 本包放在应用 composition root。
 

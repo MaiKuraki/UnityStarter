@@ -174,7 +174,7 @@ Dispose 会抛出异常。Derived Context 可 Override `ResetCustomState()`，�
 | 容量或 Prediction 拒绝 | `ActiveEffectLimitReached`、`PredictionLimitReached`、`PredictionUnsupported`、`GrantedAbilityLimitReached` |
 | Execution 或 Commit Failure | `ExecutionFailed`、`DurationCommitFailed` |
 
-`CanApplyGameplayEffectSpec` 用于 Preflight，但不能证明项目 Callback 不会抛出异常。Preflight 中调用的 Custom
+`CanApplyGameplayEffectSpec` 用于 Preflight。项目 Callback 仍可能在 Apply 时抛出异常。Preflight 中调用的 Custom
 Application Requirement 必须为 Pure Function，因为它可能执行多次。
 
 ### Failure Atomicity

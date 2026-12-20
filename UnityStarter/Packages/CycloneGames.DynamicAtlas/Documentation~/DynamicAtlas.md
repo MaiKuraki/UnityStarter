@@ -267,7 +267,7 @@ Register `IDynamicAtlas` or `DynamicAtlasService` in a DI container when the con
 
 `DynamicAtlasManager` is an optional scene host. It creates an owned service during `Awake` when `autoInitialize` is enabled. `SetService(service, takeOwnership)` supports an external composition root. Reading `Service` never initializes it implicitly. Multiple managers are allowed when separate UI contexts require separate budgets and lifetimes.
 
-An end-to-end sample is at `UnityStarter/Packages/CycloneGames.DynamicAtlas.Sample/Samples/DynamicAtlasLeaseSample.cs` in the separate `CycloneGames.DynamicAtlas.Sample` package -- a self-contained component with a 512-pixel, one-page, 2 MiB texture budget that acquires a sprite on enable, releases on disable, and disposes on destroy. See [Samples/README.md](../../CycloneGames.DynamicAtlas.Sample/Samples/README.md) for setup instructions.
+The end-to-end sample is `Samples/DynamicAtlasLeaseSample.cs` in the separate [CycloneGames.DynamicAtlas.Sample](../../CycloneGames.DynamicAtlas.Sample/README.md) package. See [Samples/README.md](../../CycloneGames.DynamicAtlas.Sample/Samples/README.md) for setup instructions.
 
 ## Advanced Topics
 

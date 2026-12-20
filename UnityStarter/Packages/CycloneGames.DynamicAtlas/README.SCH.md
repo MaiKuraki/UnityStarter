@@ -53,8 +53,7 @@
 `UnityStarter/Packages/CycloneGames.DynamicAtlas/`。
 
 运行时程序集为 `CycloneGames.DynamicAtlas.Runtime`，编辑器诊断程序集为
-`CycloneGames.DynamicAtlas.Editor`。可选示例程序集 `CycloneGames.DynamicAtlas.Samples` 由独立的
-[CycloneGames.DynamicAtlas.Sample](../CycloneGames.DynamicAtlas.Sample/README.SCH.md) 包提供。
+`CycloneGames.DynamicAtlas.Editor`。
 
 ## 架构
 
@@ -77,8 +76,7 @@ flowchart LR
 | `CycloneGames.DynamicAtlas.Runtime` | 核心运行时 | 始终 |
 | `CycloneGames.DynamicAtlas.Editor` | 调试窗口、Inspector、SpriteAtlas 兼容性工具 | 仅 Editor |
 
-可选示例程序集 `CycloneGames.DynamicAtlas.Samples` 不属于本包，位于独立的
-[CycloneGames.DynamicAtlas.Sample](../CycloneGames.DynamicAtlas.Sample/README.SCH.md) 包中，`autoReferenced: false`。
+示例包：[CycloneGames.DynamicAtlas.Sample](../CycloneGames.DynamicAtlas.Sample/README.SCH.md)（`autoReferenced: false`）。
 
 运行时程序集引用 `UniTask`（主线程判定）与后端中立的 `CycloneGames.Logging.Core`。本包没有任何程序集引用 `UnityEngine.UI`、TextMeshPro、`UnityEngine.U2D`，也不引用任何 CycloneGames UI 包。下面的快速上手是 UGUI 消费端示例，包本身不需要 UGUI 即可编译。
 

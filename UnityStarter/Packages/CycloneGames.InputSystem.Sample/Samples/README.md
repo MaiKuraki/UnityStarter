@@ -2,11 +2,9 @@
 
 English | [简体中文](README.SCH.md) | [Getting started](../../CycloneGames.InputSystem/Documentation~/GettingStarted.md) | [Configuration](../../CycloneGames.InputSystem/Documentation~/Configuration.md) | [Runtime](../../CycloneGames.InputSystem/Documentation~/RuntimeGuide.md)
 
-The sample shows a complete local-input session: load a validated configuration, join local players, push gameplay contexts, observe active devices, and release every owned resource.
+The sample covers a local-input session: validated configuration loading, local player joins, gameplay contexts, active-device presentation, device locking, and shutdown.
 
-## Features and boundaries
-
-The sample covers:
+## Features
 
 - One player with a locked keyboard/mouse or gamepad scheme.
 - Two players on a shared keyboard.
@@ -15,13 +13,11 @@ The sample covers:
 - Keyboard/mouse versus gamepad local multiplayer.
 - Context binding, long press, device presentation, cancellation, and shutdown.
 
-The sample assembly is opt-in, the scene is not in Build Settings, and the fixture is not copied into `StreamingAssets` automatically.
+The sample assembly is not auto-referenced, the scene is not in Build Settings, and fixtures are not copied to `StreamingAssets`.
 
 ## Installation
 
-The sample package requirements are described in the [sample package entry](../README.md), and the runtime package and Unity Input System requirements are the same as the [core package entry](../../CycloneGames.InputSystem/README.md). Add the sample package through Package Manager or open it directly from this repository.
-
-The sample uses:
+See the [sample package README](../README.md) and the [InputSystem README](../../CycloneGames.InputSystem/README.md) for package requirements.
 
 | File | Responsibility |
 | --- | --- |
@@ -30,7 +26,7 @@ The sample uses:
 | `SimplePlayerController.cs` | Command receiver and player material owner |
 | `Generated/InputActions.cs` | Generated constants for the sample configuration |
 | `Fixtures/input_config.txt` | Standard authoring fixture |
-| `Fixtures/input_config_mixed.txt` | Mixed keyboard, mouse, and gamepad fixture |
+| `Fixtures/input_config_mixed.txt` | Keyboard, mouse, and gamepad fixture |
 
 ## Quick start
 
@@ -40,7 +36,7 @@ The sample uses:
 4. Choose a `Startup Mode`.
 5. Enter Play Mode with the devices required by that mode.
 
-The scene keeps configurations as serialized `TextAsset` references. A product may instead use `StreamingAssets`, Addressables, a remote source, or another bounded `IInputConfigurationSource`.
+The scene keeps configurations as serialized `TextAsset` references.
 
 ## Core concepts
 
@@ -65,9 +61,7 @@ if (!result.IsSuccess)
 }
 ```
 
-The cancellation token belongs to the bootstrap GameObject. Destroying the scene cancels pending work.
-
-Startup modes:
+The cancellation token belongs to the bootstrap GameObject.
 
 | Mode | Result |
 | --- | --- |
@@ -111,7 +105,7 @@ gameplayContext.AddTo(controller.destroyCancellationToken);
 inputPlayer.AcquireContextLease(gameplayContext, controller);
 ```
 
-`MoveCommand`, `ActionCommand`, and the controller methods are product code. The context decides when the bindings are active; the player owns live subscriptions while the context is active.
+`MoveCommand`, `ActionCommand`, and the controller methods are product code. The context decides when bindings are active; the player owns live subscriptions while the context is active.
 
 ## Lifecycle and threading
 
@@ -123,31 +117,19 @@ Shutdown follows reverse ownership order:
 4. Dispose the manager.
 5. Clear static sample state.
 
-`SubsystemRegistration` resets static sample state when a new Play session begins, including sessions without Domain Reload. Input System and scene mutation stay on the Unity main thread.
+`SubsystemRegistration` resets static sample state for new Play sessions, including sessions without Domain Reload. Input System and scene mutation stay on the Unity main thread.
 
-The user store writes `user_input_settings_<Mode>.yaml` under `Application.persistentDataPath`. Invalid user content is preserved for diagnostics while the selected fixture remains available.
+The user store writes `user_input_settings_<Mode>.yaml` under `Application.persistentDataPath`. Invalid user content is preserved for diagnostics.
 
 ## Diagnostics and limits
 
-The sample logs the selected startup mode, fixture name, user key, and `InputSystemLoadResult.Status`. A join failure is treated as initialization failure. Products can replace this with bounded retry UI, device selection, or cancellation.
+The sample logs the selected startup mode, fixture name, user key, and `InputSystemLoadResult.Status`. A join failure is treated as initialization failure.
 
-`ActiveDeviceKind` is a presentation hint. `InputPlayer.DeviceActivity` reports richer device identity. A locked scheme masks bindings outside that scheme. A `pairAllMatchingDevices` slot leaves the scheme unset and limits device claims through `maxDevicesPerLayout`.
+`ActiveDeviceKind` is a presentation hint. `InputPlayer.DeviceActivity` reports device identity. A locked scheme masks bindings outside that scheme. A `pairAllMatchingDevices` slot leaves the scheme unset and limits device claims through `maxDevicesPerLayout`.
 
 ## Validation
 
 1. Run `CycloneGames.InputSystem.Tests.Editor`.
 2. Run the scene with Domain Reload enabled and disabled.
 3. Exercise every startup mode with its required devices.
-4. Confirm one scene object per player ID.
-5. Destroy the bootstrap during loading and confirm that no player or subscription remains.
-6. Validate keyboard, mouse, and gamepad paths in the Input Debugger.
-7. Compare `AutoJoinLockedSinglePlayer` with `AutoJoinMixedDevices`.
-8. Run `AutoJoinKeyboardMouseVsGamepad` and confirm disjoint device sets.
-
-## Documentation
-
-- [Sample package entry](../README.md)
-- [Core package entry](../../CycloneGames.InputSystem/README.md)
-- [Getting started](../../CycloneGames.InputSystem/Documentation~/GettingStarted.md)
-- [Configuration](../../CycloneGames.InputSystem/Documentation~/Configuration.md)
-- [Runtime guide](../../CycloneGames.InputSystem/Documentation~/RuntimeGuide.md)
+4. Destroy the bootstrap during loading and confirm that no player or subscription remains.

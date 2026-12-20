@@ -133,7 +133,7 @@ pump.Drain(maxEventsPerTarget: 256, maxEventsPerTick: 2048);
 
 ## 工作流：跨线程边界
 
-总线按设计是单线程密闭的：这正是它能无锁的原因。后台工作（网络、加载、任务完成回调）通过 `MpscEventQueue<T>` 进入，这是一座有界、无锁的多生产者/单消费者环：
+总线限定在单线程内，采用无锁实现。后台工作（网络、加载、任务完成回调）通过 `MpscEventQueue<T>` 进入，这是一座有界、无锁的多生产者/单消费者环：
 
 ```csharp
 var queue = new MpscEventQueue<AssetLoadedEvent>(capacity: 1024);
@@ -194,7 +194,7 @@ context.RootScope.Add(bus, handler);
 | `RegisterOwnedBus<T>` | 所有权转移给 Context。 |
 | `GetOrCreateBus<T>` | 由 Context 创建并拥有。 |
 
-模块刻意不提供进程级单例。对完全没有组合根的代码，`EventBusGlobal<T>` 提供按类型的静态持有者：同时带有服务定位器通常的代价（依赖隐式化、测试必须重置状态）。有组合根的地方优先使用 Context 或构造函数注入。
+模块不提供进程级单例。`EventBusGlobal<T>` 为没有组合根的代码提供按类型的静态持有者；有组合根时优先使用 Context 或构造函数注入。
 
 命令端口（`ICommandPublisher`）覆盖"定向、单处理器"的命令场景，与一对多通知互补。内置 `InProcessCommandPublisher` 是零依赖实现；其他后端（例如 VitalRouter 适配器）通过 `EventBusBuilder.WithCommandPublisherFactory` 注入，因此 Core 永不引用任何集成程序集。
 
@@ -256,10 +256,10 @@ Observable<ValueChangedEvent> observable = bus.ToObservable();
 - **总线**用 `initialCapacity` 按稳态订阅数定容；用 `PeakSubscriptionCount` 实测校准。后备数组只增不减：一次性峰值之后用 `Clear()` 或重建总线。
 - **Stream 和 Ring 按最坏的一帧定容**，而不是平均帧。容器满了会拒绝并计数（`RejectedCount`），而不是分配。
 - **帧上界**用泵的双预算控制：每源预算（公平性：一个被打满的源不能饿死邻居）与每帧预算（每帧成本上限）。两者在 `EventBusPumpMonoBehaviour` 上都可在运行时调整，因此针对低配设备无需改代码即可调低。
-- **拒绝 ≠ 丢失。** `RejectedCount` 是被拒绝的写入（调用方可重试：正常背压）；`DroppedCount` 是确认的丢失（已进入容器、被 `Clear` 丢弃未读）。两者分开，离线排查才有可能。
+- **拒绝 ≠ 丢失。** `RejectedCount` 是被拒绝的写入（调用方可重试：正常背压）；`DroppedCount` 是确认的丢失（已进入容器、被 `Clear` 丢弃未读）。
 - **容器计数器要送进面板。** 总线计数器对背压是盲的，因此把你关心的容器用 `context.RegisterContainer(队列|Stream|发布器)` 注册进去。它们的 `Pending` / `Rejected` / `Dropped` 随即出现在调试器的 **Containers** 标签页，并聚合进 Summary 的 **Backpressure** 分区。注册是借用引用：context 从不会 dispose 容器。
 
-对高频事件，优先减少发布（在源头做变更检测或限频）或通过 Stream 批量冲洗。合并（latest-value-wins）刻意不内置：哪个值存活是产品决策，由调用方拥有。
+对高频事件，优先减少发布（在源头做变更检测或限频）或通过 Stream 批量冲洗。模块不内置合并（latest-value-wins）；由调用方决定保留哪个值。
 
 ## 性能与平台说明
 
@@ -313,7 +313,7 @@ Observable<ValueChangedEvent> observable = bus.ToObservable();
 
 ## 示例
 
-自包含的 Demo 位于独立的 [CycloneGames.EventBus.Sample](../CycloneGames.EventBus.Sample/README.SCH.md) 包中。把 `EventBusSampleBootstrap` 组件挂到场景中任意 GameObject 上并进入 Play 模式：它会构建 `EventBusContext` 并通过每种容器驱动真实流量：直接发布、批量 `EventStream`、后台线程 `MpscEventQueue`，外加可选的故障注入（会抛异常的订阅者、订阅抖动、销毁未退订的泄漏目标、触发深度上限的递归发布链），让调试窗口的每个计数器都有真实数据可看。它还会注册所有容器，并故意灌满一个偏小的 Stream，使调试器的 **Containers** 标签页里 `Rejected`（被拒绝的写入）与 `Dropped`（缓冲区事件被丢弃未读）双双上升：这正是总线计数器无法提供的背压视图。Editor 桥接会自动注册 context；打开 `Tools/CycloneGames/EventBus/Debugger` 后按 Play 即可。流量速率与故障注入均可在 Inspector 调整。删除该示例包即可完全移除 Demo。
+Demo 位于独立的 [CycloneGames.EventBus.Sample](../CycloneGames.EventBus.Sample/README.SCH.md) 包中。设置与调试器用法见其 README。
 
 ## 验证
 

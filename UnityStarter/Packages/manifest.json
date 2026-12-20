@@ -101,6 +101,7 @@
     "com.cyclone-games.gameplay-framework-gameplay-tags",
     "com.cyclone-games.gameplay-framework-networking",
     "com.cyclone-games.gameplay-framework",
+    "com.cyclone-games.gameplay-framework.sample",
     "com.cyclone-games.gameplay-tags.data-table",
     "com.cyclone-games.gameplay-tags",
     "com.cyclone-games.hash",

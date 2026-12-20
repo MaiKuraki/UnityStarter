@@ -313,7 +313,7 @@ When profiling, inspect these cold-path or boundary operations:
 - string parsing from timed Animation Events;
 - diagnostic-window buffer resizing.
 
-Actor Tick dispatch traverses a reusable phase snapshot and does not scan Actors whose Tick phase is None. Core rule composition adds no per-Actor mirror object or per-frame synchronization pass: one roster belongs to a GameSession and one state machine belongs to a GameState. Dense registries, fixed camera arrays, and reusable Tick collections are designed to reduce steady-state allocation after capacities stabilize. Startup, Actor creation/release, snapshot serialization, resolver work, logging backends, user callbacks, optional integrations, and collection growth can allocate. The module does not claim global zero-GC behavior; use allocation profiling with representative workloads on target hardware.
+Actor Tick dispatch traverses a reusable phase snapshot and does not scan Actors whose Tick phase is None. Core rule composition adds no per-Actor mirror object or per-frame synchronization pass: one roster belongs to a GameSession and one state machine belongs to a GameState. Dense registries, fixed camera arrays, and reusable Tick collections reduce steady-state allocation after capacities stabilize. Startup, Actor creation/release, snapshot serialization, resolver work, logging backends, user callbacks, optional integrations, and collection growth can allocate.
 
 ## Player, IL2CPP, and Server Builds
 
@@ -414,7 +414,7 @@ public sealed class RotatingActor : Actor
 }
 ~~~
 
-Add this component to a scene object or spawn it through World. World begins dispatch only after BeginPlay. Call `SetActorTickEnabled(false)` to pause this Actor without disabling its GameObject; call `SetActorTickPhase` to change phases on the owner thread. The [CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.md) package provides a compilable counterpart at `Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`.
+Add this component to a scene object or spawn it through World. World begins dispatch only after BeginPlay. Call `SetActorTickEnabled(false)` to pause this Actor without disabling its GameObject; call `SetActorTickPhase` to change phases on the owner thread. The [CycloneGames.GameplayFramework.Sample](../../CycloneGames.GameplayFramework.Sample/README.md) package provides a compilable counterpart at `Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`.
 
 ## Forward a Directly Composed GameInstance
 
@@ -682,7 +682,6 @@ For each release target:
 7. Run Server targets without LocalPlayers and inspect dependencies, logging, and shutdown.
 8. Build with the selected Cinemachine, Factory, AssetManagement, GameplayAbilities, GameplayTags, Networking, and Navigathena integrations both present and absent according to the supported product matrix.
 
-EditMode tests and source inspection do not prove Player, IL2CPP, headless, or target-platform validation.
 
 ## Troubleshooting
 
@@ -700,7 +699,7 @@ EditMode tests and source inspection do not prove Player, IL2CPP, headless, or t
 | Client World has no GameMode | Client mode is non-authoritative; populate client-visible state through a network adapter |
 | Dedicated server has no local Controller | Use remote `LoginAsync`; automatic local login is disabled |
 | Login returns InvalidRequest | Check ID and name/address/options bounds, `IsLocal`, and the exact LocalPlayer slot from GameInstance |
-| Login returns Rejected | Check PlayerId uniqueness, product admission policy, and the authoritative log for a `PreLogin` or `ApproveLogin` exception; external exception details are intentionally bounded |
+| Login returns Rejected | Check PlayerId uniqueness, product admission policy, and the authoritative log for a `PreLogin` or `ApproveLogin` exception; external exception details are bounded |
 | `NetworkGameSessionAdapter.HasRegistrationRollbackFault` is true | Correct the custom session rollback path, then call `TryRecoverRegistrationRollback()` on the owner thread before accepting another registration |
 | Login returns AtCapacity | Check GameSession player/spectator capacity and counts |
 | Login returns SpawnFailed | Check prefab references, Actor-lifetime results, World state, and custom initialization callbacks |
@@ -714,13 +713,13 @@ EditMode tests and source inspection do not prove Player, IL2CPP, headless, or t
 | Actors never Tick with direct GameInstance composition | Forward each required phase exactly once from the composition root; GameplayWorldHost supplies this automatically |
 | Movement or Ability uses another update model | Retain the module's own MonoBehaviour or explicit simulation clock; Actor Tick is opt-in and does not replace package-owned scheduling |
 | Scene Actor begins play outside the World barrier | Start the composition root before ordinary Actor Start callbacks |
-| Direct GameInstance does not discover Scene Actors | Supply an explicit `IWorldActorSource`, such as `SceneWorldActorSource`; a null source intentionally performs no scan |
+| Direct GameInstance does not discover Scene Actors | Supply an explicit `IWorldActorSource`, such as `SceneWorldActorSource`; a null source performs no scan |
 | Host discovers Actors from the wrong Scene | Leave the Host unconfigured to use its own Scene, or pass a `SceneWorldActorSource` for the exact loaded Scene through composition |
 | Ended Actor cannot join another World | A non-owned scene/external Actor must be unbound before registration with a replacement World; World-owned Actors cannot re-enter |
 | GameState transition is illegal | Follow the valid transition table or handle `TrySetMatchState` failure |
 | Match-state snapshot restore fails | Confirm the snapshot is valid, the current `IMatchClock` has the same epoch, and its timestamp has not moved behind `CapturedTimestamp` |
 | No CameraManager | Configure the optional prefab and use a local PlayerController |
-| CameraManager has no output | Assign a `CameraOutputBehaviour`, call `SetCameraOutput`, or intentionally run pose evaluation without presentation output |
+| CameraManager has no output | Assign a `CameraOutputBehaviour`, call `SetCameraOutput`, or run pose evaluation without presentation output |
 | Camera evaluation reports an invalid pose | Inspect custom CalcCamera, CameraMode, post-processor, or blend-curve code; CameraManager keeps the last-known-good pose instead of publishing invalid data |
 | Camera output ownership error | Ensure the discovered snapshot contains live, distinct resources and is leased by only one CameraManager; activation must use that same snapshot, and Cinemachine leases both its Brain and CinemachineCamera |
 | `HasOutputLeaseFault` is true | Stop the affected World and inspect the output deactivation path and custom arbiter; the lease remains held and binding stays fail-closed until successful cleanup or World unbind/reset |

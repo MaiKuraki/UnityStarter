@@ -105,13 +105,11 @@ flowchart LR
 | `CycloneGames.Foundation2D.Integrations.Burst` | Burst/Jobs batch coordinator | Compiles only when compatible Burst and Collections packages are present |
 | `CycloneGames.Foundation2D.Editor` | Inspectors, validation, previews, and material authoring | Editor only |
 
-The optional benchmark sample is not part of this package. It lives in the separate
-[CycloneGames.Foundation2D.Sample](../CycloneGames.Foundation2D.Sample/README.md) package with
-`autoReferenced: false` sample assemblies.
+The benchmark sample is in the separate [CycloneGames.Foundation2D.Sample](../CycloneGames.Foundation2D.Sample/README.md) package (`autoReferenced: false`).
 
-Foundation2D uses `CycloneGames.Logging` for diagnostics and Unity UI for the `Image` adapter. Stable `LogChannel` categories are rooted at `CycloneGames.Foundation2D`. The package does not initialize, replace, flush, or shut down a logging writer; the contract's `NullLogWriter` is safe when no backend is installed. The application composition root may install the optional `com.cyclone-games.logging.pipeline` backend, add `com.cyclone-games.logging.unity` for Unity lifecycle and Console integration, or provide another `ILogWriter`. Burst and Collections are optional integration dependencies; the base Runtime assembly does not reference them. The package is an embedded UPM package under `Packages/CycloneGames.Foundation2D`, so its `package.json` dependencies are resolved by Unity Package Manager. The current checkout's `Packages/manifest.json`, lock file, asmdefs, and compilation result are the dependency source of truth.
+Foundation2D uses `CycloneGames.Logging` for diagnostics and Unity UI for the `Image` adapter. `LogChannel` categories are rooted at `CycloneGames.Foundation2D`. The package does not initialize, replace, flush, or shut down a logging writer; without an installed backend, `NullLogWriter` discards records. The application composition root may install `com.cyclone-games.logging.pipeline` and `com.cyclone-games.logging.unity`, or provide another `ILogWriter`. Burst and Collections are optional integration dependencies; the base Runtime assembly does not reference them.
 
-Each diagnostic-producing asmdef owns an internal `<FeatureName>Log` facade under `Diagnostics/`. The facade centralizes `Category`, ambient `Channel`, and strict `Create(ILogWriter logWriter)` binding; consumers use `Log` for ambient class-local channels and `_log` for explicitly injected instance channels. The benchmark runtime asmdef in the sample package follows the same convention and preserves the `CycloneGames.Foundation2D.Benchmark` category.
+Each diagnostic-producing asmdef owns an internal `<FeatureName>Log` facade under `Diagnostics/`. The facade centralizes `Category`, ambient `Channel`, and strict `Create(ILogWriter logWriter)` binding; consumers use `Log` for ambient class-local channels and `_log` for explicitly injected instance channels.
 
 No PlayerSettings scripting define is required. The Burst integration uses package `versionDefines` and assembly `defineConstraints`.
 
@@ -183,9 +181,9 @@ The flipbook path keeps the base sprite geometry and remaps UVs to another frame
 - a material with the wrong shader or missing remap properties;
 - missing UGUI mesh-effect or Canvas UV channels.
 
-The runtime uses the same compatibility contract as the Inspector. It never substitutes `sprite.rect` for failed atlas `textureRect` access because that would produce incorrect atlas UVs. If initialization cannot prove compatibility, the renderer restores its original material and uses `SpriteSwap` safely.
+The runtime uses the same compatibility contract as the Inspector. If atlas `textureRect` access fails at initialization, the renderer restores its original material and uses `SpriteSwap`.
 
-For SpriteRenderer, remap vectors are written through a reused `MaterialPropertyBlock`; unrelated block properties are preserved. For UGUI, per-instance rects are carried in vertex channels. `TexCoord1` and `TexCoord2` are Canvas-level authoring requirements because enabling them changes vertex bandwidth for the whole Canvas. The runtime does not silently take permanent ownership of that Canvas setting.
+For SpriteRenderer, remap vectors are written through a reused `MaterialPropertyBlock`; unrelated block properties are preserved. For UGUI, per-instance rects are carried in vertex channels. `TexCoord1` and `TexCoord2` are Canvas-level authoring requirements because enabling them changes vertex bandwidth for the whole Canvas.
 
 Material overrides are captured during initialization and restored when the renderer stops owning the flipbook material. `OnValidate` does not mutate a sibling renderer's material. This preserves Undo, Prefab Overrides, and domain-reload behavior in the Editor.
 
@@ -204,7 +202,7 @@ Foundation2D Inspectors provide:
 - a `FlipbookUVMeshEffect` readiness view for its active state, target Graphic, Canvas, and required shader channels; explicit Undo-aware actions enable a disabled effect or add the missing Canvas flags without discarding existing flags;
 - material creation using a unique asset path, Undo registration, and targeted save without a project-wide `AssetDatabase.Refresh`.
 
-The renderer report does not scan every SpriteAtlas or Material on each Layout/Repaint. Project-wide candidate search is a deliberate cold-path button action.
+The renderer report does not scan every SpriteAtlas or Material on each Layout/Repaint. Project-wide candidate search runs only from an explicit button action.
 
 Each core custom Inspector validates its serialized-property contract before opening layout groups. If Runtime and Editor schemas drift, the Inspector shows a safe fallback instead of leaving IMGUI layout state incomplete. EditMode contract tests cover explicit property paths, default and flipbook-specific states, the mesh-effect view, single and mixed multi-object selections, and representative narrow/wide Layout and Repaint passes.
 
@@ -212,13 +210,13 @@ When the UGUI renderer uses an explicitly assigned `Image` on another GameObject
 
 ## Advanced Topics
 
-Use `SpriteSequenceBurstManager` only after profiling shows that state-transition cost is significant for a large number of active controllers. Small counts stay on the manager's inline path because scheduling and managed/native copy costs can exceed the work itself.
+Use `SpriteSequenceBurstManager` only after profiling shows that state-transition cost is significant for a large number of active controllers. Small counts use the manager's inline path.
 
-The manager owns reusable persistent native buffers, grows capacity geometrically within its configured limit, and releases scheduled work and allocations on disable or destruction. It does not shrink every frame; frequent shrinking would create allocator churn. Capacity should be prewarmed for predictable large scenes, then treated as a high-water mark until explicit teardown.
+The manager owns reusable persistent native buffers, grows capacity geometrically within its configured limit, and releases scheduled work and allocations on disable or destruction. Capacity is prewarmed for large scenes and treated as a high-water mark until explicit teardown.
 
-Controller registration is explicit or scoped to the manager's children. There is no default whole-scene search or static global controller registry. `RegisterController(controller, out registrationAdded)` distinguishes a new runtime registration from a controller already owned through configured sources; `UnregisterControllers` releases a batch with one ownership rebuild. One controller can have only one external manager owner. A second manager skips the conflicting controller and reports the ownership error instead of updating it twice.
+Controller registration is explicit or scoped to the manager's children. There is no default whole-scene search or static global controller registry. `RegisterController(controller, out registrationAdded)` distinguishes a new runtime registration from a controller already owned through configured sources; `UnregisterControllers` releases a batch with one ownership rebuild. One controller can have only one external manager owner. A second manager skips the conflicting controller and reports an ownership error.
 
-All Unity object reads, result commits, renderer calls, and events remain on the main thread. Jobs operate only on copied unmanaged playback values. Locks around Unity objects would not make their APIs thread-safe and are intentionally absent.
+All Unity object reads, result commits, renderer calls, and events remain on the main thread. Jobs operate only on copied unmanaged playback values.
 
 ## Performance and Memory
 
@@ -226,17 +224,16 @@ All Unity object reads, result commits, renderer calls, and events remain on the
 - Catch-up complexity is `O(min(frame boundaries crossed, configured budget))` per active controller.
 - Renderer UV and geometry validation is a cold initialization operation. Compatible UV rectangles are cached and reused during playback.
 - SpriteSwap changes the sprite reference; actual batching and rebuild behavior remains renderer-, Canvas-, material-, atlas-, pipeline-, and platform-dependent.
-- The SpriteRenderer shared-material flipbook writes per-renderer UV state through `MaterialPropertyBlock`. In an SRP, those renderers are not eligible for the SRP Batcher. Sharing the material avoids per-instance material clones, but it does not prove draw-call batching; compare this mode with SpriteSwap in Frame Debugger and on target hardware.
-- The Burst integration copies state into persistent native buffers. It is not automatically faster; use the benchmark sample package and a Release Player on target hardware.
+- The SpriteRenderer shared-material flipbook writes per-renderer UV state through `MaterialPropertyBlock`. In an SRP, those renderers are not eligible for the SRP Batcher. Sharing the material avoids per-instance material clones. Compare this mode with SpriteSwap in Frame Debugger and on target hardware.
+- The Burst integration copies state into persistent native buffers. Compare it with the benchmark sample package and a Release Player on target hardware.
 - Editor static caches contain only bounded immutable UI data. Scratch collections clear asset references after each cold-path operation.
 
-A zero-allocation or capacity claim is valid only when reproduced with the target backend, content, renderer hierarchy, and profiler configuration.
 
 ### Platform notes
 
 The base implementation uses Unity APIs available in the project's supported Unity 2022.3 line and contains no native plugin, unsafe code, runtime reflection discovery, file I/O, or background access to Unity objects.
 
-| Target | Design contract | Required validation before release |
+| Target | Contract | Required validation before release |
 | --- | --- | --- |
 | Windows, Linux, macOS | Mono and IL2CPP-capable Unity presentation path | Release Player smoke, profiler capture, shader variants, target graphics APIs |
 | Android | Mobile-safe bounded state work; no background Unity API calls | ARM64 IL2CPP, Vulkan/GLES, atlas compression/external alpha, thermal and memory pressure |
@@ -299,7 +296,7 @@ From `<repo-root>`, run the Foundation2D tests through Unity Test Framework in a
 
 Minimum manual checks:
 
-1. Reimport the module and confirm Runtime, optional Burst integration, Editor, and Test asmdefs compile as expected for the installed-package profile; the separate sample package compiles when Burst and Collections are installed.
+1. Reimport the module and confirm Runtime, optional Burst integration, Editor, and Test asmdefs compile as expected for the installed-package profile.
 2. Exercise Once, Loop, PingPong, reverse, single-frame, interval, finite-loop, pause/resume, and catch-up-clamp cases.
 3. Verify SpriteSwap and flipbook output with Frame Debugger and Profiler.
 4. Test UGUI Mask, RectMask2D, CanvasGroup alpha, nested Canvas, and required additional shader channels.
@@ -313,8 +310,8 @@ Minimum manual checks:
 | --- | --- |
 | Controller does not play | Frames are non-empty, renderer implements `ISpriteSequenceRenderer`, component is enabled, and effective speed is greater than zero. |
 | BurstManaged falls back | Burst and Collections integration compiled, an enabled manager explicitly owns the controller, and no second manager claimed it first. |
-| Flipbook reports incompatible | Use SpriteSwap, or align texture, packing, rect, pivot, PPU, border, and geometry. Tight/rotated packing is intentionally rejected. |
+| Flipbook reports incompatible | Use SpriteSwap, or align texture, packing, rect, pivot, PPU, border, and geometry. Tight/rotated packing is rejected. |
 | UI frame is blank or distorted | Confirm `FlipbookUVMeshEffect`, Canvas `TexCoord1`/`TexCoord2`, correct shader, shared texture, and masking setup. |
 | Material remains changed after editing | Use the Inspector's explicit material action and Undo. Runtime restores only the material it owns; another script assigning the same renderer must coordinate ownership. |
-| Large hitch causes skipped animation | Increase the catch-up budget only after profiling, or accept the presentation-time backlog drop. Do not use this module as deterministic gameplay time. |
+| Large hitch causes skipped animation | Increase the catch-up budget only after profiling, or accept the presentation-time backlog drop. This module controls presentation time only. |
 | Benchmark capacity is unstable | Run a Release Player, isolate the scene, prewarm, repeat samples, and inspect Profiler/trace p95 and p99 rather than relying on one average. |

@@ -35,8 +35,7 @@ The package declares:
 
 The DOD assembly activates only when `com.unity.burst`, `com.unity.collections`, and `com.unity.mathematics` satisfy its `defineConstraints` and `versionDefines`.
 
-The opt-in sample asset is not part of this package. It lives in the separate
-[CycloneGames.BehaviorTree.Sample](../CycloneGames.BehaviorTree.Sample/README.md) package.
+Sample package: [CycloneGames.BehaviorTree.Sample](../CycloneGames.BehaviorTree.Sample/README.md).
 
 ## Quick start
 
@@ -122,7 +121,7 @@ The managed tree, its nodes, runner components, and managed schedulers run on th
 
 The managed hot path reuses sealed child arrays, typed stores, manager storage, and a single reevaluation epoch. Setup and mutation operations can allocate. The test suite verifies the allocation-sensitive steady-state paths with Unity profiling counters.
 
-`BTCapacityLimits` provides graph, agent, priority, and manager ceilings. Start with a bounded workload and measure the shipping backend. An Editor result does not establish Player, IL2CPP, AOT, thermal, or target-device performance.
+`BTCapacityLimits` provides graph, agent, priority, and manager ceilings. Start with a bounded workload and measure on the shipping backend.
 
 ## Diagnostics and limits
 

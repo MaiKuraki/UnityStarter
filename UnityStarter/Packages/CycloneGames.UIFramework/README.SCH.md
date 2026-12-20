@@ -92,7 +92,7 @@ flowchart LR
 | `...Integrations.DOTween` | 窗口过渡 driver | 存在 `com.demigiant.dotween` 包 |
 | `...Integrations.PrimeTween` | 窗口过渡 driver | 存在 `com.kyrylokuzyk.primetween` 包 |
 
-可选的 `CycloneGames.UIFramework.Samples` 程序集与示例内容不属于本包，位于独立的 [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md) 包中，`autoReferenced: false`。
+示例包：[CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md)（`autoReferenced: false`）。
 
 核心 Runtime 引用 `UniTask`、`CycloneGames.Logging.Core` 与 Unity UGUI API。可选的 DI 与 Motion Integration 通过 asmdef 的 `versionDefines` 加 `defineConstraints` 启用：当依赖以 UPM 包形式安装时自动激活。AssetManagement 集成遵循同一规则：`versionDefines` 监视 `com.cyclone-games.asset-management` UPM 包并生成 `CYCLONEGAMES_HAS_ASSETMANAGEMENT`，再由 `defineConstraints` 消费。
 
@@ -501,7 +501,7 @@ LitMotion Driver 的 fade、scale 与 slide 动画从窗口当前值（alpha、l
 
 `GetPerformanceStats()` 返回 Session、生命周期阶段、Scene-bound Window、Binder、Isolated Canvas、Layer 与配置最大值等计数。`CopyLayerRuntimeStats` 和 `CopyActiveWindows` 写入调用方缓冲区。`Tools > CycloneGames > UI Framework > Runtime Monitor` 从显式选择的 `UIManager` 读取这些有界 Snapshot。`Performance Auditor` 只在按下 `Scan Project` 后启动；它为 Layout Authority、Raycast、Material、Texture、Mask 与 Canvas Boundary 提供待复核项，不修改 Asset。
 
-`UIPresenterBinder.LogMissingPresenterMappings` 可以在开发阶段通过 `CycloneGames.UIFramework` 报告未映射窗口。其消息使用 deferred state formatting，因此 channel 关闭时不会构建消息。若未映射是常态或日志量会产生负担，应保持关闭。
+`UIPresenterBinder.LogMissingPresenterMappings` 可以在开发阶段通过 `CycloneGames.UIFramework` 报告未映射窗口。其消息使用 deferred state formatting，因此 channel 关闭时不会构建消息。未映射较多或日志量较大时关闭该选项。
 
 ## 常见场景
 
@@ -566,7 +566,7 @@ Open 与 Close 是生命周期操作，不是零分配热循环。一个会话�
 
 `UIService` 捕获 Unity Owner Thread，并拒绝其他线程调用。Binder、Presenter、生命周期回调、过渡、Hierarchy 修改与 Locale Layout 应用也运行在该线程。Asset Provider 可以按自身 policy 执行后端 I/O 或解压；完成的 Unity Object 会在校验与实例化前切回主线程。不要用 Lock 包围 Unity Object 访问；应把工作调度到 Owner Thread。
 
-核心避免反射发现、运行时代码生成与仅 JIT 可用的 Delegate；Presenter Mapping 与 Binder 均显式连接，因此 IL2CPP/AOT Composition 可以工作。第三方容器或内容后端仍可能需要自己的生成注册或 `link.xml`。必须用代表性 Player Build 验证 Stripping；Editor 编译不能作为证据。WebGL 不能假定存在通用托管 Worker Thread；主线程受限 API 与异步 Yield 不依赖后台线程。
+核心避免反射发现、运行时代码生成与仅 JIT 可用的 Delegate；Presenter Mapping 与 Binder 均显式连接，因此 IL2CPP/AOT Composition 可以工作。第三方容器或内容后端仍可能需要自己的生成注册或 `link.xml`。必须用代表性 Player Build 验证 Stripping。WebGL 不能假定存在通用托管 Worker Thread；主线程受限 API 与异步 Yield 不依赖后台线程。
 
 ### 内存安全清单
 
@@ -605,7 +605,7 @@ Open 与 Close 是生命周期操作，不是零分配热循环。一个会话�
   -testResults <result-path> -quit
 ```
 
-打开 `Packages/CycloneGames.UIFramework.Sample/Samples/SampleScene.unity`，在 Play Mode 中观察打开、过渡与干净 Shutdown。Sample Assembly 不 Auto Reference。具体 Scene 设置与运行步骤见 [CycloneGames.UIFramework.Sample/Samples/README.SCH.md](../CycloneGames.UIFramework.Sample/Samples/README.SCH.md)。不得把 EditMode 通过扩大为 Player、IL2CPP、WebGL、移动端、主机、长期稳定或全局零 GC 结论。
+打开 `Packages/CycloneGames.UIFramework.Sample/Samples/SampleScene.unity`，在 Play Mode 中观察打开、过渡与干净 Shutdown。Sample Assembly 不 Auto Reference。具体 Scene 设置与运行步骤见 [CycloneGames.UIFramework.Sample/Samples/README.SCH.md](../CycloneGames.UIFramework.Sample/Samples/README.SCH.md)。
 
 验证 dynamic-atlas governance 时，配置较小的 page/entry/byte budget，保留一个 active lease，释放另外若干 lease，并以单条 entry budget 调用 `TrimUnused`。确认只移除一个 eligible entry、active lease 仍有效、capacity 字段与配置一致，且 rejection/eviction counter 与操作相符。
 

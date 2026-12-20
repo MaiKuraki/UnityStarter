@@ -493,7 +493,7 @@ Dispose in ownership order:
 
 ## Performance and memory
 
-Steady-state work is designed around fixed capacity, indexed lookup and reusable storage:
+Steady-state work uses fixed capacity, indexed lookup, and reusable storage:
 
 - attribute, handle and stacking lookups use maintained indexes;
 - the ASC ticks only live specs through a reusable snapshot;

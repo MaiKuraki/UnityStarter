@@ -135,9 +135,7 @@ instances.
 | `Editor/` | `HapticClip` inspector |
 | `Tests/Editor/` | EditMode tests |
 
-The opt-in sample assembly and example scene are not part of this package. They live in the
-separate [CycloneGames.DeviceFeedback.Sample](../CycloneGames.DeviceFeedback.Sample/README.md) package with
-`autoReferenced: false`.
+Sample package: [CycloneGames.DeviceFeedback.Sample](../CycloneGames.DeviceFeedback.Sample/README.md) (`autoReferenced: false`).
 
 ### Assemblies
 

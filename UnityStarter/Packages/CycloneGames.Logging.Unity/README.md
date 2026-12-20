@@ -28,7 +28,7 @@ Business assemblies continue to reference only the logging contract.
 | Runtime assembly | `CycloneGames.Logging.Unity` |
 | Editor assembly | `CycloneGames.Logging.Unity.Editor` |
 
-The opt-in `CycloneGames.Logging.Unity.Samples` assembly and sample content are not part of this package. They live in the separate [CycloneGames.Logging.Unity.Sample](../CycloneGames.Logging.Unity.Sample/README.md) package with `autoReferenced: false`.
+Sample package: [CycloneGames.Logging.Unity.Sample](../CycloneGames.Logging.Unity.Sample/README.md) (`autoReferenced: false`).
 
 Use this package at the application composition root.
 

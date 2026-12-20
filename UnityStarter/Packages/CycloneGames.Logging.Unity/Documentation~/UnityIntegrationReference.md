@@ -12,7 +12,7 @@ The package version is `1.0.0`. It depends on `com.cyclone-games.logging` and `c
 | `CycloneGames.Logging.Unity.Editor` | Inspector, Edit Mode owner, build processor, and Console hyperlink support | Editor only |
 | `CycloneGames.Logging.Unity.Tests.Editor` | Focused EditMode tests | Editor tests only |
 
-The opt-in `CycloneGames.Logging.Unity.Samples` assembly and sample content are not part of this package. They live in the separate [CycloneGames.Logging.Unity.Sample](../../CycloneGames.Logging.Unity.Sample/README.md) package with `autoReferenced: false`.
+Sample package: [CycloneGames.Logging.Unity.Sample](../../CycloneGames.Logging.Unity.Sample/README.md) (`autoReferenced: false`).
 
 `LogRuntime.Writer` remains the only ambient writer slot. `LoggingBootstrap` is an owner for the pipeline it creates; it is not another producer API or a static pipeline accessor. Package and business code continues to write through `LogChannel`/`ILogWriter`.
 
@@ -103,7 +103,7 @@ Basic `Resources` loading remains the default because `BeforeSceneLoad` runs bef
 
 `LoggingSettingsResolver` holds at most one provider. The last `SetProvider` call wins; `SetProvider(null)` restores the Resources lookup. Registration is process-wide static state and is not cleared by `SubsystemRegistration`, so the host that installs a provider is responsible for clearing it during teardown. A provider runs synchronously on the main thread under the bootstrap lifecycle lock and must not call `LoggingBootstrap` lifecycle methods.
 
-`TryResolve` returns `false` when no profile applies, allowing fallback to the next source. Returning `true` with `LoggingSettingsResolution.FromProvider(settings, profileId, sourceDetail)` selects `settings` and records `RegisteredProvider`; the resolution exposes `Settings`, `Source`, `ProfileId`, and `SourceDetail`. Returning `LoggingSettingsResolution.BuiltInDefaults(profileId)` deliberately bypasses both the provider result and any Resources asset. `LoggingSettingsAssetProvider` wraps a single asset for simple host setups.
+`TryResolve` returns `false` when no profile applies, allowing fallback to the next source. Returning `true` with `LoggingSettingsResolution.FromProvider(settings, profileId, sourceDetail)` selects `settings` and records `RegisteredProvider`; the resolution exposes `Settings`, `Source`, `ProfileId`, and `SourceDetail`. Returning `LoggingSettingsResolution.BuiltInDefaults(profileId)` skips both the provider result and any Resources asset. `LoggingSettingsAssetProvider` wraps a single asset for simple host setups.
 
 ```csharp
 public sealed class PlatformLoggingProvider : ILoggingSettingsProvider
@@ -309,13 +309,13 @@ Unity 6000.7 adds `UAL0010` / `UAL0013` static-lifecycle diagnostics. Engine-ref
 
 | Symptom | Check |
 | --- | --- |
-| Initialization reports `ExistingProcessWriterNotOwned` | Another composition root owns `LogRuntime.Writer`; shut it down through that owner or keep it intentionally |
+| Initialization reports `ExistingProcessWriterNotOwned` | Another composition root owns `LogRuntime.Writer`; shut it down through that owner or keep it |
 | Initialization reports `NoSinksConfigured` | Enable at least one supported sink and inspect file-sink initialization diagnostics |
 | Initialization reports `ShutdownFailed` | Release the blocking sink/dependency, retain ownership, then retry `Shutdown` or `Reinitialize` |
 | No records | Check `minimumSeverity`, `categoryFilter`, active sink registration, pipeline drops, and Unity handoff drops |
 | Unity Console loses records under burst | Inspect both queue layers; avoid assuming critical reserve guarantees delivery |
 | File is absent | Check WebGL exclusion, selected path mode, absolute custom path, sandbox, quota, and `FileLogSink` health |
-| Build is blocked by LoggingSettings recovery | Inspect `.buildpipeline/transactions/logging-settings/` and the generated asset, then invoke `LoggingSettingsBuildRecovery.Recover(projectRoot)` through the owning build workspace; identity mismatch intentionally prevents deletion |
+| Build is blocked by LoggingSettings recovery | Inspect `.buildpipeline/transactions/logging-settings/` and the generated asset, then invoke `LoggingSettingsBuildRecovery.Recover(projectRoot)` through the owning build workspace; identity mismatch prevents deletion |
 | Settings changes are not visible during play | Runtime state was copied at initialization; call `Reinitialize` on the main thread and inspect its result |
 
 ## Validation
@@ -338,7 +338,7 @@ Release validation should also:
 8. validate WebGL in a browser and Dedicated Server under its real service/container supervisor;
 9. run one sample scenario at a time and treat its timings only as local diagnostics.
 
-The repository currently defines an Editor test assembly, not Player or PlayMode test assemblies. Passing EditMode tests alone does not establish Player, AOT, platform, durability, or performance readiness.
+The repository currently defines Editor test assemblies only; no Player or PlayMode test assemblies are included.
 
 ## Samples
 

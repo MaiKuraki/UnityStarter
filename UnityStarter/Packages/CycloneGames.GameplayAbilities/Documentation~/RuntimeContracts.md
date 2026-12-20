@@ -180,7 +180,7 @@ Do not share one context between specs. Do not retain a context from a cue callb
 | Capacity or prediction rejection | `ActiveEffectLimitReached`, `PredictionLimitReached`, `PredictionUnsupported`, `GrantedAbilityLimitReached` |
 | Execution or commit failure | `ExecutionFailed`, `DurationCommitFailed` |
 
-Use `CanApplyGameplayEffectSpec` for preflight. It cannot prove that project callbacks will not throw. Custom
+Use `CanApplyGameplayEffectSpec` for preflight. Project callbacks may still throw during apply. Custom
 application requirements called during preflight must be pure because they can run more than once.
 
 ### Failure atomicity

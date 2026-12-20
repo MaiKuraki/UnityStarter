@@ -313,7 +313,7 @@ Editor 诊断仅用于观测。将诊断结果作为发布依据前，必须在�
 - timed Animation Event 的 string parsing；
 - 诊断 window buffer resize。
 
-Actor Tick dispatch 遍历可复用 phase snapshot，不扫描 Tick phase 为 None 的 Actor。Core rule composition 不会创建每 Actor mirror object，也没有逐帧同步 pass：一个 roster 属于一个 GameSession，一个 state machine 属于一个 GameState。Dense registry、固定 camera array 与可复用 Tick collection 用于降低容量稳定后的 steady-state allocation。Startup、Actor create/release、snapshot serialization、resolver、logging backend、用户 callback、可选 integration 与 collection growth 仍可能分配。模块不声明全局 zero-GC；必须使用代表性 workload 在目标硬件上进行 allocation profiling。
+Actor Tick dispatch 遍历可复用 phase snapshot，不扫描 Tick phase 为 None 的 Actor。Core rule composition 不会创建每 Actor mirror object，也没有逐帧同步 pass：一个 roster 属于一个 GameSession，一个 state machine 属于一个 GameState。Dense registry、固定 camera array 与可复用 Tick collection 降低容量稳定后的 steady-state allocation。Startup、Actor create/release、snapshot serialization、resolver、logging backend、用户 callback、可选 integration 与 collection growth 仍可能分配。
 
 ## Player、IL2CPP 与 Server Build
 
@@ -414,7 +414,7 @@ public sealed class RotatingActor : Actor
 }
 ~~~
 
-可以把该 component 添加到 scene object，也可以通过 World spawn。World 只会在 BeginPlay 后开始 dispatch。调用 `SetActorTickEnabled(false)` 可以暂停该 Actor，而无需禁用 GameObject；调用 `SetActorTickPhase` 可以在 owner thread 上切换 phase。[CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包提供可编译的对应示例：`Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`。
+可以把该 component 添加到 scene object，也可以通过 World spawn。World 只会在 BeginPlay 后开始 dispatch。调用 `SetActorTickEnabled(false)` 可以暂停该 Actor，而无需禁用 GameObject；调用 `SetActorTickPhase` 可以在 owner thread 上切换 phase。[CycloneGames.GameplayFramework.Sample](../../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包提供可编译的对应示例：`Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`。
 
 ## 转发直接组合的 GameInstance
 
@@ -682,7 +682,6 @@ Assembly: CycloneGames.GameplayFramework.Tests.PlayMode
 7. Server target 应在没有 LocalPlayer 的条件下运行，并检查依赖、日志和关闭。
 8. 按受支持的产品矩阵，在所选 Cinemachine、Factory、AssetManagement、GameplayAbilities、GameplayTags、Networking 与 Navigathena integration 存在和缺失时分别构建。
 
-EditMode 测试和源码检查不能证明 Player、IL2CPP、headless 或目标平台验证通过。
 
 ## 故障排查
 
@@ -714,7 +713,7 @@ EditMode 测试和源码检查不能证明 Player、IL2CPP、headless 或目标�
 | 直接组合 GameInstance 时 Actor 从不 Tick | 由 composition root 对每个必需 phase 精确转发一次；GameplayWorldHost 会自动提供该转发 |
 | Movement 或 Ability 使用不同 update model | 保留模块自己的 MonoBehaviour 或显式 simulation clock；Actor Tick 是 opt-in，不替代 package-owned scheduling |
 | Scene Actor 在 World barrier 外 BeginPlay | 让 composition root 早于普通 Actor Start callback 启动 |
-| 直接构造的 GameInstance 没有发现 Scene Actor | 显式提供 `IWorldActorSource`，例如 `SceneWorldActorSource`；null source 表示有意不执行 scan |
+| 直接构造的 GameInstance 没有发现 Scene Actor | 显式提供 `IWorldActorSource`，例如 `SceneWorldActorSource`；null source 不执行 scan |
 | Host 从错误 Scene 发现了 Actor | 使用未配置 Host 以绑定其自身 Scene，或通过 composition 为准确的 loaded Scene 传入 `SceneWorldActorSource` |
 | Ended Actor 无法加入另一个 World | non-owned scene/external Actor 必须先解绑再注册到 replacement World；World-owned Actor 不能重入 |
 | GameState transition 非法 | 遵循合法 transition table，或处理 `TrySetMatchState` failure |

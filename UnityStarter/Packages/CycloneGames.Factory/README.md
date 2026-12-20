@@ -36,9 +36,9 @@ Add `"com.cyclone-games.factory": "1.0.0"` to the consuming package. Reference
 | `CycloneGames.Factory.Tests.Editor` | `Tests/Editor/` | Core and Unity adapter contract tests. |
 | `CycloneGames.Factory.DOD.Tests.Editor` | `DOD/Tests/Editor/` | Native ownership and handle tests. Active only when Collections is installed. |
 
-Optional samples live in the separate [CycloneGames.Factory.Sample](../CycloneGames.Factory.Sample/README.md) package with `autoReferenced: false` sample assemblies. The production Runtime assemblies do not emit logs. Opt-in samples use the category `CycloneGames.Factory.Samples` through `LogChannel`; without an installed backend, `NullLogWriter` silently handles those teaching diagnostics.
+Samples live in the separate [CycloneGames.Factory.Sample](../CycloneGames.Factory.Sample/README.md) package (`autoReferenced: false`). Production Runtime assemblies do not emit logs. Samples use `LogChannel` with category `CycloneGames.Factory.Samples`; without an installed backend, `NullLogWriter` discards those records.
 
-The base sample asmdef owns `Samples/Diagnostics/FactorySamplesLog.cs`, which provides the standard `Category`, ambient `Channel`, and strict `Create(ILogWriter logWriter)` members. Sample components cache it in a class-local `Log` field instead of constructing channels independently. The DODBullet sample assembly is gated by `PRESENT_BURST`, `PRESENT_COLLECTIONS`, and `PRESENT_MATHEMATICS`.
+`Samples/Diagnostics/FactorySamplesLog.cs` in the sample package provides `Category`, ambient `Channel`, and `Create(ILogWriter logWriter)`. Sample components cache it in a class-local `Log` field.
 
 The owner converts construction and reuse policy into a `PoolCapacitySettings` value; the pool turns that into a bounded lifecycle; the owner decides when to spawn, despawn, trim, and dispose. Capacity, overflow, and trim policy are visible at the call site, never hidden behind ambient configuration.
 

@@ -2,49 +2,33 @@
 
 English | [简体中文](README.SCH.md)
 
-These samples demonstrate the three-layer logging design inside Unity: producers use `LogChannel`, the application bootstrap owns the ambient `LogPipeline`, and isolated diagnostics may create their own explicit pipeline and sinks.
-
-The scripts compile into `CycloneGames.Logging.Unity.Samples`. This optional assembly references `CycloneGames.Logging.Core`, `CycloneGames.Logging.Pipeline`, and `CycloneGames.Logging.Unity`, and has `autoReferenced: false`. It is not a production API assembly.
-
-Sample timings, allocations, queue peaks, and file behavior depend on the Editor or Player, backend, hardware, Console state, storage, active sinks, and settings. They are local diagnostic observations. Shipping targets and platform certification need separate validation.
-
-## Features
-
-The sample assembly demonstrates producer usage, deferred hot-path formatting, bounded load generation, queue and pool monitoring, an explicit comparison harness, and a custom sink contract.
+Samples for `CycloneGames.Logging.Unity`: a producer example, finite load generator, queue and pool monitor, comparison harness, and custom sink example. The scripts compile into `CycloneGames.Logging.Unity.Samples` (`autoReferenced: false`).
 
 ## Contents
 
-| File | Demonstrates | Ownership or side effect |
+| File | Purpose | Ownership or side effect |
 | --- | --- | --- |
-| `Diagnostics/LoggingSamplesLog.cs` | Assembly-local categories and explicit/ambient `LogChannel` creation | Centralizes all sample channel construction |
-| `LoggingSample.cs` | Minimal producer use of the project-owned bootstrap | Produces three records; owns no backend |
+| `Diagnostics/LoggingSamplesLog.cs` | Sample categories and `LogChannel` creation | Centralizes sample channel construction |
+| `LoggingSample.cs` | Producer using the project-owned bootstrap | Produces three records; owns no backend |
 | `LoggingPerformanceTest.cs` | Finite mixed-severity load with cached state builders | Temporarily changes minimum severity and may register a file sink; restores/removes both on destroy |
-| `LoggingPoolMonitor.cs` | Pipeline queue and process-wide idle-pool observations | Runs a bounded burst after two seconds when attached |
-| `LoggingBenchmark.cs` | Local comparison of disabled, no-sink, pipeline, burst, file, and Unity Console paths | Owns one explicit single-threaded pipeline per case, forces GC, performs I/O, and writes a report |
-| `SampleScene.unity` | Hosts the example components | `Benchmark` is active; `LoggingSample` and `PerformanceTest` are inactive |
+| `LoggingPoolMonitor.cs` | Pipeline queue and process-wide idle-pool statistics | Runs a bounded burst two seconds after attach |
+| `LoggingBenchmark.cs` | Comparison of disabled, no-sink, pipeline, burst, file, and Unity Console paths | Owns one explicit single-threaded pipeline per case, forces GC, performs I/O, and writes a report |
+| `SampleScene.unity` | Sample host scene | `Benchmark` is active; `LoggingSample` and `PerformanceTest` are inactive |
 
-`LoggingPoolMonitor` is not present in the scene. Add it to a temporary GameObject when that exercise is needed.
+`LoggingPoolMonitor` is not in the scene. Add it to a temporary GameObject when needed.
 
-## Installation and prerequisites
+## Setup
 
-1. Open:
+1. Open `UnityStarter/Packages/CycloneGames.Logging.Unity.Sample/Samples/SampleScene.unity`.
+2. Create or verify `Assets/Resources/CycloneGames.Logging.Unity/LoggingSettings.asset`.
+3. Keep only one of `Benchmark`, `LoggingSample`, or `PerformanceTest` active.
+4. Enter Play Mode.
 
-   `UnityStarter/Packages/CycloneGames.Logging.Unity.Sample/Samples/SampleScene.unity`
+`Benchmark` forces full garbage collections and performs file and Console I/O.
 
-2. Wait for `CycloneGames.Logging.Core`, `CycloneGames.Logging.Pipeline`, `CycloneGames.Logging.Unity`, and `CycloneGames.Logging.Unity.Samples` to compile.
-3. Create or verify `Assets/Resources/CycloneGames.Logging.Unity/LoggingSettings.asset`.
-4. Keep only one of `Benchmark`, `LoggingSample`, or `PerformanceTest` active.
-5. Enter Play Mode, observe the selected output and statistics, then leave Play Mode and check for shutdown or disposal diagnostics.
+## Producer sample
 
-The default active `Benchmark` case forces full garbage collections and performs file and Console I/O. Disable it before collecting unrelated application performance data.
-
-## Quick start
-
-Start with `LoggingSample` and the project-owned bootstrap. Use the benchmark and monitor scenarios only after the basic producer path works.
-
-## Tutorial 1: minimal producer
-
-Disable `Benchmark`, enable the `LoggingSample` GameObject, and enter Play Mode. The component uses the same producer contract as a business package:
+Disable `Benchmark`, enable the `LoggingSample` GameObject, and enter Play Mode:
 
 ```csharp
 private static readonly LogChannel Log = LoggingSamplesLog.Channel;
@@ -57,16 +41,9 @@ private void Start()
 }
 ```
 
-Expected behavior depends on `LoggingSettings`:
+Records appear when `LoggingSettings` admits the severity and `CycloneGames.Logging.Sample` category and a sink is active. Unity Console output includes a source location when `UnityConsoleLogSink` is active. The component does not initialize, replace, flush, or shut down the process writer.
 
-- `minimumSeverity` must admit the record;
-- `categoryFilter` must admit `CycloneGames.Logging.Sample`;
-- at least one sink must be active;
-- Unity Console output includes a source location when `UnityConsoleLogSink` is active.
-
-The component does not initialize, replace, flush, or shut down the process writer.
-
-## Tutorial 2: deferred hot-path message
+## Deferred message formatting
 
 An interpolated string is created before the backend can reject it:
 
@@ -74,7 +51,7 @@ An interpolated string is created before the backend can reject it:
 Log.Debug($"Entity {entityId} updated.");
 ```
 
-For a measured hot path, pass the state and use a static or cached delegate:
+Use state and a static or cached delegate on measured paths:
 
 ```csharp
 Log.Debug(
@@ -82,9 +59,9 @@ Log.Debug(
     static (value, builder) => builder.Append("Entity ").Append(value).Append(" updated."));
 ```
 
-The pipeline invokes the builder only after severity, category, active-sink, lifecycle, and queue-reservation checks pass. This avoids the shown capturing closure and preformatted string; it does not guarantee that the complete sink path is allocation-free.
+The pipeline invokes the builder after severity, category, active-sink, lifecycle, and queue-reservation checks pass.
 
-## Tutorial 3: finite mixed-severity load
+## Load generator
 
 Disable the other scenarios and enable `PerformanceTest`. `LoggingPerformanceTest`:
 
@@ -92,38 +69,23 @@ Disable the other scenarios and enable `PerformanceTest`. `LoggingPerformanceTes
 2. creates `Application.temporaryCachePath/CycloneGames.Logging/LoadExample.log` outside WebGL Player builds;
 3. registers that sink with `RegisterSink(UniqueExactType)` and disposes it immediately if registration leaves ownership with the sample;
 4. stores the prior `MinimumSeverity`, then selects `Trace`;
-5. submits exactly 10,000 records, up to six records per frame across all active severities;
+5. submits 10,000 records, up to six per frame across all active severities;
 6. restores the prior minimum severity when the run completes, the component is disabled, or the object is destroyed;
-7. disposes the temporary file sink only after `RemoveSink(...)=true` transfers ownership back, and retries cleanup on subsequent completion frames when quiescence times out.
+7. disposes the temporary file sink after `RemoveSink(...)=true` transfers ownership back, and retries cleanup on later completion frames when quiescence times out.
 
-The displayed duration measures frame-distributed submission, not completed sink delivery or durable persistence. Before interpreting it, inspect:
+The displayed duration measures frame-distributed submission, not completed sink delivery or persistence. Inspect `LogPipeline.GetStatistics()`, `FileLogSink.Statistics`, `UnityConsoleLogSink.GetStatistics()`, and `temporaryCachePath` files when interpreting the run.
 
-- `LogPipeline.GetStatistics()` for pipeline admission, processing, and drops;
-- `FileLogSink.Statistics` and file contents;
-- `UnityConsoleLogSink.GetStatistics()` when Unity Console output is enabled;
-- Unity Profiler data and target storage behavior.
+WebGL skips the file sink. Disabling or destroying the component attempts idempotent cleanup.
 
-WebGL skips the file sink. Disabling or destroying the component attempts idempotent cleanup. If completion-time quiescence times out, the component remains enabled and retries cleanup on subsequent frames before disabling itself.
+## Queue and pool monitor
 
-## Tutorial 4: queue and pool monitor
+Add `LoggingPoolMonitor` to a temporary GameObject. After two seconds it submits `BurstLogCount` `Info` records, then reports once per `MonitorIntervalSeconds`. Its context menu also has `Run Bounded Burst Example` and `Show Logging Statistics`.
 
-Add `LoggingPoolMonitor` to a temporary GameObject. After two seconds it automatically submits `BurstLogCount` `Info` records, then reports once per `MonitorIntervalSeconds`. Its context menu also exposes `Run Bounded Burst Example` and `Show Logging Statistics`.
+The report includes current and peak pipeline queue message occupancy, retained-character occupancy, total pipeline drops, retained and peak cached `LogEvent` and `StringBuilder` counts, and pool misses. The burst is subject to the active pipeline's count/character limits, reserved critical capacity, and overflow policy.
 
-The report includes:
+## Comparison harness
 
-- current and peak pipeline queue message occupancy;
-- current and peak pipeline retained-character occupancy;
-- total pipeline drops;
-- retained and peak cached `LogEvent` and `StringBuilder` counts;
-- pool misses.
-
-The burst remains governed by the active pipeline's count/character limits, reserved critical capacity, and overflow policy. It may legitimately drop records. For deeper diagnosis also inspect reserved/in-flight fields, critical drops, builder/timestamp failures, sink quarantine/disposal, filter budget, and the independent Unity handoff statistics.
-
-Pool statistics are not a heap profile. They exclude caller strings, most managed objects, sink buffers, Unity Console storage, native/OS buffers, and filesystem caches.
-
-## Tutorial 5: local comparison harness
-
-Enable only `Benchmark`. `LoggingBenchmark` creates an explicit single-threaded `LogPipeline` for each isolated case and binds a `LogChannel` directly to it. It does not replace or stop the project-owned ambient writer.
+Enable only `Benchmark`. `LoggingBenchmark` creates an explicit single-threaded `LogPipeline` for each case and binds a `LogChannel` directly to it. It does not replace or stop the project-owned ambient writer.
 
 The harness warms pools, then measures:
 
@@ -139,23 +101,13 @@ It writes UTF-8 without BOM files under `Application.temporaryCachePath/CycloneG
 - `LoggingBenchmarkReport.txt`;
 - `LoggingBenchmarkFile.log`.
 
-Each pipeline is shut down with a five-second buffered budget before the next case. The report includes elapsed time, derived microseconds per record, derived records per second, current-thread allocation observations when available, Gen0 count, pool misses/discards, and pipeline drops.
+Each pipeline is shut down with a five-second buffered budget before the next case. The report includes elapsed time, microseconds per record, records per second, current-thread allocations when available, Gen0 count, pool misses/discards, and pipeline drops. Cases perform different work and iteration counts, and GC is forced between cases.
 
-Interpret the report carefully:
+Use `CycloneGames.Logging.Pipeline.Tests.Performance` for package regression cases.
 
-- cases perform different work and use different iteration counts;
-- the harness forces GC between cases;
-- `NullLogSink` measures pipeline work, not a production output sink;
-- file and Unity Console cases include their formatting, handoff, and I/O costs;
-- Console visibility/collapse, filesystem cache, antivirus, thermal state, and Editor overhead affect results;
-- `GC.GetAllocatedBytesForCurrentThread` may be unavailable and excludes other-thread allocations;
-- the harness has no confidence interval, standalone automation, device thermal protocol, or multi-platform baseline.
+## Custom sink example
 
-Use `CycloneGames.Logging.Pipeline.Tests.Performance` for focused package regression cases. Shipping evidence still needs a fixed build, hardware, workload, warmup, sample count, storage state, thermal state, and acceptance threshold.
-
-## Custom sink exercise
-
-A sink receives a borrowed `LogEvent` and may use it only until `Emit` returns:
+A sink receives a borrowed `LogEvent` valid only until `Emit` returns:
 
 ```csharp
 using System.Text;
@@ -183,15 +135,15 @@ public sealed class ExampleSink : ILogSink
 }
 ```
 
-Do not retain `LogEvent`. A UI, network, upload, or platform-SDK handoff needs its own copied payload, count and character/byte limits, overflow policy, drop statistics, thread affinity, flush behavior, and shutdown owner.
+Do not retain `LogEvent`. Handoffs must copy bounded data and own their count/character limits, overflow policy, thread affinity, flush behavior, and shutdown.
 
-## Core concepts and ownership checklist
+## Ownership
 
 - `LoggingBootstrap` owns the ambient Unity pipeline it creates.
 - `LoggingSample` only produces records.
 - `LoggingPerformanceTest` owns a new file sink until successful registration transfers it to the ambient pipeline.
 - Only a successful `RemoveSink` transfers that file sink back for caller disposal.
-- `LoggingPerformanceTest` restores the minimum severity it changed during teardown.
+- `LoggingPerformanceTest` restores the minimum severity it changed.
 - `LoggingBenchmark` owns every explicit pipeline and sink it creates and calls `Shutdown` before discarding them.
 - No sample accesses a global pipeline singleton; ambient observation uses `LogRuntime.Writer`.
 
@@ -199,32 +151,22 @@ Do not retain `LogEvent`. A UI, network, upload, or platform-SDK handoff needs i
 
 | Output | Persistence | Cleanup |
 | --- | --- | --- |
-| Unity Console records | Editor/Player dependent; not a durable log | Clear through normal Console workflow |
-| `LoadExample.log` | Plaintext UTF-8 in `temporaryCachePath` | Delete after `PerformanceTest` teardown |
-| `LoggingBenchmarkReport.txt` | Plaintext UTF-8 in `temporaryCachePath` | Delete after inspection |
-| `LoggingBenchmarkFile.log` | Plaintext UTF-8 in `temporaryCachePath` | Delete after benchmark shutdown |
+| Unity Console records | Editor/Player dependent | Clear through the Console |
+| `LoadExample.log` | UTF-8 in `temporaryCachePath` | Delete after `PerformanceTest` teardown |
+| `LoggingBenchmarkReport.txt` | UTF-8 in `temporaryCachePath` | Delete after inspection |
+| `LoggingBenchmarkFile.log` | UTF-8 in `temporaryCachePath` | Delete after benchmark shutdown |
 
-Do not commit these outputs. They may contain source locations and sample/application data. The operating system may clear `temporaryCachePath` at any time.
+Do not commit temporary outputs.
 
-## Validation and troubleshooting
-
-Minimum sample validation:
-
-1. Run `CycloneGames.Logging.Unity.Tests.Editor` before using sample output for diagnosis.
-2. Run one scenario at a time.
-3. Record Editor/Player, scripting backend, target, hardware, build type, settings, sink set, and Console state.
-4. Check both pipeline and Unity handoff drop/peak counters.
-5. Confirm temporary files can be opened and deleted after the owning scenario stops.
-6. Repeat performance investigation in a standalone Player on representative hardware; test IL2CPP separately where used.
+## Troubleshooting
 
 | Symptom | Action |
 | --- | --- |
-| No sample records | Check active sink, `minimumSeverity`, `categoryFilter`, and bootstrap initialization status |
+| No sample records | Check an active sink, `minimumSeverity`, `categoryFilter`, and bootstrap initialization |
 | Load sample disables itself | Confirm `LogRuntime.Writer` is a `LogPipeline` owned by the Unity bootstrap |
-| Drop counters increase | Treat this as overload evidence; inspect both count and character peaks before changing capacity |
+| Drop counters increase | Inspect pipeline queue count and character peaks before changing capacity |
 | WebGL creates no sample file | Expected; the file path is excluded for WebGL Player |
-| Allocation shows unavailable or zero | The counter is unavailable or inconclusive; use Profiler and target tools |
-| Timing is large or unstable | Reduce unrelated Editor/Console work, then move the investigation to a controlled Player protocol |
-| Temporary file cannot be written | Inspect sandbox, quota, permission, sharing, and `FileLogSink.Statistics` |
+| Allocation counter unavailable or zero | Use Profiler and target tools |
+| Timing is unstable | Reduce unrelated Editor/Console work and measure in a Player |
 
-For lifecycle, build overrides, platform behavior, persistence, and shipping validation, read the core package `../../CycloneGames.Logging.Unity/README.md` or `../../CycloneGames.Logging.Unity/README.SCH.md`.
+For lifecycle, build overrides, platform behavior, persistence, and validation, see the [Logging.Unity README](../../CycloneGames.Logging.Unity/README.md).

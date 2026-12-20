@@ -92,7 +92,7 @@ flowchart LR
 | `...Integrations.DOTween` | Window transition driver | `com.demigiant.dotween` package present |
 | `...Integrations.PrimeTween` | Window transition driver | `com.kyrylokuzyk.primetween` package present |
 
-The opt-in `CycloneGames.UIFramework.Samples` assembly and sample content are not part of this package. They live in the separate [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.md) package with `autoReferenced: false`.
+Sample package: [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.md) (`autoReferenced: false`).
 
 The core runtime references `UniTask`, `CycloneGames.Logging.Core`, and Unity UGUI APIs. Optional DI and motion integrations use asmdef `versionDefines` plus `defineConstraints` and activate automatically when their dependency is installed as a UPM package. The AssetManagement integration follows the same rule: `versionDefines` watches the `com.cyclone-games.asset-management` UPM package and emits `CYCLONEGAMES_HAS_ASSETMANAGEMENT`, which `defineConstraints` consumes.
 
@@ -501,7 +501,7 @@ For manual authoring, use:
 
 `GetPerformanceStats()` returns counts for sessions, lifecycle phases, scene-bound windows, binders, isolated Canvases, layers, and the configured maximum. `CopyLayerRuntimeStats` and `CopyActiveWindows` write into caller-owned buffers. `Tools > CycloneGames > UI Framework > Runtime Monitor` reads these bounded snapshots from an explicitly selected `UIManager`. `Performance Auditor` starts only when `Scan Project` is pressed; it reports review candidates for layout authority, raycasts, materials, textures, masks, and canvas boundaries without modifying assets.
 
-`UIPresenterBinder.LogMissingPresenterMappings` reports unmapped windows through `CycloneGames.UIFramework` during development. Its message uses deferred state formatting, so a disabled channel does not build the message. Keep the option disabled when missing mappings are intentionally common or when logging volume would be harmful.
+`UIPresenterBinder.LogMissingPresenterMappings` reports unmapped windows through `CycloneGames.UIFramework` during development. Its message uses deferred state formatting, so a disabled channel does not build the message. Disable the option when missing mappings are expected or logging volume is high.
 
 ## Common Scenarios
 
@@ -566,7 +566,7 @@ The window-session service keeps no window pool or closed-window cache. The prov
 
 `UIService` captures its Unity owner thread and rejects use from another thread. Binders, presenters, lifecycle callbacks, transitions, hierarchy changes, locale layout application, texture copies, and lease consumption also run on that thread. An asset provider may perform backend I/O or decompression under its own policy; completed Unity objects are switched back to the main thread before validation and instantiation. Do not add locks around Unity object access; marshal work to the owner thread instead.
 
-The core avoids reflection discovery, runtime code generation, and JIT-only delegates; presenter mappings and binders are explicit, so IL2CPP/AOT composition works. A third-party container or content backend may still require its own generated registrations or `link.xml`. Validate stripping in a representative Player build; Editor compilation is insufficient evidence. WebGL has no general managed worker-thread assumption; the main-thread-confined API and asynchronous yielding work without background threads.
+The core avoids reflection discovery, runtime code generation, and JIT-only delegates; presenter mappings and binders are explicit, so IL2CPP/AOT composition works. A third-party container or content backend may still require its own generated registrations or `link.xml`. Validate stripping in a representative Player build. WebGL has no general managed worker-thread assumption; the main-thread-confined API and asynchronous yielding work without background threads.
 
 ### Memory safety checklist
 
@@ -605,7 +605,7 @@ Run focused tests from Unity Test Runner:
   -testResults <result-path> -quit
 ```
 
-Open `Packages/CycloneGames.UIFramework.Sample/Samples/SampleScene.unity` to observe open, transition, and clean shutdown in Play Mode. The sample assembly is not auto-referenced. See [CycloneGames.UIFramework.Sample/Samples/README.md](../CycloneGames.UIFramework.Sample/Samples/README.md) for the exact scene setup and run steps. Do not generalize an EditMode pass to Player, IL2CPP, WebGL, mobile, console, long-session stability, or global zero-GC behavior.
+Open `Packages/CycloneGames.UIFramework.Sample/Samples/SampleScene.unity` to observe open, transition, and clean shutdown in Play Mode. The sample assembly is not auto-referenced. See [CycloneGames.UIFramework.Sample/Samples/README.md](../CycloneGames.UIFramework.Sample/Samples/README.md) for the exact scene setup and run steps.
 
 For dynamic-atlas governance, configure a small page/entry/byte budget, retain one active lease, release several others, and call `TrimUnused` with a one-entry budget. Confirm one eligible entry is removed, the active lease remains valid, the capacity fields match configuration, and rejection/eviction counters match the operations.
 

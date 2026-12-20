@@ -18,6 +18,5 @@
     "MessagePack",
     "AssetManagement"
   ],
-  "author": { "name": "CycloneGames", "email": "", "url": "" },
-  "samples": []
+  "author": { "name": "CycloneGames", "email": "", "url": "" }
 }

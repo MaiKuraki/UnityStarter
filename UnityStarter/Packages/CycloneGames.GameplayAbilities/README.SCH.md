@@ -479,7 +479,7 @@ State Mode 在组合阶段选择，Session 中不得改变所有权。
 
 ## 性能与内存
 
-稳态路径围绕固定容量、Index Lookup 与可复用 Storage 设计：
+稳态路径使用固定容量、索引查找与可复用存储：
 
 - Attribute、Handle 与 Stacking Lookup 使用维护好的 Index；
 - ASC 通过可复用 Snapshot 只 Tick 存活的 Spec；
