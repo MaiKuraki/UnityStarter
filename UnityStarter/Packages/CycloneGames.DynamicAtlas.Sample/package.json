@@ -1,0 +1,22 @@
+{
+  "name": "com.cyclone-games.dynamic-atlas.sample",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.DynamicAtlas.Sample",
+  "description": "Sample package for CycloneGames.DynamicAtlas: opt-in runtime lease sample and its sample log channel.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.dynamic-atlas": "1.0.0",
+    "com.cyclone-games.logging": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "DynamicAtlas",
+    "Sample"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  }
+}

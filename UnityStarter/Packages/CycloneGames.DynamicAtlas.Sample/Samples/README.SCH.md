@@ -11,7 +11,8 @@
 
 ## 安装
 
-安装 `CycloneGames.DynamicAtlas`。示例程序集为 `CycloneGames.DynamicAtlas.Samples`，其
+安装 `CycloneGames.DynamicAtlas.Sample`（`com.cyclone-games.dynamic-atlas.sample`），它依赖
+`CycloneGames.DynamicAtlas`。示例程序集为 `CycloneGames.DynamicAtlas.Samples`，其
 `autoReferenced` 为 `false`，使用项目需要显式引用该程序集。
 
 ## 快速开始
@@ -35,7 +36,7 @@ tight packing 的图集 Sprite 会被拒绝。
 
 按上方编号步骤执行。禁用再启用组件，可以检查 lease 释放与重新获取。
 
-拷贝路径、保留策略、诊断与容量规划见[动态图集指南](../Documentation~/DynamicAtlas.SCH.md)。
+拷贝路径、保留策略、诊断与容量规划见[动态图集指南](../../CycloneGames.DynamicAtlas/Documentation~/DynamicAtlas.SCH.md)。
 
 ## 验证
 

@@ -11,9 +11,9 @@ The sample creates one bounded runtime atlas, acquires a sprite lease, displays 
 
 ## Installation
 
-Install `CycloneGames.DynamicAtlas`. The sample assembly is
-`CycloneGames.DynamicAtlas.Samples` with `autoReferenced: false`; add an explicit assembly
-reference from the consuming project.
+Install `CycloneGames.DynamicAtlas.Sample` (`com.cyclone-games.dynamic-atlas.sample`); it depends on
+`CycloneGames.DynamicAtlas`. The sample assembly is `CycloneGames.DynamicAtlas.Samples` with
+`autoReferenced: false`; add an explicit assembly reference from the consuming project.
 
 ## Quick Start
 
@@ -37,7 +37,7 @@ region extraction. A sprite packed with rotation or tight packing is rejected.
 Use the numbered steps above as the complete sample workflow. Disable and re-enable the component
 to test lease release and reacquisition.
 
-See the [Dynamic Atlas Guide](../Documentation~/DynamicAtlas.md) for copy paths, retention, diagnostics, and capacity planning.
+See the [Dynamic Atlas Guide](../../CycloneGames.DynamicAtlas/Documentation~/DynamicAtlas.md) for copy paths, retention, diagnostics, and capacity planning.
 
 ## Validation
 

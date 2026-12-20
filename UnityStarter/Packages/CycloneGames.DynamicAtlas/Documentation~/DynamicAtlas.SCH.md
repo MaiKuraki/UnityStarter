@@ -267,7 +267,7 @@ DI 容器拥有同一生命周期时，可注册 `IDynamicAtlas` 或 `DynamicAtl
 
 `DynamicAtlasManager` 是可选场景 Host。启用 `autoInitialize` 时在 `Awake` 创建自己拥有的 Service。`SetService(service, takeOwnership)` 支持外部 Composition Root。读取 `Service` 不会隐式初始化。独立 UI Context 需要不同预算与生命周期时，可以使用多个 Manager。
 
-端到端示例位于 `Samples/DynamicAtlasLeaseSample.cs`。该自包含组件使用 512 像素单页与 2 MiB 纹理预算，在 Enable 时获取一个 Sprite，在 Disable 时释放 Lease，并在 Destroy 时 Dispose 自己拥有的 Service。设置步骤见 [Samples/README.SCH.md](../Samples/README.SCH.md)。
+端到端示例位于独立 `CycloneGames.DynamicAtlas.Sample` 包的 `UnityStarter/Packages/CycloneGames.DynamicAtlas.Sample/Samples/DynamicAtlasLeaseSample.cs`。该自包含组件使用 512 像素单页与 2 MiB 纹理预算，在 Enable 时获取一个 Sprite，在 Disable 时释放 Lease，并在 Destroy 时 Dispose 自己拥有的 Service。设置步骤见 [Samples/README.SCH.md](../../CycloneGames.DynamicAtlas.Sample/Samples/README.SCH.md)。
 
 ## 进阶主题
 
