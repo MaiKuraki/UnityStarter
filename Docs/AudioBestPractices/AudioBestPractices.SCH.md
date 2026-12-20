@@ -10,8 +10,8 @@
 
 ## 关联 CycloneGames.Audio 主文档
 
-- [插件主文档（English）](../../UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Audio/README.md)
-- [插件主文档（简体中文）](../../UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.Audio/README.SCH.md)
+- [插件主文档（English）](../../UnityStarter/Packages/CycloneGames.Audio/README.md)
+- [插件主文档（简体中文）](../../UnityStarter/Packages/CycloneGames.Audio/README.SCH.md)
 
 ## CycloneGames.Audio 的运行时驻留
 

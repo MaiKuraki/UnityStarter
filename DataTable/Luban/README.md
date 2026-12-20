@@ -2,7 +2,7 @@
 
 English | [简体中文](./README.SCH.md)
 
-This directory is the repository-visible composition root for authoring and publishing Luban-generated DataTable code and binary payloads. This guide is the user-level source of truth for first setup, authoring, profiles, Unity Inspector operation, command-line operation, output assembly ownership, CI, transactions, and recovery. Runtime table APIs and provider composition are documented in the [CycloneGames.DataTable package guide](../../UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/README.md).
+This directory is the repository-visible composition root for authoring and publishing Luban-generated DataTable code and binary payloads. This guide is the user-level source of truth for first setup, authoring, profiles, Unity Inspector operation, command-line operation, output assembly ownership, CI, transactions, and recovery. Runtime table APIs and provider composition are documented in the [CycloneGames.DataTable package guide](../../UnityStarter/Packages/CycloneGames.DataTable/README.md).
 
 The workflow is fail-closed whenever `build_config.ini` still contains `REPLACE_WITH_APPROVED_...` identity values, a configured identity no longer matches its input, or required workbooks/artifacts are absent. A newly provisioned project may therefore begin with `status: "blocked"` and **SETUP REQUIRED** in the Unity Inspector. Always use the current `inspect` result as the readiness authority; do not bypass an issue by inventing a hash, deleting transaction evidence, or writing directly into a published output root.
 
@@ -38,7 +38,7 @@ Luban receives only transaction candidate paths, never live output paths. All ca
 Run repository commands from `<repo-root>`. The scoped tool resolves its SDK from:
 
 ```text
-UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/global.json
+UnityStarter/Packages/CycloneGames.DataTable/Tools~/CodeGen/global.json
 ```
 
 The current file requires .NET SDK `8.0.100` or newer and uses `rollForward: latestMajor`, so any installed 8/9/10 SDK satisfies the pin. The project targets `net8.0` and C# 12, with `RollForward=Major` so the produced app also runs when only a newer runtime is installed. The launchers change into the CodeGen directory before `dotnet run`, so the SDK policy applies only to this tool and does not affect other tools in the repository.
@@ -169,7 +169,7 @@ The pipeline digests the whole CodeGen source tree as a source-hash input, so th
 
 | Consumer layout | `codegen_project` value | Notes |
 | --- | --- | --- |
-| This repository | `../../UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen/CycloneGames.DataTable.CodeGen.csproj` | Same-repo relative path; resolves on every clone. |
+| This repository | `../../UnityStarter/Packages/CycloneGames.DataTable/Tools~/CodeGen/CycloneGames.DataTable.CodeGen.csproj` | Same-repo relative path; resolves on every clone. |
 | Downstream project, vendored tool (recommended) | `../CycloneGames.DataTable.CodeGen/CycloneGames.DataTable.CodeGen.csproj` | Copy `*.cs`, the `.csproj`, and `global.json` from the pinned package commit into the downstream repository and commit them. Pair it with a sync script that re-copies from the new pin and reruns `--self-test`. |
 | Upstream co-development | `<parent>/unity_starter/UnityStarter/.../Tools~/CodeGen/...` | Only for checkouts that keep this repository next to the product repository. |
 
@@ -591,7 +591,7 @@ When reporting a failure, include profile, inspection JSON, stable issue codes/p
 Tool validation from `<repo-root>`:
 
 ```bash
-cd UnityStarter/Assets/ThirdParty/CycloneGames/CycloneGames.DataTable/Tools~/CodeGen
+cd UnityStarter/Packages/CycloneGames.DataTable/Tools~/CodeGen
 dotnet build CycloneGames.DataTable.CodeGen.csproj --configuration Release
 dotnet format CycloneGames.DataTable.CodeGen.csproj --verify-no-changes --no-restore
 dotnet run --project CycloneGames.DataTable.CodeGen.csproj --configuration Release --no-build -- --self-test

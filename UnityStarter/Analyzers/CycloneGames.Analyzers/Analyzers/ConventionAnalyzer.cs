@@ -105,9 +105,7 @@ namespace CycloneGames.Analyzers
 
         private static bool IsFrameworkPath(string filePath)
         {
-            var normalized = filePath.Replace('\\', '/');
-            return normalized.Contains("/Assets/ThirdParty/CycloneGames/") ||
-                   normalized.Contains("/Analyzers/CycloneGames.Analyzers/");
+            return AnalyzerSourceScope.IsCycloneGamesFrameworkSource(filePath);
         }
 
         private static bool IsDerivedFrom(INamedTypeSymbol? type, string baseTypeName)
