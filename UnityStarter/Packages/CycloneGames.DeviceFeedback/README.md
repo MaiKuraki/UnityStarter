@@ -134,7 +134,8 @@ instances.
 | `Runtime/Plugins/WebGL/` | `navigator.vibrate` JavaScript bridge |
 | `Editor/` | `HapticClip` inspector |
 | `Tests/Editor/` | EditMode tests |
-| `Samples~/` | Opt-in example scene |
+
+Sample package: [CycloneGames.DeviceFeedback.Sample](../CycloneGames.DeviceFeedback.Sample/README.md) (`autoReferenced: false`).
 
 ### Assemblies
 

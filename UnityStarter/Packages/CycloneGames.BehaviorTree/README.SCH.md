@@ -35,6 +35,8 @@
 
 只有 `com.unity.burst`、`com.unity.collections` 与 `com.unity.mathematics` 满足 `defineConstraints` 和 `versionDefines` 时，DOD 程序集才会激活。
 
+示例包：[CycloneGames.BehaviorTree.Sample](../CycloneGames.BehaviorTree.Sample/README.SCH.md)。
+
 ## 快速开始
 
 创建并 tick 一棵最小托管树：
@@ -119,7 +121,7 @@ public static RuntimeBehaviorTree BuildWaitingTree()
 
 托管热路径复用密封子节点数组、强类型存储、Manager 存储与单一重评估 epoch。Setup 与结构变更可以分配；测试套件使用 Unity profiling counter 验证分配敏感的稳态路径。
 
-`BTCapacityLimits` 提供图、agent、优先级与 Manager 安全上限。先使用有界工作负载，再在发布 Backend 上测量。Editor 结果不能证明 Player、IL2CPP、AOT、散热或目标设备性能。
+`BTCapacityLimits` 提供图、agent、优先级与 Manager 安全上限。先使用有界工作负载，再在发布 Backend 上测量。
 
 ## 诊断与限制
 

@@ -29,8 +29,7 @@ Service 应共享一个显式 Context。跨 Context 应用 Effect 会被拒绝�
 | `RuntimeOnly` | 默认模式。项目不消费 Core State 时省略 Core Mirror |
 | `MirrorRuntime` | Runtime 保持权威，同时把本地 Ability、Attribute、Effect 与 Modifier Change 镜像到 `GASAbilitySystemState` |
 
-State Mode 在组合阶段选择，Session 中不得改变所有权。当前覆盖不能证明每个 Process-local StateDelta Apply 都会
-生成完整 Core Mirror。Reconciled Receiver 需要项目专用 Parity Test。
+State Mode 在组合阶段选择，Session 中不得改变所有权。
 
 ## 2. Logging
 
@@ -175,7 +174,7 @@ Dispose 会抛出异常。Derived Context 可 Override `ResetCustomState()`，�
 | 容量或 Prediction 拒绝 | `ActiveEffectLimitReached`、`PredictionLimitReached`、`PredictionUnsupported`、`GrantedAbilityLimitReached` |
 | Execution 或 Commit Failure | `ExecutionFailed`、`DurationCommitFailed` |
 
-`CanApplyGameplayEffectSpec` 用于 Preflight，但不能证明项目 Callback 不会抛出异常。Preflight 中调用的 Custom
+`CanApplyGameplayEffectSpec` 用于 Preflight。项目 Callback 仍可能在 Apply 时抛出异常。Preflight 中调用的 Custom
 Application Requirement 必须为 Pure Function，因为它可能执行多次。
 
 ### Failure Atomicity
@@ -341,9 +340,6 @@ Prediction Window 通过 `CommitPredictionWindow` 或 `RollbackPredictionWindow`
 Boundary 会拒绝 Active 或不可用 Ability，遵守 Mutation/Resync Guard，返回 Authoritative State Version，不分配
 Operation Object，也不发送 Packet。
 
-Authentication、Permission、Replay/Rate Check、Connection Ownership 与 Owner-thread Marshaling 属于 Endpoint
-职责。
-
 ### Process-local State Buffer
 
 `GASAbilitySystemStateDeltaBuffer` 与 `GASAbilitySystemFullStateBuffer` 包含 Counted Array、Local Identity 与
@@ -481,26 +477,3 @@ Shutdown 后，会跨越单个 Cleanup Failure 继续关闭，并聚合 Diagnost
 5. 检查 Memory Statistics 中的异常 Lease。
 6. 释放 Context。
 7. 释放 Composition 持有的 Cue 与 Transport Service。
-
-## 11. 平台验证
-
-| 平台 | 包行为 | 项目验证 |
-| --- | --- | --- |
-| Windows、Linux、macOS | Core 不依赖 Unity；Runtime 使用 Managed Unity API 与 UniTask | Mono/IL2CPP、Profiler 与长 Session |
-| iOS | 不要求 Runtime Code Generation | IL2CPP、Stripping、Memory Warning 与 Suspend/Resume |
-| Android | Cache 与 Cue Retention 由 Composition Profile 控制 | Low-memory Tier、Lifecycle 与 Thermal |
-| WebGL | Runtime 适合单线程 Owner Model | Transport、Browser Memory 与 Tab Suspend |
-| Dedicated Server | Core 可 Headless；Cue 使用 Null Manager | Transport、Tick Scheduling 与 Recovery |
-| 未来主机平台 | Core/Runtime 不使用 Unsafe Code 或 Native Plugin | SDK、AOT、Stripping 与认证 |
-
-## 验证
-
-主要测试程序集：
-
-```text
-CycloneGames.GameplayAbilities.Tests.Editor
-CycloneGames.GameplayAbilities.Tests.PlayMode
-```
-
-可选 Integration Package 提供各自的聚焦测试 Assembly。平台 Player Test 与 Transport-specific Soak Test 仍由项目
-负责。

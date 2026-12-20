@@ -98,7 +98,7 @@ the text, and the GameObject names that mark a template's title object:
 | TextMeshPro (built in) | `TMPro.TMP_Text` | `m_text` | `Text (TMP)` |
 
 Matching walks the inheritance chain, so `TextMeshProUGUI` matches a base of `TMPro.TMP_Text`.
-TextMeshPro is registered as a built-in backend and is always present in the list; matching simply
+TextMeshPro is registered as a built-in backend and is always present in the list; matching
 never succeeds on a project that does not have the type.
 
 To teach the editor about another text package, register a backend from a static constructor marked
@@ -139,7 +139,7 @@ claim a shared base type, or below it to act only as a fallback.
 `Unregister(id)` removes a backend and is how tests and package removal drop one.
 
 Because matching is by name, a stale `BaseTypeName` — usually after the upstream package renames a
-type — fails silently: the backend stays registered and simply never matches.
+type — fails silently: the backend stays registered and never matches.
 `TryResolveBackendType(backend, out type)` is the diagnostic for that. It is never used for matching,
 so a backend keeps working whether or not it resolves. When the window creator finds no text
 component it lists the registered backends that could not be resolved by name. Renaming CycloneGames

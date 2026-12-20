@@ -4,7 +4,6 @@
     "references": [
         "CycloneGames.UIFramework.Runtime",
         "CycloneGames.UIFramework.Editor",
-        "CycloneGames.UIFramework.Samples",
         "CycloneGames.Logging.Core",
         "Unity.TextMeshPro",
         "UniTask"

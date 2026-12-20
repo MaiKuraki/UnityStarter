@@ -18,17 +18,5 @@
     "name": "CycloneGames",
     "email": "",
     "url": ""
-  },
-  "samples": [
-    {
-      "displayName": "Basic Pure C# Example",
-      "description": "Simple data-only particle system using ObjectPool",
-      "path": "Samples/PureCSharp"
-    },
-    {
-      "displayName": "Basic Unity Example",
-      "description": "MonoBehaviour prefab spawning via IUnityObjectSpawner",
-      "path": "Samples/PureUnity"
-    }
-  ]
+  }
 }

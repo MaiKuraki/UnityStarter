@@ -104,13 +104,12 @@ flowchart LR
 | `CycloneGames.Foundation2D.Runtime` | Controller、有界播放状态、SpriteRenderer 与 UGUI adapter | 常规 Editor 和 Player 编译 |
 | `CycloneGames.Foundation2D.Integrations.Burst` | Burst/Jobs 批处理 coordinator | 仅在兼容的 Burst 与 Collections 包存在时编译 |
 | `CycloneGames.Foundation2D.Editor` | Inspector、校验、预览和材质 authoring | 仅 Editor |
-| `CycloneGames.Foundation2D.Sample.Runtime` / `.Editor` | 端到端 benchmark sample | 位于 Assets 下的 Sample assembly 会在条件满足时参与编译；需要 Burst integration 和 Factory Unity adapter |
 
-Foundation2D 使用 `CycloneGames.Logging` 输出诊断，并通过 Unity UI 支持 `Image` adapter。稳定的 `LogChannel` category 以 `CycloneGames.Foundation2D` 为根。本包不会初始化、替换、flush 或关闭 logging writer；未安装 backend 时 contract 的 `NullLogWriter` 可安全兜底。应用 composition root 可以安装可选的 `com.cyclone-games.logging.pipeline` backend，需要 Unity lifecycle 与 Console integration 时再加入 `com.cyclone-games.logging.unity`，也可以提供其他 `ILogWriter`。Burst 和 Collections 是可选 integration 依赖；基础 Runtime assembly 不引用它们。本包是位于 `Packages/CycloneGames.Foundation2D` 的嵌入式 UPM 包，`package.json` 中的依赖由 Unity Package Manager 解析。当前 checkout 的 `Packages/manifest.json`、lock file、asmdef 和实际编译结果才是依赖事实来源。
+示例包：[CycloneGames.Foundation2D.Sample](../CycloneGames.Foundation2D.Sample/README.SCH.md)（`autoReferenced: false`）。
+
+Foundation2D 使用 `CycloneGames.Logging` 输出诊断，并通过 Unity UI 支持 `Image` adapter。`LogChannel` category 以 `CycloneGames.Foundation2D` 为根。本包不初始化、替换、flush 或关闭 logging writer；未安装 backend 时 `NullLogWriter` 丢弃记录。应用 composition root 可以安装 `com.cyclone-games.logging.pipeline` 与 `com.cyclone-games.logging.unity`，或提供其他 `ILogWriter`。Burst 与 Collections 是可选 integration 依赖；基础 Runtime assembly 不引用它们。
 
 每个产生诊断的 asmdef 都在 `Diagnostics/` 下持有唯一命名的 internal `<FeatureName>Log` facade。Facade 统一定义 `Category`、ambient `Channel` 和严格绑定的 `Create(ILogWriter logWriter)`；消费端以 `Log` 表示 class-local ambient channel，以 `_log` 表示显式注入的实例 channel。
-
-Benchmark Runtime asmdef 通过 `Samples/Benchmark/Runtime/Diagnostics/Foundation2DBenchmarkLog.cs` 遵循同一约定，并保留 `CycloneGames.Foundation2D.Benchmark`。
 
 模块不需要 PlayerSettings Scripting Define Symbols。Burst integration 通过 package `versionDefines` 和 assembly `defineConstraints` 激活。
 
@@ -182,9 +181,9 @@ Flipbook 路径保留基础 Sprite 几何，并把 UV remap 到另一帧。只�
 - 使用错误 Shader 或缺少 remap property 的材质；
 - 缺失 UGUI mesh effect 或 Canvas UV channel。
 
-Runtime 与 Inspector 使用同一兼容契约。当 atlas `textureRect` 读取失败时，模块不会用 `sprite.rect` 代替，因为这会生成错误的 atlas UV。初始化无法证明兼容性时，renderer 会恢复原材质并安全使用 `SpriteSwap`。
+Runtime 与 Inspector 使用同一兼容契约。初始化时 atlas `textureRect` 读取失败，renderer 会恢复原材质并使用 `SpriteSwap`。
 
-SpriteRenderer 通过复用的 `MaterialPropertyBlock` 写入 remap vector，并保留 block 中的无关 property。UGUI 通过顶点 channel 携带实例 rect。`TexCoord1` 和 `TexCoord2` 是 Canvas 级 authoring 要求，因为启用它们会增加整个 Canvas 的顶点带宽。Runtime 不会静默永久接管该 Canvas 配置。
+SpriteRenderer 通过复用的 `MaterialPropertyBlock` 写入 remap vector，并保留 block 中的无关 property。UGUI 通过顶点 channel 携带实例 rect。`TexCoord1` 和 `TexCoord2` 是 Canvas 级 authoring 要求，因为启用它们会增加整个 Canvas 的顶点带宽。
 
 材质覆盖会在初始化时捕获，并在 renderer 不再拥有 flipbook 材质时恢复。`OnValidate` 不会修改 sibling renderer 的材质，从而保留 Editor 中的 Undo、Prefab Override 和 domain reload 行为。
 
@@ -203,7 +202,7 @@ Foundation2D Inspector 提供：
 - `FlipbookUVMeshEffect` readiness 视图，用于检查启用状态、目标 Graphic、Canvas 和必需 shader channel；显式且支持 Undo 的操作可以启用被禁用的 effect，或在保留 Canvas 现有 flag 的前提下补齐缺失 channel；
 - 使用唯一资产路径、Undo 注册和定向保存创建材质，不触发全项目 `AssetDatabase.Refresh`。
 
-Renderer 报告不会在每次 Layout/Repaint 时扫描所有 SpriteAtlas 或 Material。项目范围的候选搜索只通过明确的冷路径按钮触发。
+Renderer 报告不会在每次 Layout/Repaint 时扫描所有 SpriteAtlas 或 Material。项目范围的候选搜索只通过显式按钮操作触发。
 
 每个核心自定义 Inspector 都会在打开 layout group 前验证自身的序列化字段契约。Runtime 与 Editor schema 漂移时，Inspector 会显示安全 fallback，不会让 IMGUI layout state 处于未闭合状态。EditMode 契约测试覆盖显式 property path、默认与 flipbook 专用状态、mesh-effect 视图、单对象与混合多对象选择，以及代表性窄/宽尺寸下的 Layout 与 Repaint pass。
 
@@ -211,13 +210,13 @@ Renderer 报告不会在每次 Layout/Repaint 时扫描所有 SpriteAtlas 或 Ma
 
 ## 进阶主题
 
-只有 Profiler 证明大量 active controller 的状态迁移成本显著时，才应使用 `SpriteSequenceBurstManager`。小数量对象保留在 manager 的 inline 路径，因为 schedule 和 managed/native copy 成本可能高于实际状态迁移。
+只有 Profiler 证明大量 active controller 的状态迁移成本显著时，才应使用 `SpriteSequenceBurstManager`。小数量对象使用 manager 的 inline 路径。
 
-Manager 拥有可复用的 persistent native buffer，在配置上限内按几何级数增长，并在 disable 或 destroy 时完成已调度工作并释放分配。它不会每帧缩容，因为高频 shrink 会造成 allocator churn。大规模场景应预热预期容量，随后把它视为直到显式 teardown 前的 high-water mark。
+Manager 拥有可复用的 persistent native buffer，在配置上限内按几何级数增长，并在 disable 或 destroy 时完成已调度工作并释放分配。大规模场景预热的容量作为 high-water mark，直到显式 teardown。
 
-Controller 通过显式注册或 manager 子级范围收集。默认不存在 whole-scene search 或静态全局 controller registry。`RegisterController(controller, out registrationAdded)` 可以区分新建的 runtime registration 与已经通过配置源拥有的 controller；`UnregisterControllers` 以一次 ownership rebuild 批量释放注册。一个 controller 只能有一个外部 manager owner。第二个 manager 会跳过冲突 controller 并报告所有权错误，而不是重复更新。
+Controller 通过显式注册或 manager 子级范围收集。默认不存在 whole-scene search 或静态全局 controller registry。`RegisterController(controller, out registrationAdded)` 可以区分新建的 runtime registration 与已经通过配置源拥有的 controller；`UnregisterControllers` 以一次 ownership rebuild 批量释放注册。一个 controller 只能有一个外部 manager owner。第二个 manager 会跳过冲突 controller 并报告所有权错误。
 
-所有 Unity object 读取、结果提交、renderer 调用和事件都保持在主线程。Job 只处理复制的 unmanaged 播放值。对 Unity object 加锁不能使其 API 线程安全，因此模块不会引入这类锁。
+所有 Unity object 读取、结果提交、renderer 调用和事件都保持在主线程。Job 只处理复制的 unmanaged 播放值。
 
 ## 性能与内存
 
@@ -225,17 +224,16 @@ Controller 通过显式注册或 manager 子级范围收集。默认不存在 wh
 - 每个 active controller 的追帧复杂度为 `O(min(跨越的帧边界数, 配置预算))`。
 - Renderer UV 与几何校验是初始化冷路径。兼容的 UV rect 会被缓存并在播放期间复用。
 - SpriteSwap 只改变 Sprite 引用；实际 batching 和 rebuild 行为仍取决于 renderer、Canvas、材质、atlas、渲染管线和平台。
-- SpriteRenderer shared-material flipbook 通过 `MaterialPropertyBlock` 写入逐 renderer UV 状态。在 SRP 中，这些 renderer 不参与 SRP Batcher。共享材质可以避免逐实例材质副本，但不能证明 draw-call batching；必须在 Frame Debugger 和目标硬件上与 SpriteSwap 对比。
-- Burst integration 会把状态复制到 persistent native buffer。它不保证自动更快；必须通过自带 benchmark 和目标硬件上的 Release Player 决策。
+- SpriteRenderer shared-material flipbook 通过 `MaterialPropertyBlock` 写入逐 renderer UV 状态。在 SRP 中，这些 renderer 不参与 SRP Batcher。共享材质可避免逐实例材质副本。在 Frame Debugger 和目标硬件上与 SpriteSwap 对比。
+- Burst integration 会把状态复制到 persistent native buffer。通过 benchmark sample 包和目标硬件上的 Release Player 对比。
 - Editor 静态缓存只保存有界、不可变的 UI 数据。冷路径操作结束后，scratch collection 会清除资源引用。
 
-零分配或容量声明只有在目标 backend、内容、renderer 层级和 Profiler 配置下可复现时才成立。
 
 ### 平台说明
 
 基础实现使用项目 Unity 2022.3 版本线可用的 Unity API，不包含 native plugin、unsafe code、运行时反射发现、文件 I/O 或后台线程 Unity object 访问。
 
-| 目标 | 设计契约 | 发版前必须验证 |
+| 目标 | 契约 | 发版前必须验证 |
 | --- | --- | --- |
 | Windows、Linux、macOS | 可用于 Mono 和 IL2CPP 的 Unity 表现路径 | Release Player smoke、Profiler capture、Shader variant、目标 Graphics API |
 | Android | 有界的移动端状态工作，不从后台线程调用 Unity API | ARM64 IL2CPP、Vulkan/GLES、atlas compression/external alpha、温控与内存压力 |
@@ -256,7 +254,7 @@ Benchmark 通过 `CycloneGames.Foundation2D.Benchmark` category 输出文本报�
 
 ### Benchmark 方法
 
-自带 Sample 比较 baseline、MonoUpdate 和 Burst-managed 的端到端帧。Burst 阶段要求显式指定 active `SpriteSequenceBurstManager`；Harness 会临时注册被测 controller，并在所有权或容量失败时取消运行，不会把 MonoUpdate fallback 报告为 Burst。它会缓存 yield instruction，因此测量循环不会每帧创建新的 `WaitForEndOfFrame`。Harness 会恢复现有 controller 的 driver、播放/暂停状态、可见帧和 enabled 状态，但无法重建精确的子帧 elapsed time 或已完成 cycle phase；需要保持线上状态连续时应使用专用 benchmark target。全局 `GC.Alloc`、帧时间、batch 和 SetPass 计数仍包含同一帧中的其他系统，不能把它们解释为 Foundation2D 独立 CPU 成本。
+独立的 [CycloneGames.Foundation2D.Sample](../CycloneGames.Foundation2D.Sample/README.SCH.md) 包中的 benchmark harness 比较 baseline、MonoUpdate 和 Burst-managed 的端到端帧。Burst 阶段要求显式指定 active `SpriteSequenceBurstManager`；Harness 会临时注册被测 controller，并在所有权或容量失败时取消运行，不会把 MonoUpdate fallback 报告为 Burst。它会缓存 yield instruction，因此测量循环不会每帧创建新的 `WaitForEndOfFrame`。Harness 会恢复现有 controller 的 driver、播放/暂停状态、可见帧和 enabled 状态，但无法重建精确的子帧 elapsed time 或已完成 cycle phase；需要保持线上状态连续时应使用专用 benchmark target。全局 `GC.Alloc`、帧时间、batch 和 SetPass 计数仍包含同一帧中的其他系统，不能把它们解释为 Foundation2D 独立 CPU 成本。
 
 文本报告输出平均值、最小值和最大值。p50、p95 与 p99 必须从 Unity Profiler 数据或外部 trace 获取；Sample 本身不计算 percentile。
 
@@ -298,7 +296,7 @@ Snapshot 提供 controller/registration count、native buffer capacity/limit、�
 
 最小手动检查：
 
-1. Reimport 模块，确认 Runtime、可选 Burst integration、Editor、Sample 和 Test asmdef 在当前 package profile 下按预期编译。
+1. Reimport 模块，确认 Runtime、可选 Burst integration、Editor 和 Test asmdef 在当前 package profile 下按预期编译。
 2. 覆盖 Once、Loop、PingPong、reverse、单帧、interval、有限循环、pause/resume 和 catch-up clamp。
 3. 使用 Frame Debugger 和 Profiler 验证 SpriteSwap 与 flipbook 输出。
 4. 验证 UGUI Mask、RectMask2D、CanvasGroup alpha、nested Canvas 和 required additional shader channel。
@@ -312,8 +310,8 @@ Snapshot 提供 controller/registration count、native buffer capacity/limit、�
 | --- | --- |
 | Controller 不播放 | Frames 非空、renderer 实现 `ISpriteSequenceRenderer`、组件已启用、effective speed 大于零。 |
 | BurstManaged 发生 fallback | Burst/Collections integration 已编译、启用的 manager 显式拥有 controller，且没有第二个 manager 先完成 claim。 |
-| Flipbook 报告不兼容 | 使用 SpriteSwap，或统一 texture、packing、rect、pivot、PPU、border 和 geometry。模块会主动拒绝 tight/rotated packing。 |
+| Flipbook 报告不兼容 | 使用 SpriteSwap，或统一 texture、packing、rect、pivot、PPU、border 和 geometry。tight/rotated packing 会被拒绝。 |
 | UI 帧为空或变形 | 检查 `FlipbookUVMeshEffect`、Canvas `TexCoord1`/`TexCoord2`、正确 Shader、共享 texture 和 Mask 配置。 |
 | 编辑后材质仍然改变 | 使用 Inspector 显式材质操作和 Undo。Runtime 只恢复自己拥有的材质；另一个脚本修改同一 renderer 时必须协调所有权。 |
-| 大 hitch 后动画跳帧 | 只有在 Profiler 证明可接受后才提高 catch-up 预算，或接受表现时间 backlog 丢弃。不要把本模块作为确定性玩法时钟。 |
+| 大 hitch 后动画跳帧 | 只有在 Profiler 证明可接受后才提高 catch-up 预算，或接受表现时间 backlog 丢弃。本模块只控制表现时间。 |
 | Benchmark 容量不稳定 | 使用 Release Player、隔离场景、预热、重复采样，并检查 Profiler/trace 的 p95 与 p99，而不是依赖单次平均值。 |

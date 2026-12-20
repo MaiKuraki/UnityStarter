@@ -53,7 +53,8 @@ VContainer installer 仅在定义 `VCONTAINER_PRESENT` 时参与编译。
 | `CycloneGames.Cheat.Runtime` | `Runtime/` | `CheatCommandRuntime`、稳定的 publisher/control/runtime 契约、可选 admission/logging capability 与 `CheatCommandExecutionOptions`。引用 `UniTask`、`VitalRouter.Unity`、Core 和 Logging。 |
 | `CycloneGames.Cheat.Runtime.Integrations.VContainer` | `Runtime/Integrations/DI/VContainer/` | `CheatVContainerInstaller`。仅当 `VCONTAINER_PRESENT` 定义时编译。 |
 | `CycloneGames.Cheat.Tests.Editor` | `Tests/Editor/` | Core 与 Runtime 契约测试。 |
-| `CycloneGames.Cheat.Sample` | `Samples/` | 可选示例与基准。 |
+
+示例包：[CycloneGames.Cheat.Sample](../CycloneGames.Cheat.Sample/README.SCH.md)（`autoReferenced: false`）。
 
 ```mermaid
 flowchart LR
@@ -329,7 +330,7 @@ Cheat 日志使用 `CycloneGames.Cheat` category。大多数 host 通过 `LogRun
 
 Runtime 的 channel 构造统一收敛在 internal `Runtime/Diagnostics/CheatRuntimeLog.cs` facade。包内代码使用其 `Channel` 成员获取 ambient 日志，使用 `Create(ILogWriter)` 绑定显式的非 null writer；调用点不重复 category 字符串，也不直接构造 `LogChannel`。`Create` 会拒绝 `null`。
 
-可选 sample asmdef 通过 `Samples/Diagnostics/CheatSampleLog.cs` 遵循同一边界。标准 `Category` 与 `Channel` 保留 `CycloneGames.Cheat.Sample`；独立命名的 `BenchmarkCategory`、`BenchmarkChannel` 和 `CreateBenchmark(ILogWriter logWriter)` 保留 `CycloneGames.Cheat.Sample.Benchmark`，避免调用点重复 category 字面量。
+示例程序集位于 [CycloneGames.Cheat.Sample](../CycloneGames.Cheat.Sample/README.SCH.md) 包，`Samples/Diagnostics/CheatSampleLog.cs` 提供 `CycloneGames.Cheat.Sample` 与 `CycloneGames.Cheat.Sample.Benchmark` category（`BenchmarkCategory`、`BenchmarkChannel`、`CreateBenchmark(ILogWriter logWriter)`）。
 
 ```csharp
 var runtime = new CheatCommandRuntime(

@@ -17,13 +17,6 @@
     "Reactive",
     "YAML"
   ],
-  "samples": [
-    {
-      "displayName": "GameInitializer Sample",
-      "description": "Bootstraps and demonstrates multiple join modes.",
-      "path": "Samples"
-    }
-  ],
   "dependencies": {
     "com.unity.inputsystem": "1.7.0",
     "com.cysharp.unitask": "2.5.0",

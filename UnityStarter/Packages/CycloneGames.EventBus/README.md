@@ -140,7 +140,7 @@ at construction, so a full stream refuses the write and counts it in
 
 ## Workflow: cross a thread boundary
 
-The bus is single-thread-confined by design: that is what makes it lock-free. Background work (networking, loading, job completion) enters through `MpscEventQueue<T>`, a bounded, lock-free, multi-producer/single-consumer ring:
+The bus is single-thread-confined and lock-free. Background work (networking, loading, job completion) enters through `MpscEventQueue<T>`, a bounded, lock-free, multi-producer/single-consumer ring:
 
 ```csharp
 var queue = new MpscEventQueue<AssetLoadedEvent>(capacity: 1024);
@@ -201,7 +201,7 @@ Bus ownership is explicit at the registration call site:
 | `RegisterOwnedBus<T>` | Transferred to the context. |
 | `GetOrCreateBus<T>` | Created and owned by the context. |
 
-There is deliberately no process-global singleton. For code with no composition root at all, `EventBusGlobal<T>` provides a per-type static holder: with the usual service-locator trade-off (implicit dependencies, tests must reset state). Prefer the context or constructor injection where a composition root exists.
+No process-global singleton is provided. `EventBusGlobal<T>` is a per-type static holder for code without a composition root; prefer context or constructor injection.
 
 A command port (`ICommandPublisher`) covers directed, one-handler commands rather than one-to-many notification. The built-in `InProcessCommandPublisher` is the no-dependency implementation; another backend (for example a VitalRouter adapter) is supplied through `EventBusBuilder.WithCommandPublisherFactory`, so Core never references an integration assembly.
 
@@ -263,10 +263,10 @@ Everything in this module is **bounded and sized at construction**. That is the 
 - **Size the bus** with `initialCapacity` to the steady-state subscriber count; measure with `PeakSubscriptionCount`. The backing array never shrinks: after a one-time peak, `Clear()` or replace the bus.
 - **Size streams and rings to the worst frame**, not the average one. Full containers refuse and count (`RejectedCount`) instead of allocating.
 - **Bound the frame** with the pump's two budgets: per-source (fairness: one flooded source cannot starve others) and per-tick (the actual frame ceiling). Both are runtime-tunable on `EventBusPumpMonoBehaviour`, so a build can lower them on constrained hardware without a code change.
-- **Rejected ≠ dropped.** `RejectedCount` is a refused write (caller may retry: normal backpressure). `DroppedCount` is a confirmed loss (entered the container, discarded unread by `Clear`). Keeping them separate is what makes offline triage possible.
+- **Rejected ≠ dropped.** `RejectedCount` is a refused write (caller may retry: normal backpressure). `DroppedCount` is a confirmed loss (entered the container, discarded unread by `Clear`).
 - **Container counters reach the panel.** The bus counters are blind to backpressure, so register the containers you care about with `context.RegisterContainer(queueOrStreamOrPublisher)`. Their `Pending` / `Rejected` / `Dropped` counters then appear on the debugger's **Containers** tab and aggregate into the Summary **Backpressure** section. Registration is a borrowed reference: the context never disposes a container.
 
-For high-frequency events, prefer publishing less (gate at the source on a changed-value check or a rate) or batching through a stream. Coalescing (latest-value-wins) is deliberately not built in: which value survives is a product decision, owned by the caller.
+For high-frequency events, prefer publishing less (gate at the source on a changed-value check or a rate) or batching through a stream. Coalescing (latest-value-wins) is not provided; callers own that policy.
 
 ## Performance and Platform Notes
 
@@ -320,7 +320,7 @@ Container backpressure is a separate, narrower port (`IEventBusContainerDiagnost
 
 ## Samples
 
-A self-contained Demo lives in `Samples/`. Add the `EventBusSampleBootstrap` component to any GameObject in a scene and enter Play mode: it builds an `EventBusContext` and drives live traffic through every container, direct publishes, a batched `EventStream`, a background-thread `MpscEventQueue`, plus opt-in fault injection (a faulty subscriber, subscription churn, destroyed-target leaks, and a re-entrant publish chain that exercises the depth ceiling) so every counter in the debugger window has meaningful data. It also registers every container, and floods a deliberately undersized stream, so the debugger's **Containers** tab shows `Rejected` climbing (refused writes) and `Dropped` climbing (buffered events discarded unread), the backpressure view the bus counters cannot provide. The Editor bridge registers the context automatically; open `Tools/CycloneGames/EventBus/Debugger` and press Play. Traffic rates and fault injection are tunable in the Inspector. Delete the `Samples` folder to remove the Demo entirely.
+The demo lives in the separate [CycloneGames.EventBus.Sample](../CycloneGames.EventBus.Sample/README.md) package. See its README for setup and debugger usage.
 
 ## Validation
 

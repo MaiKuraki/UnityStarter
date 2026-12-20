@@ -1,0 +1,24 @@
+{
+    "name": "CycloneGames.UIFramework.Sample.Tests.Editor",
+    "rootNamespace": "CycloneGames.UIFramework.Tests.Editor",
+    "references": [
+        "CycloneGames.UIFramework.Runtime",
+        "CycloneGames.UIFramework.Samples",
+        "CycloneGames.Logging.Core",
+        "UniTask"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

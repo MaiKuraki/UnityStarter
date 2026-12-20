@@ -47,7 +47,7 @@ Integration assembly 保持 opt-in。需要 Core 类型或可选 adapter 时，�
 4. 在另一个根节点添加 `GameplayWorldHost`，指定 cleanup owner 与 WorldSettings asset，然后选择 net mode 和 local-player count。
 5. 进入 Play Mode。Host 会创建一个 GameInstance，并启动对应 World。
 
-示例场景位于：
+示例场景位于独立的 [CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包：
 
 ```text
 Samples/Sample.PureUnity/Scene/UnitySampleScene.unity
@@ -107,7 +107,7 @@ public sealed class RotatingActor : Actor
 
 将该组件添加到 scene GameObject。World 会在 Tick dispatch 启用前发布 `BeginPlay`。禁用组件或调用 `SetActorTickEnabled(false)` 会暂停该 Actor，但不会把它移出 World。
 
-仓库中的可编译版本位于 `Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`。
+独立的 [CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包中的可编译版本位于 `Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`。
 
 ## 渐进教程
 
@@ -117,7 +117,7 @@ public sealed class RotatingActor : Actor
 - [游戏状态、Possession 与 Camera](Documentation~/GameplayStateAndCamera.SCH.md)
 - [集成、诊断与验证](Documentation~/IntegrationsDiagnosticsAndValidation.SCH.md)
 
-Camera 示例包含第一人称、Orbital、第三人称跟随和碰撞后处理：
+[CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.SCH.md) 包中的 Camera 示例包含第一人称、Orbital、第三人称跟随和碰撞后处理：
 
 ```text
 Samples/Sample.CameraModes/

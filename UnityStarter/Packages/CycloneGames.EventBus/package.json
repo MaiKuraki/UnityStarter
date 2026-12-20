@@ -22,12 +22,5 @@
     "name": "CycloneGames",
     "email": "",
     "url": ""
-  },
-  "samples": [
-    {
-      "displayName": "EventBus Samples",
-      "description": "EventBus Samples.",
-      "path": "Samples"
-    }
-  ]
+  }
 }

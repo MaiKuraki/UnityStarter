@@ -19,12 +19,5 @@
     "name": "CycloneGames",
     "email": "",
     "url": ""
-  },
-  "samples": [
-    {
-      "displayName": "Sprite Sequence Benchmark",
-      "description": "End-to-end MonoUpdate and optional Burst batch measurements for sprite-sequence controllers.",
-      "path": "Samples"
-    }
-  ]
+  }
 }
