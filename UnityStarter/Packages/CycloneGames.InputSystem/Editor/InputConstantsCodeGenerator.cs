@@ -6,7 +6,7 @@ using CycloneGames.InputSystem.Runtime;
 
 namespace CycloneGames.InputSystem.Editor
 {
-    internal static class InputConstantsCodeGenerator
+    public static class InputConstantsCodeGenerator
     {
         private const string GlobalActionMap = "GlobalActions";
         private const string PlayerJoinContext = "PlayerJoin";
@@ -27,7 +27,7 @@ namespace CycloneGames.InputSystem.Editor
             "required", "scoped", "select", "set", "unmanaged", "value", "var", "when", "where", "with", "yield"
         };
 
-        internal static bool TryGenerate(
+        public static bool TryGenerate(
             InputConfiguration configuration,
             string requestedNamespace,
             out string source,

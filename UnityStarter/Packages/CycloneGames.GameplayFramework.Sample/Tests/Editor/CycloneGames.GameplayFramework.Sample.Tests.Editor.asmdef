@@ -1,0 +1,22 @@
+{
+    "name": "CycloneGames.GameplayFramework.Sample.Tests.Editor",
+    "rootNamespace": "CycloneGames.GameplayFramework.Sample.Tests.Editor",
+    "references": [
+        "CycloneGames.GameplayFramework.Runtime",
+        "UniTask"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

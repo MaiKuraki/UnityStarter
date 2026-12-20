@@ -1,0 +1,21 @@
+{
+  "name": "com.cyclone-games.event-bus.sample",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.EventBus.Sample",
+  "description": "Sample package for CycloneGames.EventBus: opt-in playground driving live traffic through every EventBus container and the debugger window.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.event-bus": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "EventBus",
+    "Sample"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  }
+}

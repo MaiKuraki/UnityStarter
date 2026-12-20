@@ -167,7 +167,8 @@ namespace CycloneGames.InputSystem.Tests.Editor
                 "..",
                 "Packages",
                 "CycloneGames.InputSystem",
-                "Samples",
+                "Tests",
+                "Editor",
                 "Fixtures",
                 "input_config.txt");
             EditorWindow window = CreateEditorWindow();
@@ -209,17 +210,18 @@ namespace CycloneGames.InputSystem.Tests.Editor
         }
 
         [Test]
-        public void SampleFixture_LoadsThroughEditorValidation()
+        public void Fixture_LoadsThroughEditorValidation()
         {
             string fixturePath = Path.Combine(
                 Application.dataPath,
                 "..",
                 "Packages",
                 "CycloneGames.InputSystem",
-                "Samples",
+                "Tests",
+                "Editor",
                 "Fixtures",
                 "input_config.txt");
-            Assert.That(File.Exists(fixturePath), Is.True, "The sample fixture must remain discoverable.");
+            Assert.That(File.Exists(fixturePath), Is.True, "The test fixture must remain discoverable.");
 
             EditorWindow window = CreateEditorWindow();
             try
@@ -228,7 +230,7 @@ namespace CycloneGames.InputSystem.Tests.Editor
                     window,
                     "LoadConfigFromPath",
                     fixturePath,
-                    "Loaded sample fixture.");
+                    "Loaded test fixture.");
 
                 Assert.That(loaded, Is.True);
                 InputConfiguration configuration = ReadWorkingConfiguration(window);

@@ -84,7 +84,7 @@ IInputPlayer player0 = await manager.JoinPlayerOnSharedDeviceAsync(0);
 IInputPlayer player1 = await manager.JoinPlayerOnSharedDeviceAsync(1);
 ```
 
-两个 slot 都必须声明适用于 shared device 的 action 与 scheme。除非产品明确允许同时响应，否则应避免 control overlap。
+两个 slot 都必须声明适用于 shared device 的 action 与 scheme。除非需要同时响应，否则应避免 control overlap。
 
 **Lobby join：**
 
@@ -316,7 +316,7 @@ manager.Dispose();
 | --- | --- | --- |
 | Player 创建返回 `null` | 没有 device 匹配 declared scheme，或 device 已配对/保留 | 检查 Input Debugger 中的 paired user 和 device availability。 |
 | Context command 不触发 | Context 未 push、identity 大小写不匹配或 context 被更高 priority 阻止 | 验证 `ActiveContextName` 和 context push 顺序。 |
-| `ActiveDeviceKind` 持续显示 `Unknown` | 尚无 action 收到有意义的 device input | 触发一个已配置的 action；或订阅 `InputPlayer.DeviceActivity`，获取带完整设备身份的按钮级活动。 |
+| `ActiveDeviceKind` 持续显示 `Unknown` | 尚无 action 收到 device input | 触发一个已配置的 action；或订阅 `InputPlayer.DeviceActivity`，获取带完整设备身份的按钮级活动。 |
 | Rebind 不生效 | `oldBinding` 使用错误路径或 action identity 不匹配 | 使用 context-qualified 重载和原始配置路径。 |
 | Binding profile import 失败 | Schema 不匹配、identity selector 过时或 budget 超出 | 保持 defaults active、保留 profile、提供产品自有 reset。 |
 | Manager 意外 disposed | Domain-reload-disabled play 时触发 subsystem registration | 在 teardown 时显式 dispose manager；下一 session 构造新实例。 |

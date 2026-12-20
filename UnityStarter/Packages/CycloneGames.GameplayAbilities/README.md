@@ -38,8 +38,8 @@ Install `com.cyclone-games.gameplay-abilities` through Unity Package Manager. Pa
 CycloneGames packages. Optional integrations compile only when their matching package is installed and an application
 assembly references the integration assembly explicitly.
 
-The package includes a playable sample under `Samples/`. See [Samples](Samples/README.md) for the scene, controls and
-recommended script walkthrough.
+See [Samples](../CycloneGames.GameplayAbilities.Sample/Samples/README.md) for the playable scene, controls and script
+walkthrough.
 
 ## Quick start
 
@@ -465,9 +465,8 @@ GASAuthorityActivationResult result =
     authorityASC.TryExecuteAuthorityAbility(resolvedLocalSpec);
 ```
 
-Authentication, target ownership, replay/rate limits, reconnect policy and transport remain product
-responsibilities. The optional `CycloneGames.GameplayAbilities.Networking` package supplies bounded wire contracts,
-identity maps, state adapters, reconciliation and handshake validation.
+The optional `CycloneGames.GameplayAbilities.Networking` package supplies bounded wire contracts, identity maps, state
+adapters, reconciliation and handshake validation.
 
 ## Composition and lifetime
 
@@ -479,8 +478,7 @@ context lifetime.
 | `RuntimeOnly` | Default; omit the Core mirror when the project does not consume Core state |
 | `MirrorRuntime` | Explicitly mirror runtime changes into `GASAbilitySystemState` for diagnostics and checksums |
 
-Choose the state mode during composition and do not change ownership during a session. A reconciled receiver
-requires project-specific parity tests before `MirrorRuntime` can be treated as complete Core state.
+Choose the state mode during composition and do not change ownership during a session.
 
 Dispose in ownership order:
 
@@ -495,7 +493,7 @@ Dispose in ownership order:
 
 ## Performance and memory
 
-Steady-state work is designed around fixed capacity, indexed lookup and reusable storage:
+Steady-state work uses fixed capacity, indexed lookup, and reusable storage:
 
 - attribute, handle and stacking lookups use maintained indexes;
 - the ASC ticks only live specs through a reusable snapshot;
@@ -575,28 +573,9 @@ accepts an explicitly registered, bounded set of ASCs and is not created automat
 Runtime and Core do not depend on optional integration packages. Integration asmdefs are conditionally compiled and
 must be referenced explicitly by the application composition assembly.
 
-## Platform notes
-
-| Platform | Package behavior | Project verification |
-| --- | --- | --- |
-| Windows, Linux, macOS | Core is Unity-free; Runtime uses managed Unity APIs and UniTask | Mono/IL2CPP, profiler captures and long-session tests |
-| iOS | Explicit registration and IDs avoid runtime code generation | IL2CPP, stripping, memory warnings and suspend/resume |
-| Android | Cache and cue retention are composition profiles | Low-memory tiers, lifecycle and thermal behavior |
-| WebGL | Owner-thread confinement fits the single-thread runtime | Transport adapter, browser memory and tab suspension |
-| Dedicated server | Core runs headless; cues can use the null manager | Headless build, transport, tick scheduling and recovery |
-| Future consoles | Unsafe code and runtime code generation are not required by Core or Runtime | SDK, AOT, stripping, certification and memory limits |
-
-## Samples and validation
-
-Start with the playable [Samples](Samples/README.md) scene for Player, Enemy, Fireball, Poison Blade, Purify,
-targeting, cue pooling and runtime diagnostics.
-
-The package test assemblies cover:
+## Tests
 
 ```text
 CycloneGames.GameplayAbilities.Tests.Editor
 CycloneGames.GameplayAbilities.Tests.PlayMode
 ```
-
-The optional integration packages contain their own EditMode and PlayMode assemblies. Platform-specific Player tests
-remain a project responsibility.

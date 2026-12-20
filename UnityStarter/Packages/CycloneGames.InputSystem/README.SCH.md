@@ -12,11 +12,11 @@ CycloneGames.InputSystem 在 Unity Input System 之上增加严格 YAML authorin
 - 基于 priority 的 mapping context，支持 blocking、capture scope 与全局 input block。
 - R3 action stream、同步读取、press buffer、long press 与 chord。
 - rebinding operation，以及有界的 per-player 或 manager profile JSON。
-- 可选 UGUI、VContainer、recording tool、Editor authoring 与 sample。
+- 可选 UGUI、VContainer、recording tool 与 Editor authoring。
 
 本包负责 input configuration、本地玩家路由、设备所有权、override 与 input diagnostics。玩法 action、UI localization、account identity、cloud save policy 与平台 SDK integration 不属于本包。
 
-Runtime、Editor、UGUI、VContainer、Tools、Sample 与测试代码使用独立 assembly。
+Runtime、Editor、UGUI、VContainer、Tools 与测试代码使用独立 assembly。可选的示例 assembly 位于独立的 [CycloneGames.InputSystem.Sample](../CycloneGames.InputSystem.Sample/README.SCH.md) 包。
 
 ## 安装与依赖
 
@@ -28,7 +28,7 @@ Runtime、Editor、UGUI、VContainer、Tools、Sample 与测试代码使用独�
 | 本仓库 Unity | `2022.3.62f3` |
 | 声明依赖 | `com.unity.inputsystem` `1.7.0`、`com.cysharp.unitask` `2.5.0`、`com.cysharp.r3` `1.0.0`、`com.cyclone-games.hash` `1.0.0`、`com.cyclone-games.logging` `1.0.0`、`jp.hadashikick.vyaml` `1.4.0` |
 
-本仓库 `UnityStarter/Packages/manifest.json` 当前解析到 Unity Input System `1.20.2`。添加 `CycloneGames.InputSystem.Runtime` asmdef 引用。`CycloneGames.InputSystem.Editor` 只能在 Editor code 中引用。UGUI、VContainer、Tools 与 Sample assembly 都按需引用。
+本仓库 `UnityStarter/Packages/manifest.json` 当前解析到 Unity Input System `1.20.2`。添加 `CycloneGames.InputSystem.Runtime` asmdef 引用。`CycloneGames.InputSystem.Editor` 只能在 Editor code 中引用。UGUI、VContainer 与 Tools assembly 都按需引用。
 
 ## 快速开始
 
@@ -238,5 +238,6 @@ PlayMode suite 才能观察真实 Input System `performed` callback，EditMode t
 - [快速上手](Documentation~/GettingStarted.SCH.md)
 - [配置指南](Documentation~/Configuration.SCH.md)
 - [Runtime 指南](Documentation~/RuntimeGuide.SCH.md)
-- [示例](Samples/README.SCH.md)
+- [CycloneGames.InputSystem.Sample](../CycloneGames.InputSystem.Sample/README.SCH.md)
+- [示例工作流与所有权指南](../CycloneGames.InputSystem.Sample/Samples/README.SCH.md)
 - [Unity Input System 手册](https://docs.unity3d.com/Manual/com.unity.inputsystem.html)

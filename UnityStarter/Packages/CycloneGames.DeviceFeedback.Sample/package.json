@@ -1,0 +1,21 @@
+{
+  "name": "com.cyclone-games.device-feedback.sample",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.DeviceFeedback.Sample",
+  "description": "Sample package for CycloneGames.DeviceFeedback: opt-in mobile vibration example scene using presets, patterns, curve playback, HapticClip, and the master switch.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.device-feedback": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "DeviceFeedback",
+    "Sample"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  }
+}

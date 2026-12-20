@@ -107,7 +107,7 @@ public sealed class RotatingActor : Actor
 
 Add the component to a scene GameObject. The World publishes `BeginPlay` before Tick dispatch becomes active. Disabling the component or calling `SetActorTickEnabled(false)` pauses this Actor without removing it from the World.
 
-The compilable counterpart is `Samples/Sample.PureUnity/UnitySampleRotatingActor.cs`.
+The compilable counterpart is `Samples/Sample.PureUnity/UnitySampleRotatingActor.cs` in the separate [CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.md) package.
 
 ## Progressive Tutorials
 
@@ -117,7 +117,7 @@ Start with the architecture and ownership model:
 - [Gameplay state, possession, and camera](Documentation~/GameplayStateAndCamera.md)
 - [Integrations, diagnostics, and validation](Documentation~/IntegrationsDiagnosticsAndValidation.md)
 
-The camera sample demonstrates first-person, orbital, third-person follow, and collision post-processing:
+The camera sample in the [CycloneGames.GameplayFramework.Sample](../CycloneGames.GameplayFramework.Sample/README.md) package demonstrates first-person, orbital, third-person follow, and collision post-processing:
 
 ```text
 Samples/Sample.CameraModes/

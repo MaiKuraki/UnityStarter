@@ -35,11 +35,10 @@ Add `"com.cyclone-games.factory": "1.0.0"` to the consuming package. Reference
 | `CycloneGames.Factory.DOD.Runtime` | `DOD/Runtime/` | `NativePool<T>`, `NativeDensePool<T>`, `NativeDenseColumnPool2/3/4`. Compiled only when `PRESENT_COLLECTIONS` is defined by the installed `com.unity.collections` package. |
 | `CycloneGames.Factory.Tests.Editor` | `Tests/Editor/` | Core and Unity adapter contract tests. |
 | `CycloneGames.Factory.DOD.Tests.Editor` | `DOD/Tests/Editor/` | Native ownership and handle tests. Active only when Collections is installed. |
-| `CycloneGames.Factory.Samples` | `Samples/` | Opt-in examples using `CycloneGames.Logging`. `autoReferenced: false`. |
 
-The production Runtime assemblies do not emit logs. Opt-in samples use the category `CycloneGames.Factory.Samples` through `LogChannel`; without an installed backend, `NullLogWriter` silently handles those teaching diagnostics.
+Samples live in the separate [CycloneGames.Factory.Sample](../CycloneGames.Factory.Sample/README.md) package (`autoReferenced: false`). Production Runtime assemblies do not emit logs. Samples use `LogChannel` with category `CycloneGames.Factory.Samples`; without an installed backend, `NullLogWriter` discards those records.
 
-The sample asmdef owns `Samples/Diagnostics/FactorySamplesLog.cs`, which provides the standard `Category`, ambient `Channel`, and strict `Create(ILogWriter logWriter)` members. Sample components cache it in a class-local `Log` field instead of constructing channels independently.
+`Samples/Diagnostics/FactorySamplesLog.cs` in the sample package provides `Category`, ambient `Channel`, and `Create(ILogWriter logWriter)`. Sample components cache it in a class-local `Log` field.
 
 The owner converts construction and reuse policy into a `PoolCapacitySettings` value; the pool turns that into a bounded lifecycle; the owner decides when to spawn, despawn, trim, and dispose. Capacity, overflow, and trim policy are visible at the call site, never hidden behind ambient configuration.
 

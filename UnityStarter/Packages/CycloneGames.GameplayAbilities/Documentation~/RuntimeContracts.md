@@ -31,9 +31,7 @@ isolated actor, offline play or a test. A replica must use an explicitly constru
 | `RuntimeOnly` | Default. The Core mirror is omitted when the project does not consume Core state |
 | `MirrorRuntime` | Runtime remains authoritative while local ability, attribute, effect and modifier changes are mirrored into `GASAbilitySystemState` |
 
-Choose the mode during composition and do not change state ownership during a session. Current coverage does not prove
-that every process-local state-delta apply produces a complete Core mirror. A reconciled receiver requires
-project-specific parity tests.
+Choose the mode during composition and do not change state ownership during a session.
 
 ## 2. Logging
 
@@ -182,7 +180,7 @@ Do not share one context between specs. Do not retain a context from a cue callb
 | Capacity or prediction rejection | `ActiveEffectLimitReached`, `PredictionLimitReached`, `PredictionUnsupported`, `GrantedAbilityLimitReached` |
 | Execution or commit failure | `ExecutionFailed`, `DurationCommitFailed` |
 
-Use `CanApplyGameplayEffectSpec` for preflight. It cannot prove that project callbacks will not throw. Custom
+Use `CanApplyGameplayEffectSpec` for preflight. Project callbacks may still throw during apply. Custom
 application requirements called during preflight must be pure because they can run more than once.
 
 ### Failure atomicity
@@ -351,9 +349,6 @@ Prediction windows end through `CommitPredictionWindow` or `RollbackPredictionWi
 The boundary rejects active or unavailable abilities, respects mutation and resync guards, returns the authoritative
 state version, allocates no operation object and sends no packet.
 
-Authentication, permission, replay and rate checks, connection ownership and owner-thread marshaling remain endpoint
-responsibilities.
-
 ### Process-local state buffers
 
 `GASAbilitySystemStateDeltaBuffer` and `GASAbilitySystemFullStateBuffer` contain counted arrays, local identities and
@@ -495,26 +490,3 @@ Release order:
 5. Check memory statistics for unexpected leases.
 6. Dispose the context.
 7. Dispose cue and transport services owned by composition.
-
-## 11. Platform verification
-
-| Platform | Package behavior | Project verification |
-| --- | --- | --- |
-| Windows, Linux, macOS | Core is Unity-free; Runtime uses managed Unity APIs and UniTask | Mono/IL2CPP, profiler captures and long sessions |
-| iOS | No runtime code generation is required | IL2CPP, stripping, memory warnings and suspend/resume |
-| Android | Cache and cue retention are composition profiles | Low-memory tiers, lifecycle and thermal behavior |
-| WebGL | Runtime fits a single-thread owner model | Transport, browser memory and tab suspension |
-| Dedicated server | Core is headless; cues can use the null manager | Transport, tick scheduling and recovery |
-| Future consoles | Core and Runtime avoid unsafe code and native plugins | SDK, AOT, stripping and certification |
-
-## Validation
-
-The main package test assemblies are:
-
-```text
-CycloneGames.GameplayAbilities.Tests.Editor
-CycloneGames.GameplayAbilities.Tests.PlayMode
-```
-
-Optional integration packages provide their own focused test assemblies. Platform Player tests and transport-specific
-soak tests remain project responsibilities.

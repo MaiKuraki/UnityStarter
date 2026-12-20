@@ -22,7 +22,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
         private const string RuntimeAssemblyName = "CycloneGames.UIFramework.Runtime";
 
         private static string PackageRoot => FindPackageRoot();
-        private static string SamplesFolder => PackageRoot + "/Samples";
+        private static string FixtureFolder => PackageRoot + "/Runtime/Prefabs/UI";
         private static string DocumentationFolder => PackageRoot + "/Documentation~";
 
         // Derive the package root from this test script's asset path so the tests work
@@ -96,9 +96,9 @@ namespace CycloneGames.UIFramework.Tests.Editor
         [Test]
         public void CreatorValidator_BuildsExactProjectAssetPaths()
         {
-            string folderPath = SamplesFolder;
+            string folderPath = FixtureFolder;
             DefaultAsset folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(folderPath);
-            Assert.IsNotNull(folder, "The UIFramework Samples folder must be importable.");
+            Assert.IsNotNull(folder, "The UIFramework fixture folder must be importable.");
             var request = new UIWindowCreationRequest(
                 "CreatorContractWindow",
                 "Game.UI",
@@ -131,11 +131,11 @@ namespace CycloneGames.UIFramework.Tests.Editor
             UIWindowAssemblyValidator.InvalidateCache();
             Assert.IsTrue(
                 UIWindowAssemblyValidator.TryResolveOutputAssemblyName(
-                    SamplesFolder + "/GeneratedWindow.cs",
-                    out string sampleAssembly,
-                    out string sampleError),
-                sampleError);
-            Assert.AreEqual("CycloneGames.UIFramework.Samples", sampleAssembly);
+                    FixtureFolder + "/GeneratedWindow.cs",
+                    out string resolvedAssembly,
+                    out string resolutionError),
+                resolutionError);
+            Assert.AreEqual(RuntimeAssemblyName, resolvedAssembly);
 
             // The asmref forms are covered through the reference resolver instead of probe folders: an
             // asmref checked into the package would change how every consuming project compiles, and
@@ -212,8 +212,8 @@ namespace CycloneGames.UIFramework.Tests.Editor
             UIWindowAssemblyValidator.InvalidateCache();
             var editorPaths = new UIWindowCreationPaths(
                 editorFolder,
-                SamplesFolder + "/",
-                SamplesFolder + "/",
+                runtimeFolder,
+                runtimeFolder,
                 editorFolder,
                 "EditorOnlyWindow");
             UIWindowAssemblyValidator.Validate(editorPaths, false, errors);
@@ -222,19 +222,19 @@ namespace CycloneGames.UIFramework.Tests.Editor
             errors.Clear();
             var noEnginePaths = new UIWindowCreationPaths(
                 noEngineFolder,
-                SamplesFolder + "/",
-                SamplesFolder + "/",
-                noEngineFolder,
+                runtimeFolder,
+                runtimeFolder,
+                runtimeFolder,
                 "NoEngineWindow");
             UIWindowAssemblyValidator.Validate(noEnginePaths, false, errors);
             Assert.IsTrue(errors.Exists(error => error.Contains("noEngineReferences=true")));
 
             errors.Clear();
             var incompatibleMvpPaths = new UIWindowCreationPaths(
-                SamplesFolder + "/",
-                SamplesFolder + "/",
-                SamplesFolder + "/",
                 runtimeFolder,
+                runtimeFolder,
+                runtimeFolder,
+                noEngineFolder,
                 "AssemblySplitWindow");
             UIWindowAssemblyValidator.Validate(incompatibleMvpPaths, true, errors);
             Assert.IsTrue(errors.Exists(error => error.Contains("cannot reference generated view assembly")));
@@ -362,7 +362,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
         [Test]
         public void CreatorRollback_ContinuesAfterUnsafePathAndDeletesOwnedOutput()
         {
-            string assetPath = SamplesFolder + "/__UIWindowCreatorRollbackProbe.asset";
+            string assetPath = FixtureFolder + "/__UIWindowCreatorRollbackProbe.asset";
             AssetDatabase.DeleteAsset(assetPath);
             UIWindowConfiguration ownedAsset =
                 ScriptableObject.CreateInstance<UIWindowConfiguration>();
@@ -399,9 +399,9 @@ namespace CycloneGames.UIFramework.Tests.Editor
         [Test]
         public void CreatorRollback_PreservesReplacementWhenGuidIdentityChanges()
         {
-            string assetPath = SamplesFolder + "/__UIWindowCreatorRollbackReplacementProbe.asset";
+            string assetPath = FixtureFolder + "/__UIWindowCreatorRollbackReplacementProbe.asset";
             string replacementStagingPath =
-                SamplesFolder + "/__UIWindowCreatorRollbackReplacementStagingProbe.asset";
+                FixtureFolder + "/__UIWindowCreatorRollbackReplacementStagingProbe.asset";
             AssetDatabase.DeleteAsset(assetPath);
             AssetDatabase.DeleteAsset(replacementStagingPath);
             UIWindowConfiguration original =

@@ -1,0 +1,24 @@
+{
+  "name": "com.cyclone-games.logging.unity.sample",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.Logging.Unity.Sample",
+  "description": "Sample package for CycloneGames.Logging.Unity: opt-in sample scene, producer examples, bounded load generator, pool monitor, and local comparison harness.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cyclone-games.logging": "1.0.0",
+    "com.cyclone-games.logging.pipeline": "1.0.0",
+    "com.cyclone-games.logging.unity": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "Logging",
+    "Unity",
+    "Sample"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  }
+}

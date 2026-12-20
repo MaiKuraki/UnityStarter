@@ -19,12 +19,5 @@
     "name": "CycloneGames",
     "email": "",
     "url": ""
-  },
-  "samples": [
-    {
-      "displayName": "Gameplay Framework Samples",
-      "description": "Runtime composition, Actor Tick, and camera workflow samples.",
-      "path": "Samples"
-    }
-  ]
+  }
 }
