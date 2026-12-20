@@ -23,11 +23,11 @@ Attribute、GameplayTag、Effect、Ability、Cue、Target Actor、一次性 Leas
 
 ## 安装
 
-通过 Unity Package Manager 安装 `com.cyclone-games.gameplay-abilities`，或将 package 目录放在 `Assets` 下。Package manifest 提供本示例入口，示例使用包的 Runtime、Editor 与可选 VContainer assembly。
+本包为 `com.cyclone-games.gameplay-abilities.sample`，依赖核心 GameplayAbilities 包、GameplayTags、Logging 和 UniTask。
 
 ## 快速开始
 
-1. 打开 `UnityStarter/Packages/CycloneGames.GameplayAbilities/Samples/SampleScene.unity`。
+1. 打开 `UnityStarter/Packages/CycloneGames.GameplayAbilities.Sample/Samples/SampleScene.unity`。
 2. 在 Unity Editor 中进入 Play Mode。
 3. 使用示例控制键。
 
@@ -151,29 +151,3 @@ GASRuntimeContext serverContext = GASServerSetup.CreateContext(
 "Faction.Player"
 "Faction.NPC.Enemy"
 ```
-
-## Package 与 UPM 说明
-
-Samples 位于嵌入式包的 `Samples/` 下，因此在本仓库中保持可见并可直接运行。Package Manifest 通过 `samples` Entry 暴露同一目录：
-
-```json
-{
-  "displayName": "Gameplay Ability Samples",
-  "path": "Samples"
-}
-```
-
-## 持久化
-
-Samples 不写入持久化 Player Data、Project Settings、Editor Preference 或 Runtime Save File。Play Mode 中创建的 Runtime Object 是临时对象，会在退出 Play Mode 时销毁。`Documents~/` 下的预览媒体仅用于文档。
-
-## 验证
-
-修改示例资产、脚本、asmdef 或文档后执行以下检查：
-
-1. 打开 `Samples/SampleScene.unity`，确认没有 Missing Script 警告。
-2. 进入 Play Mode，测试 `1`、`2`、`E`、`F` 和 `Space`；确认 `F` 同时显示 Player 与 Enemy 面板。
-3. 确认 Console 没有编译错误、Missing Assembly Reference 或 Missing Asset Reference。
-4. 在 Unity Test Runner 中运行 GameplayAbilities EditMode Test 与 `CycloneGames.GameplayAbilities.Tests.PlayMode`。
-5. 发布 Package 前，确认 `package.json` 仍暴露 Sample Path，且根 README 中的预览图仍能渲染。
-6. 确认每个示例 `CreateGameplayAbility()` 只调用一次 `InitializeAbility`，每个 `CreateRuntimeInstance()` 只构造派生输入，并且 Poison Blade 与 Purify 资产保持受支持的 Instanced Policy。

@@ -36,7 +36,7 @@ Ability 激活、Tag 状态拦截、GameplayEffect、Prediction、TargetData 与
 通过 Unity Package Manager 安装 `com.cyclone-games.gameplay-abilities`。Package Manager 会解析必需的
 CycloneGames 包。可选 Integration 只在对应包已安装，并且应用程序集显式引用 Integration Assembly 时参与编译。
 
-包内包含 `Samples/` 可运行示例。场景、操作方式和脚本阅读顺序见 [Samples](Samples/README.SCH.md)。
+可运行场景、操作方式和脚本阅读顺序见 [Samples](../CycloneGames.GameplayAbilities.Sample/Samples/README.SCH.md)。
 
 ## 快速开始
 
@@ -452,8 +452,7 @@ GASAuthorityActivationResult result =
     authorityASC.TryExecuteAuthorityAbility(resolvedLocalSpec);
 ```
 
-Authentication、Target Ownership、Replay/Rate Limit、Reconnect Policy 与 Transport 属于产品职责。可选
-`CycloneGames.GameplayAbilities.Networking` 包提供有界 Wire Contract、Identity Map、State Adapter、
+可选 `CycloneGames.GameplayAbilities.Networking` 包提供有界 Wire Contract、Identity Map、State Adapter、
 Reconciliation 与 Handshake Validation。
 
 ## 组合与生命周期
@@ -465,8 +464,7 @@ Reconciliation 与 Handshake Validation。
 | `RuntimeOnly` | 默认模式；项目不消费 Core State 时省略 Mirror |
 | `MirrorRuntime` | 显式把 Runtime Change 镜像到 `GASAbilitySystemState`，用于诊断和 Checksum |
 
-State Mode 在组合阶段选择，Session 中不得改变所有权。Reconciled Receiver 必须通过项目专用 Parity Test 验证，
-才能把 `MirrorRuntime` 视为完整 Core State。
+State Mode 在组合阶段选择，Session 中不得改变所有权。
 
 按所有权顺序释放：
 
@@ -561,27 +559,9 @@ Debugger 使用 Selection 或显式 Refresh，不扫描完整 Scene。可选 Run
 Runtime 与 Core 不依赖可选 Integration Package。Integration asmdef 使用条件编译，并需要 Application
 Composition Assembly 显式引用。
 
-## 平台说明
-
-| 平台 | 包行为 | 项目验证 |
-| --- | --- | --- |
-| Windows、Linux、macOS | Core 不依赖 Unity；Runtime 使用 Managed Unity API 与 UniTask | Mono/IL2CPP、Profiler 与长 Session 测试 |
-| iOS | 显式注册与 ID，不要求 Runtime Code Generation | IL2CPP、Stripping、Memory Warning 与 Suspend/Resume |
-| Android | Cache 与 Cue Retention 由 Composition Profile 控制 | Low-memory Tier、Lifecycle 与 Thermal 行为 |
-| WebGL | Owner-thread Confinement 适合单线程 Runtime | Transport Adapter、Browser Memory 与 Tab Suspend |
-| Dedicated Server | Core 可 Headless 运行；Cue 可使用 Null Manager | Headless Build、Transport、Tick 与 Recovery |
-| 未来主机平台 | Core/Runtime 不要求 Unsafe Code 或 Runtime Code Generation | SDK、AOT、Stripping、认证与内存限制 |
-
-## Samples 与验证
-
-从可运行 [Samples](Samples/README.SCH.md) 场景开始，覆盖 Player、Enemy、Fireball、Poison Blade、Purify、
-Targeting、Cue Pool 与 Runtime Diagnostics。
-
-包内测试程序集：
+## 测试
 
 ```text
 CycloneGames.GameplayAbilities.Tests.Editor
 CycloneGames.GameplayAbilities.Tests.PlayMode
 ```
-
-可选 Integration Package 各自包含 EditMode 与 PlayMode Assembly。平台专用 Player Test 仍由项目负责。

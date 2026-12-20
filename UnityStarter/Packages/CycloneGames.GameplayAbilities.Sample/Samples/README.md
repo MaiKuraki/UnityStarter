@@ -24,11 +24,11 @@ The scene creates one `GASRuntimeContext` and forwards it to each sample `Abilit
 
 ## Installation
 
-Install `com.cyclone-games.gameplay-abilities` through Unity Package Manager, or keep its package folder under `Assets`. The sample is exposed by the package manifest and uses the package's Runtime, Editor, and optional VContainer assemblies.
+This package is `com.cyclone-games.gameplay-abilities.sample` and depends on the core GameplayAbilities package, GameplayTags, Logging, and UniTask.
 
 ## Quick Start
 
-1. Open `UnityStarter/Packages/CycloneGames.GameplayAbilities/Samples/SampleScene.unity`.
+1. Open `UnityStarter/Packages/CycloneGames.GameplayAbilities.Sample/Samples/SampleScene.unity`.
 2. Press Play in the Unity Editor.
 3. Use the sample controls.
 
@@ -152,29 +152,3 @@ The sample tags are centralized in `Scripts/GASSampleTags.cs` and registered thr
 "Faction.Player"
 "Faction.NPC.Enemy"
 ```
-
-## Package And UPM Notes
-
-Samples live in `Samples/` of the embedded package so they remain visible and runnable in this repository. The package manifest exposes the same folder through the `samples` entry:
-
-```json
-{
-  "displayName": "Gameplay Ability Samples",
-  "path": "Samples"
-}
-```
-
-## Persistence
-
-The samples do not write persistent player data, project settings, editor preferences, or runtime save files. Runtime objects created while the scene is playing are temporary and are destroyed when Play Mode exits. Preview media under `Documents~/` is documentation-only content.
-
-## Validation
-
-Use these checks after changing sample assets, scripts, asmdefs, or documentation:
-
-1. Open `Samples/SampleScene.unity` and confirm there are no missing script warnings.
-2. Press Play and exercise `1`, `2`, `E`, `F`, and `Space`; confirm `F` displays both Player and Enemy panels.
-3. Confirm the Console has no compile errors, missing assembly references, or missing asset references.
-4. Run the GameplayAbilities EditMode tests and `CycloneGames.GameplayAbilities.Tests.PlayMode` from the Unity Test Runner.
-5. For package distribution, verify `package.json` still exposes the sample path and the preview images still render from the root README.
-6. Confirm each sample `CreateGameplayAbility()` calls `InitializeAbility` once, each `CreateRuntimeInstance()` constructs only derived inputs, and the Poison Blade and Purify assets remain on a supported instanced policy.
