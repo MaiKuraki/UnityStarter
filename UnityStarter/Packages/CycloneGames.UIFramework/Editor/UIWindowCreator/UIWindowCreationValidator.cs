@@ -97,9 +97,9 @@ namespace CycloneGames.UIFramework.Editor
             {
                 scratchErrors.Add("- Presenter folder reference is required when using MVP");
             }
-            if (request.Layer == null)
+            if (request.Layer == null || !request.Layer.IsValid)
             {
-                scratchErrors.Add("- UILayer configuration is required");
+                scratchErrors.Add("- Valid UILayer configuration is required");
             }
             if (request.SourceMode == UIWindowConfiguration.PrefabSource.PathLocation &&
                 !request.AutoFillLocationFromPrefabPath &&
@@ -161,7 +161,7 @@ namespace CycloneGames.UIFramework.Editor
                 {
                     return "Asset Reference Requires a Location:\n\n" +
                            "No asset management integration could auto-derive a provider location for the generated prefab. " +
-                           "Configure the active integration (for example a YooAsset collector that covers the prefab folder) " +
+                           "Configure the active integration (for example the asset-management integration that covers the prefab folder) " +
                            "or enter a manual override.";
                 }
             }

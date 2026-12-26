@@ -5,12 +5,6 @@ using UnityEditor;
 
 namespace CycloneGames.UIFramework.Editor
 {
-    /// <summary>
-    /// Keeps AssetReference-mode window configurations in sync when their tracked prefab moves or is renamed.
-    /// The Editor GUID survives the move, so the provider runtime location is re-derived from the new path and
-    /// written back without prompting. A location the author set by hand is preserved: it only differs from the
-    /// value derived from the old path, so it is treated as an explicit override and left alone.
-    /// </summary>
     internal sealed class UIWindowConfigurationLocationSync : AssetPostprocessor
     {
         private const string SourcePropertyName = "source";

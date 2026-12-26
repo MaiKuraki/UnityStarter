@@ -5,22 +5,11 @@ using UnityEditor;
 
 namespace CycloneGames.UIFramework.Editor
 {
-    /// <summary>
-    /// Resolves the provider runtime location for a generated window prefab. Implementations live in optional
-    /// integration assemblies (for example, one that forwards to CycloneGames.AssetManagement), so the core
-    /// editor stays free of any asset-package dependency. Return null or empty when the implementation does not
-    /// own the asset.
-    /// </summary>
     public interface IUIWindowLocationResolver
     {
         string ResolveLocation(string assetGuid, string assetPath);
     }
 
-    /// <summary>
-    /// Discovers <see cref="IUIWindowLocationResolver"/> implementations across loaded assemblies without the
-    /// core editor assembly taking a hard dependency on any integration. Resolvers are tried in a stable
-    /// (type-name) order and the first non-empty result wins.
-    /// </summary>
     public static class UIWindowLocationResolverRegistry
     {
         private static readonly List<IUIWindowLocationResolver> s_resolvers =

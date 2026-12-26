@@ -10,13 +10,6 @@ using UnityEngine.SceneManagement;
 
 namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 {
-    /// <summary>
-    /// Pairwise combination of the open/close pipeline: each tuple is a separate test case and
-    /// one sweep test runs the whole matrix. EditMode has no PlayerLoop tick, so providers and
-    /// transitions complete synchronously and the per-frame instantiate budget is not exercised.
-    /// Precondition rejections are asserted with Assert.Throws: UIService validates on the
-    /// caller stack before returning a UniTask, so an await would also accept an async fault.
-    /// </summary>
     [Category("UIFramework.Lifecycle")]
     public sealed class UIFrameworkCombinatorialTests
     {
@@ -643,10 +636,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>
-    /// Semantic boundary cases pinned by explicit tests rather than generated combinations:
-    /// concurrency, cancellation, navigation policies and shutdown.
-    /// </summary>
     [Category("UIFramework.Lifecycle")]
     public sealed class UIFrameworkSemanticBoundaryTests
     {
@@ -1718,9 +1707,7 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             }
         }
 
-        /// <summary>
-        // Scene handles are plain integers in the window model; Unity 6.7 widened the native handle,
-        // so tests narrow it the same way the service does.
+        // The window model stores scene handles as int; tests narrow the native handle the same way.
         private static int ToHandleValue(Scene scene)
         {
 #if UNITY_6000_6_OR_NEWER
@@ -1730,11 +1717,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 #endif
         }
 
-        /// <summary>
-        /// Invokes the private scene-bound sweep directly. EditMode cannot switch scenes without
-        /// destabilising the shared editor scene, so the sweep contract is exercised through the
-        /// same entry point the SceneManager callback uses.
-        /// </summary>
         private static UniTask InvokeSceneSweepAsync(UIService service, int activeSceneHandle)
         {
             object result = TestReflection.Invoke(service, "CloseSceneBoundWindowsAsync", activeSceneHandle);
@@ -1752,11 +1734,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             return ReferenceEquals(found, expected);
         }
 
-        /// <summary>
-        /// Captures a synchronous exception from a service entry point. The try/catch is written
-        /// out at each call site instead of through a delegate so this suite stays free of both
-        /// lambda expressions and reflection-based invocation for behavioural assertions.
-        /// </summary>
         private static string DescribeError(Exception exception)
         {
             return exception == null

@@ -15,7 +15,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
         {
             _configuration = ScriptableObject.CreateInstance<UIWindowConfiguration>();
             _layer = ScriptableObject.CreateInstance<UILayerConfiguration>();
-            TestReflection.SetField(_layer, "layerName", "Main");
+            TestReflection.SetField(_layer, "layerID", "Main");
             TestReflection.SetField(_configuration, "windowId", "Inventory");
             TestReflection.SetField(_configuration, "layer", _layer);
         }

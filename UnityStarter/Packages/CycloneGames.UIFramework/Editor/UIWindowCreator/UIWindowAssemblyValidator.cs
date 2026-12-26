@@ -10,8 +10,6 @@ namespace CycloneGames.UIFramework.Editor
     [InitializeOnLoad]
     internal static class UIWindowAssemblyValidator
     {
-        private const string RuntimeAssemblyName = "CycloneGames.UIFramework.Runtime";
-        private const string PredefinedAssemblyName = "Assembly-CSharp";
         private const int MaxAssemblyDefinitionBytes = 256 * 1024;
 
         [Serializable]
@@ -41,64 +39,10 @@ namespace CycloneGames.UIFramework.Editor
             public string reference = string.Empty;
         }
 
-        internal readonly struct AssemblyTarget
-        {
-            public readonly string Name;
-            public readonly string Guid;
-            public readonly string BoundaryPath;
-            public readonly string DefinitionPath;
-            public readonly string[] References;
-            public readonly string[] IncludePlatforms;
-            public readonly string[] ExcludePlatforms;
-            public readonly bool HasConditionalActivation;
-            public readonly bool AutoReferenced;
-            public readonly bool NoEngineReferences;
-            public readonly bool IsPredefined;
-
-            public AssemblyTarget(
-                string name,
-                string guid,
-                string boundaryPath,
-                string definitionPath,
-                string[] references,
-                string[] includePlatforms,
-                string[] excludePlatforms,
-                bool hasConditionalActivation,
-                bool autoReferenced,
-                bool noEngineReferences,
-                bool isPredefined)
-            {
-                Name = name ?? string.Empty;
-                Guid = guid ?? string.Empty;
-                BoundaryPath = boundaryPath ?? string.Empty;
-                DefinitionPath = definitionPath ?? string.Empty;
-                References = references ?? Array.Empty<string>();
-                IncludePlatforms = includePlatforms ?? Array.Empty<string>();
-                ExcludePlatforms = excludePlatforms ?? Array.Empty<string>();
-                HasConditionalActivation = hasConditionalActivation;
-                AutoReferenced = autoReferenced;
-                NoEngineReferences = noEngineReferences;
-                IsPredefined = isPredefined;
-            }
-
-            public static AssemblyTarget Predefined => new AssemblyTarget(
-                PredefinedAssemblyName,
-                string.Empty,
-                "Assets",
-                string.Empty,
-                Array.Empty<string>(),
-                Array.Empty<string>(),
-                Array.Empty<string>(),
-                false,
-                true,
-                false,
-                true);
-        }
-
-        private static readonly Dictionary<string, List<AssemblyTarget>> s_definitionsByName =
-            new Dictionary<string, List<AssemblyTarget>>(StringComparer.Ordinal);
-        private static readonly Dictionary<string, AssemblyTarget> s_definitionsByGuid =
-            new Dictionary<string, AssemblyTarget>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, List<UIWindowAssemblyTarget>> s_definitionsByName =
+            new Dictionary<string, List<UIWindowAssemblyTarget>>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, UIWindowAssemblyTarget> s_definitionsByGuid =
+            new Dictionary<string, UIWindowAssemblyTarget>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> s_activeEditorAssemblies =
             new HashSet<string>(StringComparer.Ordinal);
         private static bool s_indexBuilt;
@@ -133,37 +77,65 @@ namespace CycloneGames.UIFramework.Editor
             bool useMvp,
             List<string> errors)
         {
-            if (!TryResolveOutputAssembly(paths.ScriptFilePath, out AssemblyTarget viewAssembly, out string viewError))
+            if (!TryResolveOutputAssembly(paths.ScriptFilePath, out UIWindowAssemblyTarget viewAssembly, out string viewError))
             {
                 errors.Add("- Window/View output: " + viewError);
                 return;
             }
 
-            if (!TryResolveRuntimeAssembly(out AssemblyTarget runtimeAssembly, out string runtimeError))
+            if (!TryResolveRuntimeAssembly(out UIWindowAssemblyTarget runtimeAssembly, out string runtimeError))
             {
                 errors.Add("- Runtime assembly: " + runtimeError);
                 return;
             }
 
-            ValidateGeneratedAssembly("Window/View", viewAssembly, runtimeAssembly, errors);
+            UIWindowAssemblyRules.ValidateViewAssembly(
+                viewAssembly,
+                runtimeAssembly,
+                errors,
+                IsActiveInCurrentEditorCompilation);
             if (!useMvp)
             {
                 return;
             }
 
-            if (!TryResolveOutputAssembly(paths.PresenterFilePath, out AssemblyTarget presenterAssembly, out string presenterError))
+            if (!TryResolveOutputAssembly(paths.PresenterFilePath, out UIWindowAssemblyTarget presenterAssembly, out string presenterError))
             {
                 errors.Add("- Presenter output: " + presenterError);
                 return;
             }
 
-            ValidateGeneratedAssembly("Presenter", presenterAssembly, runtimeAssembly, errors);
-            if (!CanReference(presenterAssembly, viewAssembly))
+            UIWindowAssemblyRules.ValidatePresenterAssembly(
+                viewAssembly,
+                presenterAssembly,
+                runtimeAssembly,
+                errors,
+                IsActiveInCurrentEditorCompilation);
+        }
+
+        internal static bool TryResolveNamedAssembly(
+            string assemblyName,
+            out UIWindowAssemblyTarget target,
+            out string error)
+        {
+            EnsureDefinitionIndex();
+            if (!s_definitionsByName.TryGetValue(assemblyName, out List<UIWindowAssemblyTarget> matches) ||
+                matches.Count == 0)
             {
-                errors.Add(
-                    $"- Presenter assembly '{presenterAssembly.Name}' cannot reference generated view assembly " +
-                    $"'{viewAssembly.Name}'. Add an explicit asmdef reference or choose compatible output folders.");
+                target = default;
+                error = $"Assembly '{assemblyName}' was not found in the current checkout.";
+                return false;
             }
+            if (matches.Count != 1)
+            {
+                target = default;
+                error = $"Assembly name '{assemblyName}' is duplicated in the current checkout.";
+                return false;
+            }
+
+            target = matches[0];
+            error = string.Empty;
+            return true;
         }
 
         internal static bool TryResolveOutputAssemblyName(
@@ -171,7 +143,7 @@ namespace CycloneGames.UIFramework.Editor
             out string assemblyName,
             out string error)
         {
-            if (TryResolveOutputAssembly(outputFilePath, out AssemblyTarget target, out error))
+            if (TryResolveOutputAssembly(outputFilePath, out UIWindowAssemblyTarget target, out error))
             {
                 assemblyName = target.Name;
                 return true;
@@ -181,99 +153,9 @@ namespace CycloneGames.UIFramework.Editor
             return false;
         }
 
-        private static void ValidateGeneratedAssembly(
-            string label,
-            in AssemblyTarget assembly,
-            in AssemblyTarget runtimeAssembly,
-            List<string> errors)
-        {
-            if (assembly.NoEngineReferences)
-            {
-                errors.Add(
-                    $"- {label} assembly '{assembly.Name}' sets noEngineReferences=true and cannot compile UIWindow code.");
-            }
-
-            if (IsEditorOnly(assembly.IncludePlatforms))
-            {
-                errors.Add(
-                    $"- {label} assembly '{assembly.Name}' is Editor-only. Generated window code must be available to Players.");
-            }
-            else if (!CompilesInEditor(assembly.IncludePlatforms, assembly.ExcludePlatforms))
-            {
-                errors.Add(
-                    $"- {label} assembly '{assembly.Name}' does not compile in the Editor, so post-compile prefab binding cannot complete.");
-            }
-
-            // A plain runtime assembly with no defineConstraints/versionDefines has nothing to gate it out
-            // of the build, so "not in the graph right now" is a false signal for it: it may simply be an
-            // empty assembly waiting for its first generated script, or a just-referenced assembly that has
-            // not compiled yet. Only conditionally-activated assemblies can legitimately be inactive, so only
-            // those are checked against the live compilation graph.
-            if (assembly.HasConditionalActivation)
-            {
-                bool isActive = false;
-                bool activeQueryFailed = false;
-                try
-                {
-                    isActive = IsActiveInCurrentEditorCompilation(assembly.Name);
-                }
-                catch (Exception exception)
-                {
-                    activeQueryFailed = true;
-                    errors.Add(
-                        $"- {label} assembly '{assembly.Name}' could not be checked against Unity's current Editor compilation graph: {exception.Message}");
-                }
-
-                if (!isActive && !activeQueryFailed)
-                {
-                    errors.Add(
-                        $"- {label} assembly '{assembly.Name}' is not active in Unity's current Editor compilation graph. " +
-                        "Its defineConstraints/versionDefines are not satisfied in the current Editor compilation.");
-                }
-            }
-
-            if (!CanReference(assembly, runtimeAssembly))
-            {
-                errors.Add(
-                    $"- {label} assembly '{assembly.Name}' cannot reference '{RuntimeAssemblyName}'. " +
-                    "Add an explicit asmdef reference or choose a compatible output folder.");
-            }
-        }
-
-        private static bool CanReference(in AssemblyTarget source, in AssemblyTarget target)
-        {
-            if (string.Equals(source.Name, target.Name, StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            if (source.IsPredefined)
-            {
-                return target.IsPredefined || target.AutoReferenced;
-            }
-
-            if (target.IsPredefined)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < source.References.Length; i++)
-            {
-                string reference = source.References[i];
-                if (string.Equals(reference, target.Name, StringComparison.Ordinal) ||
-                    (!string.IsNullOrEmpty(target.Guid) &&
-                     string.Equals(reference, "GUID:" + target.Guid, StringComparison.OrdinalIgnoreCase)))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         private static bool TryResolveOutputAssembly(
             string outputFilePath,
-            out AssemblyTarget target,
+            out UIWindowAssemblyTarget target,
             out string error)
         {
             target = default;
@@ -308,7 +190,7 @@ namespace CycloneGames.UIFramework.Editor
 
                 if (string.Equals(folder, "Assets", StringComparison.Ordinal))
                 {
-                    target = AssemblyTarget.Predefined;
+                    target = UIWindowAssemblyTarget.Predefined;
                     error = string.Empty;
                     return true;
                 }
@@ -360,7 +242,7 @@ namespace CycloneGames.UIFramework.Editor
 
         private static bool TryResolveAssemblyReference(
             string asmrefPath,
-            out AssemblyTarget target,
+            out UIWindowAssemblyTarget target,
             out string error)
         {
             target = default;
@@ -378,12 +260,12 @@ namespace CycloneGames.UIFramework.Editor
                 return false;
             }
 
-            if (!TryResolveReferenceTarget(asmrefPath, reference, out AssemblyTarget resolved, out error))
+            if (!TryResolveReferenceTarget(asmrefPath, reference, out UIWindowAssemblyTarget resolved, out error))
             {
                 return false;
             }
 
-            target = new AssemblyTarget(
+            target = new UIWindowAssemblyTarget(
                 resolved.Name,
                 resolved.Guid,
                 asmrefPath,
@@ -399,14 +281,11 @@ namespace CycloneGames.UIFramework.Editor
             return true;
         }
 
-        // Resolves the "reference" field of an asmref, which is either an assembly name or a "GUID:<guid>"
-        // token. This is split from the file reading above so both forms can be covered without an asmref
-        // asset: one checked into the package would change how every consuming project compiles, and
-        // importing one during a test run triggers a script recompile that wedges the Test Runner.
+        // Resolves the asmref "reference" field, which is either an assembly name or a "GUID:<guid>" token.
         internal static bool TryResolveReferenceTarget(
             string asmrefPath,
             string reference,
-            out AssemblyTarget target,
+            out UIWindowAssemblyTarget target,
             out string error)
         {
             target = default;
@@ -422,7 +301,7 @@ namespace CycloneGames.UIFramework.Editor
             }
             else
             {
-                if (!s_definitionsByName.TryGetValue(reference, out List<AssemblyTarget> matches) ||
+                if (!s_definitionsByName.TryGetValue(reference, out List<UIWindowAssemblyTarget> matches) ||
                     matches.Count == 0)
                 {
                     error = $"Assembly reference '{asmrefPath}' targets missing assembly '{reference}'.";
@@ -442,27 +321,10 @@ namespace CycloneGames.UIFramework.Editor
         }
 
         private static bool TryResolveRuntimeAssembly(
-            out AssemblyTarget runtimeAssembly,
+            out UIWindowAssemblyTarget runtimeAssembly,
             out string error)
         {
-            EnsureDefinitionIndex();
-            if (!s_definitionsByName.TryGetValue(RuntimeAssemblyName, out List<AssemblyTarget> matches) ||
-                matches.Count == 0)
-            {
-                runtimeAssembly = default;
-                error = $"Assembly '{RuntimeAssemblyName}' was not found in the current checkout.";
-                return false;
-            }
-            if (matches.Count != 1)
-            {
-                runtimeAssembly = default;
-                error = $"Assembly name '{RuntimeAssemblyName}' is duplicated in the current checkout.";
-                return false;
-            }
-
-            runtimeAssembly = matches[0];
-            error = string.Empty;
-            return true;
+            return TryResolveNamedAssembly(UIWindowAssemblyRules.RuntimeAssemblyName, out runtimeAssembly, out error);
         }
 
         private static void EnsureDefinitionIndex()
@@ -483,14 +345,14 @@ namespace CycloneGames.UIFramework.Editor
             for (int i = 0; i < guids.Length; i++)
             {
                 string assetPath = AssetDatabase.GUIDToAssetPath(guids[i]);
-                if (!TryReadAssemblyDefinition(assetPath, assetPath, out AssemblyTarget target, out _))
+                if (!TryReadAssemblyDefinition(assetPath, assetPath, out UIWindowAssemblyTarget target, out _))
                 {
                     continue;
                 }
 
-                if (!s_definitionsByName.TryGetValue(target.Name, out List<AssemblyTarget> matches))
+                if (!s_definitionsByName.TryGetValue(target.Name, out List<UIWindowAssemblyTarget> matches))
                 {
-                    matches = new List<AssemblyTarget>(1);
+                    matches = new List<UIWindowAssemblyTarget>(1);
                     s_definitionsByName.Add(target.Name, matches);
                 }
                 matches.Add(target);
@@ -506,7 +368,7 @@ namespace CycloneGames.UIFramework.Editor
         private static bool TryReadAssemblyDefinition(
             string asmdefPath,
             string boundaryPath,
-            out AssemblyTarget target,
+            out UIWindowAssemblyTarget target,
             out string error)
         {
             target = default;
@@ -523,7 +385,7 @@ namespace CycloneGames.UIFramework.Editor
                 return false;
             }
 
-            target = new AssemblyTarget(
+            target = new UIWindowAssemblyTarget(
                 data.name.Trim(),
                 AssetDatabase.AssetPathToGUID(asmdefPath),
                 boundaryPath,
@@ -549,9 +411,8 @@ namespace CycloneGames.UIFramework.Editor
 
             // Assembly boundaries can live under Packages/ (UPM, registry, git) as well as Assets/.
             // Reading through the asset database avoids the Assets/-only path check that rejects packaged
-            // asmdef/asmref files, while leaving the output-folder validation (TryResolveAssetPath) strictly
-            // Assets/-only. This only reads assembly-definition metadata; it does not change which assets the
-            // creator writes to or selects.
+            // asmdef/asmref files, while output-folder validation (TryResolveAssetPath) stays Assets-only.
+            // This only reads assembly metadata and does not change what the creator writes or selects.
             TextAsset textAsset = AssetDatabase.LoadAssetAtPath<TextAsset>(assetPath);
             if (textAsset == null)
             {
@@ -568,43 +429,6 @@ namespace CycloneGames.UIFramework.Editor
             }
 
             return true;
-        }
-
-        private static bool IsEditorOnly(string[] includePlatforms)
-        {
-            return includePlatforms != null &&
-                   includePlatforms.Length == 1 &&
-                   string.Equals(includePlatforms[0], "Editor", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool CompilesInEditor(string[] includePlatforms, string[] excludePlatforms)
-        {
-            if (ContainsPlatform(excludePlatforms, "Editor"))
-            {
-                return false;
-            }
-
-            return includePlatforms == null ||
-                   includePlatforms.Length == 0 ||
-                   ContainsPlatform(includePlatforms, "Editor");
-        }
-
-        private static bool ContainsPlatform(string[] platforms, string value)
-        {
-            if (platforms == null)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < platforms.Length; i++)
-            {
-                if (string.Equals(platforms[i], value, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         private static bool IsActiveInCurrentEditorCompilation(string assemblyName)

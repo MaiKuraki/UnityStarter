@@ -11,10 +11,6 @@ using UnityEngine.UI;
 
 namespace CycloneGames.UIFramework.Tests.PlayMode
 {
-    /// <summary>
-    /// Verifies that a window destroyed at runtime still releases its session, and logs which
-    /// destruction path fired. Fails only if the service does not converge.
-    /// </summary>
     public sealed class UIFrameworkLifetimeDiagnosticsTests
     {
         [UnityTest]
@@ -119,7 +115,11 @@ namespace CycloneGames.UIFramework.Tests.PlayMode
                 typeof(GraphicRaycaster));
             layerObject.transform.SetParent(rootObject.transform, false);
             UILayer layer = layerObject.AddComponent<UILayer>();
-            SetField(layer, "layerName", "Main");
+            var layerConfiguration = ScriptableObject.CreateInstance<UILayerConfiguration>();
+            SetField(layerConfiguration, "layerID", "Main");
+            SetField(layerConfiguration, "displayName", "Main");
+            SetField(layer, "configuration", layerConfiguration);
+            owned.Add(layerConfiguration);
 
             SetField(root, "rootCanvas", rootObject.GetComponent<Canvas>());
             SetField(root, "layerList", new List<UILayer> { layer });
@@ -130,7 +130,7 @@ namespace CycloneGames.UIFramework.Tests.PlayMode
         private static UIWindowConfiguration CreateConfiguration(UIRoot root, List<UnityEngine.Object> owned)
         {
             var layerConfiguration = ScriptableObject.CreateInstance<UILayerConfiguration>();
-            SetField(layerConfiguration, "layerName", "Main");
+            SetField(layerConfiguration, "layerID", "Main");
             owned.Add(layerConfiguration);
 
             var prefabObject = new GameObject(

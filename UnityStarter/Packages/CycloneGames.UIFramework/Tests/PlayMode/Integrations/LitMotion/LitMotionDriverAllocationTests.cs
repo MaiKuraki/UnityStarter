@@ -12,20 +12,6 @@ using UnityEngine.TestTools;
 
 namespace CycloneGames.UIFramework.Tests.PlayMode
 {
-    /// <summary>
-    /// Isolates the driver layer from the async/coroutine bridge.
-    ///
-    /// Scope note: the project already has UIFrameworkAllocationTests, UIFrameworkSoakTests,
-    /// UIFrameworkFuzzTests and UIFrameworkLoadStressTests, all in EditMode with stricter
-    /// thresholds than anything here. Those cover the UIService transaction pipeline but cannot
-    /// exercise animation, because EditMode has no PlayerLoop tick. This file therefore measures
-    /// only the pieces that require a running PlayerLoop, and deliberately does not duplicate
-    /// soak, fuzz or transaction allocation coverage.
-    ///
-    /// Counter validity is established by AllocationProbeTests:
-    /// GC.GetAllocatedBytesForCurrentThread reports 0 in this host, GC.GetTotalMemory(false)
-    /// tracks a known 1 MB allocation.
-    /// </summary>
     public sealed class LitMotionDriverAllocationTests
     {
         private GameObject windowObject;

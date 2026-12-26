@@ -5,11 +5,6 @@ using NUnit.Framework;
 
 namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 {
-    /// <summary>
-    /// Steady-state allocation probes. After warm-up, query APIs with a pre-sized buffer must
-    /// report zero bytes; creation APIs report a baseline. Measured with
-    /// GC.GetAllocatedBytesForCurrentThread().
-    /// </summary>
     [Category("UIFramework.Lifecycle")]
     public sealed class UIFrameworkAllocationTests
     {

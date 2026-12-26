@@ -12,7 +12,6 @@ using UnityEngine.UI;
 
 namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 {
-    /// <summary>Lifecycle, ownership, and navigation contracts exercised through service entry points.</summary>
     [Category("UIFramework.Lifecycle")]
     public sealed class UIFrameworkLifecycleFailureTests
     {

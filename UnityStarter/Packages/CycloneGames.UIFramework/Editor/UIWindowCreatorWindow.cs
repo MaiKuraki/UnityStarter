@@ -437,8 +437,8 @@ namespace CycloneGames.UIFramework.Editor
                 AreRequiredFoldersReady());
             DrawStatusRow(
                 "Layer",
-                _layer != null ? _layer.LayerName : "Select UILayerConfiguration",
-                _layer != null);
+                _layer != null ? _layer.LayerID : "Select UILayerConfiguration",
+                _layer != null && _layer.IsValid);
             DrawStatusRow(
                 "Source",
                 GetSourceModeSummary(snapshot),
@@ -601,7 +601,7 @@ namespace CycloneGames.UIFramework.Editor
             }
             if (_layer != null)
             {
-                DrawPreviewRow("Layer", _layer.LayerName);
+                DrawPreviewRow("Layer", _layer.LayerID);
                 DrawPreviewRow("Asset", AssetDatabase.GetAssetPath(_layer));
             }
             EditorGUILayout.EndVertical();
@@ -631,7 +631,7 @@ namespace CycloneGames.UIFramework.Editor
 
                 case UIWindowConfiguration.PrefabSource.AssetReference:
                     EditorGUILayout.HelpBox(
-                        "Stores the Editor GUID plus a provider runtime location. The location is auto-derived from the active asset management integration (for example a YooAsset address or asset path).",
+                        "Stores the Editor GUID plus a provider runtime location. The location is auto-derived from the active asset management integration (for example an asset-management address or asset path).",
                         MessageType.None);
 
                     string autoPreview = GetAutoDerivedLocationPreview();
@@ -639,7 +639,7 @@ namespace CycloneGames.UIFramework.Editor
                     {
                         DrawAlert(
                             "Location cannot be auto-derived",
-                            "No asset management integration owns this prefab folder, or it is not covered by a YooAsset collector. Configure the collector, or use the manual override below.");
+                            "No asset management integration owns this prefab folder, or no provider covers it. Configure the integration, or use the manual override below.");
                     }
                     else
                     {
@@ -732,7 +732,7 @@ namespace CycloneGames.UIFramework.Editor
             }
 
             // The generated prefab does not exist yet, so only its future path is known. Resolvers that key
-            // off the asset path (for example YooAsset collectors) can still answer; the GUID is unknown until
+            // off the asset path (for example asset-management collectors) can still answer; the GUID is unknown until
             // creation and is passed as null.
             return UIWindowLocationResolverRegistry.Resolve(null, snapshot.Paths.PrefabFilePath);
         }
@@ -902,10 +902,6 @@ namespace CycloneGames.UIFramework.Editor
             EditorGUILayout.Space(8f);
         }
 
-        /// <summary>
-        /// Explains why no text component was recognized, naming the registered backends whose base
-        /// type cannot be resolved in this project.
-        /// </summary>
         private static string DescribeMissingTextComponents()
         {
             const string NoText =
@@ -1346,6 +1342,7 @@ namespace CycloneGames.UIFramework.Editor
                    request.PrefabFolder == null ||
                    request.ConfigFolder == null ||
                    request.Layer == null ||
+                   !request.Layer.IsValid ||
                    (request.UseMvp && request.PresenterFolder == null) ||
                    !IsSourceReady(request);
         }
@@ -2011,7 +2008,7 @@ namespace CycloneGames.UIFramework.Editor
                    (File.Exists(absolutePath) || File.Exists(absolutePath + ".meta"));
         }
 
-        private static string BuildWindowScript(string className, string namespaceName, bool useMvp)
+        internal static string BuildWindowScript(string className, string namespaceName, bool useMvp)
         {
             string view = useMvp ? $", I{className}View" : string.Empty;
             string body =
@@ -2022,17 +2019,18 @@ namespace CycloneGames.UIFramework.Editor
                 "        base.OnOpened();\n" +
                 "    }\n" +
                 "}\n";
-            return WrapInNamespace(
-                "using CycloneGames.UIFramework.Runtime;\n\n" + body,
-                namespaceName);
+            return BuildScriptFile(body, namespaceName, true);
         }
 
-        private static string BuildViewInterface(string className, string namespaceName)
+        internal static string BuildViewInterface(string className, string namespaceName)
         {
-            return WrapInNamespace($"public interface I{className}View\n{{\n}}\n", namespaceName);
+            return BuildScriptFile(
+                $"public interface I{className}View\n{{\n}}\n",
+                namespaceName,
+                false);
         }
 
-        private static string BuildPresenter(string className, string namespaceName)
+        internal static string BuildPresenter(string className, string namespaceName)
         {
             string presenterName = className + "Presenter";
             string body =
@@ -2043,29 +2041,50 @@ namespace CycloneGames.UIFramework.Editor
                 $"        // Register in the composition root with presenterBinder.Register<{presenterName}>(\"{className}\");\n" +
                 "    }\n" +
                 "}\n";
-            return WrapInNamespace(
-                "using CycloneGames.UIFramework.Runtime;\n\n" + body,
-                namespaceName);
+            return BuildScriptFile(body, namespaceName, true);
         }
 
-        private static string WrapInNamespace(string source, string namespaceName)
+        private static string BuildScriptFile(
+            string body,
+            string namespaceName,
+            bool includeRuntimeUsing)
         {
-            if (string.IsNullOrWhiteSpace(namespaceName))
+            string resolvedNamespace = namespaceName ?? string.Empty;
+            string normalizedBody = (body ?? string.Empty)
+                .Replace("\r\n", "\n")
+                .TrimEnd('\n');
+            string[] lines = normalizedBody.Split('\n');
+            var builder = new StringBuilder(
+                (includeRuntimeUsing ? 40 : 0)
+                + normalizedBody.Length
+                + resolvedNamespace.Length
+                + 32);
+            if (includeRuntimeUsing)
             {
-                return source;
+                builder.Append("using CycloneGames.UIFramework.Runtime;\n\n");
             }
 
-            string[] lines = source.Replace("\r\n", "\n").Split('\n');
-            var builder = new StringBuilder(source.Length + namespaceName.Length + 32);
-            builder.Append("namespace ").Append(namespaceName).Append("\n{\n");
+            if (string.IsNullOrWhiteSpace(resolvedNamespace))
+            {
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    builder.Append(lines[i]).Append('\n');
+                }
+
+                return builder.ToString();
+            }
+
+            builder.Append("namespace ").Append(resolvedNamespace).Append("\n{\n");
             for (int i = 0; i < lines.Length; i++)
             {
                 if (lines[i].Length > 0)
                 {
                     builder.Append("    ").Append(lines[i]);
                 }
+
                 builder.Append('\n');
             }
+
             builder.Append("}\n");
             return builder.ToString();
         }

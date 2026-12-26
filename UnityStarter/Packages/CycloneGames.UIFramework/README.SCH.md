@@ -2,119 +2,58 @@
 
 [English](README.md) | 简体中文
 
-CycloneGames.UIFramework 负责 Unity 中 UGUI 窗口的生命周期管理。它执行配置校验、通过异步取消支持打开与关闭窗口、绑定可选表现层与依赖注入策略、追踪因果导航历史，并通过单一主线程 Service 释放每个会话持有的全部资源。
+CycloneGames.UIFramework 为 Unity 项目提供 UGUI 窗口生命周期管理。一个限定在主线程的 `UIService` 持有全部窗口会话：校验配置、通过注入的资源 Provider 加载 Prefab、执行可取消的打开与关闭过渡、挂载 MVP Presenter 与 DI Scope 等可选 Binder、维护导航历史，并在关闭、回滚或停机时释放会话持有的全部资源。
 
-## 目录
+该框架面向需要显式组装与可预测生命周期的项目：不通过反射发现窗口，不保留全局单例，也不绑定特定的资源后端、DI 容器或动画库。
 
-- [概述](#概述)
-- [安装与依赖](#安装与依赖)
-- [架构](#架构)
-- [快速开始](#快速开始)
-- [核心概念](#核心概念)
-- [使用指南](#使用指南)
-- [进阶主题](#进阶主题)
-- [常见场景](#常见场景)
-- [性能与内存](#性能与内存)
-- [故障排查](#故障排查)
+## 特性
 
-## 概述
+- **单一窗口权威**：`UIService` 在 Unity 主线程完成受管窗口的创建、打开、过渡、关闭与销毁；会话基于 `UniTask`，每个 await 点都支持取消。
+- **Provider 驱动加载**：可用 `UIWindowConfiguration` 直接开窗，也可通过任意 `IUIWindowAssetProvider` 以稳定窗口 ID 开窗；Lease 归会话所有，且只释放一次。
+- **事务式扩展点**：`IUIWindowBinder` 与 `IAsyncUIWindowBinding` 按窗口挂载 Presenter、DI Scope、埋点等能力，任一步失败都会回滚整次开窗事务。
+- **因果导航**：`UINavigationService` 维护活跃窗口图，记录 Opener、子窗口关闭策略，并支持双窗口协同过渡。
+- **可插拔呈现**：每屏可绑定 `UIPresentationProfile`，选择已注册的呈现后端，用于内嵌 3D 舞台、整屏合成、相机栈路由或项目自定义渲染；默认路径保持 Screen Space - Overlay。
+- **可选集成**：AssetManagement、VContainer、DOTween、LitMotion、PrimeTween 以及 URP 14+ 集成仅在安装对应包时参与编译。
 
-`UIService` 是窗口会话的中心 owner。它校验配置资产、解析 Layer、绑定可选扩展、执行过渡，并在关闭、回滚或 Shutdown 时释放每个会话持有的全部资源。
+## 环境要求与安装
 
-窗口通过稳定的字符串 ID 和 Asset Provider 加载，或通过直接的 `UIWindowConfiguration` 打开。Layer 内部按配置 Priority 确定窗口顺序。导航形成活动窗口的因果图，并支持双窗口协调过渡。Scene-bound 窗口在所属场景切换时自动关闭。
+包 ID 为 `com.cyclone-games.ui-framework`，最低 Unity 版本为 `2022.3`。
 
-可选能力保持在独立程序集边界。MVP 与导航类型位于核心 `Runtime` 程序集。Asset 加载、DI 与 Motion Driver 分别在各自的 Integration Assembly 中编译，仅在对应包存在时启用。Localization 绑定独立在 companion 模块中。
+`package.json` 声明的依赖：
 
-### 主要特性
+- `com.cysharp.unitask` `2.5.11`
+- `com.cyclone-games.io` `1.0.0`
+- `com.cyclone-games.logging` `1.0.0`
+- `com.unity.ugui` `1.0.0`
 
-- **`UIService`** 作为单一主线程受限的窗口会话 owner，提供支持取消的 `UniTask` 操作。
-- **显式 Binder 组合**：面向 MVP、DI、分析、无障碍或项目 policy 的事务型单窗口扩展。
-- **Provider 加载**：直接 Prefab 或任意 `IUIWindowAssetProvider`；可选 AssetManagement adapter 已内建，独立的 [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md) 包提供零依赖参考 Provider，Lease 由会话持有。
-- **因果导航**：活动窗口图，支持协调进入/离开过渡和调用方缓冲查询。
-- **生命周期状态机**：`UIWindowState` 仅由 `UIService` 持有；回滚、清理与聚合失败上报。
-- **可选运行时图集**：运行时 Sprite Packing 位于独立的 [CycloneGames.DynamicAtlas](../CycloneGames.DynamicAtlas/README.SCH.md) 包；本包不引用它。
-- **本地化布局**：按语言区分的几何与排版覆盖，由可选的 companion 模块 [CycloneGames.UIFramework.Localization](../CycloneGames.UIFramework.Localization/README.SCH.md) 提供。
+可通过 registry、Git URL、本地或嵌入式包方式把本包加入 `Packages/manifest.json`，并在使用对应能力的 asmdef 中显式引用程序集。
 
-## 安装与依赖
+### 程序集
 
-包 ID 为 `com.cyclone-games.ui-framework`，目标 Unity 版本为 `2022.3`。包依赖为
-`com.cysharp.unitask` `2.5.11`、`com.cyclone-games.io` `1.0.0`、
-`com.cyclone-games.logging` `1.0.0` 与 `com.unity.ugui` `1.0.0`。本仓库中的包位于
-`UnityStarter/Packages/CycloneGames.UIFramework/`。
-
-核心 Runtime 程序集引用 UniTask、`CycloneGames.Logging.Core` 与 UGUI。Asset 加载、DI、Motion
-与 Localization 集成分别位于可选程序集。
-
-## 架构
-
-```mermaid
-flowchart LR
-    App["Application composition root"] --> Root["UIRoot + UILayer hierarchy"]
-    App --> Options["UIServiceOptions"]
-    App --> Provider["IUIWindowAssetProvider (optional)"]
-    App --> Binders["IUIWindowBinder list (optional)"]
-    App --> Service["UIService"]
-    Service --> Root
-    Service --> Provider
-    Service --> Binders
-    Service --> Session["Window session"]
-    Session --> Config["UIWindowConfiguration lease/reference"]
-    Session --> Prefab["Prefab lease/reference"]
-    Session --> Window["UIWindow instance"]
-    Session --> Bindings["IUIWindowBinding instances"]
-    Service --> Navigation["IUINavigationService (optional)"]
-```
-
-`UIService` 是受管窗口唯一的运行时 authority。`OpenAsync` 预留窗口 ID 时会话开始；窗口关闭、打开失败回滚、场景清理、立即 Dispose 或 Shutdown 后会话结束。
-
-| 对象 | 创建方 | 运行时 owner | 生命周期结束 |
-| --- | --- | --- | --- |
-| `UIRoot`、Layer、配置资产 | Scene 或内容 authoring | Scene/应用 | Scene 或应用 policy 决定 |
-| `UIService` | Composition root 或可选 `UIManager` | Composition root/host | `ShutdownAsync` 或 `Dispose` |
-| `IUIWindowAssetProvider` | Composition root | Composition root | 应用 policy；`UIService` 不 Dispose 它 |
-| `IUIWindowBinder` 实例 | Composition root | Composition root | 应用 policy；有活动会话时不可修改 Binder 集合 |
-| `IUIWindowBinding` | Binder 在打开事务中创建 | 窗口会话 | 清理时逆序 Dispose |
-| 窗口 GameObject | `UIService` | 窗口会话 | 关闭、回滚或 Shutdown |
-| Asset lease | Provider 创建，`UIService` 获取 | 窗口会话 | 关闭、回滚或 Shutdown |
-| Presenter | `UIPresenterBinder` 的注册 policy | 注册的 release delegate | Binding Dispose |
-
-`UIManager` 是可选的 `MonoBehaviour` 生命周期 host。它根据序列化容量与显式 `UIRoot` 创建 `UIService`。已有 composition root 的项目可直接构造 `UIService`。
-
-### 程序集布局
-
-| 程序集 | 用途 | 启用条件 |
+| 程序集 | 职责 | 启用方式 |
 | --- | --- | --- |
-| `CycloneGames.UIFramework.Runtime` | 核心 Runtime | 始终 |
-| `CycloneGames.UIFramework.Editor` | Authoring 工具 | 仅 Editor |
-| `CycloneGames.UIFramework.Runtime.Integrations.AssetManagement` | 可选 Asset handle/lease adapter | 依赖 `CYCLONEGAMES_HAS_ASSETMANAGEMENT` define；`versionDefines` 监视 `com.cyclone-games.asset-management` UPM 包；`autoReferenced: false` 要求 composition asmdef 显式引用 |
-| `CycloneGames.UIFramework.Runtime.Integrations.VContainer` | 窗口注入 | 存在 `jp.hadashikick.vcontainer` 包 |
-| `...Integrations.LitMotion` | 窗口过渡 driver | 存在 `com.annulusgames.lit-motion` 包 |
-| `...Integrations.DOTween` | 窗口过渡 driver | 存在 `com.demigiant.dotween` 包 |
-| `...Integrations.PrimeTween` | 窗口过渡 driver | 存在 `com.kyrylokuzyk.primetween` 包 |
+| `CycloneGames.UIFramework.Runtime` | 核心窗口运行时、导航、MVP 与呈现核心 | 始终引用 |
+| `CycloneGames.UIFramework.Editor` | 编辑器创作工具、Inspector、模板与诊断 | 仅 Editor |
+| `CycloneGames.UIFramework.Presentation.Contracts` | AOT 安全呈现契约、键、值与失败类型 | 显式引用 |
+| `CycloneGames.UIFramework.Presentation` | 呈现工厂、注册表、RenderTexture 舞台后端与内嵌 3D 组件 | 显式引用 |
+| `CycloneGames.UIFramework.Presentation.UniversalRenderPipeline` | 可选 URP 整屏合成宿主与相机栈路由后端 | `autoReferenced: false`；由 URP `14.0.0` 的 `CYCLONEGAMES_URP_14_OR_NEWER` 门控 |
+| `CycloneGames.UIFramework.Runtime.Integrations.AssetManagement` | 把 `CycloneGames.AssetManagement` 句柄适配为窗口 Lease | `autoReferenced: false`；由 `com.cyclone-games.asset-management` `[1.0.0,2.0.0)` 的 `CYCLONEGAMES_HAS_ASSETMANAGEMENT` 门控 |
+| `CycloneGames.UIFramework.Runtime.Integrations.VContainer` | 通过 VContainer Scope 为窗口注入依赖 | 安装 `jp.hadashikick.vcontainer` 后启用 |
+| `CycloneGames.UIFramework.Runtime.Integrations.DOTween` | DOTween 过渡驱动 | 安装 `com.demigiant.dotween` 后启用 |
+| `CycloneGames.UIFramework.Runtime.Integrations.LitMotion` | LitMotion 过渡驱动 | 安装 `com.annulusgames.lit-motion` 后启用 |
+| `CycloneGames.UIFramework.Runtime.Integrations.PrimeTween` | PrimeTween 过渡驱动 | 安装 `com.kyrylokuzyk.primetween` 后启用 |
 
-示例包：[CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md)（`autoReferenced: false`）。
+可选集成的激活符号由 asmdef 的 `versionDefines` 与 `defineConstraints` 派生，不要在 Player Settings 手工定义。设置了 `autoReferenced: false` 的程序集需要宿主 Composition asmdef 显式引用，并且宿主 asmdef 要重复相同的 `versionDefines` 规则，因为版本派生的符号不会跨程序集传播。
 
-核心 Runtime 引用 `UniTask`、`CycloneGames.Logging.Core` 与 Unity UGUI API。可选的 DI 与 Motion Integration 通过 asmdef 的 `versionDefines` 加 `defineConstraints` 启用：当依赖以 UPM 包形式安装时自动激活。AssetManagement 集成遵循同一规则：`versionDefines` 监视 `com.cyclone-games.asset-management` UPM 包并生成 `CYCLONEGAMES_HAS_ASSETMANAGEMENT`，再由 `defineConstraints` 消费。
+本地化绑定由独立的可选包 `CycloneGames.UIFramework.Localization` 提供，本包无需该包即可编译。
 
-三者均设置 `autoReferenced: false`，其作用是阻止预定义程序集隐式引用它们。Runtime adapter 与其聚焦测试必须由宿主 composition asmdef 显式引用，且该 asmdef 必须重复同一条 `versionDefines` 规则，因为 version-defined symbol 不会在程序集之间传播。Editor location resolver 不需要这类引用：核心 Editor 通过 `TypeCache` 发现 `IUIWindowLocationResolver` 实现，因此只要后端 UPM 包使门控命中，该 resolver 就会自动激活。关闭方式是删除 Integration 目录或收紧其 `defineConstraints`。没有 resolver 注册时，location 解析返回空字符串，authoring 回退到 Editor GUID 与资源路径。
+Runtime、Editor 与样例诊断共用 `CycloneGames.UIFramework` 日志分类，底层依赖 `CycloneGames.Logging.Core`。宿主未安装日志 Writer 时，`NullLogWriter` 会丢弃记录；Writer 的安装与生命周期由宿主负责。
 
-本包以 UPM 消费为目标形态（registry、git URL、local 或 embedded package）。`versionDefines` 只读取已解析的 UPM 包清单，因此 `Assets/` 下的裸目录不会触发门控，三个 Integration Assembly 会被跳过。不要把 `CYCLONEGAMES_HAS_ASSETMANAGEMENT` 加进 PlayerSettings：那样会绕过版本校验，并让宿主绑定到未必随包发布的后端布局。使用私有资源管理框架的宿主可直接实现 `IUIWindowAssetProvider`，或以 [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md) 包中的 `DelegatedUIWindowAssetProvider` 为起点。`UIAssetLoadContext` 的字段是可选 hint，这类 Provider 可以忽略。
-
-Localization 绑定不属于本包。它位于可选的 companion 模块 [CycloneGames.UIFramework.Localization](../CycloneGames.UIFramework.Localization/README.SCH.md) 中，因此本包在没有 `CycloneGames.Localization`、也没有任何条件编译宏的情况下照样编译。
-
-删除模块目录即可移除集成。不要把 `CYCLONEGAMES_HAS_LOCALIZATION` 加进 PlayerSettings。
-
-TextMeshPro 是叠加在该模块之上的另一项可选 capability。`CYCLONEGAMES_HAS_TEXTMESHPRO` 由两条 `versionDefines` 规则按程序集派生，并通过 `defineConstraints` 消费；它同时覆盖 TextMeshPro 存在的两条 Unity 分支。详见 [TextMeshPro 兼容性](Documentation~/TextMeshProCompatibility.SCH.md)。
-
-Runtime 与 Sample 诊断使用稳定的 `CycloneGames.UIFramework` `LogChannel` category；通用 Editor 工具使用 `CycloneGames.UIFramework.Editor`。本包只依赖 backend-neutral 的 `com.cyclone-games.logging` contract，writer 生命周期由 host 负责。未安装 backend 时，`NullLogWriter` 会丢弃消息。应用 composition root 可以安装 `com.cyclone-games.logging.pipeline`，按需加入 `com.cyclone-games.logging.unity`，也可以提供其他 `ILogWriter`；文件路径、轮转、保留、脱敏、flush 与 disposal policy 均由 host 持有。
-
-每个产生诊断的 asmdef 都在 `Diagnostics/` 下持有唯一命名的 internal `<FeatureName>Log` facade。Facade 统一定义 `Category`、ambient `Channel` 和严格绑定的 `Create(ILogWriter logWriter)`；消费端以 `Log` 表示 class-local ambient channel，以 `_log` 表示显式注入的实例 channel。
-
-可选示例程序集位于 [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md) 包，通过 `Samples/Diagnostics/UIFrameworkSampleLog.cs` 遵循同一约定，同时保留既有 `CycloneGames.UIFramework` category。
+TextMeshPro 处理为可选能力，能力符号与文本后端注册表见 [TextMeshPro 支持](Documentation~/TextMeshPro.SCH.md)。
 
 ## 快速开始
 
-直接引用窗口需要一个 `UIRoot`、一个 `UIWindowConfiguration`，以及构造 `UIService` 的 composition root。
+最小场景需要一个带至少一个 `UILayer` 的 `UIRoot`、一个 `UIWindowConfiguration`，以及创建 `UIService` 的 Composition Root。
 
 ```csharp
 using System;
@@ -129,9 +68,7 @@ public sealed class GameUiBootstrap : MonoBehaviour
     private static readonly LogChannel Log = LogChannel.Create("Game.UI");
 
     [SerializeField] private UIRoot uiRoot;
-    [SerializeField] private UIWindowConfiguration startupWindow;
-
-    private IUIService _ui;
+    [SerializeField] private UIWindowConfiguration firstWindow;
 
     private void Start()
     {
@@ -140,17 +77,16 @@ public sealed class GameUiBootstrap : MonoBehaviour
 
     private async UniTask RunAsync(CancellationToken lifetimeToken)
     {
+        var ui = new UIService(uiRoot, options: new UIServiceOptions
+        {
+            InitialWindowCapacity = 8,
+            MaxActiveWindows = 32,
+            MaxInstantiatesPerFrame = 2,
+        });
+
         try
         {
-            var options = new UIServiceOptions
-            {
-                InitialWindowCapacity = 8,
-                MaxActiveWindows = 32,
-                MaxInstantiatesPerFrame = 2,
-            };
-
-            _ui = new UIService(uiRoot, options: options);
-            await _ui.OpenAsync(startupWindow, cancellationToken: lifetimeToken);
+            await ui.OpenAsync(firstWindow, cancellationToken: lifetimeToken);
             await UniTask.WaitUntilCanceled(lifetimeToken);
         }
         catch (OperationCanceledException) when (lifetimeToken.IsCancellationRequested)
@@ -158,30 +94,23 @@ public sealed class GameUiBootstrap : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Log.Error(exception, "UI startup failed.");
+            Log.Error(exception, "UI session failed.");
         }
         finally
         {
-            IUIService service = _ui;
-            _ui = null;
-            if (service != null)
+            try
             {
-                try
+                await ui.ShutdownAsync(UIShutdownMode.Immediate, CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                Log.Error(exception, "UI shutdown failed.");
+            }
+            finally
+            {
+                if (!ui.IsDisposed)
                 {
-                    await service.ShutdownAsync(
-                        UIShutdownMode.Immediate,
-                        CancellationToken.None);
-                }
-                catch (Exception exception)
-                {
-                    Log.Error(exception, "UI shutdown failed.");
-                }
-                finally
-                {
-                    if (!service.IsDisposed)
-                    {
-                        service.Dispose();
-                    }
+                    ui.Dispose();
                 }
             }
         }
@@ -189,11 +118,25 @@ public sealed class GameUiBootstrap : MonoBehaviour
 }
 ```
 
-当配置的 `Source` 为 `PrefabReference` 时，通过显式配置打开窗口不需要 Asset Provider。按稳定窗口 ID 通过 Provider 加载时，由 composition root 提供任意 `IUIWindowAssetProvider`；UIFramework 不依赖特定的 Asset Backend。可选的 AssetManagement adapter 接收由应用持有的 `IAssetPackage` 与 `IAssetPathBuilder`；[CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md) 包中的 `DelegatedUIWindowAssetProvider` 是零依赖参考实现：由 composition root 注入两个加载委托。
+当配置使用直接 Prefab 引用时，直接打开配置不需要资源 Provider。按窗口 ID 通过 Provider 加载时必须提供 `IUIWindowAssetProvider`；示例包中的 `DelegatedUIWindowAssetProvider` 演示了如何用宿主提供的两个委托构造 Provider。
 
 ## 核心概念
 
-### 生命周期状态机
+### 所有权与生命周期
+
+| 对象 | 创建方 | 所有者 | 释放方 |
+| --- | --- | --- | --- |
+| `UIRoot`、层、配置资产 | 场景或应用创作 | 场景或应用 | 场景或应用策略 |
+| `UIService` | Composition Root 或可选 `UIManager` | Composition Root | `ShutdownAsync` 或 `Dispose` |
+| `IUIWindowAssetProvider` | Composition Root | Composition Root | 应用策略 |
+| `IUIWindowBinder` | Composition Root | Composition Root | 应用策略；仅在无活跃会话时可变更 |
+| `IUIWindowBinding` | Binder 在开窗时创建 | 窗口会话 | 清理阶段按创建的逆序释放 |
+| 窗口 GameObject 与资源 Lease | `UIService` | 窗口会话 | 关闭、回滚或停机 |
+| Presenter | `UIPresenterBinder` 策略 | 注册的释放委托 | Binding 销毁 |
+
+`UIManager` 是可选的 `MonoBehaviour` 宿主，用序列化容量和 `UIRoot` 创建 `UIService`。已有 Composition Root 的项目可以直接构造 `UIService`。
+
+### 窗口生命周期
 
 ```mermaid
 stateDiagram-v2
@@ -206,126 +149,90 @@ stateDiagram-v2
     Closed --> [*]
 ```
 
-`UIWindowState` 是受管窗口的单一权威状态。`UIWindow` 校验每次局部迁移；`UIService` 则拥有生命周期工作流、取消、回滚与清理。
+`UIWindowState` 是受管窗口的唯一权威状态。`UIWindow` 校验局部状态转换，`UIService` 负责完整流程、取消、回滚与清理。
 
-打开管线按以下顺序执行：创建 Binding、通知 `OnStartOpen`、执行 `UIWindow.OnOpening()`、配置 Driver 时等待 `IUIWindowTransitionDriver.PlayOpenAsync`、提交 `Open`、执行 `UIWindow.OnOpened()`、再通知 `OnFinishedOpen`。关闭采用对称顺序；关闭 hook 或过渡失败时，Service 会先把权威状态强制收敛到 `Closed`，再发布 `OnFinishedClose`，继续清理，并报告聚合后的失败。
+开窗流程按以下顺序执行：
+
+1. 预留窗口 ID 并校验容量。
+2. 获取配置与 Prefab Lease。
+3. 实例化窗口 Prefab 并创建 Binding。
+4. 触发 `OnStartOpen`，调用 `UIWindow.OnOpening`，按配置播放打开过渡。
+5. 提交 `Open`，调用 `UIWindow.OnOpened`，触发 `OnFinishedOpen`。
+
+任一步失败都会回滚整个会话：按逆序释放 Binding、销毁窗口对象、释放 Lease 并记录失败。关闭流程与之对称。若关闭回调或过渡抛出异常，Service 会把状态强制置为 `Closed`，发布 `OnFinishedClose`，继续清理，并汇总上报异常。
+
+`IsSceneBound` 在请求被接受时记录当前活跃场景句柄。窗口提交打开后，如果活跃场景切换到不同句柄，该窗口会自动关闭。
+
+### 打开、关闭与停机
+
+- `OpenAsync(string windowId, ...)` 需要 `IUIWindowAssetProvider`。同一窗口 ID 的并发打开只有在配置引用以及全部 `UIOpenOptions` 值完全一致时才合并到同一次完成。
+- `OpenAsync(UIWindowConfiguration configuration, ...)` 直接用传入配置开窗；配置使用非直接 Prefab 来源时仍需 Provider。
+- 达到 `MaxActiveWindows` 时会在创建新会话前失败；`MaxInstantiatesPerFrame` 将实例化分摊到后续帧。
+- `CloseAsync` 在关闭进行中是幂等的，未知或空 ID 返回 `false`。调用方取消只停止等待，权威关闭流程继续完成。
+- 启用导航时，`ChildClosePolicy` 决定后代窗口的归属：`Reparent` 把子窗口接到被移除窗口的活跃 Opener，`Cascade` 关闭整棵子树，`Detach` 让子窗口保留为根节点。
+- `ShutdownAsync(Immediate)` 取消打开操作、销毁受管窗口、释放 Binding 与 Lease、清空导航，并等待已在途的 Provider 获取结束。`ShutdownAsync(Animated)` 先按逆序通过各窗口的过渡驱动关闭会话，再释放资源。
+- `Dispose()` 是同步的紧急释放路径，只能在拥有它的主线程调用。Composition Root 应使用在停机期间仍然有效的 Token 等待 `ShutdownAsync`。
+
+### 层与绘制顺序
+
+`UIRoot` 初始化时校验根 `Canvas` 存在且带 `RectTransform`、每个 `UILayer` 已赋值、每个层引用非空 `LayerID` 的唯一 `UILayerConfiguration`，并且所有层 ID 互不重复。`UIWindowConfiguration.Layer` 引用与目标层相同的资产。
+
+绘制顺序只由三个来源决定：Prefab 层级、`UIRoot.layerList` 与窗口 `Priority`：
+
+- 层顺序等于 `UIRoot` 的子物体顺序，`UIRoot.layerList` 必须与层级顺序一致。
+- 层 Canvas 保持 `overrideSorting = false`、`sortingOrder = 0`、`additionalShaderChannels = None`。
+- 每个层只有一个启用的 `GraphicRaycaster` 和一个 `UILayer`。
+- `Priority` 只决定同一层内兄弟窗口的顺序；同优先级保持插入顺序。
+
+默认模板使用语义化层 ID：`General`、`Dialogue`、`Menu`、`Notification`、`FullScreenMovieOverlay` 与 `System`。新增层可通过 `Create UILayer` 上下文菜单完成，或把子 Canvas 插入目标位置并同步 `layerList`。
+
+### 窗口配置字段
+
+| 字段 | 说明 |
+| --- | --- |
+| `WindowId` | 稳定且非空的标识；在活跃会话中唯一 |
+| `Source` | `PrefabReference`、`PathLocation` 或 `AssetReference` |
+| `WindowPrefab` | 直接引用来源使用的 Prefab |
+| `PrefabLocation` | `PathLocation` 使用的 Provider 位置 |
+| `PrefabAssetReference` | Provider 中立的运行期位置与编辑器跟踪信息 |
+| `Layer` | 目标层配置 |
+| `Priority` | 层内兄弟顺序 |
+| `IsSceneBound` | 活跃场景变化时关闭 |
+| `CanvasIsolationPolicy` | 继承层 Canvas 或创建隔离子 Canvas |
+| `CullWhenHidden` | 隐藏时停用 GameObject，停止渲染与事件处理 |
+
+Prefab 根节点必须包含派生自 `UIWindow` 的组件。`UIAssetReference.Location` 是运行期契约；`EditorGuid` 只是编辑器辅助信息，不能作为 Player 地址使用。
+
+`CullWhenHidden` 在保留渲染与重建布局之间取舍。默认值 `false` 只关闭 `CanvasGroup`，窗口仍参与渲染，但再次显示不会重建布局；设为 `true` 时还会停用 GameObject，使长期隐藏的重型窗口完全退出合批与事件处理，再次显示时需要重建布局。
+
+### 资源加载与 Lease
+
+`IUIWindowAssetProvider` 返回配置与 Prefab 的 Lease。每个 `IAssetLease<T>` 都由窗口会话在 Binding 清理和窗口销毁后释放一次。Provider 可以在底层共享缓存资源，调用方只释放自己的 Lease。
+
+`UIAssetLoadContext` 携带可选的 `Bucket`、`Tag` 与 `Owner` 元数据。每个非空字段按以下顺序合并：
+
+1. 本次打开的 `UIOpenOptions.AssetLoadContext`。
+2. `UIRoot` 上的 `UIAssetContextProvider`。
+3. `UIServiceOptions.DefaultAssetLoadContext`。
+
+空字符串表示显式值；传 `null` 才会继承下一级回退。
+
+可选的 `AssetManagementUIWindowAssetProvider` 接收宿主持有的 `IAssetPackage` 与 `IAssetPathBuilder`。使用其他资源系统的项目可直接实现 `IUIWindowAssetProvider`，或以 `DelegatedUIWindowAssetProvider` 为参考。
 
 ### 扩展点
 
-选择能够拥有该工作的最小扩展点：
+按职责选择最小的扩展点：
 
-- 对局部、同步 View 行为重写 `UIWindow` 的 protected hook。
-- 对窗口作用域的 Presenter、DI Scope、分析订阅或其他可 Dispose Integration 实现 `IUIWindowBinding`。
-- 对 Pre-commit 与 Post-commit 生命周期边界上的有序、可取消工作实现 `IAsyncUIWindowBinding`。
-- 对单窗口动画实现 `IUIWindowTransitionDriver`；对双窗口导航动画实现 `IUITransitionCoordinator`。
+- 覆写 `UIWindow` 的保护钩子，处理窗口本地的同步视图行为。
+- 实现 `IUIWindowBinding`，管理需要释放的窗口级资源。
+- 实现 `IAsyncUIWindowBinding`，在提交前后执行有序、可取消的异步工作。
+- 实现 `IUIWindowTransitionDriver` 处理单窗口动画，实现 `IUITransitionCoordinator` 处理双窗口导航过渡。
 
-`UIWindowBindingContext` 在创建 Binding 时提供 `OpenerId`、`OpenContext` 与会话 `LifetimeToken`。Lifetime Token 贯穿关闭阶段回调，在 Dispose Binding 前立即取消。异步生命周期阶段通过 `IAsyncUIWindowBinding` 接收各阶段自己的 Token。
+`UIWindowBindingContext` 提供 `OpenerId`、`OpenContext` 与会话的 `LifetimeToken`。该 Token 在关闭回调期间有效，并在 Binding 释放前取消。每个成功 Binding 依次接收 `SetUIService`、`SetView`、`OnViewBound`、`OnViewOpening`、`OnViewOpened`、`OnViewClosing`、`OnViewClosed`，最后执行释放委托。打开失败时，已创建的 Binding 会在回滚阶段执行释放委托。
 
-```csharp
-public sealed class InventoryWindow : UIWindow
-{
-    protected override void OnOpening() => SetInteraction(false);
-    protected override void OnOpened() => SetInteraction(true);
-    protected override void OnClosing() => SetInteraction(false);
+### MVP Presenter
 
-    private void SetInteraction(bool enabled)
-    {
-        if (CanvasGroup == null) return;
-        CanvasGroup.interactable = enabled;
-        CanvasGroup.blocksRaycasts = enabled;
-    }
-}
-
-await ui.OpenAsync(
-    inventoryConfiguration,
-    new UIOpenOptions(transitionDriver: inventoryTransition),
-    cancellationToken);
-```
-
-### 打开与关闭行为
-
-- `OpenAsync(windowId)` 在加载前预留 ID，并要求 Provider。
-- `OpenAsync(configuration)` 使用给定配置；非直接 Prefab Source 仍要求 Provider。
-- 同一 ID 的并发打开只有在 Configuration 引用与全部 `UIOpenOptions` 值都和现有会话严格一致时，才会加入同一 Completion。
-- 达到 `MaxActiveWindows` 时，会在创建新会话前失败。
-- 配置、Layer、Prefab、Binder、过渡与导航注册属于同一个回滚边界。
-- 在 `UIService` 所有权外 Destroy 受管窗口会触发清理。
-
-`CloseAsync` 对正在关闭的窗口重复调用会加入同一关闭操作；空或未知 ID 返回 `false`。启用导航时，`ChildClosePolicy` 决定后代处理：`Reparent` 把子窗口重新连接到被移除窗口的活动 Opener，`Cascade` 关闭完整子树，`Detach` 让子窗口保持活动并成为 Root Node。调用方取消只停止等待；权威关闭仍会继续。
-
-### Shutdown 行为
-
-- `ShutdownAsync(Immediate)` 取消操作、销毁受管窗口、Dispose Binding 与 Lease、清空导航、Dispose Service，并排空已经在途的 Provider Acquisition。
-- `ShutdownAsync(Animated)` 先按逆序通过 Transition Driver 关闭会话，再 Dispose。
-- `Dispose()` 是同步、non-draining 的紧急路径，必须在 owner Unity 主线程调用。Composition root 必须使用在 teardown 期间仍有效的 Token 等待 Shutdown；生命周期 Token 已触发时通常使用 `CancellationToken.None`。
-
-`IsSceneBound` 在发起打开请求时捕获活动 Scene Handle。后续活动场景切换不再匹配该 Handle 时，已提交窗口会关闭。
-
-## 使用指南
-
-### UIRoot 与 Layer
-
-`UIRoot` 需要显式 Root `Canvas` 与序列化的 `UILayer` 列表。每个 Layer 都需要 `Canvas` 和 `GraphicRaycaster`。初始化时，`UIRoot` 校验 Root Canvas 存在且使用 `RectTransform`、每个 Layer 项均非空、每个 Layer 都有非空且唯一的 ordinal 名称。`UILayerConfiguration.LayerName` 必须与某个已注册 `UILayer.LayerName` 完全一致。同一 Layer 内的窗口先按配置 Priority 排序；Priority 相同时保持插入顺序。
-
-### UIWindowConfiguration
-
-| 字段 | 含义 |
-| --- | --- |
-| `WindowId` | 稳定且非空的 ID；活动会话范围内唯一 |
-| `Source` | `PrefabReference`、`PathLocation` 或 `AssetReference` |
-| `WindowPrefab` | `PrefabReference` 使用的直接 Prefab |
-| `PrefabLocation` | `PathLocation` 使用的 Provider 地址 |
-| `PrefabAssetReference` | Provider-neutral Runtime 地址和 Editor 跟踪 GUID |
-| `Layer` | 名称可在 `UIRoot` 中解析的 Layer 配置 |
-| `Priority` | 同一 Layer 内的排序优先级 |
-| `IsSceneBound` | Owner 活动场景切换时关闭 |
-| `CanvasIsolationPolicy` | 继承 Layer Canvas，或添加隔离的子 Canvas |
-| `CullWhenHidden` | `SetVisible(false)` 同时禁用 GameObject，完全剔除渲染与事件 |
-
-Prefab 根对象必须包含 `UIWindow` 派生组件。`UIAssetReference.Location` 是 Runtime 契约；`EditorGuid` 只是 authoring metadata，不能作为 Player 地址。
-
-`CullWhenHidden` 在两种隐藏窗口成本之间做选择。默认 `false` 时，`SetVisible(false)` 只驱动 `CanvasGroup`（alpha 归零，关闭交互与射线）：窗口仍参与 GPU 渲染与合批，但重新显示时没有布局重建成本。设为 `true` 时，隐藏会额外调用 `gameObject.SetActive(false)`，将窗口从渲染与事件处理中完全剔除（Canvas 子树停止合批）；重新显示时 GameObject 重新激活，且可见状态的 `CanvasGroup` 已一并应用。对长期隐藏的重型窗口启用该选项；对频繁切换的窗口保持默认，避免每次激活都重建布局。
-
-### 使用 AssetManagement 加载窗口
-
-该 adapter 位于 `CycloneGames.UIFramework.Runtime.Integrations.AssetManagement`。只有后端 UPM 包满足 capability define 时它才会编译，且只有宿主 composition asmdef 显式引用该 Integration 时才会被使用。
-
-```csharp
-using CycloneGames.AssetManagement.Runtime;
-using CycloneGames.UIFramework.Runtime;
-using CycloneGames.UIFramework.Runtime.Integrations;
-
-public sealed class UiComposition
-{
-    private readonly IUIService _ui;
-
-    public UiComposition(
-        UIRoot root,
-        IAssetPackage package,
-        IAssetPathBuilder configurationPathBuilder)
-    {
-        var provider = new AssetManagementUIWindowAssetProvider(
-            package,
-            configurationPathBuilder);
-
-        var options = new UIServiceOptions
-        {
-            DefaultAssetLoadContext = new UIAssetLoadContext(
-                sharedBucket: "ui",
-                sharedTag: "frontend",
-                sharedOwner: "game-client"),
-        };
-
-        _ui = new UIService(root, provider, options);
-    }
-}
-```
-
-有效 `UIAssetLoadContext` 中每个非 `null` 字段按以下优先级选择：本次打开的 `UIOpenOptions.AssetLoadContext`、`UIRoot` 上的 `UIAssetContextProvider`、`UIServiceOptions.DefaultAssetLoadContext`。空字符串是显式值；希望继承 fallback 字段时应使用 `null`。Adapter 在关闭、回滚或 Shutdown 时 Dispose 配置与 Prefab Handle。
-
-### Window + MVP
-
-MVP 是可选组合。`UIPresenterBinder` 将注册保存在单个 Binder 实例中，无需反射发现。
+`UIPresenterBinder` 在实例上维护显式注册，应在开窗前完成注册。
 
 ```csharp
 public interface ILoginView
@@ -342,6 +249,7 @@ public interface ILoginViewListener : IUIViewListener
 public sealed class LoginWindow : UIWindow, ILoginView
 {
     private ILoginViewListener _listener;
+
     public void SetListener(ILoginViewListener listener) => _listener = listener;
     public void ShowValidationError(string message) { }
     public void UICmd_Submit() => _listener?.OnSubmit();
@@ -352,7 +260,12 @@ public sealed class LoginPresenter :
     ILoginViewListener
 {
     protected override void OnViewBound() => View.SetListener(this);
-    public void OnSubmit() { /* 校验输入并调用应用服务。*/ }
+
+    public void OnSubmit()
+    {
+        // Validate input and call application services.
+    }
+
     public override void Dispose()
     {
         View?.SetListener(null);
@@ -361,17 +274,15 @@ public sealed class LoginPresenter :
 }
 ```
 
-在打开任何窗口前注册。每次成功绑定的回调顺序为：`SetUIService`、`SetView` 与 `OnViewBound`、`OnViewOpening`、`OnViewOpened`、`OnViewClosing`、`OnViewClosed`、注册的 release delegate。绑定失败时，release delegate 会在回滚中执行。
-
 ```csharp
 var presenterBinder = new UIPresenterBinder(initialCapacity: 8);
 presenterBinder.Register<LoginPresenter>("Login");
 
 IUIWindowBinder[] binders = { presenterBinder };
-var ui = new UIService(root, assetProvider: provider, options: options, binders: binders);
+var ui = new UIService(uiRoot, assetProvider: provider, options: options, binders: binders);
 ```
 
-当 Presenter 必须在 `OnViewOpening` 期间使用调用方数据时，可使用 Contextual Factory。`OpenContext` 是调用方拥有的内存数据；应在功能边界校验其类型与内容。
+需要调用方数据参与 `OnViewOpening` 时使用 `RegisterContextual`：
 
 ```csharp
 presenterBinder.RegisterContextual<LoginPresenter>(
@@ -382,13 +293,16 @@ presenterBinder.RegisterContextual<LoginPresenter>(
         {
             throw new InvalidOperationException("LoginOpenRequest is required.");
         }
+
         return loginPresenterFactory.Create(request, context.LifetimeToken);
     });
 ```
 
-### Window + DI
+`OpenContext` 是调用方持有的内存对象，应由业务边界校验其类型与内容。
 
-DI 是 composition 选择。项目可以用自定义 `IUIWindowBinder` 通过任意容器注入窗口。可选 VContainer adapter 只在对应 UPM 包存在时启用。
+### 依赖注入
+
+项目可以实现自定义 `IUIWindowBinder` 把任意容器接入窗口。可选的 VContainer 适配器为每个窗口建立一个显式 Scope：
 
 ```csharp
 using CycloneGames.UIFramework.Runtime;
@@ -400,33 +314,19 @@ IUIWindowBinder[] binders =
     new VContainerWindowBinder(resolver),
 };
 
-var ui = new UIService(root, provider, options, binders);
+var ui = new UIService(uiRoot, provider, options, binders);
 ```
 
-按窗口需要的顺序组合独立 Binder。首个失败的 Binder 会中止打开事务；已创建的 Binding 按逆序 Dispose。每个 Binder 只承担一种职责。
-
-```csharp
-var presenterBinder = new UIPresenterBinder(initialCapacity: 8);
-presenterBinder.Register<LoginPresenter>(
-    "Login",
-    factory: () => resolver.Resolve<LoginPresenter>(),
-    release: presenter => presenter.Dispose());
-
-IUIWindowBinder[] binders =
-{
-    new VContainerWindowBinder(resolver), // 先注入窗口
-    presenterBinder,                      // 再绑定 Presenter
-};
-```
+Binder 按传入顺序执行。第一个失败的 Binder 会中止开窗事务，并按逆序释放已创建的 Binding。
 
 ### 导航
 
-通过 Options 注入 `UINavigationService`。导航图只包含活动窗口。`OpenerId` 必须已经活动，不能与子窗口 ID 相同，并决定返回目标。Context 是内存对象引用，其 Node 移除或 Graph 清空时释放。
+在 `UIServiceOptions` 中指定 `UINavigationService` 即可启用导航。图只保存活跃窗口。Opener 必须已经活跃，不能与子窗口 ID 相同，并决定返回路径。Context 是内存对象引用，节点离开图时释放。
 
 ```csharp
 var navigation = new UINavigationService(initialCapacity: 16);
 var options = new UIServiceOptions { NavigationService = navigation };
-var ui = new UIService(root, provider, options);
+var ui = new UIService(uiRoot, provider, options);
 
 await ui.OpenAsync("MainMenu", cancellationToken: token);
 await ui.OpenAsync(
@@ -435,204 +335,147 @@ await ui.OpenAsync(
     token);
 ```
 
-查询使用调用方缓冲区。缓冲区预热且容量足够后，`CopyHistory`、`CopyAncestors` 与 `CopyChildren` 不需要为查询结果新建集合。
+查询结果写入调用方缓冲区：
 
 ```csharp
 var history = new List<UINavigationEntry>(16);
 ui.NavigationService.CopyHistory(history);
 ```
 
-`NavigateAsync` 打开或解析进入窗口，由一个 Coordinator 同时驱动两个活动窗口，再关闭离开窗口。每个 `UIService` 同时只能执行一个协调导航；重叠调用 fail-fast。协调操作会抑制进入窗口自己的 Open Transition。提交点位于开始不可逆地关闭 leaving window 之前。
+`NavigateAsync` 先打开或解析进入窗口，再由一个 `IUITransitionCoordinator` 同时驱动两个窗口，最后关闭离开窗口。每个 `UIService` 同时只能运行一次协同导航，重叠调用会立即失败。进入窗口自身的打开过渡会被抑制。内置协调器为 `CrossFadeTransitionCoordinator` 与 `SlideTransitionCoordinator`，均使用非缩放时间；`SlideTransitionCoordinator` 在 `NavigationDirection.Replace` 时退化为淡入淡出。
 
-```csharp
-var coordinator = new SlideTransitionCoordinator(duration: 0.3f);
+### 过渡
 
-UIWindow inventory = await ui.NavigateAsync(
-    leavingWindowId: "MainMenu",
-    enteringWindowId: "Inventory",
-    coordinator: coordinator,
-    direction: NavigationDirection.Forward,
-    enteringOptions: new UIOpenOptions(context: inventoryContext),
-    cancellationToken: token);
+`IUIWindowTransitionDriver` 驱动单个窗口的打开或关闭动画；`IUITransitionCoordinator` 驱动导航中的窗口对。可通过 `UIServiceOptions` 设置默认驱动，也可在单次打开时覆盖。只有其他系统负责完整动画时才使用 `suppressWindowTransition: true`。
+
+DOTween、LitMotion 与 PrimeTween 集成提供淡入淡出、缩放、滑动与组合配置的驱动。它们通过 `CanvasGroup` 播放动画；窗口缺少该组件时，`UIWindowTransitionUtility.GetOrAddCanvasGroup` 会在运行时添加，并与窗口对象一同销毁。
+
+所有内置过渡遵循同一取消约定：传入已取消的 Token 时抛出 `OperationCanceledException`；无论完成还是取消，都会把离开与进入窗口的 `interactable`、`blocksRaycasts` 恢复为过渡前快照，避免输入保持阻塞。
+
+### Canvas 与输入建议
+
+- 在根 Canvas 上配置 `CanvasScaler`，匹配产品的参考分辨率与适配策略。
+- 多数窗口使用 `InheritLayerCanvas`；只有性能分析表明有收益时才使用 `IsolatedCanvas`，因为每个隔离 Canvas 都会增加画布与射线检测器。
+- 需要控制可见性或使用内置过渡的窗口应带 `CanvasGroup`。
+- 不要把层顺序编码进对象名或数字槽位，层顺序直接来自层级结构。
+
+## 呈现模块
+
+需要内嵌 3D 表面、整屏合成或自定义渲染后端的窗口或界面可绑定可选的 `UIPresentationProfile`。Profile 选择后端键、声明必需与可选的 Capability 键，并引用后端配置资产。`UIPresentationSurfaceFactory` 依次校验请求与 Profile、查找显式注册的后端、协商 Capability、校验配置、创建 Surface 并激活。任何失败都会闭合处理，不残留半初始化的相机、RenderTarget、池槽位或 Lease。
+
+```mermaid
+flowchart LR
+    Root["Composition root"] --> Registry["UIPresentationBackendRegistry"]
+    Root --> Factory["UIPresentationSurfaceFactory"]
+    Profile["UIPresentationProfile"] --> Factory
+    Registry --> Backend["IUIPresentationBackend"]
+    Factory --> Surface["IUIPresentationSurface + capability interfaces"]
+    Providers["Resource / content / style providers"] --> Factory
+    Surface --> Viewport["Window slot or viewport"]
 ```
 
-`CrossFadeTransitionCoordinator` 与 `SlideTransitionCoordinator` 使用 unscaled time。`SlideTransitionCoordinator` 在 `NavigationDirection.Replace` 时使用 cross-fade。
+`Runtime/Presentation/` 下的模块：
 
-### 窗口过渡
+- `Contracts`：开放键类型、参数值、类型化结果与失败、最小 `IUIPresentationSurface`、可选能力接口、Provider Lease 与指针事件。该程序集不依赖 URP、资源后端、输入系统或 Editor。
+- `Core`：后端注册表、Surface 工厂、Profile 校验与共享值类型。
+- `Backends/RenderTextureStage`：默认 RenderTexture 舞台后端、`UI3DStageHost` 与有界 `UI3DStagePool`。
+- `Backends/Composition`：共享整屏合成后端与配置基类。
+- `Components/Embedded3D`：`UIEmbedded3DPanel` 及其 UGUI 指针桥接。
+- `Integrations/UniversalRenderPipeline`：可选 `URPCompositionHost` 与相机栈路由后端、路由器和配置，仅使用 URP 14+ 公开 API。
 
-`IUIWindowTransitionDriver` 控制单个窗口的打开与关闭动画；`IUITransitionCoordinator` 控制导航时的双窗口动画。通过 `UIServiceOptions` 设置默认 Driver，或对单次打开覆盖。只有另一个 authority 负责完整动画操作时，才使用 `suppressWindowTransition: true`。可选 Motion 程序集为 `FadeConfig`、`ScaleConfig`、`SlideConfig` 与 `CompositeConfig` 提供 Driver，并只在相应包已安装时编译。
+Profile 按屏显式启用。普通窗口保持空 Profile，沿用默认 Overlay 层级与 RenderTexture 舞台路径。共享契约只暴露能力键，后端私有设置留在各自配置资产中。
 
-内置过渡共享同一份取消契约。三个 Motion Driver（DOTween、LitMotion、PrimeTween）与内置 Coordinator 在收到已取消的 Token 时抛出 `OperationCanceledException`，调用方可以用一个 `catch (OperationCanceledException)` 统一处理取消。无论走完成路径还是取消路径，Coordinator 都会把 leaving 与 entering 双方窗口的 `interactable` 与 `blocksRaycasts` 恢复到过渡前捕获的快照，输入不会被永久阻塞。
+`UIPresentationCompositionConfig.ResourceBindingId` 是 Provider 中立的绑定选择器，经 `UIPresentationResourceRequest.BindingId` 传递，不是 Unity 资产引用或 GUID。空值选择 Provider 的默认绑定；自定义资源 Provider 为非空 ID 定义映射，并由 Composition Root 注入。
 
-所有内置过渡都通过 `CanvasGroup` 动画。窗口缺失 `CanvasGroup` 时，CrossFade/Slide Coordinator 与三个 Motion Driver 会通过 `UIWindowTransitionUtility.GetOrAddCanvasGroup` 在运行时补挂一个；该组件为一次性组件，随窗口 GameObject 一起销毁。
+示例包提供三个渐进示例：Overlay 经典窗口、自带 Capability 键与 Provider 的第三方舞台预览后端，以及可选的 URP 合成与相机栈路由演示。详见 [CycloneGames.UIFramework.Sample](../CycloneGames.UIFramework.Sample/README.SCH.md)。
 
-LitMotion Driver 的 fade、scale 与 slide 动画从窗口当前值（alpha、local scale、anchored position）出发向目标值动画，因此中断后重入过渡会从当前姿态平滑继续，而不是跳回固定起始姿态。
+## 编辑器工具
 
-### Canvas、输入与分辨率
+### 模板与窗口创作
 
-- 在 Root Canvas 上配置适合产品参考分辨率的 `CanvasScaler` 与 Match Policy。
-- 大多数窗口使用 `InheritLayerCanvas`，以保留批处理并避免额外 Canvas 与 Raycaster。只有实测有收益时才使用 `IsolatedCanvas`。
-- 需要显隐控制的窗口应添加 `CanvasGroup`；内置过渡在缺失时会于运行时补挂（见[窗口过渡](#窗口过渡)）。
-- Layer Canvas 持有 Sorting Range；配置 Priority 只控制同一 Layer 内的 Sibling 顺序。
+模板位于 `Editor/Templates/UI/`，仅存在于 Editor，项目资产不能直接引用包模板。应把模板复制到 `Assets/`，或让 UIWindow Creator 解包为项目自有 Prefab。
 
-`GetRootCanvasSize()` 返回当前 Root `RectTransform` 尺寸。Overlay 配置下 `GetUICamera()` 可以返回 `null`。
+通过 `Tools > CycloneGames > UI Framework > UIWindow Creator` 生成 Window 脚本、Prefab、配置与可选 MVP 文件。写入前，Creator 会校验输出目录、所选模板、层配置、稳定窗口 ID、来源模式，以及每个生成脚本目录解析到的程序集是否可引用 `CycloneGames.UIFramework.Runtime`。写入使用临时文件与 create-new move，Prefab 与配置最后通过 `AssetDatabase.MoveAsset` 提交。Pending Binding 使用存放在 `UserSettings/` 的有界 Journal，可跨域重载恢复。
 
-## 进阶主题
+模板引用守卫会在资产导入时检测对包模板的直接引用，提供 `Tools/CycloneGames/UI Framework/Validate Prefab Template References` 菜单、命令行校验入口，并在 Player 构建前中止违规引用。
 
-### Binder 事务语义
+也可以手工创建资产：`Assets > Create > CycloneGames > UIFramework > Window Configuration`、`Layer Configuration` 与 `UI Asset Context Asset`。在 `UIRoot` 组件标题右键选择 `Create UILayer`，可创建带 `RectTransform`、`Canvas`、`GraphicRaycaster` 与 `UILayer` 的子层 Canvas。
 
-`UIService` 从 Owner Thread 按创建顺序调用 Binding，并在每次异步等待后切回 Unity 主线程，再访问权威状态或 Unity Object。Binding 自己拥有内部 Continuation；接触 Unity API 前必须自行切回主线程。打开阶段失败会回滚完整会话；关闭阶段失败会聚合，同时继续执行剩余回调与清理。打开回调派发期间收到的关闭请求会延迟到当前派发退出；Async Callback 必须响应其 Token，也不得在自身生命周期阶段内等待同一会话的 `CloseAsync`。
+### 呈现 Inspector
 
-### Presenter 导航
+`InspectorUiUtility` 为 UIFramework 与 Presentation Inspector 提供共享 IMGUI 绘制能力，包括语义化折叠徽标、嵌套折叠区、紧凑数组编辑、状态行与提示条。Presentation Inspector 基于这些原语和受保护扩展钩子组织界面，项目或示例 Inspector 无需复制基础段落即可追加字段。
 
-`UIPresenter<TView>.NavigateToAsync` 会把当前窗口记录为目标窗口的 opener。`NavigateBackAsync` 只按指定的 `ChildClosePolicy` 关闭当前窗口。存在活跃 opener 时，该 opener 保持为同一个运行中会话；其原始 `UIOpenOptions`、context、资产 Lease 与窗口实例都会保留，不会再次调用 `OpenAsync`。不存在活跃 opener 时，当前窗口仍会关闭，并且不会创建或加载替代窗口。
+### 诊断
 
-### Editor Authoring
+`UIService.GetPerformanceStats()` 返回活跃会话、生命周期阶段、场景绑定窗口、Binder、隔离 Canvas、层以及配置上限的计数。`CopyActiveWindows` 与 `CopyLayerRuntimeStats` 把结果写入调用方缓冲区。
 
-通过 `Tools > CycloneGames > UI Framework > UIWindow Creator` 生成 Window Script、Prefab、Configuration 与可选 MVP 文件。生成前，选择项目拥有的输出目录、Template Prefab、Layer Configuration、稳定 Window ID 与 Source Mode，并确认每个生成 Script 目录都能通过最近的 asmdef/asmref 解析到可引用 `CycloneGames.UIFramework.Runtime` 的 Player-capable Assembly。Creator 在写入前会再次校验 Template、规范化 `Assets/` 路径、Assembly Graph 与冲突。Script 使用同目录临时文件和 create-new move 提交；Prefab 与 Configuration 先在最终目录的唯一临时路径创建，再通过 `AssetDatabase.MoveAsset` 提交。Pending Binding 使用有界、带 Schema Version 的 Journal，可跨 Reload 恢复。
-
-手工 Authoring 菜单：
-
-- `Assets > Create > CycloneGames > UIFramework > Window Configuration`
-- `Assets > Create > CycloneGames > UIFramework > Layer Configuration`
-- `Assets > Create > CycloneGames > UIFramework > UI Asset Context Asset`
-
-### 诊断与可观测性
-
-`GetPerformanceStats()` 返回 Session、生命周期阶段、Scene-bound Window、Binder、Isolated Canvas、Layer 与配置最大值等计数。`CopyLayerRuntimeStats` 和 `CopyActiveWindows` 写入调用方缓冲区。`Tools > CycloneGames > UI Framework > Runtime Monitor` 从显式选择的 `UIManager` 读取这些有界 Snapshot。`Performance Auditor` 只在按下 `Scan Project` 后启动；它为 Layout Authority、Raycast、Material、Texture、Mask 与 Canvas Boundary 提供待复核项，不修改 Asset。
-
-`UIPresenterBinder.LogMissingPresenterMappings` 可以在开发阶段通过 `CycloneGames.UIFramework` 报告未映射窗口。其消息使用 deferred state formatting，因此 channel 关闭时不会构建消息。未映射较多或日志量较大时关闭该选项。
-
-## 常见场景
-
-### 启动窗口与干净 Shutdown
-
-快速上手示例展示了完整生命周期：构造 `UIService`、打开配置、等待取消，然后在 `finally` 中以 `UIShutdownMode.Immediate` 关闭并 Dispose。该模式让 composition root 拥有能在异常和取消下都成立的确定性 teardown 路径。
-
-### 通过 AssetManagement 按 ID 打开
-
-```csharp
-public UniTask<UIWindow> OpenAsync(string windowId, CancellationToken token)
-{
-    return _ui.OpenAsync(windowId, cancellationToken: token);
-}
-```
-
-配置路径 Builder 将 `WindowId` 解析为配置资产地址。使用 `PathLocation` 或 `AssetReference` 的配置再提供 Prefab 地址。Adapter 通过会话 Lease 持有已获取 Handle，并在关闭、回滚或 Shutdown 时 Dispose。
-
-### 菜单到背包的协调过渡
-
-```csharp
-var coordinator = new SlideTransitionCoordinator(duration: 0.3f);
-
-UIWindow inventory = await ui.NavigateAsync(
-    leavingWindowId: "MainMenu",
-    enteringWindowId: "Inventory",
-    coordinator: coordinator,
-    direction: NavigationDirection.Forward,
-    enteringOptions: new UIOpenOptions(context: inventoryContext),
-    cancellationToken: token);
-```
-
-内置 Coordinator 在完成与取消两条路径上都会恢复 leaving 与 entering 窗口的 `interactable`/`blocksRaycasts` 快照；自定义 Coordinator 在传播提交前取消之前也必须做到同样的事。在提交前发生打开、协调、取消或 ownership 校验失败时，本次新打开的进入窗口会被回滚。
-
-### Scene-bound 弹窗清理
-
-在配置上设置 `IsSceneBound`，已提交窗口会在后续活动场景切换不再匹配发起打开请求时捕获的 Handle 时自动关闭。这样弹窗会绑定到所属场景，无需在每个过渡路径中手动调用关闭。
+`Tools > CycloneGames > UI Framework > Runtime Monitor` 显示所选 `UIManager` 的有界快照。Performance Auditor 扫描项目并给出布局权威、射线检测器、材质、贴图、Mask 与 Canvas 边界等排查候选项，不会修改资产。
 
 ## 性能与内存
 
-### 容量控制
+### 容量选项
 
-| Option | 默认值 | 行为 |
+| 选项 | 默认值 | 含义 |
 | --- | ---: | --- |
-| `InitialWindowCapacity` | 16 | 会话 Dictionary/List 的初始容量 |
-| `MaxActiveWindows` | 64 | 对已预留、Opening、Open 和 Closing 会话的硬上限 |
-| `MaxInstantiatesPerFrame` | 2 | 单 Service 每帧实例化预算；超出请求 Yield 到后续 Update |
+| `InitialWindowCapacity` | 16 | 会话集合的初始容量 |
+| `MaxActiveWindows` | 64 | 预留、打开中、已打开与关闭中会话的总上限 |
+| `MaxInstantiatesPerFrame` | 2 | 每帧实例化预算，超额工作延后到后续帧 |
 
-应根据实测并发 UI 需求选择数值。更大的初始容量用更多常驻托管内存换取更少扩容；最大值是稳定性边界，不是目标占用量。
+按实测并发 UI 需求设置容量。较大的初始容量会用更多常驻内存换取更少的扩容分配；上限是稳定性边界，不是目标占用值。
 
-### 分配特征
+打开与关闭是生命周期操作，不是零分配循环。一个会话可能分配状态对象、取消与完成源、Lease、窗口实例与 Binding 数组。Provider 加载路径会为每次资源获取分配一个短生命周期完成源，用于在停机时确认没有在途的 Provider 调用。
 
-Open 与 Close 是生命周期操作，不是零分配热循环。一个会话可能分配 Session 对象、Cancellation Source、Completion Source、Asset Lease、窗口实例与 Binding Array。Provider-backed Open 还会为每次 Configuration 或 Prefab Acquisition 分配一个短生命周期的 drain Completion Source，使等待 Shutdown 后能够确认没有 Provider Call 仍在途。
+Service 没有逐帧轮询循环，运行期工作只发生在显式操作、活跃过渡、Provider 等待与场景切换清理期间。需要重复查询时，复用并预留 `List<T>` 缓冲区容量，配合 `CopyActiveWindows`、`CopyLayerRuntimeStats` 与导航的 `Copy*` 方法使用。
 
-重复诊断与导航查询时，保留并复用 `List<T>` 缓冲区，预设为实测最大容量，使用 `CopyActiveWindows`、`CopyLayerRuntimeStats` 与导航 `Copy*` 方法。Service 没有逐帧轮询循环；工作只发生在显式操作、活动过渡、Provider 等待和场景切换清理期间。
+Service 不保留已关闭窗口的池或缓存。只有性能分析确认实例化开销显著，并且产品明确了容量、重置、耗尽、陈旧引用、场景与停机策略后，才应引入池化。
 
-### 缓存与 Lease policy
+## 线程与 AOT
 
-窗口会话 Service 不保留窗口池或已关闭窗口缓存。Provider 可以共享底层资产，但每次成功获取都会返回由会话持有的 Lease，在 Binding 清理和窗口销毁后 Dispose。运行时 Sprite Packing 不属于本包：项目使用可选的 [CycloneGames.DynamicAtlas](../CycloneGames.DynamicAtlas/README.SCH.md) 包时，其 Page、Entry 与 Lease policy 由该包负责，与窗口会话相互独立。只有 Profiling 证明实例 churn 是主要成本，并且产品可以定义容量、Reset、耗尽、陈旧引用、Scene 与 Shutdown policy 时，才应增加池。
+`UIService` 记录创建它的 Unity 线程，并拒绝其他线程访问。Binder、Presenter、生命周期回调、过渡、层级修改与 Lease 使用都必须在该线程执行。资源 Provider 可以在自己的策略下用后台线程执行 I/O 或解压，但 Unity 对象在参与校验与实例化前必须切回主线程。不要围绕 Unity 对象访问加锁。
 
-### 线程、AOT 与 Stripping
-
-`UIService` 捕获 Unity Owner Thread，并拒绝其他线程调用。Binder、Presenter、生命周期回调、过渡、Hierarchy 修改与 Locale Layout 应用也运行在该线程。Asset Provider 可以按自身 policy 执行后端 I/O 或解压；完成的 Unity Object 会在校验与实例化前切回主线程。不要用 Lock 包围 Unity Object 访问；应把工作调度到 Owner Thread。
-
-核心避免反射发现、运行时代码生成与仅 JIT 可用的 Delegate；Presenter Mapping 与 Binder 均显式连接，因此 IL2CPP/AOT Composition 可以工作。第三方容器或内容后端仍可能需要自己的生成注册或 `link.xml`。必须用代表性 Player Build 验证 Stripping。WebGL 不能假定存在通用托管 Worker Thread；主线程受限 API 与异步 Yield 不依赖后台线程。
-
-### 内存安全清单
-
-- 会话结束后不得持有 `UIWindow`、Presenter View、Binding Context 或 Navigation Context。
-- Binding 与 Presenter Dispose 必须幂等。
-- 不要直接 Destroy 受管窗口；调用 `CloseAsync`。
-- 不要在 Lease Owner 之外 Dispose Provider Handle。
-- 独立限制 `MaxActiveWindows` 与内容系统缓存预算。
-- 重复 Open/Close 和场景切换后检查 Retained Unity Object。
+核心使用显式注册，不依赖反射发现、运行时代码生成或仅 JIT 可用的委托，可在 IL2CPP 与 AOT 构建下工作。第三方容器或资源后端仍可能需要自己的生成注册或 `link.xml`，应在代表性 Player 构建中验证裁剪结果。
 
 ## 故障排查
 
-| 现象 | 可能原因 | 解决方法 |
+| 现象 | 可能原因 | 处理方式 |
 | --- | --- | --- |
-| `Window configuration requires a stable WindowId` | `WindowId` 为空 | 设置 `WindowId`，不要依赖 Asset 或 GameObject 名称 |
-| `Opening by id requires an IUIWindowAssetProvider` | 未提供 Provider | 提供 Provider，或通过直接 Prefab 配置调用 `OpenAsync(configuration)` |
-| Configuration 不完整 | 缺少 Source 对应引用/地址或 Layer | 检查 Source 对应引用/地址、Layer 与 Layer Name |
-| Layer 未注册 | 名称不匹配 | 让 `UILayerConfiguration.LayerName` 与 `UILayer.LayerName` 完全一致 |
-| Prefab 不包含 `UIWindow` | 缺少派生组件 | 在 Prefab Root 添加派生组件 |
-| 达到 Window Capacity | 触及 `MaxActiveWindows` | 关闭不用的 Session，或提高经过测量的预算 |
-| 无法修改 Binder 注册 | 存在活动会话 | 关闭全部窗口后再 Register/Unregister Binder |
-| Navigation 注册被拒绝 | Opener 无效或 Self-reference | 使用活动 Opener、唯一 Child ID，并避免 Self-reference |
-| 已有协调导航运行 | 重叠调用 | 在应用流程中序列化 Navigation Command |
-| Worker Thread 调用失败 | 脱离主线程 | 使用 `IUIService` 前切回 Unity 主线程 |
-| Close 后 Asset 仍被持有 | Provider Sharing/Cache Policy | 检查 Provider Sharing/Cache Policy，并确认 Lease Dispose |
-| 过渡后输入仍被阻塞 | 自定义 Transition 未恢复状态 | 内置 Coordinator 在完成与取消两条路径都会恢复 `CanvasGroup` 的 `interactable`/`blocksRaycasts`；自定义 Driver/Coordinator 必须在 `finally` 中恢复 |
+| `WindowId` 校验失败 | `WindowId` 为空 | 在配置资产中填写稳定 ID |
+| 提示 `Opening by id requires an IUIWindowAssetProvider` | 未提供 Provider | 为 `UIService` 注入 Provider，或改用直接配置开窗 |
+| 配置校验不完整 | 缺少来源字段、位置或层 | 按 `Source` 填好对应字段与 `Layer`，确认 `LayerID` 可解析 |
+| 层未注册 | 没有 `UILayer` 绑定该配置 | 把每个层配置资产绑定到 `UIRoot` 上唯一的 `UILayer` |
+| Prefab 被拒绝 | 根节点缺少 `UIWindow` 组件 | 在 Prefab 根节点添加派生窗口组件 |
+| 达到容量后打开失败 | 活跃会话达到 `MaxActiveWindows` | 关闭闲置会话，或按实测提高上限 |
+| Binder 注册被拒绝 | 当前仍有活跃会话 | 关闭全部窗口后再变更 Binder |
+| 导航注册失败 | Opener 不活跃、缺失、指向自身或子 ID 重复 | 使用活跃 Opener 与唯一子窗口 ID |
+| 协同导航立即失败 | 已有 `NavigateAsync` 在执行 | 在业务层串行化导航调用 |
+| 工作线程调用抛异常 | 跨线程访问 | 把调用切回 Unity 主线程 |
+| 关闭后资源仍被占用 | Provider 共享或缓存策略 | 检查 Provider 共享策略与 Lease 释放记录 |
+| 过渡结束后输入仍被阻塞 | 自定义过渡未恢复状态 | 在 `finally` 中恢复 `CanvasGroup` 相关标志 |
 
-## 验证
+## 测试
 
-通过 Unity Test Runner 运行聚焦测试：
+包测试分为 EditMode 与 PlayMode 程序集。可在 Unity Test Runner 中运行，也可使用 Unity 2022.3 命令行：
 
 ```text
-<UnityEditor> -batchmode -nographics -projectPath <repo-root>/UnityStarter \
-  -runTests -testPlatform EditMode \
-  -testFilter CycloneGames.UIFramework \
-  -testResults <result-path> -quit
+<UnityEditor> -batchmode -nographics -projectPath <project-root> -runTests -testPlatform EditMode -testFilter CycloneGames.UIFramework.Tests.Editor -testResults <result-path> -quit
 ```
 
-打开 `Packages/CycloneGames.UIFramework.Sample/Samples/SampleScene.unity`，在 Play Mode 中观察打开、过渡与干净 Shutdown。Sample Assembly 不 Auto Reference。具体 Scene 设置与运行步骤见 [CycloneGames.UIFramework.Sample/Samples/README.SCH.md](../CycloneGames.UIFramework.Sample/Samples/README.SCH.md)。
+示例包提供场景、脚本与 EditMode 测试，覆盖窗口组装、资源委托、舞台预览后端以及可选 URP 集成。
 
-验证 dynamic-atlas governance 时，配置较小的 page/entry/byte budget，保留一个 active lease，释放另外若干 lease，并以单条 entry budget 调用 `TrimUnused`。确认只移除一个 eligible entry、active lease 仍有效、capacity 字段与配置一致，且 rejection/eviction counter 与操作相符。
+## API 概览
 
-## API Reference
-
-| 类型/成员 | 用途 |
+| 类型或成员 | 用途 |
 | --- | --- |
-| `UIService(UIRoot, IUIWindowAssetProvider, UIServiceOptions, IReadOnlyList<IUIWindowBinder>)` | 构造一个显式 Service Authority |
-| `OpenAsync(string, UIOpenOptions, CancellationToken)` | 按稳定 ID 通过 Provider 打开 |
-| `OpenAsync(UIWindowConfiguration, UIOpenOptions, CancellationToken)` | 通过显式配置打开 |
-| `CloseAsync(string, ChildClosePolicy, CancellationToken)` | 关闭会话并应用导航子节点 Policy |
-| `NavigateAsync(string, string, IUITransitionCoordinator, NavigationDirection, UIOpenOptions, CancellationToken)` | 协调进入/离开事务 |
-| `ShutdownAsync(UIShutdownMode, CancellationToken)` | 有序 Service Teardown |
-| `Dispose()` | 同步立即 Teardown |
-| `UIServiceOptions` | 初始/最大容量、实例化预算、默认 Load Context/Transition、Navigation Service |
-| `UIOpenOptions` | Opener、Context、Scene-bound Override、单次 Load Context/Transition、Transition Suppression |
-| `IUIWindowAssetProvider` | 获取配置与 Prefab Lease |
-| `IAssetLease<T>` | 由会话持有且只 Dispose 一次的 Asset Acquisition |
-| `UIAssetReference` | Provider-neutral Runtime Location 与 Editor GUID Metadata |
-| `UIAssetLoadContext` | 配置与 Prefab 的不可变 Bucket/Tag/Owner Metadata |
-| `IUIWindowBinder` / `IUIWindowBinding` | 事务型单窗口扩展与生命周期 Handle |
-| `UIWindowBindingContext` | Window/Service、Opener、调用方 Context 与会话 Lifetime Token |
-| `IAsyncUIWindowBinding` | Pre-commit 与 Post-commit 生命周期边界上的有序、可取消工作 |
-| `UIPresenterBinder` | 实例级显式或 Contextual Presenter 注册 |
-| `UIPresenter<TView>` | 可选强类型 Presenter 生命周期 |
-| `IUINavigationService` | 活动因果图与调用方缓冲查询 |
-| `IUIWindowTransitionDriver` | 单窗口 Open/Close 过渡 |
-| `IUITransitionCoordinator` | 双窗口导航过渡 |
-| `TryGetWindow`、`CopyActiveWindows` | 活动窗口查找/快照 |
-| `GetPerformanceStats`、`CopyLayerRuntimeStats` | 有界 Runtime 诊断 |
+| `UIService` | 主线程窗口会话权威 |
+| `UIServiceOptions` | 容量、实例化预算、默认加载上下文与过渡、导航服务 |
+| `UIOpenOptions` | Opener、Context、场景绑定覆盖、单次加载上下文与过渡、过渡抑制 |
+| `UIShutdownMode` | `Immediate` 或 `Animated` 停机 |
+| `UIWindow`、`UIWindowState`、`UIWindowConfiguration` | 窗口行为、状态与配置资产 |
+| `UIRoot`、`UILayer`、`UILayerConfiguration` | 层级、绘制顺序与层路由 |
+| `IUIWindowAssetProvider`、`IAssetLease<T>`、`UIAssetReference`、`UIAssetLoadContext` | Provider 中立加载与 Lease |
+| `IUIWindowBinder`、`IUIWindowBinding`、`IAsyncUIWindowBinding`、`UIWindowBindingContext` | 事务式窗口扩展 |
+| `UIPresenterBinder`、`UIPresenter<TView>` | 显式 MVP Presenter 绑定 |
+| `UINavigationService`、`IUINavigationService`、`UINavigationEntry` | 活跃窗口图与返回导航 |
+| `IUIWindowTransitionDriver`、`IUITransitionCoordinator` | 单窗口与导航过渡 |
+| `UIPresentationProfile`、`UIPresentationBackendRegistry`、`UIPresentationSurfaceFactory` | 呈现配置、注册与激活 |
+| `IUIPresentationBackend`、`IUIPresentationSurface` | 呈现后端与 Surface 契约 |
