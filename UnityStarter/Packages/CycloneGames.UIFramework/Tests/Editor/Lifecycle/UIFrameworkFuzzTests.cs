@@ -5,11 +5,6 @@ using NUnit.Framework;
 
 namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 {
-    /// <summary>
-    /// Deterministic random walk over the public service surface. Faults are limited to a
-    /// whitelist, ownership is verified after every step, and the walk must end recoverable.
-    /// Randomness uses explicit System.Random(seed) instances so a failure is reproducible.
-    /// </summary>
     [Category("UIFramework.Lifecycle")]
     public sealed class UIFrameworkFuzzTests
     {
@@ -110,9 +105,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             }
         }
 
-        /// <summary>
-        /// Runs one random operation and returns the fault it produced, if any.
-        /// </summary>
         private static Exception ExecuteStep(
             FuzzContext context,
             System.Random random,
@@ -368,8 +360,8 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
                 return true;
             }
 
-            // ObjectDisposedException derives from InvalidOperationException but is listed
-            // explicitly so the whitelist stays readable against the lifecycle brief.
+            // ObjectDisposedException derives from InvalidOperationException; list it explicitly
+            // so the expected-fault whitelist remains complete when read on its own.
             if (exception is ObjectDisposedException)
             {
                 return true;

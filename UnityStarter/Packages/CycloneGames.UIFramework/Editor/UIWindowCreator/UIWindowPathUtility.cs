@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace CycloneGames.UIFramework.Editor
 {
-    /// <summary>
-    /// Pure path-resolution helpers shared by the window creator's validators and writers. This class has no
-    /// dependencies on either validator so the assembly and creation validators keep a one-way relationship
-    /// instead of forming a static call cycle.
-    /// </summary>
     internal static class UIWindowPathUtility
     {
         internal static bool TryValidateAssetFilePath(

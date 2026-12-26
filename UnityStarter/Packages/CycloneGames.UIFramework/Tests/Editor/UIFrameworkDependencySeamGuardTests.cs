@@ -10,10 +10,6 @@ using UnityEngine;
 
 namespace CycloneGames.UIFramework.Tests.Editor
 {
-    /// <summary>
-    /// Guards the optional-backend seam: core references, integration gates and
-    /// serialized key fields.
-    /// </summary>
     public sealed class UIFrameworkDependencySeamGuardTests
     {
         private const string PackageId = "com.cyclone-games.ui-framework";
@@ -24,14 +20,14 @@ namespace CycloneGames.UIFramework.Tests.Editor
 
         private static readonly string[] CoreAsmDefs =
         {
-            "Runtime/Scripts/CycloneGames.UIFramework.Runtime.asmdef",
+            "Runtime/CycloneGames.UIFramework.Runtime.asmdef",
             "Editor/CycloneGames.UIFramework.Editor.asmdef",
             "Tests/Editor/CycloneGames.UIFramework.Tests.Editor.asmdef",
         };
 
         private static readonly string[] IntegrationAsmDefs =
         {
-            "Runtime/Scripts/Integrations/AssetManagement/CycloneGames.UIFramework.Runtime.Integrations.AssetManagement.asmdef",
+            "Runtime/Integrations/AssetManagement/CycloneGames.UIFramework.Runtime.Integrations.AssetManagement.asmdef",
             "Editor/Integrations/AssetManagement/CycloneGames.UIFramework.Editor.Integrations.AssetManagement.asmdef",
             "Tests/Editor/Integrations/AssetManagement/CycloneGames.UIFramework.Tests.Editor.Integrations.AssetManagement.asmdef",
         };
@@ -290,8 +286,8 @@ namespace CycloneGames.UIFramework.Tests.Editor
         public void CoreRuntimeSources_ContainNoBackendTokens()
         {
             string root = ResolvePackageRoot();
-            string runtimeRoot = Path.Combine(root, "Runtime/Scripts");
-            Assert.That(Directory.Exists(runtimeRoot), Is.True, "Missing Runtime/Scripts directory.");
+            string runtimeRoot = Path.Combine(root, "Runtime");
+            Assert.That(Directory.Exists(runtimeRoot), Is.True, "Missing Runtime directory.");
 
             var offenders = new List<string>();
             foreach (string file in Directory.GetFiles(runtimeRoot, "*.cs", SearchOption.AllDirectories))

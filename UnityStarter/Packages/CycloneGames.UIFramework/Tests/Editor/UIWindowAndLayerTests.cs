@@ -12,6 +12,8 @@ namespace CycloneGames.UIFramework.Tests.Editor
         private readonly List<GameObject> _objects = new List<GameObject>(8);
         private readonly List<UIWindowConfiguration> _configurations =
             new List<UIWindowConfiguration>(8);
+        private readonly List<UILayerConfiguration> _layerConfigurations =
+            new List<UILayerConfiguration>(8);
 
         [TearDown]
         public void TearDown()
@@ -32,8 +34,17 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 }
             }
 
+            for (int i = _layerConfigurations.Count - 1; i >= 0; i--)
+            {
+                if (_layerConfigurations[i] != null)
+                {
+                    Object.DestroyImmediate(_layerConfigurations[i]);
+                }
+            }
+
             _objects.Clear();
             _configurations.Clear();
+            _layerConfigurations.Clear();
         }
 
         [Test]
@@ -107,7 +118,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
             }
 
             CollectionAssert.AreEqual(
-                new[] { "m_Script", "layerName" },
+                new[] { "m_Script", "configuration" },
                 propertyNames);
         }
 
@@ -197,8 +208,85 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 typeof(Canvas),
                 typeof(GraphicRaycaster)));
             UILayer layer = layerObject.AddComponent<UILayer>();
-            TestReflection.SetField(layer, "layerName", "Main");
+            UILayerConfiguration configuration = CreateLayerConfiguration("Main");
+            TestReflection.SetField(layer, "configuration", configuration);
             return layer;
+        }
+
+        private UILayerConfiguration CreateLayerConfiguration(string layerID)
+        {
+            UILayerConfiguration configuration =
+                ScriptableObject.CreateInstance<UILayerConfiguration>();
+            TestReflection.SetField(configuration, "layerID", layerID);
+            TestReflection.SetField(configuration, "displayName", layerID);
+            _layerConfigurations.Add(configuration);
+            return configuration;
+        }
+
+        private UIRoot CreateEmptyRoot(out UILayer firstLayer, out UILayer secondLayer)
+        {
+            GameObject rootObject = Track(new GameObject(
+                "Root",
+                typeof(RectTransform),
+                typeof(Canvas)));
+            UIRoot root = rootObject.AddComponent<UIRoot>();
+            TestReflection.SetField(root, "rootCanvas", rootObject.GetComponent<Canvas>());
+            firstLayer = CreateLayerChild(rootObject.transform, "FirstLayer");
+            secondLayer = CreateLayerChild(rootObject.transform, "SecondLayer");
+            TestReflection.SetField(
+                root,
+                "layerList",
+                new List<UILayer> { firstLayer, secondLayer });
+            return root;
+        }
+
+        private UILayer CreateLayerChild(Transform parent, string name)
+        {
+            GameObject layerObject = Track(new GameObject(
+                name,
+                typeof(RectTransform),
+                typeof(Canvas),
+                typeof(GraphicRaycaster)));
+            layerObject.transform.SetParent(parent, false);
+            return layerObject.AddComponent<UILayer>();
+        }
+
+        [Test]
+        public void UIRoot_RejectsMissingDuplicateConfigurationAndDuplicateLayerID()
+        {
+            UIRoot root = CreateEmptyRoot(out UILayer firstLayer, out UILayer secondLayer);
+            UILayerConfiguration main = CreateLayerConfiguration("Main");
+            UILayerConfiguration popup = CreateLayerConfiguration("Popup");
+            UILayerConfiguration duplicateId = CreateLayerConfiguration("Main");
+
+            var missingConfiguration = Assert.Throws<System.InvalidOperationException>(
+                () => root.EnsureInitialized());
+            StringAssert.Contains("UILayerConfiguration", missingConfiguration.Message);
+
+            TestReflection.SetField(firstLayer, "configuration", main);
+            TestReflection.SetField(secondLayer, "configuration", main);
+            var duplicateConfiguration = Assert.Throws<System.InvalidOperationException>(
+                () => root.EnsureInitialized());
+            StringAssert.Contains(
+                "binds UILayerConfiguration",
+                duplicateConfiguration.Message);
+
+            TestReflection.SetField(secondLayer, "configuration", duplicateId);
+            var duplicateLayerID = Assert.Throws<System.InvalidOperationException>(
+                () => root.EnsureInitialized());
+            StringAssert.Contains("duplicate layer id", duplicateLayerID.Message);
+
+            TestReflection.SetField(secondLayer, "configuration", popup);
+            root.EnsureInitialized();
+            Assert.IsTrue(root.TryGetLayer(main, out UILayer resolvedMain));
+            Assert.AreSame(firstLayer, resolvedMain);
+            Assert.IsTrue(root.TryGetLayer(popup, out UILayer resolvedPopup));
+            Assert.AreSame(secondLayer, resolvedPopup);
+            Assert.IsTrue(root.TryGetLayer("Main", out resolvedMain));
+            Assert.AreSame(firstLayer, resolvedMain);
+            Assert.AreEqual("Main", firstLayer.LayerID);
+            Assert.AreEqual("Main", firstLayer.DisplayName);
+            Assert.IsFalse(root.TryGetLayer((UILayerConfiguration)null, out _));
         }
 
         private UIWindow CreateWindow(string windowId, int priority)

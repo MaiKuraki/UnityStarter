@@ -81,14 +81,14 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 typeof(GraphicRaycaster));
             LayerObject.transform.SetParent(RootObject.transform, false);
             Layer = LayerObject.AddComponent<UILayer>();
-            TestReflection.SetField(Layer, "layerName", layerName);
+            LayerConfiguration = ScriptableObject.CreateInstance<UILayerConfiguration>();
+            TestReflection.SetField(LayerConfiguration, "layerID", layerName);
+            TestReflection.SetField(LayerConfiguration, "displayName", layerName);
+            TestReflection.SetField(Layer, "configuration", LayerConfiguration);
+            _ownedAssets.Add(LayerConfiguration);
 
             TestReflection.SetField(Root, "rootCanvas", RootObject.GetComponent<Canvas>());
             TestReflection.SetField(Root, "layerList", new List<UILayer> { Layer });
-
-            LayerConfiguration = ScriptableObject.CreateInstance<UILayerConfiguration>();
-            TestReflection.SetField(LayerConfiguration, "layerName", layerName);
-            _ownedAssets.Add(LayerConfiguration);
             RootObject.SetActive(true);
         }
 

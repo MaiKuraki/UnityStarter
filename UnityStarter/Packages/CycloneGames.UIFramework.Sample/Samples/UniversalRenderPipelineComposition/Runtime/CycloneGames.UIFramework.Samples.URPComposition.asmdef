@@ -1,0 +1,28 @@
+{
+    "name": "CycloneGames.UIFramework.Samples.URPComposition",
+    "rootNamespace": "CycloneGames.UIFramework.Samples.URPComposition",
+    "references": [
+        "UniTask",
+        "CycloneGames.Logging.Core",
+        "CycloneGames.UIFramework.Presentation",
+        "CycloneGames.UIFramework.Presentation.Contracts",
+        "CycloneGames.UIFramework.Presentation.UniversalRenderPipeline"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CYCLONEGAMES_URP_14_OR_NEWER"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "14.0.0",
+            "define": "CYCLONEGAMES_URP_14_OR_NEWER"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -9,10 +9,6 @@ using UnityEngine;
 
 namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 {
-    /// <summary>
-    /// Load-shape stress: capacity-boundary churn, burst in-flight opens, large navigation graphs
-    /// and rapid visibility toggling. Timing assertions are regression guards, not thresholds.
-    /// </summary>
     [Category("UIFramework.Lifecycle")]
     public sealed class UIFrameworkLoadStressTests
     {

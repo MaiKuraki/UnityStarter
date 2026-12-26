@@ -17,36 +17,12 @@ namespace CycloneGames.UIFramework.Tests.Editor
 {
     public sealed class UIEditorAuthoringTests
     {
-        private const string PackageFolderName = "CycloneGames.UIFramework";
-        private const string PackageId = "com.cyclone-games.ui-framework";
         private const string RuntimeAssemblyName = "CycloneGames.UIFramework.Runtime";
 
-        private static string PackageRoot => FindPackageRoot();
-        private static string FixtureFolder => PackageRoot + "/Runtime/Prefabs/UI";
-        private static string DocumentationFolder => PackageRoot + "/Documentation~";
-
-        // Derive the package root from this test script's asset path so the tests work
-        // in both supported package layouts.
-        private static string FindPackageRoot()
+        [OneTimeSetUp]
+        public void OneTimeSetUp()
         {
-            foreach (string guid in AssetDatabase.FindAssets("t:MonoScript UIEditorAuthoringTests"))
-            {
-                string directory = Path.GetDirectoryName(AssetDatabase.GUIDToAssetPath(guid))?.Replace('\\', '/');
-                while (!string.IsNullOrEmpty(directory))
-                {
-                    string leaf = Path.GetFileName(directory);
-                    if (string.Equals(leaf, PackageFolderName, StringComparison.Ordinal) ||
-                        string.Equals(leaf, PackageId, StringComparison.Ordinal))
-                    {
-                        return directory;
-                    }
-
-                    directory = Path.GetDirectoryName(directory)?.Replace('\\', '/');
-                }
-            }
-
-            Assert.Fail($"Could not locate the {PackageFolderName} package root for this test.");
-            return null;
+            CleanupStaleProjectFixtures();
         }
 
         private readonly List<UnityEngine.Object> _ownedObjects =
@@ -96,46 +72,220 @@ namespace CycloneGames.UIFramework.Tests.Editor
         [Test]
         public void CreatorValidator_BuildsExactProjectAssetPaths()
         {
-            string folderPath = FixtureFolder;
-            DefaultAsset folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(folderPath);
-            Assert.IsNotNull(folder, "The UIFramework fixture folder must be importable.");
-            var request = new UIWindowCreationRequest(
-                "CreatorContractWindow",
-                "Game.UI",
-                folder,
-                folder,
-                folder,
-                folder,
-                null,
-                true,
-                UIWindowConfiguration.PrefabSource.PrefabReference,
-                true,
-                string.Empty);
+            string folderPath = CreateProjectFixtureFolder(out DefaultAsset folder);
+            try
+            {
+                var request = new UIWindowCreationRequest(
+                    "CreatorContractWindow",
+                    "Game.UI",
+                    folder,
+                    folder,
+                    folder,
+                    folder,
+                    null,
+                    true,
+                    UIWindowConfiguration.PrefabSource.PrefabReference,
+                    true,
+                    string.Empty);
 
-            Assert.IsTrue(
-                UIWindowCreationValidator.TryBuildPaths(
-                    request,
-                    out UIWindowCreationPaths paths,
-                    out string error),
-                error);
-            Assert.AreEqual(folderPath + "/CreatorContractWindow.cs", paths.ScriptFilePath);
-            Assert.AreEqual(folderPath + "/CreatorContractWindow.prefab", paths.PrefabFilePath);
-            Assert.AreEqual(folderPath + "/CreatorContractWindow_Config.asset", paths.ConfigFilePath);
-            Assert.AreEqual(folderPath + "/ICreatorContractWindowView.cs", paths.ViewInterfaceFilePath);
-            Assert.AreEqual(folderPath + "/CreatorContractWindowPresenter.cs", paths.PresenterFilePath);
+                Assert.IsTrue(
+                    UIWindowCreationValidator.TryBuildPaths(
+                        request,
+                        out UIWindowCreationPaths paths,
+                        out string error),
+                    error);
+                Assert.AreEqual(folderPath + "/CreatorContractWindow.cs", paths.ScriptFilePath);
+                Assert.AreEqual(folderPath + "/CreatorContractWindow.prefab", paths.PrefabFilePath);
+                Assert.AreEqual(folderPath + "/CreatorContractWindow_Config.asset", paths.ConfigFilePath);
+                Assert.AreEqual(folderPath + "/ICreatorContractWindowView.cs", paths.ViewInterfaceFilePath);
+                Assert.AreEqual(folderPath + "/CreatorContractWindowPresenter.cs", paths.PresenterFilePath);
+            }
+            finally
+            {
+                DeleteProjectFixtureFolder(folderPath);
+            }
+        }
+
+        [Test]
+        public void CreatorScriptTemplates_PlaceUsingAtFileTopAndTrimTrailingBlankLine()
+        {
+            const string windowName = "InventoryWindow";
+            const string namespaceName = "Game.UI.Windows";
+
+            string windowScript = UIWindowCreatorWindow.BuildWindowScript(
+                windowName,
+                namespaceName,
+                true);
+            Assert.AreEqual(
+                "using CycloneGames.UIFramework.Runtime;\n\n" +
+                "namespace Game.UI.Windows\n" +
+                "{\n" +
+                "    public sealed class InventoryWindow : UIWindow, IInventoryWindowView\n" +
+                "    {\n" +
+                "        protected override void OnOpened()\n" +
+                "        {\n" +
+                "            base.OnOpened();\n" +
+                "        }\n" +
+                "    }\n" +
+                "}\n",
+                windowScript);
+
+            string viewInterface = UIWindowCreatorWindow.BuildViewInterface(
+                windowName,
+                namespaceName);
+            Assert.AreEqual(
+                "namespace Game.UI.Windows\n" +
+                "{\n" +
+                "    public interface IInventoryWindowView\n" +
+                "    {\n" +
+                "    }\n" +
+                "}\n",
+                viewInterface);
+
+            string presenterScript = UIWindowCreatorWindow.BuildPresenter(
+                windowName,
+                namespaceName);
+            Assert.AreEqual(
+                "using CycloneGames.UIFramework.Runtime;\n\n" +
+                "namespace Game.UI.Windows\n" +
+                "{\n" +
+                "    public sealed class InventoryWindowPresenter : UIPresenter<IInventoryWindowView>\n" +
+                "    {\n" +
+                "        protected override void OnViewBound()\n" +
+                "        {\n" +
+                "            // Register in the composition root with presenterBinder.Register<InventoryWindowPresenter>(\"InventoryWindow\");\n" +
+                "        }\n" +
+                "    }\n" +
+                "}\n",
+                presenterScript);
+
+            string rootWindow = UIWindowCreatorWindow.BuildWindowScript(
+                windowName,
+                string.Empty,
+                false);
+            Assert.AreEqual(
+                "using CycloneGames.UIFramework.Runtime;\n\n" +
+                "public sealed class InventoryWindow : UIWindow\n" +
+                "{\n" +
+                "    protected override void OnOpened()\n" +
+                "    {\n" +
+                "        base.OnOpened();\n" +
+                "    }\n" +
+                "}\n",
+                rootWindow);
+
+            string rootView = UIWindowCreatorWindow.BuildViewInterface(
+                windowName,
+                string.Empty);
+            Assert.AreEqual(
+                "public interface IInventoryWindowView\n" +
+                "{\n" +
+                "}\n",
+                rootView);
+
+            string rootPresenter = UIWindowCreatorWindow.BuildPresenter(
+                windowName,
+                string.Empty);
+            Assert.AreEqual(
+                "using CycloneGames.UIFramework.Runtime;\n\n" +
+                "public sealed class InventoryWindowPresenter : UIPresenter<IInventoryWindowView>\n" +
+                "{\n" +
+                "    protected override void OnViewBound()\n" +
+                "    {\n" +
+                "        // Register in the composition root with presenterBinder.Register<InventoryWindowPresenter>(\"InventoryWindow\");\n" +
+                "    }\n" +
+                "}\n",
+                rootPresenter);
+
+            StringAssert.DoesNotContain("\n\n}\n", windowScript);
+            StringAssert.DoesNotContain("\n\n}\n", viewInterface);
+            StringAssert.DoesNotContain("\n\n}\n", presenterScript);
+            StringAssert.DoesNotContain("using CycloneGames.UIFramework.Runtime;", viewInterface);
+            StringAssert.EndsWith("}\n", windowScript);
+            StringAssert.EndsWith("}\n", viewInterface);
+            StringAssert.EndsWith("}\n", presenterScript);
+            StringAssert.EndsWith("}\n", rootWindow);
+            StringAssert.EndsWith("}\n", rootView);
+            StringAssert.EndsWith("}\n", rootPresenter);
+            StringAssert.DoesNotContain("}\n\n", windowScript);
+            StringAssert.DoesNotContain("}\n\n", rootWindow);
+            StringAssert.DoesNotContain("}\n\n", presenterScript);
+            StringAssert.DoesNotContain("}\n\n", rootPresenter);
+        }
+
+        [Test]
+        public void CreatorGeneratedScript_IsWrittenAsUtf8WithoutBomAndLfOnly()
+        {
+            string assetPath = IgnoredProbePath("__UIWindowCreatorEncodingProbe.cs");
+            string absolutePath = ToAbsoluteAssetPath(assetPath);
+            string absoluteFolder = Path.GetDirectoryName(absolutePath);
+            Assert.IsNotNull(absoluteFolder);
+            Directory.CreateDirectory(absoluteFolder);
+            DeleteFileIfPresent(absolutePath);
+            DeleteFileIfPresent(absolutePath + ".meta");
+            try
+            {
+                string script = UIWindowCreatorWindow.BuildWindowScript(
+                    "InventoryWindow",
+                    "Game.UI.Windows",
+                    true);
+                UIWindowCreatorWindow.WriteAssetText(assetPath, script, false);
+                byte[] bytes = File.ReadAllBytes(absolutePath);
+                Assert.IsFalse(
+                    bytes.Length >= 3
+                    && bytes[0] == 0xEF
+                    && bytes[1] == 0xBB
+                    && bytes[2] == 0xBF,
+                    "Generated script must not contain a UTF-8 BOM.");
+                Assert.AreEqual(script, new UTF8Encoding(false).GetString(bytes));
+                Assert.IsFalse(
+                    Array.IndexOf(bytes, (byte)'\r') >= 0,
+                    "Generated script must use LF only.");
+                Assert.AreEqual((byte)'}', bytes[bytes.Length - 2]);
+                Assert.AreEqual((byte)'\n', bytes[bytes.Length - 1]);
+            }
+            finally
+            {
+                DeleteFileIfPresent(absolutePath);
+                DeleteFileIfPresent(absolutePath + ".meta");
+                if (Directory.Exists(absoluteFolder))
+                {
+                    Directory.Delete(absoluteFolder, true);
+                }
+            }
         }
 
         [Test]
         public void CreatorValidator_ResolvesAsmdefAndAsmrefBoundaries()
         {
-            UIWindowAssemblyValidator.InvalidateCache();
-            Assert.IsTrue(
-                UIWindowAssemblyValidator.TryResolveOutputAssemblyName(
-                    FixtureFolder + "/GeneratedWindow.cs",
-                    out string resolvedAssembly,
-                    out string resolutionError),
-                resolutionError);
-            Assert.AreEqual(RuntimeAssemblyName, resolvedAssembly);
+            string fixtureFolder = CreateProjectFixtureFolder(out _);
+            try
+            {
+                string folderPrefix = fixtureFolder + "/";
+                UIWindowAssemblyValidator.InvalidateCache();
+                Assert.IsTrue(
+                    UIWindowAssemblyValidator.TryResolveOutputAssemblyName(
+                        folderPrefix + "GeneratedWindow.cs",
+                        out string resolvedAssembly,
+                        out string resolutionError),
+                    resolutionError);
+                Assert.AreEqual("Assembly-CSharp", resolvedAssembly);
+
+                var validationErrors = new List<string>();
+                var generatedPaths = new UIWindowCreationPaths(
+                    folderPrefix,
+                    folderPrefix,
+                    folderPrefix,
+                    folderPrefix,
+                    "GeneratedWindow");
+                UIWindowAssemblyValidator.Validate(generatedPaths, true, validationErrors);
+                Assert.IsEmpty(validationErrors, string.Join(" | ", validationErrors));
+            }
+            finally
+            {
+                DeleteProjectFixtureFolder(fixtureFolder);
+                UIWindowAssemblyValidator.InvalidateCache();
+            }
 
             // The asmref forms are covered through the reference resolver instead of probe folders: an
             // asmref checked into the package would change how every consuming project compiles, and
@@ -156,7 +306,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 UIWindowAssemblyValidator.TryResolveReferenceTarget(
                     runtimeAsmdef,
                     RuntimeAssemblyName,
-                    out UIWindowAssemblyValidator.AssemblyTarget namedTarget,
+                    out UIWindowAssemblyTarget namedTarget,
                     out string namedReferenceError),
                 namedReferenceError);
             Assert.AreEqual(RuntimeAssemblyName, namedTarget.Name);
@@ -165,7 +315,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 UIWindowAssemblyValidator.TryResolveReferenceTarget(
                     runtimeAsmdef,
                     "GUID:" + runtimeGuid,
-                    out UIWindowAssemblyValidator.AssemblyTarget guidTarget,
+                    out UIWindowAssemblyTarget guidTarget,
                     out string guidReferenceError),
                 guidReferenceError);
             Assert.AreEqual(RuntimeAssemblyName, guidTarget.Name);
@@ -190,61 +340,125 @@ namespace CycloneGames.UIFramework.Tests.Editor
         [Test]
         public void CreatorValidator_RejectsIncompatibleAssemblyOutputs()
         {
-            string editorFolder = PackageRoot + "/Editor/UIWindowCreator/";
-            string deterministicMathAsmdef =
-                CompilationPipeline.GetAssemblyDefinitionFilePathFromAssemblyName(
-                    "CycloneGames.DeterministicMath.Core");
-            Assert.IsNotEmpty(
-                deterministicMathAsmdef,
-                "Assembly 'CycloneGames.DeterministicMath.Core' must resolve to an asmdef path.");
-            string noEngineFolder =
-                Path.GetDirectoryName(deterministicMathAsmdef)?.Replace('\\', '/') + "/";
-            string runtimeAsmdef =
-                CompilationPipeline.GetAssemblyDefinitionFilePathFromAssemblyName(
-                    RuntimeAssemblyName);
-            Assert.IsNotEmpty(
-                runtimeAsmdef,
-                $"Assembly '{RuntimeAssemblyName}' must resolve to an asmdef path.");
-            string runtimeFolder =
-                Path.GetDirectoryName(runtimeAsmdef)?.Replace('\\', '/') + "/";
+            UIWindowAssemblyValidator.InvalidateCache();
+            Assert.IsTrue(
+                UIWindowAssemblyValidator.TryResolveNamedAssembly(
+                    UIWindowAssemblyRules.RuntimeAssemblyName,
+                    out UIWindowAssemblyTarget runtimeAssembly,
+                    out string runtimeError),
+                runtimeError);
+
+            UIWindowAssemblyTarget editorOnly = CreateAssemblyTarget(
+                "Fixture.EditorOnly",
+                references: new[] { UIWindowAssemblyRules.RuntimeAssemblyName },
+                includePlatforms: new[] { "Editor" });
+            UIWindowAssemblyTarget noEngine = CreateAssemblyTarget(
+                "Fixture.NoEngine",
+                references: new[] { UIWindowAssemblyRules.RuntimeAssemblyName },
+                noEngineReferences: true);
+            UIWindowAssemblyTarget unrelated = CreateAssemblyTarget(
+                "Fixture.Unrelated");
+            UIWindowAssemblyTarget conditional = CreateAssemblyTarget(
+                "Fixture.Conditional",
+                references: new[] { UIWindowAssemblyRules.RuntimeAssemblyName },
+                hasConditionalActivation: true);
             var errors = new List<string>();
 
-            UIWindowAssemblyValidator.InvalidateCache();
-            var editorPaths = new UIWindowCreationPaths(
-                editorFolder,
-                runtimeFolder,
-                runtimeFolder,
-                editorFolder,
-                "EditorOnlyWindow");
-            UIWindowAssemblyValidator.Validate(editorPaths, false, errors);
+            UIWindowAssemblyRules.ValidateViewAssembly(editorOnly, runtimeAssembly, errors);
             Assert.IsTrue(errors.Exists(error => error.Contains("Editor-only")));
 
             errors.Clear();
-            var noEnginePaths = new UIWindowCreationPaths(
-                noEngineFolder,
-                runtimeFolder,
-                runtimeFolder,
-                runtimeFolder,
-                "NoEngineWindow");
-            UIWindowAssemblyValidator.Validate(noEnginePaths, false, errors);
+            UIWindowAssemblyRules.ValidateViewAssembly(noEngine, runtimeAssembly, errors);
             Assert.IsTrue(errors.Exists(error => error.Contains("noEngineReferences=true")));
 
             errors.Clear();
-            var incompatibleMvpPaths = new UIWindowCreationPaths(
-                runtimeFolder,
-                runtimeFolder,
-                runtimeFolder,
-                noEngineFolder,
-                "AssemblySplitWindow");
-            UIWindowAssemblyValidator.Validate(incompatibleMvpPaths, true, errors);
+            UIWindowAssemblyRules.ValidateViewAssembly(unrelated, runtimeAssembly, errors);
+            Assert.IsTrue(errors.Exists(error => error.Contains("cannot reference")));
+
+            errors.Clear();
+            UIWindowAssemblyRules.ValidatePresenterAssembly(
+                noEngine,
+                runtimeAssembly,
+                runtimeAssembly,
+                errors);
             Assert.IsTrue(errors.Exists(error => error.Contains("cannot reference generated view assembly")));
+
+            errors.Clear();
+            UIWindowAssemblyRules.ValidateViewAssembly(
+                conditional,
+                runtimeAssembly,
+                errors,
+                IsNeverActive);
+            Assert.IsTrue(errors.Exists(error => error.Contains("is not active")));
+
+            UIWindowAssemblyValidator.InvalidateCache();
+        }
+
+        [Test]
+        public void UIRootEditor_CreateLayerObjectAddsConfiguredChildAndRegistersIt()
+        {
+            var rootObject = new GameObject(
+                "CreateLayerRoot",
+                typeof(RectTransform),
+                typeof(Canvas));
+            rootObject.SetActive(false);
+            try
+            {
+                UIRoot root = rootObject.AddComponent<UIRoot>();
+                TestReflection.SetField(
+                    root,
+                    "rootCanvas",
+                    rootObject.GetComponent<Canvas>());
+
+                UILayer first = UIRootEditor.CreateLayerObject(root);
+                Assert.IsNotNull(first);
+                Assert.AreSame(rootObject.transform, first.transform.parent);
+                Assert.AreEqual(rootObject.layer, first.gameObject.layer);
+                Assert.AreEqual(
+                    rootObject.transform.childCount - 1,
+                    first.transform.GetSiblingIndex());
+                RectTransform rectTransform = first.GetComponent<RectTransform>();
+                Assert.IsNotNull(rectTransform);
+                Assert.AreEqual(Vector2.zero, rectTransform.anchorMin);
+                Assert.AreEqual(Vector2.one, rectTransform.anchorMax);
+                Canvas canvas = first.GetComponent<Canvas>();
+                Assert.IsNotNull(canvas);
+                Assert.AreEqual(RenderMode.ScreenSpaceOverlay, canvas.renderMode);
+                Assert.IsFalse(canvas.overrideSorting);
+                Assert.AreEqual(0, canvas.sortingOrder);
+                Assert.AreEqual(
+                    AdditionalCanvasShaderChannels.None,
+                    canvas.additionalShaderChannels);
+                Assert.IsNotNull(first.GetComponent<GraphicRaycaster>());
+                Assert.IsNull(first.Configuration);
+
+                SerializedProperty layerList =
+                    new SerializedObject(root).FindProperty("layerList");
+                Assert.AreEqual(1, layerList.arraySize);
+                Assert.AreSame(
+                    first,
+                    layerList.GetArrayElementAtIndex(0).objectReferenceValue);
+
+                UILayer second = UIRootEditor.CreateLayerObject(root);
+                Assert.AreNotEqual(first.gameObject.name, second.gameObject.name);
+                Assert.AreEqual(
+                    2,
+                    new SerializedObject(root).FindProperty("layerList").arraySize);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(rootObject);
+            }
         }
 
         [Test]
         public void CreatorAtomicWrite_DoesNotReplaceExistingScriptOrOrphanMetadata()
         {
-            string assetPath = DocumentationFolder + "/__UIWindowCreatorAtomicWriteProbe.cs";
+            string assetPath = IgnoredProbePath("__UIWindowCreatorAtomicWriteProbe.cs");
             string absolutePath = ToAbsoluteAssetPath(assetPath);
+            string absoluteFolder = Path.GetDirectoryName(absolutePath);
+            Assert.IsNotNull(absoluteFolder);
+            Directory.CreateDirectory(absoluteFolder);
             DeleteFileIfPresent(absolutePath);
             DeleteFileIfPresent(absolutePath + ".meta");
             try
@@ -272,6 +486,10 @@ namespace CycloneGames.UIFramework.Tests.Editor
             {
                 DeleteFileIfPresent(absolutePath);
                 DeleteFileIfPresent(absolutePath + ".meta");
+                if (Directory.Exists(absoluteFolder))
+                {
+                    Directory.Delete(absoluteFolder, true);
+                }
             }
         }
 
@@ -362,8 +580,8 @@ namespace CycloneGames.UIFramework.Tests.Editor
         [Test]
         public void CreatorRollback_ContinuesAfterUnsafePathAndDeletesOwnedOutput()
         {
-            string assetPath = FixtureFolder + "/__UIWindowCreatorRollbackProbe.asset";
-            AssetDatabase.DeleteAsset(assetPath);
+            string fixtureFolder = CreateProjectFixtureFolder(out _);
+            string assetPath = fixtureFolder + "/__UIWindowCreatorRollbackProbe.asset";
             UIWindowConfiguration ownedAsset =
                 ScriptableObject.CreateInstance<UIWindowConfiguration>();
             try
@@ -388,22 +606,21 @@ namespace CycloneGames.UIFramework.Tests.Editor
             }
             finally
             {
-                AssetDatabase.DeleteAsset(assetPath);
                 if (ownedAsset != null && !EditorUtility.IsPersistent(ownedAsset))
                 {
                     UnityEngine.Object.DestroyImmediate(ownedAsset);
                 }
+                DeleteProjectFixtureFolder(fixtureFolder);
             }
         }
 
         [Test]
         public void CreatorRollback_PreservesReplacementWhenGuidIdentityChanges()
         {
-            string assetPath = FixtureFolder + "/__UIWindowCreatorRollbackReplacementProbe.asset";
+            string fixtureFolder = CreateProjectFixtureFolder(out _);
+            string assetPath = fixtureFolder + "/__UIWindowCreatorRollbackReplacementProbe.asset";
             string replacementStagingPath =
-                FixtureFolder + "/__UIWindowCreatorRollbackReplacementStagingProbe.asset";
-            AssetDatabase.DeleteAsset(assetPath);
-            AssetDatabase.DeleteAsset(replacementStagingPath);
+                fixtureFolder + "/__UIWindowCreatorRollbackReplacementStagingProbe.asset";
             UIWindowConfiguration original =
                 ScriptableObject.CreateInstance<UIWindowConfiguration>();
             UIWindowConfiguration replacement = null;
@@ -437,8 +654,6 @@ namespace CycloneGames.UIFramework.Tests.Editor
             }
             finally
             {
-                AssetDatabase.DeleteAsset(assetPath);
-                AssetDatabase.DeleteAsset(replacementStagingPath);
                 if (original != null && !EditorUtility.IsPersistent(original))
                 {
                     UnityEngine.Object.DestroyImmediate(original);
@@ -447,6 +662,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 {
                     UnityEngine.Object.DestroyImmediate(replacement);
                 }
+                DeleteProjectFixtureFolder(fixtureFolder);
             }
         }
 
@@ -540,6 +756,92 @@ namespace CycloneGames.UIFramework.Tests.Editor
             Assert.AreEqual(0, secondReport.GraphicsCount);
             Assert.AreEqual(0, secondReport.LayoutAuthorityConflictCount);
             Assert.AreEqual(0, secondReport.Issues.Count);
+        }
+
+        private static string CreateProjectFixtureFolder(out DefaultAsset folder)
+        {
+            string folderName =
+                "__UIFrameworkTestFixture_" + Guid.NewGuid().ToString("N");
+            string folderGuid = AssetDatabase.CreateFolder("Assets", folderName);
+            Assert.IsFalse(
+                string.IsNullOrEmpty(folderGuid),
+                "Temporary project fixture folder creation failed.");
+            string folderPath = AssetDatabase.GUIDToAssetPath(folderGuid);
+            folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(folderPath);
+            Assert.IsNotNull(folder, "Temporary project fixture folder must be importable.");
+            return folderPath;
+        }
+
+        private static void DeleteProjectFixtureFolder(string folderPath)
+        {
+            if (!string.IsNullOrEmpty(folderPath) &&
+                folderPath.StartsWith("Assets/", StringComparison.Ordinal))
+            {
+                AssetDatabase.DeleteAsset(folderPath);
+            }
+        }
+
+        private static string IgnoredProbePath(string fileName)
+        {
+            return "Assets/__UIFrameworkAuthoringProbe~/" + fileName;
+        }
+
+        private static UIWindowAssemblyTarget CreateAssemblyTarget(
+            string name,
+            string[] references = null,
+            string[] includePlatforms = null,
+            string[] excludePlatforms = null,
+            bool noEngineReferences = false,
+            bool autoReferenced = true,
+            bool hasConditionalActivation = false,
+            bool isPredefined = false)
+        {
+            string boundaryPath = "Assets/Fixture";
+            return new UIWindowAssemblyTarget(
+                name,
+                string.Empty,
+                boundaryPath,
+                boundaryPath + "/" + name + ".asmdef",
+                references ?? Array.Empty<string>(),
+                includePlatforms ?? Array.Empty<string>(),
+                excludePlatforms ?? Array.Empty<string>(),
+                hasConditionalActivation,
+                autoReferenced,
+                noEngineReferences,
+                isPredefined);
+        }
+
+        private static bool IsNeverActive(string assemblyName)
+        {
+            return false;
+        }
+
+        private static void CleanupStaleProjectFixtures()
+        {
+            string assetsPath = Application.dataPath;
+            if (!Directory.Exists(assetsPath))
+            {
+                return;
+            }
+
+            string[] staleFolders = Directory.GetDirectories(
+                assetsPath,
+                "__UIFrameworkTestFixture_*",
+                SearchOption.TopDirectoryOnly);
+            for (int index = 0; index < staleFolders.Length; index++)
+            {
+                string folderName = Path.GetFileName(staleFolders[index]);
+                if (!string.IsNullOrEmpty(folderName))
+                {
+                    AssetDatabase.DeleteAsset("Assets/" + folderName);
+                }
+            }
+
+            string probeFolder = Path.Combine(assetsPath, "__UIFrameworkAuthoringProbe~");
+            if (Directory.Exists(probeFolder))
+            {
+                Directory.Delete(probeFolder, true);
+            }
         }
 
         private static string ToAbsoluteAssetPath(string assetPath)

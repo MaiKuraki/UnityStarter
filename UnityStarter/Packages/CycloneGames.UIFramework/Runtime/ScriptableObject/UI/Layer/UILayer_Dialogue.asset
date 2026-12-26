@@ -12,4 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 89c80af634ac9da45a4739b1a2449d07, type: 3}
   m_Name: UILayer_Dialogue
   m_EditorClassIdentifier: 
-  layerName: Layer_Dialogue
+  layerID: Layer_Dialogue
+  displayName: Dialogue

@@ -5,6 +5,7 @@ using System;
 using CycloneGames.UIFramework.Runtime;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace CycloneGames.UIFramework.Editor
 {
@@ -19,6 +20,92 @@ namespace CycloneGames.UIFramework.Editor
         private bool _showRoot = true;
         private bool _showLayers = true;
         private bool _showValidation = true;
+
+        [MenuItem("CONTEXT/UIRoot/Create UILayer", false, 0)]
+        private static void CreateUILayerUnderRoot(MenuCommand command)
+        {
+            UIRoot root = command.context as UIRoot;
+            if (!ValidateCreateUILayerUnderRoot(command) || root == null)
+            {
+                return;
+            }
+
+            CreateLayerObject(root);
+        }
+
+        [MenuItem("CONTEXT/UIRoot/Create UILayer", true)]
+        private static bool ValidateCreateUILayerUnderRoot(MenuCommand command)
+        {
+            UIRoot root = command.context as UIRoot;
+            return root != null
+                && !EditorApplication.isPlaying
+                && root.gameObject.scene.IsValid();
+        }
+
+        internal static UILayer CreateLayerObject(UIRoot root)
+        {
+            if (root == null)
+            {
+                throw new ArgumentNullException(nameof(root));
+            }
+
+            Transform parent = root.transform;
+            string layerName = ResolveUniqueLayerName(parent);
+            var layerObject = new GameObject(
+                layerName,
+                typeof(RectTransform),
+                typeof(Canvas),
+                typeof(GraphicRaycaster));
+            layerObject.layer = root.gameObject.layer;
+            Undo.RegisterCreatedObjectUndo(layerObject, "Create UILayer");
+            Undo.SetTransformParent(layerObject.transform, parent, "Create UILayer");
+            layerObject.transform.SetAsLastSibling();
+
+            RectTransform rectTransform = (RectTransform)layerObject.transform;
+            rectTransform.localScale = Vector3.one;
+            rectTransform.anchorMin = Vector2.zero;
+            rectTransform.anchorMax = Vector2.one;
+            rectTransform.offsetMin = Vector2.zero;
+            rectTransform.offsetMax = Vector2.zero;
+            rectTransform.pivot = new Vector2(0.5f, 0.5f);
+
+            Canvas canvas = layerObject.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.overrideSorting = false;
+            canvas.sortingOrder = 0;
+            canvas.additionalShaderChannels = AdditionalCanvasShaderChannels.None;
+
+            GraphicRaycaster raycaster = layerObject.GetComponent<GraphicRaycaster>();
+            raycaster.enabled = true;
+            UILayer layer = layerObject.AddComponent<UILayer>();
+
+            Undo.RegisterCompleteObjectUndo(root, "Create UILayer");
+            var serializedRoot = new SerializedObject(root);
+            SerializedProperty layerList = serializedRoot.FindProperty("layerList");
+            layerList.arraySize++;
+            layerList.GetArrayElementAtIndex(layerList.arraySize - 1).objectReferenceValue = layer;
+            serializedRoot.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(root);
+            Selection.activeGameObject = layerObject;
+            return layer;
+        }
+
+        private static string ResolveUniqueLayerName(Transform parent)
+        {
+            const string baseName = "Layer_New";
+            if (parent.Find(baseName) == null)
+            {
+                return baseName;
+            }
+
+            int suffix = 1;
+            while (parent.Find(baseName + " (" + suffix + ")") != null)
+            {
+                suffix++;
+            }
+
+            return baseName + " (" + suffix + ")";
+        }
 
         private void OnEnable()
         {
@@ -84,7 +171,7 @@ namespace CycloneGames.UIFramework.Editor
                 {
                     EditorGUILayout.PropertyField(_layerList, new GUIContent(
                         "Layers",
-                        "Ordered layer components registered by this root. Each component and Layer Name must be unique."), true);
+                        "Ordered layer components registered by this root. Each component, configuration and Layer ID must be unique."), true);
                 }
                 EditorGUILayout.HelpBox(
                     "List order is the root's deterministic layer registration order. Window ordering inside each layer is controlled by UIWindowConfiguration.Priority.",
@@ -122,7 +209,8 @@ namespace CycloneGames.UIFramework.Editor
             for (int i = 0; i < _layerList.arraySize; i++)
             {
                 UILayer layer = GetLayer(i);
-                if (layer == null || string.IsNullOrWhiteSpace(layer.LayerName))
+                UILayerConfiguration configuration = layer != null ? layer.Configuration : null;
+                if (layer == null || configuration == null || !configuration.IsValid)
                 {
                     count++;
                     continue;
@@ -131,13 +219,17 @@ namespace CycloneGames.UIFramework.Editor
                 for (int previousIndex = 0; previousIndex < i; previousIndex++)
                 {
                     UILayer previous = GetLayer(previousIndex);
-                    if (previous == null)
+                    if (previous == null || previous.Configuration == null)
                     {
                         continue;
                     }
 
-                    if (ReferenceEquals(previous, layer) ||
-                        string.Equals(previous.LayerName, layer.LayerName, StringComparison.Ordinal))
+                    if (ReferenceEquals(previous, layer)
+                        || ReferenceEquals(previous.Configuration, configuration)
+                        || string.Equals(
+                            previous.Configuration.LayerID,
+                            configuration.LayerID,
+                            StringComparison.Ordinal))
                     {
                         count++;
                         break;
@@ -177,9 +269,18 @@ namespace CycloneGames.UIFramework.Editor
                     continue;
                 }
 
-                if (string.IsNullOrWhiteSpace(layer.LayerName))
+                UILayerConfiguration configuration = layer.Configuration;
+                if (configuration == null)
                 {
-                    EditorGUILayout.HelpBox($"Layer element {i} has an empty Layer Name.", MessageType.Warning);
+                    EditorGUILayout.HelpBox(
+                        $"Layer element {i} has no UILayerConfiguration assigned.",
+                        MessageType.Warning);
+                }
+                else if (!configuration.IsValid)
+                {
+                    EditorGUILayout.HelpBox(
+                        $"Layer element {i} configuration '{configuration.name}' has an empty Layer ID.",
+                        MessageType.Warning);
                 }
 
                 for (int previousIndex = 0; previousIndex < i; previousIndex++)
@@ -198,11 +299,28 @@ namespace CycloneGames.UIFramework.Editor
                         break;
                     }
 
-                    if (!string.IsNullOrWhiteSpace(layer.LayerName) &&
-                        string.Equals(previous.LayerName, layer.LayerName, StringComparison.Ordinal))
+                    UILayerConfiguration previousConfiguration = previous.Configuration;
+                    if (configuration == null || previousConfiguration == null)
+                    {
+                        continue;
+                    }
+
+                    if (ReferenceEquals(previousConfiguration, configuration))
                     {
                         EditorGUILayout.HelpBox(
-                            $"Layer name '{layer.LayerName}' is duplicated at elements {previousIndex} and {i}.",
+                            $"Layer element {i} shares UILayerConfiguration '{configuration.name}' with element {previousIndex}.",
+                            MessageType.Warning);
+                        break;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(configuration.LayerID)
+                        && string.Equals(
+                            previousConfiguration.LayerID,
+                            configuration.LayerID,
+                            StringComparison.Ordinal))
+                    {
+                        EditorGUILayout.HelpBox(
+                            $"Layer id '{configuration.LayerID}' is duplicated at elements {previousIndex} and {i}.",
                             MessageType.Warning);
                         break;
                     }
@@ -212,7 +330,7 @@ namespace CycloneGames.UIFramework.Editor
             if (issueCount == 0)
             {
                 EditorGUILayout.HelpBox(
-                    "The root has a Canvas and all registered layers have unique components and names.",
+                    "The root has a Canvas and all registered layers have unique components, configurations and layer ids.",
                     MessageType.Info);
             }
         }

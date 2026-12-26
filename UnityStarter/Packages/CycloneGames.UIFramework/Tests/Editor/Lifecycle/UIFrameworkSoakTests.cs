@@ -7,11 +7,6 @@ using UnityEngine;
 
 namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 {
-    /// <summary>
-    /// Long-running open/query/close soak with memory, GC and throughput sampling.
-    /// The loop body is synchronous so a task that never converges fails instead of hanging.
-    /// Duration defaults to 60 s; override with the UIFW_SOAK_SECONDS environment variable.
-    /// </summary>
     [Category("UIFramework.Lifecycle")]
     public sealed class UIFrameworkSoakTests
     {
@@ -34,7 +29,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         private const long MaximumMonoUsedGrowthBytes = 2L * 1024L * 1024L;
         private const int MaximumUnexplainedGen2Collections = 10;
 
-        /// <summary>Bucket wall-clock at each sample, used for the throughput-drift check.</summary>
         private static readonly List<double> s_sampleElapsed = new List<double>(64);
         private static readonly List<long> s_sampleIteration = new List<long>(64);
 
@@ -473,10 +467,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             }
         }
 
-        /// <summary>
-        /// Compares the mean transaction rate of the first half of the soak against the second
-        /// half. A flat framework keeps the ratio near 1; leaks and growing scans drag it down.
-        /// </summary>
         private static void ComputeThroughputDrift(out double earlyRate, out double lateRate)
         {
             int count = s_sampleElapsed.Count;
