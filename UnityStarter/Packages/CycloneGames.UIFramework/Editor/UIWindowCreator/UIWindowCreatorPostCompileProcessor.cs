@@ -410,7 +410,8 @@ namespace CycloneGames.UIFramework.Editor
             if (config == null ||
                 !string.Equals(config.WindowId, operation.scriptName, StringComparison.Ordinal) ||
                 config.Source != sourceMode ||
-                config.Layer == null)
+                config.Layer == null ||
+                !config.Layer.IsValid)
             {
                 throw new InvalidOperationException(
                     $"Pending configuration '{operation.configPath}' no longer matches the generated prefab, type, or source mode.");

@@ -9,11 +9,6 @@ using UnityEngine.UI;
 
 namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 {
-    /// <summary>
-    /// Unity-specific behaviour the framework relies on: fake-null semantics, transform depth,
-    /// active-toggle cost and UGUI canvas/batch invariants. Timing bounds only guard against
-    /// super-linear growth; exact numbers are emitted as timing lines.
-    /// </summary>
     [Category("UIFramework.Lifecycle")]
     public sealed class UIFrameworkUnitySemanticsTests
     {

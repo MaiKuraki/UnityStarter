@@ -9,12 +9,13 @@ using UnityEngine.UI;
 
 namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 {
-    /// <summary>Lifecycle ordering, re-entrancy, and range-guard contracts.</summary>
     public sealed class UIFrameworkLifecycleConcurrencyTests
     {
         private readonly List<GameObject> _objects = new List<GameObject>(64);
         private readonly List<UIWindowConfiguration> _configurations =
             new List<UIWindowConfiguration>(64);
+        private readonly List<UILayerConfiguration> _layerConfigurations =
+            new List<UILayerConfiguration>(8);
         private readonly List<UIService> _services = new List<UIService>(2);
 
         private UIRuntimeTestFixture _fixture;
@@ -52,8 +53,17 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
                 }
             }
 
+            for (int i = _layerConfigurations.Count - 1; i >= 0; i--)
+            {
+                if (_layerConfigurations[i] != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(_layerConfigurations[i]);
+                }
+            }
+
             _objects.Clear();
             _configurations.Clear();
+            _layerConfigurations.Clear();
         }
 
         [Test]
@@ -215,7 +225,10 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
                 typeof(Canvas),
                 typeof(GraphicRaycaster)));
             UILayer layer = layerObject.AddComponent<UILayer>();
-            TestReflection.SetField(layer, "layerName", "Evidence");
+            var configuration = ScriptableObject.CreateInstance<UILayerConfiguration>();
+            TestReflection.SetField(configuration, "layerID", "Evidence");
+            TestReflection.SetField(layer, "configuration", configuration);
+            _layerConfigurations.Add(configuration);
             return layer;
         }
 

@@ -13,18 +13,6 @@ using UnityEngine.TestTools;
 
 namespace CycloneGames.UIFramework.Tests.PlayMode
 {
-    /// <summary>
-    /// Long-running PlayMode soak for the LitMotion transition driver.
-    ///
-    /// Complements UIFrameworkSoakTests, which is EditMode and therefore cannot tick animations.
-    /// This one exercises the real open/close path through LitMotion and checks three things the
-    /// EditMode soak cannot observe:
-    ///   1. live managed memory after a forced collection stays flat (leak gate),
-    ///   2. gen2 collections stay bounded (allocation pressure gate),
-    ///   3. per-bucket throughput does not drift (hang / degradation gate).
-    ///
-    /// Duration is controlled by UIFW_ANIM_SOAK_SECONDS (default 60, clamped 10..100).
-    /// </summary>
     public sealed class LitMotionDriverSoakTests
     {
         private const string DurationEnvironmentVariable = "UIFW_ANIM_SOAK_SECONDS";
@@ -34,11 +22,6 @@ namespace CycloneGames.UIFramework.Tests.PlayMode
         private const int PairsPerSample = 500;
         private const long MaximumLiveGrowthBytes = 2L * 1024L * 1024L;
 
-        /// <summary>
-        /// Gen2 collections scale with total allocation, so a fixed cap would fail longer runs
-        /// for healthy reasons. Measured baseline is ~3 collections per 500 pairs; the budget
-        /// below allows roughly twice that rate.
-        /// </summary>
         private const int Gen2PerThousandPairsBudget = 12;
         private const float MaximumThroughputDriftRatio = 3.0f;
 

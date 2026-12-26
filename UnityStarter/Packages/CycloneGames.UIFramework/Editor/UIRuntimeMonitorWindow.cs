@@ -172,8 +172,11 @@ namespace CycloneGames.UIFramework.Editor
                     for (int i = 0; i < _layerStats.Count; i++)
                     {
                         UILayerRuntimeStats layer = _layerStats[i];
+                        string layerLabel = string.IsNullOrEmpty(layer.DisplayName)
+                            ? (string.IsNullOrEmpty(layer.LayerID) ? "<unnamed>" : layer.LayerID)
+                            : layer.DisplayName;
                         InspectorUiUtility.DrawStatusRow(
-                            string.IsNullOrEmpty(layer.LayerName) ? "<unnamed>" : layer.LayerName,
+                            layerLabel,
                             _layerValueText[i],
                             layer.WindowCount > 0 ? InspectorUiUtility.SuccessColor : InspectorUiUtility.NeutralColor);
                     }

@@ -1,0 +1,16 @@
+{
+    "name": "CycloneGames.UIFramework.Presentation.Contracts",
+    "rootNamespace": "CycloneGames.UIFramework.Presentation",
+    "references": [
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fda22df33642576ed7ef1dcc62d2341, type: 3}
+  m_Name: URPCompositionSampleConfig
+  m_EditorClassIdentifier:
+  resourceBindingId:
+  outputFormat: 1
+  aspectPolicy: 0
+  bloomIntensity: 0.35
+  bloomThreshold: 1
+  bloomScatter: 0.55
+  postExposure: 0.1
+  contrast: 8
+  saturation: 12

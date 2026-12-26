@@ -8,10 +8,6 @@ using UnityEngine.TestTools;
 
 namespace CycloneGames.UIFramework.Tests.PlayMode
 {
-    /// <summary>
-    /// Determines which allocation counter is trustworthy in this host before any GC claim is made.
-    /// Allocates a known 1 MB array and reports what each counter observes.
-    /// </summary>
     public sealed class AllocationProbeTests
     {
         [UnityTest]

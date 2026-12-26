@@ -10,10 +10,6 @@ using UnityEngine.TestTools;
 
 namespace CycloneGames.UIFramework.Tests.PlayMode
 {
-    /// <summary>
-    /// Cancellation semantics of the transition drivers. A cancelled transition must leave the
-    /// window in a visually consistent state instead of forcing a terminal value.
-    /// </summary>
     public sealed class LitMotionTransitionCancellationTests
     {
         private GameObject windowObject;

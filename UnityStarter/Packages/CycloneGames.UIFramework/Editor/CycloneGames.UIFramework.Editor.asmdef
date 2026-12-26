@@ -4,7 +4,9 @@
     "references": [
         "CycloneGames.IO.SystemIO",
         "CycloneGames.Logging.Core",
-        "CycloneGames.UIFramework.Runtime"
+        "CycloneGames.UIFramework.Runtime",
+        "CycloneGames.UIFramework.Presentation.Contracts",
+        "CycloneGames.UIFramework.Presentation"
     ],
     "includePlatforms": [
         "Editor"

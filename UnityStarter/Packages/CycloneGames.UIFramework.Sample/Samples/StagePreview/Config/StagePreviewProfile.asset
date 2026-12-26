@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab81195199604475be46e42f3a1fce15, type: 3}
+  m_Name: StagePreviewProfile
+  m_EditorClassIdentifier: 
+  profileId: sample.ui.profile.stage-preview
+  backendKey: cyclone-games.ui.sample.backend.stage-preview
+  requiredCapabilityKeys:
+  - cyclone-games.ui.presentation.capability.visual-mounting
+  - cyclone-games.ui.presentation.capability.visual-rotation
+  - cyclone-games.ui.presentation.capability.pointer-forwarding
+  - cyclone-games.ui.presentation.capability.host-visibility-suppression
+  - cyclone-games.ui.presentation.capability.pause-control
+  - cyclone-games.ui.presentation.capability.refresh-continuous
+  - cyclone-games.ui.sample.capability.stage-preview
+  - cyclone-games.ui.sample.capability.spin-control
+  optInCapabilityKeys: []
+  backendConfig: {fileID: 11400000, guid: 217bd19523e048c890c2ff0feda3bac4, type: 2}
+  displayTitle: Stage Preview 3D Demo

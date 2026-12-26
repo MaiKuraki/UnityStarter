@@ -14,16 +14,6 @@ using UnityEngine.TestTools;
 
 namespace CycloneGames.UIFramework.Tests.PlayMode
 {
-    /// <summary>
-    /// Measures wall-clock behaviour of the LitMotion transition driver under different
-    /// Time.timeScale values. Each sample is written to Temp~/uifw-anim-tests/measurements.csv
-    /// so the full matrix can be compared across rounds instead of relying on pass/fail only.
-    ///
-    /// The discriminator is elapsed wall-clock time:
-    ///   scaled behaviour  -> elapsed ~= duration / timeScale
-    ///   unscaled behaviour -> elapsed ~= duration
-    /// A zero time scale separates the two completely: scaled never completes.
-    /// </summary>
     public sealed class LitMotionTimeScaleBehaviorTests
     {
         private struct Sample
