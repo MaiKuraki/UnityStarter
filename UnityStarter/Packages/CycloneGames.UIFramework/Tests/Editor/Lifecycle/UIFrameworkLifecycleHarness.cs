@@ -8,10 +8,6 @@ using UnityEngine;
 
 namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 {
-    /// <summary>
-    /// Dimension constants for the UIFramework lifecycle matrix. Index values are used as the
-    /// matrix coordinates so pairwise generation, prediction and reporting stay in sync.
-    /// </summary>
     internal static class MatrixDimensions
     {
         public const int DimensionCount = 8;
@@ -48,10 +44,8 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         public const int CapacityBoundarySingleSlot = 0;
         public const int CapacityRelaxed = 1;
 
-        /// <summary>Window id used as the only matrix target.</summary>
         public const string TargetWindowId = "LifecycleTarget";
 
-        /// <summary>Window id used as the pre-opened opener when a tuple asks for one.</summary>
         public const string OpenerWindowId = "LifecycleOpener";
 
         public static int DomainSize(int dimension)
@@ -162,10 +156,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>
-    /// One point of the lifecycle matrix. Field order matches the eight-dimension order so the
-    /// tuple can be flattened into the coverage buffer without a translation table.
-    /// </summary>
     internal struct MatrixCase
     {
         public int Source;
@@ -209,17 +199,12 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             buffer[7] = Capacity;
         }
 
-        /// <summary>True when the tuple needs a pre-opened opener window to be meaningful.</summary>
         public bool RequiresPreOpenedOpener()
         {
             return Options == MatrixDimensions.OptionsOpenerWithContext ||
                    Options == MatrixDimensions.OptionsOpenerSuppressed;
         }
 
-        /// <summary>
-        /// Transition shape actually observed by the service. SuppressWindowTransition=true
-        /// forces the session driver to null, so every driver variant becomes a no-op.
-        /// </summary>
         public int EffectiveTransition()
         {
             return Options == MatrixDimensions.OptionsOpenerSuppressed
@@ -251,10 +236,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 
     internal static class OpenOutcomePredictor
     {
-        /// <summary>
-        /// Derives the expected outcome from the tuple alone. Order matters: the capacity
-        /// guard runs before any asset work, the binder stage runs before the transition.
-        /// </summary>
         public static ExpectedOpenOutcome Predict(MatrixCase tuple)
         {
             if (tuple.Capacity == MatrixDimensions.CapacityBoundarySingleSlot && tuple.RequiresPreOpenedOpener())
@@ -282,11 +263,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>
-    /// Deterministic pairwise generator. No LINQ, no dynamic code: the case list is computed
-    /// once from a greedy set cover over every two-dimensional value combination and then
-    /// padded with extra tuples until the requested minimum case count is reached.
-    /// </summary>
     internal static class PairwiseCases
     {
         public const int MinimumRequiredCases = 48;
@@ -307,9 +283,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             return _cachedCases;
         }
 
-        /// <summary>
-        /// Runs the generator again without touching the cache so determinism can be asserted.
-        /// </summary>
         public static List<MatrixCase> Rebuild()
         {
             return Build();
@@ -321,10 +294,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             return _pairSlotCount;
         }
 
-        /// <summary>
-        /// Verifies that every (dimension, value) pair appears in at least one case.
-        /// Returns false and reports the first missing combination when coverage is broken.
-        /// </summary>
         public static bool VerifyCoverage(List<MatrixCase> cases, out string missing)
         {
             EnsureLayout();
@@ -535,7 +504,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>Builds the concrete <see cref="UIOpenOptions"/> for a D4 value.</summary>
     internal static class OpenOptionsFactory
     {
         public static UIOpenOptions Create(int variant, object contextPayload, IUIWindowTransitionDriver driver)
@@ -562,10 +530,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>
-    /// Provider lease that reports acquisition/disposal back to the lifecycle provider so the
-    /// "exactly one dispose per acquisition" invariant is measurable in O(1) per iteration.
-    /// </summary>
     internal sealed class TrackingLease<TAsset> : IUIAssetLease<TAsset> where TAsset : UnityEngine.Object
     {
         private readonly TrackingAssetProvider _owner;
@@ -592,10 +556,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>
-    /// Deterministic, synchronous asset provider. Every acquisition creates a fresh lease so
-    /// the service is forced to release each lease exactly once.
-    /// </summary>
     internal sealed class TrackingAssetProvider : IUIWindowAssetProvider
     {
         private readonly Dictionary<string, UIWindowConfiguration> _configurations =
@@ -619,7 +579,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         public string LastConfigurationWindowId { get; private set; }
         public UIAssetReference LastPrefabReference { get; private set; }
 
-        /// <summary>Leases acquired but not yet disposed. A live session owns at most one each.</summary>
         public int ConfigurationOutstanding
         {
             get { return ConfigurationAcquireCount - ConfigurationDisposeCount; }
@@ -630,11 +589,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             get { return PrefabAcquireCount - PrefabDisposeCount; }
         }
 
-        /// <summary>
-        /// Maps a window id to its configuration and, under the runtime location the harness
-        /// writes into that configuration, to its prefab. AssetReference and PathLocation both
-        /// resolve to the same "UI/{windowId}" location, so one map serves both sources.
-        /// </summary>
         public void Map(string windowId, UIWindowConfiguration configuration, GameObject prefab)
         {
             if (configuration != null)
@@ -746,10 +700,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>
-    /// Recording binder with per-window fault injection. Faults are scoped to a single window
-    /// id so a throw-on-bind binder cannot poison the pre-opened opener window.
-    /// </summary>
     internal sealed class TrackingBinder : IUIWindowBinder
     {
         private readonly string _name;
@@ -766,10 +716,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         public string Name { get { return _name; } }
         public List<string> Events { get; }
 
-        /// <summary>
-        /// Disable for long running loops: the event log is unbounded and would otherwise be
-        /// counted as retained memory by the soak growth assertion.
-        /// </summary>
         public bool RecordEvents;
 
         public bool ThrowOnBind;
@@ -781,10 +727,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 
         public int BindCount { get; private set; }
 
-        /// <summary>
-        /// Bind calls that faulted before a binding object existed. A faulted Bind can never be
-        /// disposed, so the disposal invariant is DisposeCount + BindFaultCount == BindCount.
-        /// </summary>
         public int BindFaultCount { get; private set; }
 
         public int DisposeCount { get; private set; }
@@ -897,7 +839,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>Synchronous transition driver with fault injection and an optional close gate.</summary>
     internal sealed class ControlledTransitionDriver : IUIWindowTransitionDriver
     {
         public string OpenThrowMessage;
@@ -948,7 +889,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>Coordinated-transition stub with fault injection and an optional gate.</summary>
     internal sealed class ControlledTransitionCoordinator : IUITransitionCoordinator
     {
         public string ThrowMessage;
@@ -990,7 +930,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>Minimal presenter used to measure <see cref="UIPresenterBinder"/> binding cost.</summary>
     internal sealed class RecordingPresenter : IUIPresenter
     {
         public int DisposeCount { get; private set; }
@@ -1029,10 +968,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>
-    /// Owns the Unity scene fixture plus every service created for one lifecycle case so a case
-    /// can be torn down deterministically without touching shared state.
-    /// </summary>
     internal sealed class LifecycleHarness : IDisposable
     {
         private readonly List<UIService> _services = new List<UIService>(4);
@@ -1128,7 +1063,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             return options;
         }
 
-        /// <summary>Counts live window GameObjects physically parented under the layer.</summary>
         public static int CountAttachedWindowObjects(UILayer layer)
         {
             Transform parent = layer.transform;
@@ -1173,10 +1107,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         }
     }
 
-    /// <summary>
-    /// Reusable invariant checks. Every assertion message carries the case description and the
-    /// iteration context so a failure names exactly which invariant broke.
-    /// </summary>
     internal static class LifecycleInvariants
     {
         private static readonly List<UINavigationEntry> HistoryScratch =
@@ -1185,11 +1115,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
         private static readonly List<UIWindow> ActiveWindowScratch =
             new List<UIWindow>(64);
 
-        /// <summary>
-        /// Asserts the steady-state invariants: session count, layer count, physical window
-        /// objects and the navigation graph all agree with the service's active window count,
-        /// and no session is stuck in the opening or closing phase.
-        /// </summary>
         public static void AssertSettled(
             UIService service,
             UILayer layer,
@@ -1252,11 +1177,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             }
         }
 
-        /// <summary>
-        /// Bounded lease check usable while sessions are still alive: a live session owns at most
-        /// one configuration lease and at most one prefab lease, and a double dispose is never
-        /// legal. Use <see cref="AssertLeaseAccounting"/> when every window is closed.
-        /// </summary>
         public static void AssertLeaseBounds(
             TrackingAssetProvider provider,
             int activeWindows,
@@ -1294,9 +1214,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             }
         }
 
-        /// <summary>
-        /// Asserts that every provider lease acquired so far was disposed exactly once.
-        /// </summary>
         public static void AssertLeaseAccounting(TrackingAssetProvider provider, string context)
         {
             Assert.That(
@@ -1317,10 +1234,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
                 " disposed=" + provider.PrefabDisposeCount);
         }
 
-        /// <summary>
-        /// Self-consistency check for the fuzz walk: every ownership surface must agree with
-        /// <see cref="UIService.ActiveWindowCount"/> and the lease ledger must balance.
-        /// </summary>
         public static void CheckConsistent(
             UIService service,
             UILayer layer,
@@ -1430,11 +1343,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             }
         }
 
-        /// <summary>
-        /// Allocation free variant of <see cref="AssertSettled"/> for hot soak loops: it performs
-        /// the same comparisons but only builds a message when an invariant is violated. The
-        /// messages are intentionally concise because this runs once per iteration.
-        /// </summary>
         public static void CheckSettled(
             UIService service,
             UILayer layer,
@@ -1486,10 +1394,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
             }
         }
 
-        /// <summary>
-        /// True when every acquired lease was disposed exactly once. Used by probes that only
-        /// need a boolean instead of a full assertion set.
-        /// </summary>
         public static bool LeaseBalance(TrackingAssetProvider provider)
         {
             return provider.DoubleDisposeCount == 0 &&
@@ -1497,7 +1401,6 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
                    provider.PrefabDisposeCount == provider.PrefabAcquireCount;
         }
 
-        /// <summary>Asserts that both window lookup paths agree for one id.</summary>
         public static UIWindow AssertWindowSurface(
             UIService service,
             UILayer layer,

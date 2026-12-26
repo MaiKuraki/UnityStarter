@@ -246,7 +246,7 @@ namespace CycloneGames.UIFramework.Editor
                         "Prefab Location",
                         "Exact provider-specific runtime address. UIFramework does not reinterpret this value."));
                     EditorGUILayout.HelpBox(
-                        "Use the exact address expected by the runtime provider. It may be a project path, Addressables key, YooAsset location, or another provider-specific identifier.",
+                        "Use the exact address expected by the runtime provider. It may be a project path, an asset-management address, or another provider-specific identifier.",
                         MessageType.None);
                     break;
 
@@ -310,7 +310,7 @@ namespace CycloneGames.UIFramework.Editor
                 EditorGUILayout.TextField(
                     new GUIContent(
                         "Runtime Location",
-                        "Auto-derived from the selected prefab through the active asset provider (for example a YooAsset address). Not editable here."),
+                        "Auto-derived from the selected prefab through the active asset provider (for example an asset-management address). Not editable here."),
                     location.stringValue);
             }
             EditorGUI.showMixedValue = previousMixed;
@@ -326,13 +326,13 @@ namespace CycloneGames.UIFramework.Editor
                 if (string.IsNullOrWhiteSpace(location.stringValue))
                 {
                     EditorGUILayout.HelpBox(
-                        "No active asset provider owns this prefab. Ensure a YooAsset collector (or another provider) covers it.",
+                        "No active asset provider owns this prefab. Ensure the active asset provider covers it.",
                         MessageType.Warning);
                 }
                 else
                 {
-                    // The prefab was previously owned by a provider but no longer is. Keep the stored location:
-                    // silently wiping it would break a still-valid runtime reference and hide the mismatch.
+                    // The active provider does not own the assigned prefab. Preserve the stored location:
+                    // clearing it would break a valid runtime reference and hide the mismatch.
                     EditorGUILayout.HelpBox(
                         "The active asset provider no longer owns this prefab. The stored location is preserved.",
                         MessageType.Warning);
@@ -551,7 +551,7 @@ namespace CycloneGames.UIFramework.Editor
             if (string.IsNullOrWhiteSpace(location.stringValue))
             {
                 EditorGUILayout.HelpBox(
-                    "Runtime Location could not be auto-derived. Assign an Editor Prefab covered by an active asset provider (for example a YooAsset collector), then re-derive.",
+                    "Runtime Location could not be auto-derived. Assign an Editor Prefab covered by an active asset provider, then re-derive.",
                     MessageType.Warning);
             }
 

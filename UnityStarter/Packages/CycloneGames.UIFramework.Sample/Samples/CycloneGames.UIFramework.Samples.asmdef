@@ -4,7 +4,10 @@
     "references": [
         "UniTask",
         "CycloneGames.Logging.Core",
-        "CycloneGames.UIFramework.Runtime"
+        "CycloneGames.UIFramework.Runtime",
+        "CycloneGames.UIFramework.Presentation",
+        "CycloneGames.UIFramework.Presentation.Contracts",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -3,9 +3,12 @@
     "rootNamespace": "CycloneGames.UIFramework.Tests.Editor",
     "references": [
         "CycloneGames.UIFramework.Runtime",
+        "CycloneGames.UIFramework.Presentation",
+        "CycloneGames.UIFramework.Presentation.Contracts",
         "CycloneGames.UIFramework.Samples",
         "CycloneGames.Logging.Core",
-        "UniTask"
+        "UniTask",
+        "CycloneGames.UIFramework.Editor"
     ],
     "includePlatforms": [
         "Editor"

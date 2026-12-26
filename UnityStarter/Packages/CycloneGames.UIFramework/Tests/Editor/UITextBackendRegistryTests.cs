@@ -7,12 +7,6 @@ using TMPro;
 
 namespace CycloneGames.UIFramework.Tests.Editor
 {
-    /// <summary>
-    /// Covers the text backend registry, which is the seam that lets a text component package other
-    /// than TextMeshPro take part in editor tooling. Tests match against a local type hierarchy, so
-    /// the seam is exercised on a project where TextMeshPro is absent; the one test that needs the
-    /// real component is symbol gated.
-    /// </summary>
     public sealed class UITextBackendRegistryTests
     {
         private class FakeTextBase
@@ -191,8 +185,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
 
             UITextBackendRegistry.Register(Fake(PrimaryId, 0));
 
-            // The snapshot a caller already holds stays valid to iterate; Version is how it learns
-            // that a newer set exists.
+            // A held snapshot stays valid to iterate; Version tells the holder a newer set exists.
             Assert.That(snapshot.Count, Is.EqualTo(snapshotCount));
             Assert.That(UITextBackendRegistry.Backends.Count, Is.EqualTo(snapshotCount + 1));
             Assert.That(UITextBackendRegistry.Version, Is.GreaterThan(snapshotVersion));

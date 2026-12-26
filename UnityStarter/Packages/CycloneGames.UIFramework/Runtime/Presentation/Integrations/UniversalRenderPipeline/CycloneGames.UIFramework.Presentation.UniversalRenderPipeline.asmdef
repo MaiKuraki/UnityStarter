@@ -1,0 +1,28 @@
+{
+    "name": "CycloneGames.UIFramework.Presentation.UniversalRenderPipeline",
+    "rootNamespace": "CycloneGames.UIFramework.Presentation.UniversalRenderPipeline",
+    "references": [
+        "CycloneGames.UIFramework.Presentation.Contracts",
+        "CycloneGames.UIFramework.Presentation",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CYCLONEGAMES_URP_14_OR_NEWER"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "14.0.0",
+            "define": "CYCLONEGAMES_URP_14_OR_NEWER"
+        }
+    ],
+    "noEngineReferences": false
+}

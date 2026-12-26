@@ -251,14 +251,14 @@ namespace CycloneGames.UIFramework.Tests.PlayMode
                 typeof(GraphicRaycaster));
             layerObject.transform.SetParent(rootObject.transform, false);
             UILayer layer = layerObject.AddComponent<UILayer>();
-            SetField(layer, "layerName", "Main");
+            layerConfiguration = ScriptableObject.CreateInstance<UILayerConfiguration>();
+            SetField(layerConfiguration, "layerID", "Main");
+            SetField(layerConfiguration, "displayName", "Main");
+            SetField(layer, "configuration", layerConfiguration);
+            owned.Add(layerConfiguration);
 
             SetField(root, "rootCanvas", rootObject.GetComponent<Canvas>());
             SetField(root, "layerList", new List<UILayer> { layer });
-
-            layerConfiguration = ScriptableObject.CreateInstance<UILayerConfiguration>();
-            SetField(layerConfiguration, "layerName", "Main");
-            owned.Add(layerConfiguration);
             rootObject.SetActive(true);
             return root;
         }
