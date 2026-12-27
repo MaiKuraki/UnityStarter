@@ -2,7 +2,7 @@
   "name": "com.cyclone-games.ui-framework.sample",
   "version": "1.0.0",
   "displayName": "CycloneGames.UIFramework.Sample",
-  "description": "Sample package for CycloneGames.UIFramework: opt-in window composition samples, scene, and sample log channel.",
+  "description": "Sample scenes and components for CycloneGames.UIFramework: classic window lifecycle, MVP binding, delegated asset loading, and RenderTexture 3D stage preview.",
   "unity": "2022.3",
   "unityRelease": "0f1",
   "dependencies": {

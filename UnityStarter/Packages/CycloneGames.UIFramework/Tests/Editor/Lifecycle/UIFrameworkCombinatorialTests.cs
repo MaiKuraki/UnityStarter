@@ -228,7 +228,7 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
                     configuration,
                     harness.CreatePrefab(MatrixDimensions.TargetWindowId));
 
-                // The opener is always a direct PrefabReference window so D2 faults can be
+                // The opener is always a direct PrefabReference window so binder faults can be
                 // scoped to the target id and cannot poison the pre-opened opener.
                 UIWindowConfiguration openerConfiguration =
                     harness.CreateDirect(MatrixDimensions.OpenerWindowId, 5, false);
@@ -1351,7 +1351,7 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
                 CollectionAssert.AreEqual(
                     new[] { "NavC", "NavB", "NavA" },
                     closeOrder,
-                    "cascade must close descendants before their parent (children-first teardown)");
+                    "cascade must start descendant close notifications before their parent (children-first start order)");
 
                 LifecycleInvariants.AssertSettled(service, harness.Layer, navigation, provider, 0, "cascade");
             }
@@ -1705,6 +1705,915 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 
                 await service.CloseAsync("BoundByConfiguration");
             }
+        }
+
+        [Test]
+        public async Task Close_CascadeConcurrent_StartsAllTransitionsBeforeAnyCompletesInDeterministicOrder()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                var trace = new TrackingBinder("BatchTrace");
+                UIService service = harness.CreateService(
+                    provider, CreateBatchOptions(navigation), new IUIWindowBinder[] { trace });
+
+                string[] windowIds = { "Root", "ChildA", "GrandChild", "ChildB" };
+                string[] openerIds = { null, "Root", "ChildA", "Root" };
+                var drivers = new List<CloseTransitionGateDriver>(4);
+                var transitionStartLog = new List<string>(4);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+                trace.Events.Clear();
+
+                UniTask<bool> batch = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+
+                Assert.That(batch.Status, Is.EqualTo(UniTaskStatus.Pending));
+                Assert.That(
+                    CountInFlight(drivers),
+                    Is.EqualTo(4),
+                    "all four close transitions must be in flight concurrently before any gate is released");
+                CollectionAssert.AreEqual(
+                    new[] { "ChildB", "GrandChild", "ChildA", "Root" },
+                    transitionStartLog,
+                    "transition start order must follow reverse DFS order (descendants before ancestors)");
+                CollectionAssert.AreEqual(
+                    new[] { "ChildB", "GrandChild", "ChildA", "Root" },
+                    CollectWindowEvents(trace.Events, "BatchTrace:OnStartClose:"),
+                    "OnStartClose dispatch start order must be deterministic children-first");
+
+                var graphNodes = new List<UINavigationEntry>(8);
+                Assert.That(
+                    navigation.CopyHistory(graphNodes),
+                    Is.EqualTo(0),
+                    "the whole subtree must leave the navigation graph at call start before any transition completes");
+                Assert.That(service.ActiveWindowCount, Is.EqualTo(4));
+
+                // Complete the parent first to prove completion order follows each transition's own duration.
+                ReleaseWindowGates(windowIds, drivers, "Root");
+                int rootFinishedIndex = -1;
+                for (int i = 0; i < 32 && rootFinishedIndex < 0; i++)
+                {
+                    await UniTask.Yield();
+                    rootFinishedIndex = trace.Events.IndexOf("BatchTrace:OnFinishedClose:Root");
+                }
+
+                Assert.That(rootFinishedIndex, Is.GreaterThanOrEqualTo(0), "Root must finish once its gate is released");
+                Assert.That(
+                    trace.Events.IndexOf("BatchTrace:OnFinishedClose:ChildA"),
+                    Is.LessThan(0),
+                    "an unreleased child must not dispatch OnFinishedClose early");
+                Assert.That(
+                    batch.Status,
+                    Is.EqualTo(UniTaskStatus.Pending),
+                    "batch CloseAsync must not complete while any affected session is still closing");
+
+                ReleaseWindowGates(windowIds, drivers, "GrandChild", "ChildA", "ChildB");
+                Assert.That(await batch, Is.True, "batch close must report true once all sessions clean up");
+
+                LifecycleInvariants.AssertSettled(service, harness.Layer, navigation, provider, 0, "concurrent cascade");
+                Assert.That(trace.DisposeCount, Is.EqualTo(4), "each window binding must be disposed exactly once");
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(4));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(4));
+                Assert.That(provider.DoubleDisposeCount, Is.EqualTo(0));
+            }
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        public async Task Close_CascadeConcurrent_ArbitraryCompletionOrders_ConvergeAllSessionsAndLeases(
+            int permutationIndex)
+        {
+            string[][] releaseOrders =
+            {
+                new[] { "Root", "ChildA", "GrandChild", "ChildB" },
+                new[] { "ChildA", "Root", "ChildB", "GrandChild" },
+                new[] { "ChildB", "GrandChild", "ChildA", "Root" },
+            };
+            string[] releaseOrder = releaseOrders[permutationIndex];
+
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                var trace = new TrackingBinder("BatchTrace");
+                UIService service = harness.CreateService(
+                    provider, CreateBatchOptions(navigation), new IUIWindowBinder[] { trace });
+
+                string[] windowIds = { "Root", "ChildA", "GrandChild", "ChildB" };
+                string[] openerIds = { null, "Root", "ChildA", "Root" };
+                var drivers = new List<CloseTransitionGateDriver>(4);
+                var transitionStartLog = new List<string>(4);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+
+                UniTask<bool> batch = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+                Assert.That(CountInFlight(drivers), Is.EqualTo(4));
+
+                for (int released = 0; released < releaseOrder.Length; released++)
+                {
+                    DriverAt(drivers, windowIds, releaseOrder[released]).Gate.TrySetResult();
+                    int expectedCompleted = released + 1;
+                    for (int pump = 0; pump < 32; pump++)
+                    {
+                        List<string> completed = CollectWindowEvents(trace.Events, "BatchTrace:OnFinishedClose:");
+                        if (completed.Count >= expectedCompleted)
+                        {
+                            break;
+                        }
+                        await UniTask.Yield();
+                    }
+
+                    List<string> completedNow = CollectWindowEvents(trace.Events, "BatchTrace:OnFinishedClose:");
+                    Assert.That(
+                        completedNow.Count,
+                        Is.EqualTo(expectedCompleted),
+                        "exactly the released windows must have completed after step " + released);
+                    for (int k = 0; k <= released; k++)
+                    {
+                        Assert.That(
+                            completedNow.Contains(releaseOrder[k]),
+                            Is.True,
+                            "released window '" + releaseOrder[k] + "' must be among the completed set");
+                    }
+                }
+
+                Assert.That(await batch, Is.True);
+                LifecycleInvariants.AssertSettled(
+                    service, harness.Layer, navigation, provider, 0, "interleaved release " + permutationIndex);
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task Close_ConcurrentExternalAndCascadeCloseOfSameWindow_ExecutesCloseOnceAndBothComplete(
+            bool externalCloseFirst)
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                var trace = new TrackingBinder("BatchTrace");
+                UIService service = harness.CreateService(
+                    provider, CreateBatchOptions(navigation), new IUIWindowBinder[] { trace });
+
+                string[] windowIds = { "Root", "Child" };
+                string[] openerIds = { null, "Root" };
+                var drivers = new List<CloseTransitionGateDriver>(2);
+                var transitionStartLog = new List<string>(2);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+                trace.Events.Clear();
+
+                UniTask<bool> firstTask;
+                UniTask<bool> secondTask;
+                if (externalCloseFirst)
+                {
+                    firstTask = service.CloseAsync("Child", ChildClosePolicy.Reparent);
+                    secondTask = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+                }
+                else
+                {
+                    firstTask = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+                    secondTask = service.CloseAsync("Child", ChildClosePolicy.Reparent);
+                }
+
+                Assert.That(DriverAt(drivers, windowIds, "Child").CloseCallCount, Is.EqualTo(1));
+                Assert.That(DriverAt(drivers, windowIds, "Root").CloseCallCount, Is.EqualTo(1));
+                Assert.That(
+                    CollectWindowEvents(trace.Events, "BatchTrace:OnStartClose:").Count,
+                    Is.EqualTo(2),
+                    "each of the two windows must receive OnStartClose exactly once");
+
+                ReleaseWindowGates(windowIds, drivers, "Root", "Child");
+                Assert.That(await firstTask, Is.True);
+                Assert.That(await secondTask, Is.True);
+
+                LifecycleInvariants.AssertSettled(service, harness.Layer, navigation, provider, 0, "merged close");
+                Assert.That(trace.DisposeCount, Is.EqualTo(2));
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(2));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(2));
+                Assert.That(provider.DoubleDisposeCount, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public async Task Close_CascadePartialFailure_ThrowsSingleFaultUnchangedAndCleansAllWindows()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                var trace = new TrackingBinder("BatchTrace");
+                var failing = new TrackingBinder("SingleFaultBinder")
+                {
+                    ThrowOnStage = (int)WindowStateCallbackType.OnStartClose,
+                    ThrowForWindowId = "ChildA",
+                };
+                UIService service = harness.CreateService(
+                    provider,
+                    CreateBatchOptions(navigation),
+                    new IUIWindowBinder[] { trace, failing });
+
+                string[] windowIds = { "Root", "ChildA", "ChildB" };
+                string[] openerIds = { null, "Root", "ChildA" };
+                var drivers = new List<CloseTransitionGateDriver>(3);
+                var transitionStartLog = new List<string>(3);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+
+                UniTask<bool> batch = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+                Assert.That(CountInFlight(drivers), Is.EqualTo(3));
+                ReleaseWindowGates(windowIds, drivers, "Root", "ChildA", "ChildB");
+
+                Exception observed = null;
+                try
+                {
+                    await batch;
+                }
+                catch (Exception exception)
+                {
+                    observed = exception;
+                }
+
+                Assert.That(observed, Is.InstanceOf<InvalidOperationException>(), DescribeError(observed));
+                Assert.That(
+                    observed.Message.Contains("SingleFaultBinder") &&
+                    observed.Message.Contains("ChildA"),
+                    Is.True,
+                    "single window close failure must surface unchanged: " + DescribeError(observed));
+
+                CollectionAssert.AreEquivalent(
+                    new[] { "Root", "ChildA", "ChildB" },
+                    CollectWindowEvents(trace.Events, "BatchTrace:OnFinishedClose:"),
+                    "OnFinishedClose must still run for every affected window including the failing one");
+                LifecycleInvariants.AssertSettled(service, harness.Layer, navigation, provider, 0, "single close fault");
+                Assert.That(trace.DisposeCount, Is.EqualTo(3));
+                Assert.That(failing.DisposeCount, Is.EqualTo(3));
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(3));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(3));
+            }
+        }
+
+        [Test]
+        public async Task Close_CascadeMultipleFailures_AggregatesErrorsInDeterministicOrderAndCleansAll()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                var trace = new TrackingBinder("BatchTrace");
+                var startFailure = new TrackingBinder("StartFailureBinder")
+                {
+                    ThrowOnStage = (int)WindowStateCallbackType.OnStartClose,
+                    ThrowForWindowId = "ChildB",
+                };
+                var finishFailure = new TrackingBinder("FinishFailureBinder")
+                {
+                    ThrowOnStage = (int)WindowStateCallbackType.OnFinishedClose,
+                    ThrowForWindowId = "ChildA",
+                };
+                UIService service = harness.CreateService(
+                    provider,
+                    CreateBatchOptions(navigation),
+                    new IUIWindowBinder[] { trace, startFailure, finishFailure });
+
+                string[] windowIds = { "Root", "ChildA", "ChildB" };
+                string[] openerIds = { null, "Root", "ChildA" };
+                var drivers = new List<CloseTransitionGateDriver>(3);
+                var transitionStartLog = new List<string>(3);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+
+                UniTask<bool> batch = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+                Assert.That(CountInFlight(drivers), Is.EqualTo(3));
+
+                // Complete in reverse launch order so failure completion chronology differs from launch order.
+                ReleaseWindowGates(windowIds, drivers, "Root", "ChildA", "ChildB");
+
+                Exception observed = null;
+                try
+                {
+                    await batch;
+                }
+                catch (Exception exception)
+                {
+                    observed = exception;
+                }
+
+                var aggregate = observed as AggregateException;
+                Assert.That(aggregate, Is.Not.Null, DescribeError(observed));
+                Assert.That(aggregate.InnerExceptions.Count, Is.EqualTo(2));
+                Assert.That(
+                    aggregate.InnerExceptions[0].Message.Contains("ChildB") &&
+                    aggregate.InnerExceptions[0].Message.Contains("StartFailureBinder"),
+                    Is.True,
+                    "first aggregated error must follow deterministic launch order: " + DescribeError(aggregate.InnerExceptions[0]));
+                Assert.That(
+                    aggregate.InnerExceptions[1].Message.Contains("ChildA") &&
+                    aggregate.InnerExceptions[1].Message.Contains("FinishFailureBinder"),
+                    Is.True,
+                    "second aggregated error must follow deterministic launch order: " + DescribeError(aggregate.InnerExceptions[1]));
+
+                LifecycleInvariants.AssertSettled(service, harness.Layer, navigation, provider, 0, "multiple close faults");
+                Assert.That(trace.DisposeCount, Is.EqualTo(3));
+                Assert.That(startFailure.DisposeCount, Is.EqualTo(3));
+                Assert.That(finishFailure.DisposeCount, Is.EqualTo(3));
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(3));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(3));
+            }
+        }
+
+        [Test]
+        public async Task Close_CascadeInFlightExternalCancel_StopsCallerWaitOnlyAndAuthoritativeCloseContinues()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                UIService service = harness.CreateService(
+                    provider, CreateBatchOptions(navigation), null);
+
+                string[] windowIds = { "Root", "ChildA", "ChildB" };
+                string[] openerIds = { null, "Root", "ChildA" };
+                var drivers = new List<CloseTransitionGateDriver>(3);
+                var transitionStartLog = new List<string>(3);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+
+                using (var callerCts = new CancellationTokenSource())
+                {
+                    UniTask<bool> callerWait = service.CloseAsync(
+                        "Root", ChildClosePolicy.Cascade, callerCts.Token);
+                    Assert.That(CountInFlight(drivers), Is.EqualTo(3));
+
+                    callerCts.Cancel();
+                    Exception observed = null;
+                    try
+                    {
+                        await callerWait;
+                    }
+                    catch (Exception exception)
+                    {
+                        observed = exception;
+                    }
+
+                    Assert.That(observed, Is.InstanceOf<OperationCanceledException>(), DescribeError(observed));
+                    Assert.That(service.IsDisposed, Is.False);
+                    Assert.That(service.IsShuttingDown, Is.False);
+                    Assert.That(
+                        CountInFlight(drivers),
+                        Is.EqualTo(3),
+                        "caller cancellation must not cancel the authoritative close transitions already started");
+
+                    ReleaseWindowGates(windowIds, drivers, "ChildB", "Root", "ChildA");
+                    for (int pump = 0; pump < 32 && service.ActiveWindowCount > 0; pump++)
+                    {
+                        await UniTask.Yield();
+                    }
+
+                    Assert.That(service.ActiveWindowCount, Is.EqualTo(0));
+                    LifecycleInvariants.AssertSettled(
+                        service, harness.Layer, navigation, provider, 0, "authoritative close after caller cancel");
+                    Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(3));
+                    Assert.That(provider.PrefabDisposeCount, Is.EqualTo(3));
+                    Assert.That(provider.DoubleDisposeCount, Is.EqualTo(0));
+                }
+            }
+        }
+
+        [Test]
+        public async Task Close_CascadeInFlightImmediateShutdown_DrainsWithoutHangOrLeak()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                UIService service = harness.CreateService(
+                    provider, CreateBatchOptions(navigation), null);
+
+                string[] windowIds = { "Root", "ChildA", "ChildB" };
+                string[] openerIds = { null, "Root", "ChildA" };
+                var drivers = new List<CloseTransitionGateDriver>(3);
+                var transitionStartLog = new List<string>(3);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+
+                UniTask<bool> batch = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+                Assert.That(CountInFlight(drivers), Is.EqualTo(3));
+
+                UniTask shutdown = service.ShutdownAsync(UIShutdownMode.Immediate);
+                for (int pump = 0; pump < 32 && !service.IsDisposed; pump++)
+                {
+                    await UniTask.Yield();
+                }
+
+                Assert.That(service.IsDisposed, Is.True, "Immediate shutdown must dispose the service promptly");
+                await shutdown;
+
+                Exception batchError = null;
+                try
+                {
+                    await batch;
+                }
+                catch (Exception exception)
+                {
+                    batchError = exception;
+                }
+
+                Assert.That(batchError, Is.Not.Null, "in-flight close interrupted by Immediate shutdown must be cancelled");
+                AssertOnlyCancellationFaults(batchError);
+
+                ReleaseWindowGates(windowIds, drivers, "Root", "ChildA", "ChildB");
+                for (int pump = 0; pump < 8; pump++)
+                {
+                    await UniTask.Yield();
+                }
+
+                Assert.That(service.IsDisposed, Is.True);
+                Assert.That(service.ActiveWindowCount, Is.EqualTo(0));
+                Assert.That(service.GetPerformanceStats().SessionCount, Is.EqualTo(0));
+                Assert.That(harness.Layer.WindowCount, Is.EqualTo(0));
+                Assert.That(LifecycleHarness.CountAttachedWindowObjects(harness.Layer), Is.EqualTo(0));
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(3));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(3));
+                Assert.That(provider.DoubleDisposeCount, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public async Task Close_CascadeInFlightAnimatedShutdown_JoinsInFlightClosesThenDisposes()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                UIService service = harness.CreateService(
+                    provider, CreateBatchOptions(navigation), null);
+
+                string[] windowIds = { "Root", "ChildA", "ChildB" };
+                string[] openerIds = { null, "Root", "ChildA" };
+                var drivers = new List<CloseTransitionGateDriver>(3);
+                var transitionStartLog = new List<string>(3);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+
+                UniTask<bool> batch = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+                Assert.That(CountInFlight(drivers), Is.EqualTo(3));
+
+                UniTask shutdown = service.ShutdownAsync(UIShutdownMode.Animated);
+                for (int pump = 0; pump < 4; pump++)
+                {
+                    await UniTask.Yield();
+                }
+
+                Assert.That(batch.Status, Is.EqualTo(UniTaskStatus.Pending));
+                Assert.That(shutdown.Status, Is.EqualTo(UniTaskStatus.Pending));
+                for (int i = 0; i < drivers.Count; i++)
+                {
+                    Assert.That(
+                        drivers[i].CloseCallCount,
+                        Is.EqualTo(1),
+                        "animated shutdown must join an in-flight batch close instead of running its transition twice");
+                }
+
+                ReleaseWindowGates(windowIds, drivers, "Root", "ChildA", "ChildB");
+                Assert.That(await batch, Is.True);
+                await shutdown;
+
+                Assert.That(service.IsDisposed, Is.True);
+                Assert.That(service.ActiveWindowCount, Is.EqualTo(0));
+                Assert.That(harness.Layer.WindowCount, Is.EqualTo(0));
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(3));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(3));
+                Assert.That(provider.DoubleDisposeCount, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public async Task Close_CascadeInFlightExternalDestroyOfOneWindow_ConvergesRemainingClosesAndLeases()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                UIService service = harness.CreateService(
+                    provider, CreateBatchOptions(navigation), null);
+
+                string[] windowIds = { "Root", "ChildA", "ChildB" };
+                string[] openerIds = { null, "Root", "ChildA" };
+                var drivers = new List<CloseTransitionGateDriver>(3);
+                var transitionStartLog = new List<string>(3);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+
+                UniTask<bool> batch = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+                Assert.That(CountInFlight(drivers), Is.EqualTo(3));
+
+                Assert.That(service.TryGetWindow("ChildA", out UIWindow childWindow), Is.True);
+                UnityEngine.Object.DestroyImmediate(childWindow.gameObject);
+                service.ReconcileDestroyedWindows();
+
+                ReleaseWindowGates(windowIds, drivers, "ChildB", "Root", "ChildA");
+                for (int pump = 0; pump < 32 && batch.Status == UniTaskStatus.Pending; pump++)
+                {
+                    await UniTask.Yield();
+                }
+
+                Assert.That(batch.Status, Is.Not.EqualTo(UniTaskStatus.Pending), "batch close must converge without hanging");
+                Assert.That(await batch, Is.True);
+                LifecycleInvariants.AssertSettled(
+                    service, harness.Layer, navigation, provider, 0, "external destroy during batch close");
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(3));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(3));
+                Assert.That(provider.DoubleDisposeCount, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public async Task Close_CascadeBatch_DoesNotBlockUnrelatedInFlightOpenAsyncAndBothConverge()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                UIService service = harness.CreateService(
+                    provider, CreateBatchOptions(navigation), null);
+
+                string[] windowIds = { "Root", "Child" };
+                string[] openerIds = { null, "Root" };
+                var drivers = new List<CloseTransitionGateDriver>(2);
+                var transitionStartLog = new List<string>(2);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+
+                UIWindowConfiguration newPopConfig = harness.CreateProviderConfiguration(
+                    "NewPop", MatrixDimensions.SourceAssetReference, 0);
+                provider.Map("NewPop", newPopConfig, harness.CreatePrefab("NewPop"));
+                provider.GateConfigurationAcquisition = true;
+                provider.IgnoreCancellation = true;
+                provider.ConfigurationGate =
+                    new UniTaskCompletionSource<IUIAssetLease<UIWindowConfiguration>>();
+
+                UniTask<UIWindow> openNew = service.OpenAsync("NewPop");
+                Assert.That(openNew.Status, Is.EqualTo(UniTaskStatus.Pending));
+
+                UniTask<bool> batch = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+                Assert.That(CountInFlight(drivers), Is.EqualTo(2));
+                ReleaseWindowGates(windowIds, drivers, "Child", "Root");
+
+                for (int pump = 0; pump < 32 && batch.Status == UniTaskStatus.Pending; pump++)
+                {
+                    await UniTask.Yield();
+                }
+
+                Assert.That(await batch, Is.True);
+                Assert.That(
+                    openNew.Status,
+                    Is.EqualTo(UniTaskStatus.Pending),
+                    "an unrelated in-flight provider acquisition must not be disturbed by batch close");
+
+                provider.ConfigurationGate.TrySetResult(
+                    new TrackingLease<UIWindowConfiguration>(newPopConfig, provider, true));
+                UIWindow opened = await openNew;
+                Assert.That(opened, Is.Not.Null);
+                Assert.That(opened.WindowId, Is.EqualTo("NewPop"));
+
+                LifecycleInvariants.AssertSettled(service, harness.Layer, navigation, provider, 1, "batch plus unrelated open");
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(2));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(2));
+                Assert.That(provider.DoubleDisposeCount, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public async Task Close_CascadeWhileChildOpenInFlight_ChildOpenRejectsRemovedOpenerAndReleasesLeases()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                UIService service = harness.CreateService(
+                    provider, CreateBatchOptions(navigation), null);
+
+                string[] windowIds = { "Root" };
+                string[] openerIds = { null };
+                var drivers = new List<CloseTransitionGateDriver>(1);
+                var transitionStartLog = new List<string>(1);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+
+                UIWindowConfiguration childConfig = harness.CreateProviderConfiguration(
+                    "PendingChild", MatrixDimensions.SourceAssetReference, 0);
+                provider.Map("PendingChild", childConfig, harness.CreatePrefab("PendingChild"));
+                provider.GateConfigurationAcquisition = true;
+                provider.IgnoreCancellation = true;
+                provider.ConfigurationGate =
+                    new UniTaskCompletionSource<IUIAssetLease<UIWindowConfiguration>>();
+
+                UniTask<UIWindow> childOpen = service.OpenAsync(
+                    "PendingChild", new UIOpenOptions(openerId: "Root"));
+                Assert.That(childOpen.Status, Is.EqualTo(UniTaskStatus.Pending));
+
+                UniTask<bool> batch = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+                ReleaseWindowGates(windowIds, drivers, "Root");
+                Assert.That(await batch, Is.True);
+
+                provider.ConfigurationGate.TrySetResult(
+                    new TrackingLease<UIWindowConfiguration>(childConfig, provider, true));
+
+                Exception openError = null;
+                try
+                {
+                    await childOpen;
+                }
+                catch (Exception exception)
+                {
+                    openError = exception;
+                }
+
+                Assert.That(openError, Is.InstanceOf<InvalidOperationException>(), DescribeError(openError));
+                Assert.That(openError.Message.Contains("Navigation rejected registration"), Is.True, openError.Message);
+                LifecycleInvariants.AssertSettled(
+                    service, harness.Layer, navigation, provider, 0, "in-flight child open after cascade parent close");
+                Assert.That(provider.ConfigurationAcquireCount, Is.EqualTo(2));
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(2));
+                Assert.That(provider.PrefabAcquireCount, Is.EqualTo(2));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(2));
+                Assert.That(provider.DoubleDisposeCount, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public async Task Close_ConcurrentBatchClosesFromIndependentTrees_DoNotCorruptSharedScratch()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                UIService service = harness.CreateService(
+                    provider, CreateBatchOptions(navigation), null);
+
+                string[] windowIds = { "RootA", "A1", "RootB", "B1" };
+                string[] openerIds = { null, "RootA", null, "RootB" };
+                var drivers = new List<CloseTransitionGateDriver>(4);
+                var transitionStartLog = new List<string>(4);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+
+                UniTask<bool> firstBatch = service.CloseAsync("RootA", ChildClosePolicy.Cascade);
+                UniTask<bool> secondBatch = service.CloseAsync("RootB", ChildClosePolicy.Cascade);
+
+                Assert.That(CountInFlight(drivers), Is.EqualTo(4));
+                CollectionAssert.AreEqual(
+                    new[] { "A1", "RootA", "B1", "RootB" },
+                    transitionStartLog);
+
+                ReleaseWindowGates(windowIds, drivers, "A1", "B1", "RootA", "RootB");
+                Assert.That(await firstBatch, Is.True);
+                Assert.That(await secondBatch, Is.True);
+
+                LifecycleInvariants.AssertSettled(
+                    service, harness.Layer, navigation, provider, 0, "two overlapping batch closes");
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(4));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(4));
+                Assert.That(provider.DoubleDisposeCount, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public async Task Close_ReentrantCrossWindowCloseFromStartClose_MergesWithoutScratchCorruptionOrDoubleExecution()
+        {
+            using (var harness = new LifecycleHarness())
+            {
+                UINavigationService navigation = harness.CreateNavigation(8);
+                TrackingAssetProvider provider = harness.CreateProvider();
+                var trigger = new CrossWindowCloseTriggerBinder("ChildA", "Root");
+                UIService service = harness.CreateService(
+                    provider,
+                    CreateBatchOptions(navigation),
+                    new IUIWindowBinder[] { trigger });
+
+                string[] windowIds = { "Root", "ChildA" };
+                string[] openerIds = { null, "Root" };
+                var drivers = new List<CloseTransitionGateDriver>(2);
+                var transitionStartLog = new List<string>(2);
+                await OpenBatchWindowsAsync(
+                    service, provider, harness, windowIds, openerIds, drivers, transitionStartLog);
+                trigger.CrossCloseTask = default;
+
+                UniTask<bool> batch = service.CloseAsync("Root", ChildClosePolicy.Cascade);
+
+                Assert.That(trigger.Triggered, Is.True, "OnStartClose trigger must have fired during the launch loop");
+                Assert.That(DriverAt(drivers, windowIds, "ChildA").CloseCallCount, Is.EqualTo(1));
+                Assert.That(DriverAt(drivers, windowIds, "Root").CloseCallCount, Is.EqualTo(1));
+
+                ReleaseWindowGates(windowIds, drivers, "ChildA", "Root");
+                Assert.That(await batch, Is.True);
+                Assert.That(await trigger.CrossCloseTask, Is.True);
+
+                LifecycleInvariants.AssertSettled(
+                    service, harness.Layer, navigation, provider, 0, "reentrant cross-window close merge");
+                Assert.That(provider.ConfigurationDisposeCount, Is.EqualTo(2));
+                Assert.That(provider.PrefabDisposeCount, Is.EqualTo(2));
+                Assert.That(provider.DoubleDisposeCount, Is.EqualTo(0));
+            }
+        }
+
+        private sealed class CloseTransitionGateDriver : IUIWindowTransitionDriver
+        {
+            private readonly List<string> _startLog;
+
+            public CloseTransitionGateDriver(List<string> startLog)
+            {
+                _startLog = startLog;
+            }
+
+            public readonly UniTaskCompletionSource Gate = new UniTaskCompletionSource();
+            public int CloseCallCount { get; private set; }
+            public bool InFlight { get; private set; }
+
+            public UniTask PlayOpenAsync(UIWindow window, CancellationToken cancellationToken)
+            {
+                return UniTask.CompletedTask;
+            }
+
+            public async UniTask PlayCloseAsync(UIWindow window, CancellationToken cancellationToken)
+            {
+                CloseCallCount++;
+                if (_startLog != null)
+                {
+                    _startLog.Add(window.WindowId);
+                }
+
+                InFlight = true;
+                try
+                {
+                    await Gate.Task;
+                }
+                finally
+                {
+                    InFlight = false;
+                }
+            }
+        }
+
+        private sealed class CrossWindowCloseTriggerBinder : IUIWindowBinder
+        {
+            private readonly string _triggerWindowId;
+            private readonly string _targetWindowId;
+            private IUIService _service;
+
+            public CrossWindowCloseTriggerBinder(string triggerWindowId, string targetWindowId)
+            {
+                _triggerWindowId = triggerWindowId;
+                _targetWindowId = targetWindowId;
+            }
+
+            public bool Triggered { get; private set; }
+            public UniTask<bool> CrossCloseTask;
+
+            public IUIWindowBinding Bind(UIWindowBindingContext context)
+            {
+                _service = context.UIService;
+                return new Binding(this, context.Window.WindowId);
+            }
+
+            private sealed class Binding : IUIWindowBinding
+            {
+                private CrossWindowCloseTriggerBinder _owner;
+                private readonly string _windowId;
+
+                public Binding(CrossWindowCloseTriggerBinder owner, string windowId)
+                {
+                    _owner = owner;
+                    _windowId = windowId;
+                }
+
+                public void OnWindowStateChanged(WindowStateCallbackType state)
+                {
+                    CrossWindowCloseTriggerBinder owner = _owner;
+                    if (owner == null ||
+                        state != WindowStateCallbackType.OnStartClose ||
+                        owner.Triggered ||
+                        !string.Equals(_windowId, owner._triggerWindowId, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+
+                    owner.Triggered = true;
+                    owner.CrossCloseTask = owner._service.CloseAsync(
+                        owner._targetWindowId, ChildClosePolicy.Reparent);
+                }
+
+                public void Dispose()
+                {
+                    _owner = null;
+                }
+            }
+        }
+
+        private static UIServiceOptions CreateBatchOptions(UINavigationService navigation)
+        {
+            return new UIServiceOptions
+            {
+                NavigationService = navigation,
+                InitialWindowCapacity = 16,
+                MaxActiveWindows = 32,
+                MaxInstantiatesPerFrame = 16,
+            };
+        }
+
+        private static async UniTask OpenBatchWindowsAsync(
+            UIService service,
+            TrackingAssetProvider provider,
+            LifecycleHarness harness,
+            string[] windowIds,
+            string[] openerIds,
+            List<CloseTransitionGateDriver> drivers,
+            List<string> transitionStartLog)
+        {
+            for (int i = 0; i < windowIds.Length; i++)
+            {
+                UIWindowConfiguration configuration = harness.CreateProviderConfiguration(
+                    windowIds[i], MatrixDimensions.SourceAssetReference, 0);
+                provider.Map(windowIds[i], configuration, harness.CreatePrefab(windowIds[i]));
+                var driver = new CloseTransitionGateDriver(transitionStartLog);
+                drivers.Add(driver);
+                var options = new UIOpenOptions(openerIds[i], null, null, default, driver, false);
+                await service.OpenAsync(windowIds[i], options);
+            }
+        }
+
+        private static CloseTransitionGateDriver DriverAt(
+            List<CloseTransitionGateDriver> drivers,
+            string[] windowIds,
+            string windowId)
+        {
+            for (int i = 0; i < windowIds.Length; i++)
+            {
+                if (string.Equals(windowIds[i], windowId, StringComparison.Ordinal))
+                {
+                    return drivers[i];
+                }
+            }
+
+            throw new InvalidOperationException("No close gate driver for window '" + windowId + "'.");
+        }
+
+        private static void ReleaseWindowGates(
+            string[] windowIds,
+            List<CloseTransitionGateDriver> drivers,
+            params string[] idsToRelease)
+        {
+            for (int i = 0; i < idsToRelease.Length; i++)
+            {
+                DriverAt(drivers, windowIds, idsToRelease[i]).Gate.TrySetResult();
+            }
+        }
+
+        private static int CountInFlight(List<CloseTransitionGateDriver> drivers)
+        {
+            int count = 0;
+            for (int i = 0; i < drivers.Count; i++)
+            {
+                if (drivers[i].InFlight)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static List<string> CollectWindowEvents(List<string> events, string prefix)
+        {
+            var result = new List<string>(events.Count);
+            for (int i = 0; i < events.Count; i++)
+            {
+                if (events[i].StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    result.Add(events[i].Substring(prefix.Length));
+                }
+            }
+
+            return result;
+        }
+
+        private static void AssertOnlyCancellationFaults(Exception exception)
+        {
+            var aggregate = exception as AggregateException;
+            if (aggregate != null)
+            {
+                for (int i = 0; i < aggregate.InnerExceptions.Count; i++)
+                {
+                    AssertOnlyCancellationFaults(aggregate.InnerExceptions[i]);
+                }
+                return;
+            }
+
+            Assert.That(exception, Is.InstanceOf<OperationCanceledException>(), DescribeError(exception));
         }
 
         // The window model stores scene handles as int; tests narrow the native handle the same way.

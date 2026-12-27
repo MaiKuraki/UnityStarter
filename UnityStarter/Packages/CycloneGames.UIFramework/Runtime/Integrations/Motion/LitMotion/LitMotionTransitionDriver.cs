@@ -95,7 +95,6 @@ namespace CycloneGames.UIFramework.Runtime
                     await AnimateComposite(ctx, composite, isOpen, ease, ct);
                     break;
                 default:
-                    // Unknown config type - do fade as fallback
                     await AnimateFade(ctx, config.Duration, isOpen, ease, ct);
                     break;
             }
@@ -103,7 +102,6 @@ namespace CycloneGames.UIFramework.Runtime
 
         protected virtual async UniTask AnimateFade(TransitionContext ctx, float duration, bool isOpen, Ease ease, CancellationToken ct)
         {
-            // Animate from the live value so an interrupted close resumes seamlessly.
             float from = ctx.CanvasGroup.alpha;
             float to = isOpen ? 1f : 0f;
             var handle = LMotion.Create(from, to, duration)
@@ -116,7 +114,6 @@ namespace CycloneGames.UIFramework.Runtime
 
         protected virtual async UniTask AnimateScale(TransitionContext ctx, ScaleConfig config, bool isOpen, Ease ease, CancellationToken ct)
         {
-            // Start from the current scale for interruption-safe transitions.
             Vector3 from = ctx.Transform.localScale;
             Vector3 to = isOpen
                 ? ctx.OriginalScale
@@ -136,7 +133,6 @@ namespace CycloneGames.UIFramework.Runtime
                 ctx.RectTransform,
                 config,
                 ctx.OriginalPosition);
-            // Use the current position as 'from' for interruption-safe transitions.
             Vector2 from = ctx.RectTransform.anchoredPosition;
             Vector2 to = isOpen ? ctx.OriginalPosition : offset;
             var handle = LMotion.Create(from, to, config.Duration)

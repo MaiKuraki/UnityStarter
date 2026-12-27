@@ -199,6 +199,116 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 () => _navigation.Unregister("Any", ChildClosePolicy.Reparent, null));
         }
 
+        [Test]
+        public void CurrentWindow_ConsecutiveRegisterAndSequentialUnregister_ExposesRegistrationTail()
+        {
+            IUINavigationService view = _navigation;
+            Assert.IsNull(view.CurrentWindow);
+
+            Assert.IsTrue(_navigation.Register("Root"));
+            Assert.AreEqual("Root", view.CurrentWindow);
+            Assert.IsFalse(_navigation.CanNavigateBack);
+
+            Assert.IsTrue(_navigation.Register("A", "Root"));
+            Assert.AreEqual("A", view.CurrentWindow);
+            Assert.IsTrue(_navigation.CanNavigateBack);
+
+            Assert.IsTrue(_navigation.Register("B", "Root"));
+            Assert.AreEqual("B", view.CurrentWindow);
+
+            Assert.IsTrue(_navigation.Register("C"));
+            Assert.AreEqual("C", view.CurrentWindow);
+            Assert.IsFalse(_navigation.CanNavigateBack,
+                "CurrentWindow follows registration tail even when that node is a root without opener.");
+
+            Assert.IsTrue(_navigation.Unregister("C", ChildClosePolicy.Reparent, _ids));
+            Assert.AreEqual("B", view.CurrentWindow);
+            Assert.IsTrue(_navigation.CanNavigateBack);
+
+            Assert.IsTrue(_navigation.Unregister("B", ChildClosePolicy.Detach, _ids));
+            Assert.AreEqual("A", view.CurrentWindow);
+
+            Assert.IsTrue(_navigation.Unregister("A", ChildClosePolicy.Cascade, _ids));
+            Assert.AreEqual("Root", view.CurrentWindow);
+
+            Assert.IsTrue(_navigation.Unregister("Root", ChildClosePolicy.Reparent, _ids));
+            Assert.IsNull(view.CurrentWindow);
+            Assert.IsFalse(_navigation.CanNavigateBack);
+        }
+
+        [TestCase("FlatChain", "N4", ChildClosePolicy.Reparent, "N3", "N4", 1, "N3", "N2")]
+        [TestCase("FlatChain", "N4", ChildClosePolicy.Detach, "N3", "N4", 1, "N3", "N2")]
+        [TestCase("FlatChain", "N4", ChildClosePolicy.Cascade, "N3", "N4", 1, "N3", "N2")]
+        [TestCase("FlatChain", "N2", ChildClosePolicy.Reparent, "N4", "N2", 1, "N3", "N1")]
+        [TestCase("FlatChain", "N2", ChildClosePolicy.Detach, "N4", "N2", 1, "N3", null)]
+        [TestCase("FlatChain", "N2", ChildClosePolicy.Cascade, "N1", "N2", 3, null, null)]
+        [TestCase("InterleavedBranch", "Inventory", ChildClosePolicy.Reparent, "Sub", "Inventory", 1, "Sub", "Root")]
+        [TestCase("InterleavedBranch", "Inventory", ChildClosePolicy.Detach, "Sub", "Inventory", 1, "Sub", null)]
+        [TestCase("InterleavedBranch", "Inventory", ChildClosePolicy.Cascade, "Other", "Inventory", 2, null, null)]
+        [TestCase("InterleavedBranch", "Other", ChildClosePolicy.Reparent, "Sub", "Other", 1, "Sub", "Inventory")]
+        public void CurrentWindow_TailAndNonTailRemovalByPolicy_ReturnsExactRegistrationTail(
+            string scenario,
+            string removeId,
+            ChildClosePolicy policy,
+            string expectedCurrent,
+            string expectedFirstAffected,
+            int expectedAffectedCount,
+            string probedChildId,
+            string expectedProbedOpener)
+        {
+            if (scenario == "FlatChain")
+            {
+                _navigation.Register("N1");
+                _navigation.Register("N2", "N1");
+                _navigation.Register("N3", "N2");
+                _navigation.Register("N4", "N3");
+            }
+            else
+            {
+                _navigation.Register("Root");
+                _navigation.Register("Inventory", "Root");
+                _navigation.Register("Other");
+                _navigation.Register("Sub", "Inventory");
+            }
+
+            Assert.IsTrue(_navigation.Unregister(removeId, policy, _ids));
+
+            Assert.AreEqual(expectedAffectedCount, _ids.Count);
+            Assert.AreEqual(expectedFirstAffected, _ids[0]);
+            Assert.AreEqual(expectedCurrent, _navigation.CurrentWindow);
+            if (probedChildId != null)
+            {
+                Assert.AreEqual(expectedProbedOpener, _navigation.GetOpener(probedChildId));
+            }
+
+            _navigation.Clear();
+            Assert.IsNull(_navigation.CurrentWindow);
+            Assert.IsFalse(_navigation.CanNavigateBack);
+        }
+
+        [Test]
+        public void CurrentWindow_RejectedUnregisterAndClear_PreserveOrResetExactValue()
+        {
+            _navigation.Register("Root");
+            _navigation.Register("Child", "Root");
+            Assert.AreEqual("Child", _navigation.CurrentWindow);
+
+            Assert.IsFalse(_navigation.Unregister("Missing", ChildClosePolicy.Cascade, _ids));
+            Assert.AreEqual("Child", _navigation.CurrentWindow);
+
+            Assert.IsFalse(_navigation.Unregister("Child", (ChildClosePolicy)999, _ids));
+            Assert.AreEqual("Child", _navigation.CurrentWindow);
+            Assert.AreEqual("Root", _navigation.GetOpener("Child"));
+
+            Assert.IsFalse(_navigation.Unregister(null, ChildClosePolicy.Reparent, _ids));
+            Assert.AreEqual("Child", _navigation.CurrentWindow);
+
+            _navigation.Clear();
+            Assert.IsNull(_navigation.CurrentWindow);
+            Assert.IsTrue(_navigation.Register("AfterClear"));
+            Assert.AreEqual("AfterClear", _navigation.CurrentWindow);
+        }
+
         private void RegisterHierarchy()
         {
             _navigation.Register("Root");

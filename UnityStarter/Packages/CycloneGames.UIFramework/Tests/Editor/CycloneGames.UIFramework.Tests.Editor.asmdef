@@ -4,10 +4,10 @@
     "references": [
         "CycloneGames.UIFramework.Runtime",
         "CycloneGames.UIFramework.Editor",
-        "CycloneGames.UIFramework.Presentation.Contracts",
-        "CycloneGames.UIFramework.Presentation",
+        "CycloneGames.UIFramework.Stage3D",
         "CycloneGames.Logging.Core",
         "Unity.TextMeshPro",
+        "UnityEngine.UI",
         "UniTask"
     ],
     "includePlatforms": [

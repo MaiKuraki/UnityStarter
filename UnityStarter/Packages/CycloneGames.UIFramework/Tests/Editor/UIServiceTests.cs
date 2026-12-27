@@ -387,6 +387,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
         public void TearDown()
         {
             LifecycleTraceWindow.Events = null;
+            InjectionOrderProbeWindow.Trace = null;
             for (int i = _services.Count - 1; i >= 0; i--)
             {
                 _services[i]?.Dispose();
@@ -1243,6 +1244,34 @@ namespace CycloneGames.UIFramework.Tests.Editor
         }
 
         [Test]
+        public async Task AnimatedShutdown_DisposesWindowsWhenTransitionDoesNotFinish()
+        {
+            var transition = new GatedCloseTransitionDriver();
+            UIService service = CreateService(options: new UIServiceOptions
+            {
+                DefaultTransitionDriver = transition,
+                MaxAnimatedShutdownSeconds = 1,
+            });
+            await service.OpenAsync(_fixture.CreateDirectConfiguration("StalledClose"));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try
+            {
+                await service.ShutdownAsync(UIShutdownMode.Animated, timeout.Token);
+                Assert.Fail("Expected the animation timeout to be reported.");
+            }
+            catch (AggregateException exception)
+            {
+                Assert.IsInstanceOf<TimeoutException>(exception.InnerException);
+            }
+            finally
+            {
+                transition.Release();
+            }
+            Assert.IsTrue(service.IsDisposed);
+            Assert.Zero(service.ActiveWindowCount);
+        }
+
+        [Test]
         public async Task AnimatedShutdown_IsSingleFlightForConcurrentCallers()
         {
             var transition = new GatedCloseTransitionDriver();
@@ -1321,12 +1350,8 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 new InvalidOperationException("Worker provider failure during shutdown.")));
             await observer;
 
-            // Shutdown owns cancellation: cleanup starts before the provider acquisition settles, so the
-            // pending open is cancelled regardless of how the provider later completes. Waiting for the
-            // acquisition before cancelling would make shutdown hang behind a provider that never returns,
-            // so a fault arriving after cleanup is intentionally swallowed with the session. Faults that
-            // happen without a concurrent shutdown are surfaced as-is; see
-            // ProviderFaultFromWorker_CleansPreviouslyOwnedLeaseOnMainThread.
+            // Immediate shutdown cancels the open before waiting for the provider.
+            // A late fault must not replace the cancellation observed by the caller.
             Assert.CatchAsync<OperationCanceledException>(async () => await open);
             Assert.AreEqual(ownerThreadId, shutdownContinuationThreadId);
             Assert.IsTrue(service.IsDisposed);
@@ -1526,6 +1551,328 @@ namespace CycloneGames.UIFramework.Tests.Editor
             Assert.AreEqual(1, prefabLease.DisposeCount);
             Assert.AreEqual(1, binder.DisposeCount);
             Assert.IsTrue(window == null);
+        }
+
+        [Test]
+        public async Task SetVisible_OnOpenWindow_PreservesStateCallbacksLeasesAndVisibilityRequest()
+        {
+            UIWindowConfiguration configuration =
+                _fixture.CreateAddressConfiguration("LeaseWindow", "UI/LeaseWindow", priority: 0);
+            GameObject prefabObject = _fixture.CreateWindowPrefab<VisibilityProbeWindow>("LeaseWindow");
+
+            var configLease = new TestAssetLease<UIWindowConfiguration>(configuration);
+            var prefabLease = new TestAssetLease<GameObject>(prefabObject);
+            var provider = new RecordingAssetProvider
+            {
+                ConfigurationLease = configLease,
+                PrefabLease = prefabLease,
+            };
+            var binderEvents = new List<string>(16);
+            var binders = new IUIWindowBinder[] { new RecordingWindowBinder("B", binderEvents) };
+            UIService service = CreateService(provider, options: null, binders: binders);
+
+            UIWindow window = await service.OpenAsync("LeaseWindow");
+            var probe = (VisibilityProbeWindow)window;
+            Assert.AreEqual(UIWindowState.Open, window.State);
+            Assert.IsTrue(window.IsVisibilityRequested);
+            Assert.AreEqual(1, probe.OpeningCalls);
+            Assert.AreEqual(1, probe.OpenedCalls);
+            Assert.AreEqual(0, prefabLease.DisposeCount);
+            Assert.AreEqual(0, configLease.DisposeCount);
+
+            int eventCountAfterOpen = binderEvents.Count;
+
+            window.SetVisible(false);
+            Assert.IsFalse(window.IsVisibilityRequested);
+            Assert.IsTrue(window.gameObject.activeSelf, "CullWhenHidden is false so GameObject stays active.");
+            Assert.AreEqual(UIWindowState.Open, window.State,
+                "Local visibility toggle must not alter the session lifecycle state.");
+            Assert.AreEqual(0, probe.ClosingCalls);
+            Assert.AreEqual(0, probe.ClosedCalls);
+            Assert.AreEqual(0, configLease.DisposeCount,
+                "Hiding a resident window must not release its configuration lease.");
+            Assert.AreEqual(0, prefabLease.DisposeCount,
+                "Hiding a resident window must not release its prefab lease.");
+            Assert.AreEqual(eventCountAfterOpen, binderEvents.Count,
+                "SetVisible must not dispatch lifecycle callbacks to bindings.");
+
+            window.SetVisible(true);
+            Assert.IsTrue(window.IsVisibilityRequested);
+            Assert.AreEqual(UIWindowState.Open, window.State);
+            Assert.AreEqual(1, probe.OpeningCalls);
+            Assert.AreEqual(1, probe.OpenedCalls);
+            Assert.AreEqual(0, prefabLease.DisposeCount);
+            Assert.AreEqual(0, configLease.DisposeCount);
+            Assert.AreEqual(eventCountAfterOpen, binderEvents.Count);
+
+            Assert.IsTrue(await service.CloseAsync("LeaseWindow"));
+            Assert.AreEqual(1, prefabLease.DisposeCount);
+            Assert.AreEqual(1, configLease.DisposeCount);
+        }
+
+        [Test]
+        public async Task SetVisibleFalse_DuringOpenTransition_CancelNormalReturnDriver_CommitsOpenHidden()
+        {
+            await RunLocalHideDuringOpenTransitionAsync(throwOnCancel: false);
+        }
+
+        [Test]
+        public async Task SetVisibleFalse_DuringOpenTransition_OceThrowingDriver_CommitsOpenHidden()
+        {
+            await RunLocalHideDuringOpenTransitionAsync(throwOnCancel: true);
+        }
+
+        private async Task RunLocalHideDuringOpenTransitionAsync(bool throwOnCancel)
+        {
+            const string windowId = "LocalHideDriverWindow";
+            UIWindowConfiguration configuration =
+                _fixture.CreateAddressConfiguration(windowId, "UI/LocalHideDriverWindow", priority: 0);
+            GameObject prefabObject = _fixture.CreateWindowPrefab(windowId + "Prefab");
+            var configLease = new TestAssetLease<UIWindowConfiguration>(configuration);
+            var prefabLease = new TestAssetLease<GameObject>(prefabObject);
+            var provider = new RecordingAssetProvider
+            {
+                ConfigurationLease = configLease,
+                PrefabLease = prefabLease,
+            };
+            var binder = new CallbackBinder(WindowStateCallbackType.OnFinishedOpen);
+            var driver = new CancelBehaviorOpenTransitionDriver(throwOnCancel);
+            UIService service = CreateService(
+                provider,
+                options: null,
+                binders: new IUIWindowBinder[] { binder });
+
+            UniTask<UIWindow> openTask = service.OpenAsync(
+                windowId,
+                new UIOpenOptions(transitionDriver: driver));
+            for (int i = 0; i < 60 && !driver.OpenStarted; i++)
+            {
+                await UniTask.Yield();
+            }
+
+            Assert.IsTrue(driver.OpenStarted, "Open transition must have started before local hide.");
+            UIWindow[] windows = _fixture.Layer.GetComponentsInChildren<UIWindow>(true);
+            Assert.AreEqual(1, windows.Length);
+            UIWindow window = windows[0];
+            Assert.AreEqual(UIWindowState.Opening, window.State);
+            Assert.AreEqual(UniTaskStatus.Pending, openTask.Status);
+
+            window.SetVisible(false);
+            Assert.IsFalse(window.IsVisibilityRequested);
+            Assert.AreEqual(0f, window.CanvasGroup.alpha);
+
+            for (int i = 0; i < 60 && openTask.Status == UniTaskStatus.Pending; i++)
+            {
+                await UniTask.Yield();
+            }
+
+            Assert.AreNotEqual(UniTaskStatus.Pending, openTask.Status,
+                "Local hide during open transition must not leave OpenAsync hanging.");
+            UIWindow opened = await openTask;
+            Assert.AreSame(window, opened);
+            Assert.AreEqual(UIWindowState.Open, window.State,
+                "Local hide must commit Open rather than rolling back the session.");
+            Assert.IsFalse(window.IsVisibilityRequested);
+            Assert.IsTrue(driver.StoppedByCancellation);
+            Assert.IsTrue(driver.ObservedToken.IsCancellationRequested);
+            Assert.AreEqual(1, driver.OpenCallCount);
+            Assert.AreEqual(0f, window.CanvasGroup.alpha);
+            Assert.IsFalse(window.CanvasGroup.interactable);
+            Assert.IsFalse(window.CanvasGroup.blocksRaycasts);
+            Assert.AreEqual(1, service.ActiveWindowCount);
+            Assert.AreEqual(0, configLease.DisposeCount);
+            Assert.AreEqual(0, prefabLease.DisposeCount);
+            Assert.AreEqual(0, binder.DisposeCount,
+                "Local hide must not roll back bindings or release leases.");
+
+            window.SetVisible(true);
+            Assert.IsTrue(window.IsVisibilityRequested);
+            Assert.AreEqual(1f, window.CanvasGroup.alpha);
+            Assert.AreEqual(UIWindowState.Open, window.State);
+
+            Assert.IsTrue(await service.CloseAsync(windowId));
+            Assert.AreEqual(1, configLease.DisposeCount);
+            Assert.AreEqual(1, prefabLease.DisposeCount);
+            Assert.AreEqual(1, binder.DisposeCount);
+        }
+
+        private sealed class CancelBehaviorOpenTransitionDriver : IUIWindowTransitionDriver
+        {
+            private readonly bool _throwOnCancel;
+            private readonly UniTaskCompletionSource _neverCompletes = new UniTaskCompletionSource();
+
+            public CancelBehaviorOpenTransitionDriver(bool throwOnCancel)
+            {
+                _throwOnCancel = throwOnCancel;
+            }
+
+            public int OpenCallCount { get; private set; }
+            public bool OpenStarted { get; private set; }
+            public bool StoppedByCancellation { get; private set; }
+            public CancellationToken ObservedToken { get; private set; }
+
+            public async UniTask PlayOpenAsync(UIWindow window, CancellationToken cancellationToken)
+            {
+                OpenCallCount++;
+                OpenStarted = true;
+                ObservedToken = cancellationToken;
+                try
+                {
+                    await _neverCompletes.Task.AttachExternalCancellation(cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    StoppedByCancellation = true;
+                    if (_throwOnCancel)
+                    {
+                        throw;
+                    }
+                }
+            }
+
+            public UniTask PlayCloseAsync(UIWindow window, CancellationToken cancellationToken)
+            {
+                return UniTask.CompletedTask;
+            }
+        }
+
+        [Test]
+        public async Task CurrentWindow_InService_IsRegistrationTailNotVisualTopOrVisibleOrFocusWindow()
+        {
+            var navigation = new UINavigationService(8);
+            UIService service = CreateService(
+                options: new UIServiceOptions { NavigationService = navigation });
+
+            UIWindowConfiguration topVisualConfig =
+                _fixture.CreateDirectConfiguration("HighPriorityEarlier", priority: 100);
+            UIWindowConfiguration lowVisualConfig =
+                _fixture.CreateDirectConfiguration("LowPriorityLater", priority: -50);
+
+            UIWindow highWindow = await service.OpenAsync(
+                topVisualConfig,
+                new UIOpenOptions());
+            UIWindow lowWindow = await service.OpenAsync(
+                lowVisualConfig,
+                new UIOpenOptions(openerId: "HighPriorityEarlier"));
+
+            Assert.AreEqual("LowPriorityLater", navigation.CurrentWindow,
+                "CurrentWindow is the last registered node, not the visually topmost window.");
+
+            var sorted = new List<UIWindow>(4);
+            _fixture.Layer.CopyWindows(sorted);
+            Assert.AreEqual(2, sorted.Count);
+            Assert.AreSame(lowWindow, sorted[0], "Lower priority is drawn earlier (below).");
+            Assert.AreSame(highWindow, sorted[1],
+                "Higher priority is drawn last (visually on top) yet is not CurrentWindow.");
+            Assert.Greater(
+                highWindow.transform.GetSiblingIndex(),
+                lowWindow.transform.GetSiblingIndex());
+
+            lowWindow.SetVisible(false);
+            Assert.IsFalse(lowWindow.IsVisibilityRequested);
+            Assert.AreEqual("LowPriorityLater", navigation.CurrentWindow,
+                "A locally hidden window via SetVisible(false) remains CurrentWindow.");
+            Assert.AreEqual("HighPriorityEarlier", navigation.ResolveBackTarget("LowPriorityLater"),
+                "Opener-based ResolveBackTarget differs from blind CurrentWindow usage.");
+
+            Assert.IsTrue(await service.CloseAsync(
+                "HighPriorityEarlier",
+                ChildClosePolicy.Reparent));
+            Assert.AreEqual("LowPriorityLater", navigation.CurrentWindow);
+            Assert.IsTrue(service.TryGetWindow("LowPriorityLater", out UIWindow survivor));
+            Assert.AreSame(lowWindow, survivor);
+        }
+
+        [Test]
+        public async Task LifecycleInjectionOrder_EditMode_BindAndStartOpenPrecedeOnOpening()
+        {
+            // Non-[ExecuteAlways] behaviours do not receive engine Awake on Instantiate in EditMode;
+            // engine Awake ordering is asserted by the PlayMode counterpart test.
+            InjectionOrderProbeWindow.Trace = new List<string>(8);
+            try
+            {
+                UIWindowConfiguration configuration =
+                    _fixture.CreateDirectConfiguration<InjectionOrderProbeWindow>("ProbeWindow");
+                var binders = new IUIWindowBinder[] { new InjectionOrderBinder() };
+                UIService service = CreateService(options: null, binders: binders);
+
+                UIWindow window = await service.OpenAsync(configuration);
+
+                CollectionAssert.AreEqual(
+                    new[]
+                    {
+                        "Binder.Bind:cfg=True:id=ProbeWindow",
+                        "Binding:OnStartOpen",
+                        "Window:OnOpening:cfg=True:id=ProbeWindow:state=Opening:vis=True",
+                        "Window:OnOpened:state=Open",
+                        "Binding:OnFinishedOpen",
+                    },
+                    InjectionOrderProbeWindow.Trace);
+                Assert.AreSame(configuration, window.Configuration);
+                Assert.AreEqual("ProbeWindow", window.WindowId);
+            }
+            finally
+            {
+                InjectionOrderProbeWindow.Trace = null;
+            }
+        }
+
+        private sealed class VisibilityProbeWindow : UIWindow
+        {
+            public int OpeningCalls { get; private set; }
+            public int OpenedCalls { get; private set; }
+            public int ClosingCalls { get; private set; }
+            public int ClosedCalls { get; private set; }
+
+            protected override void OnOpening() => OpeningCalls++;
+
+            protected override void OnOpened() => OpenedCalls++;
+
+            protected override void OnClosing() => ClosingCalls++;
+
+            protected override void OnClosed() => ClosedCalls++;
+        }
+
+        private sealed class InjectionOrderProbeWindow : UIWindow
+        {
+            public static List<string> Trace;
+
+            protected override void OnOpening()
+            {
+                Trace?.Add(
+                    "Window:OnOpening:cfg=" + (Configuration != null) +
+                    ":id=" + WindowId +
+                    ":state=" + State +
+                    ":vis=" + IsVisibilityRequested);
+            }
+
+            protected override void OnOpened()
+            {
+                Trace?.Add("Window:OnOpened:state=" + State);
+            }
+        }
+
+        private sealed class InjectionOrderBinder : IUIWindowBinder
+        {
+            public IUIWindowBinding Bind(UIWindowBindingContext context)
+            {
+                InjectionOrderProbeWindow.Trace?.Add(
+                    "Binder.Bind:cfg=" + (context.Window.Configuration != null) +
+                    ":id=" + context.Window.WindowId);
+                return new Binding();
+            }
+
+            private sealed class Binding : IUIWindowBinding
+            {
+                public void OnWindowStateChanged(WindowStateCallbackType state)
+                {
+                    InjectionOrderProbeWindow.Trace?.Add("Binding:" + state);
+                }
+
+                public void Dispose()
+                {
+                }
+            }
         }
 
         private UIService CreateService(

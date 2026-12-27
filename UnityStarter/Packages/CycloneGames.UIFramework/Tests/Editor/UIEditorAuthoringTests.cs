@@ -151,10 +151,6 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 "{\n" +
                 "    public sealed class InventoryWindowPresenter : UIPresenter<IInventoryWindowView>\n" +
                 "    {\n" +
-                "        protected override void OnViewBound()\n" +
-                "        {\n" +
-                "            // Register in the composition root with presenterBinder.Register<InventoryWindowPresenter>(\"InventoryWindow\");\n" +
-                "        }\n" +
                 "    }\n" +
                 "}\n",
                 presenterScript);
@@ -190,10 +186,6 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 "using CycloneGames.UIFramework.Runtime;\n\n" +
                 "public sealed class InventoryWindowPresenter : UIPresenter<IInventoryWindowView>\n" +
                 "{\n" +
-                "    protected override void OnViewBound()\n" +
-                "    {\n" +
-                "        // Register in the composition root with presenterBinder.Register<InventoryWindowPresenter>(\"InventoryWindow\");\n" +
-                "    }\n" +
                 "}\n",
                 rootPresenter);
 
@@ -287,10 +279,8 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 UIWindowAssemblyValidator.InvalidateCache();
             }
 
-            // The asmref forms are covered through the reference resolver instead of probe folders: an
-            // asmref checked into the package would change how every consuming project compiles, and
-            // importing one during a test run triggers a script recompile that wedges the Test Runner.
-            // The runtime asmdef is a committed fixture, so both forms resolve against real metadata.
+            // Importing an .asmref probe during a test triggers a script recompile that stalls the Test Runner,
+            // so asmref resolution is exercised against committed asmdef metadata instead.
             string runtimeAsmdef =
                 CompilationPipeline.GetAssemblyDefinitionFilePathFromAssemblyName(
                     RuntimeAssemblyName);

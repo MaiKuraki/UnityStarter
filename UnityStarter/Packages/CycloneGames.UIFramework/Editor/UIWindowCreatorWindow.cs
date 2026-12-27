@@ -259,11 +259,9 @@ namespace CycloneGames.UIFramework.Editor
         private void OnEnable()
         {
             UIWindowAssemblyValidator.InvalidateCache();
-            _settingsPath = Path.GetFullPath(Path.Combine(
-                Application.dataPath,
-                "..",
-                "UserSettings",
-                SettingsFileName));
+            _settingsPath = Path.Combine(
+                UIWindowPathUtility.GetUserSettingsDirectory(),
+                SettingsFileName);
 
             LoadSettings();
             if (!_templateSelectionExplicit)
@@ -731,9 +729,7 @@ namespace CycloneGames.UIFramework.Editor
                 return null;
             }
 
-            // The generated prefab does not exist yet, so only its future path is known. Resolvers that key
-            // off the asset path (for example asset-management collectors) can still answer; the GUID is unknown until
-            // creation and is passed as null.
+            // Prefab GUID is assigned on creation, so preflight resolves by destination path alone.
             return UIWindowLocationResolverRegistry.Resolve(null, snapshot.Paths.PrefabFilePath);
         }
 
@@ -797,7 +793,7 @@ namespace CycloneGames.UIFramework.Editor
                 _templatePrefab == null ? OptionalColor : inspection.IsValid ? ReadyColor : InvalidColor,
                 false);
             EditorGUILayout.LabelField(
-                "The selected prefab is cloned and unpacked. Its root UIWindow component is replaced, and a compatible TMP title is updated when present.",
+                "The selected prefab is cloned and unpacked. Its root UIWindow component is replaced, and the title text is updated when a registered text backend matches.",
                 _helpStyle);
 
             EditorGUILayout.BeginHorizontal();
@@ -1355,9 +1351,7 @@ namespace CycloneGames.UIFramework.Editor
 
         private static bool IsSourceReady(UIWindowCreationRequest request)
         {
-            // AssetReference derives its provider location at creation time from the registered asset
-            // management integration, so an explicit runtime location is an optional override rather
-            // than a prerequisite.
+            // PathLocation requires a manual location unless auto-fill is enabled; AssetReference resolves its location on load.
             if (request.SourceMode == UIWindowConfiguration.PrefabSource.PathLocation &&
                 !request.AutoFillLocationFromPrefabPath)
             {
@@ -2036,10 +2030,6 @@ namespace CycloneGames.UIFramework.Editor
             string body =
                 $"public sealed class {presenterName} : UIPresenter<I{className}View>\n" +
                 "{\n" +
-                "    protected override void OnViewBound()\n" +
-                "    {\n" +
-                $"        // Register in the composition root with presenterBinder.Register<{presenterName}>(\"{className}\");\n" +
-                "    }\n" +
                 "}\n";
             return BuildScriptFile(body, namespaceName, true);
         }
@@ -2289,13 +2279,7 @@ namespace CycloneGames.UIFramework.Editor
             string fullName = string.IsNullOrWhiteSpace(namespaceName)
                 ? className
                 : namespaceName + "." + className;
-#if UNITY_6000_7_OR_NEWER
-            System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly> assemblies =
-                UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
-#else
-            System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly> assemblies =
-                AppDomain.CurrentDomain.GetAssemblies();
-#endif
+            var assemblies = EditorAssemblyCatalog.GetLoadedAssemblies();
             for (int i = 0; i < assemblies.Count; i++)
             {
                 Type type = assemblies[i].GetType(fullName, false);
@@ -2398,9 +2382,9 @@ namespace CycloneGames.UIFramework.Editor
 
                 _namespaceName = settings.namespaceName ?? string.Empty;
                 _useMvp = settings.useMvp;
-                _sourceMode = Enum.IsDefined(
-                    typeof(UIWindowConfiguration.PrefabSource),
-                    settings.configSourceMode)
+                // PrefabSource is contiguous from PrefabReference to AssetReference.
+                _sourceMode = settings.configSourceMode >= (int)UIWindowConfiguration.PrefabSource.PrefabReference &&
+                              settings.configSourceMode <= (int)UIWindowConfiguration.PrefabSource.AssetReference
                     ? (UIWindowConfiguration.PrefabSource)settings.configSourceMode
                     : UIWindowConfiguration.PrefabSource.PrefabReference;
                 _autoFillPathLocation = settings.autoFillLocationFromPrefabPath;
