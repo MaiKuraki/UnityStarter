@@ -101,7 +101,6 @@ namespace CycloneGames.UIFramework.Runtime
                     AddCompositeTweens(sequence, ctx, composite, isOpen, ease);
                     break;
                 default:
-                    // Unknown config type - do fade as fallback
                     sequence.Join(CreateFadeTween(ctx, config.Duration, isOpen, ease));
                     break;
             }
@@ -117,14 +116,12 @@ namespace CycloneGames.UIFramework.Runtime
 
         protected virtual Tween CreateScaleTween(TransitionContext ctx, ScaleConfig config, bool isOpen, Ease ease)
         {
-            // For close: read current scale to handle mid-open interruption seamlessly
             Vector3 to = isOpen ? ctx.OriginalScale : ctx.OriginalScale * config.ScaleFrom;
             return ctx.Transform.DOScale(to, config.Duration).SetEase(ease);
         }
 
         protected virtual Tween CreateSlideTween(TransitionContext ctx, SlideConfig config, bool isOpen, Ease ease)
         {
-            // DOTween reads the current value as the source for interruption-safe transitions.
             Vector2 to = isOpen
                 ? ctx.OriginalPosition
                 : GetSlideOffset(ctx.RectTransform, config, ctx.OriginalPosition);

@@ -277,13 +277,7 @@ namespace CycloneGames.UIFramework.Editor
         private static Type FindLoadedType(string typeName, string namespaceName)
         {
             string fullName = BuildFullTypeName(typeName, namespaceName);
-#if UNITY_6000_7_OR_NEWER
-            System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly> assemblies =
-                UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
-#else
-            System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly> assemblies =
-                AppDomain.CurrentDomain.GetAssemblies();
-#endif
+            var assemblies = EditorAssemblyCatalog.GetLoadedAssemblies();
             for (int i = 0; i < assemblies.Count; i++)
             {
                 Type type = assemblies[i].GetType(fullName, false);

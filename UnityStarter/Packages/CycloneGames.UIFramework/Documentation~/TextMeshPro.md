@@ -1,12 +1,12 @@
-# TextMeshPro Support
+# TextMeshPro and Text Backends
 
 English | [简体中文](TextMeshPro.SCH.md)
 
-TextMeshPro is an optional capability for CycloneGames.UIFramework, not a package dependency. Editor tools use it when present for template title replacement; runtime window management does not require it.
+TextMeshPro is optional for `CycloneGames.UIFramework` and is not listed in `package.json` dependencies. Runtime window lifecycle never depends on a text component. Only the Editor Window Creator's template title substitution and template prefab inspection use text backends, allowing them to work with more than one text component type.
 
-## Capability symbol
+## TextMeshPro conditional compilation
 
-Assemblies that contain TextMeshPro-specific code declare a positive capability symbol through asmdef `versionDefines` and consume it through `defineConstraints`:
+Assemblies that reference TextMeshPro types in source can declare `CYCLONEGAMES_HAS_TEXTMESHPRO` in `versionDefines` to detect both ways Unity distributes TextMeshPro:
 
 ```json
 "versionDefines": [
@@ -23,58 +23,98 @@ Assemblies that contain TextMeshPro-specific code declare a positive capability 
 ]
 ```
 
-The two rules cover the ways Unity distributes TextMeshPro:
+- With the standalone `com.unity.textmeshpro` package installed (for example on Unity 2022 LTS), the first entry matches.
+- When TextMeshPro is included in `com.unity.ugui` `2.0.0` or later, the second entry matches.
+- Unity evaluates each `versionDefines` entry independently and defines the symbol if either matches. In both layouts the managed assembly name is `Unity.TextMeshPro`.
+- Do not add `CYCLONEGAMES_HAS_TEXTMESHPRO` manually to Player Settings Scripting Define Symbols; a manual symbol bypasses package detection and compiles code that references types that may not be installed.
 
-- On Unity 2022 LTS the standalone `com.unity.textmeshpro` package is present, so the first rule matches any version.
-- On newer Unity versions TextMeshPro ships inside `com.unity.ugui` 2.0.0 or later, so the second rule matches.
+Choose how your assembly consumes the symbol based on its scope:
 
-Unity evaluates each rule independently and defines the symbol when either rule matches; the rules are alternatives, not requirements. `defineConstraints` then includes the assembly only when the symbol exists. Do not add `CYCLONEGAMES_HAS_TEXTMESHPRO` to Player Settings: a manual symbol bypasses the package check and compiles against absent types.
+- For mixed code, keep the TMP reference and wrap the TMP calls in `#if CYCLONEGAMES_HAS_TEXTMESHPRO`. The Editor test assembly uses this layout. Verify import and compilation with and without TMP in each supported host.
+- An entire assembly exists only for TMP integration: add `"CYCLONEGAMES_HAS_TEXTMESHPRO"` to `defineConstraints` alongside the `versionDefines` rules so Unity compiles that assembly only when TMP is installed. None of the package's core runtime or Editor assemblies use this `defineConstraints` gate.
 
-The managed assembly name is `Unity.TextMeshPro` on both branches, so an asmdef reference stays valid. Missing assemblies are soft references in Unity and do not fail import.
+Example of source-level guarding:
+
+```csharp
+using UnityEngine;
+
+#if CYCLONEGAMES_HAS_TEXTMESHPRO
+using TMPro;
+#endif
+
+public static class TmpProbe
+{
+    public static bool HasTextMeshProComponent(GameObject target)
+    {
+        if (target == null)
+        {
+            return false;
+        }
+
+#if CYCLONEGAMES_HAS_TEXTMESHPRO
+        return target.GetComponent<TMP_Text>() != null;
+#else
+        return false;
+#endif
+    }
+}
+```
 
 ## Editor text backend registry
 
-Window Creator template title substitution and template preflight inspection do not hard-code TextMeshPro. They query `UITextBackendRegistry`, which holds an ordered list of `UITextBackend` descriptors. Each descriptor declares the base type of the text component, its serialized text field, and the GameObject names that identify a template title object.
+Window Creator queries `UITextBackendRegistry` (in the `CycloneGames.UIFramework.Editor` assembly) instead of hard-coding TMP types or field names. Each `UITextBackend` instance describes one text family:
 
-| Backend | Base type | Text field | Title object |
-| --- | --- | --- | --- |
-| TextMeshPro (built in) | `TMPro.TMP_Text` | `m_text` | `Text (TMP)` |
+- `Id` (`string`): unique identifier used for replacement and removal (`Ordinal` comparison).
+- `DisplayName` (`string`): label used in diagnostics; defaults to `Id` if null or whitespace.
+- `BaseTypeName` (`string`): full type name compared as a string against the component's inheritance chain (`type.FullName`), so registering an adapter does not require a compile-time reference to the text package.
+- `TextFieldName` (`string`): serialized string field that stores the text (`m_text` on TMP components, `m_Text` on `UnityEngine.UI.Text`).
+- `Priority` (`int`): higher values are matched first. The default constructor parameter is `0` (`UITextBackendRegistry.DefaultPriority`).
+- `TitleObjectNames` (`params string[]`): preferred GameObject names for template title objects.
 
-Matching walks the inheritance chain, so `TextMeshProUGUI` matches `TMPro.TMP_Text`. The built-in TextMeshPro backend is always registered; on projects without the type, matching never succeeds.
+The registry always constructs one built-in backend in its static constructor and exposes it as `UITextBackendRegistry.TextMeshPro`: `Id` `"TextMeshPro"`, `BaseTypeName` `"TMPro.TMP_Text"`, `TextFieldName` `"m_text"`, `Priority` `0`, and `TitleObjectNames` containing `"Text (TMP)"`. No `UnityEngine.UI.Text` backend is registered by default. `UITextBackendRegistry` is process-wide static state in the Editor and serializes access with an internal lock.
 
-Register additional text backends from an `[InitializeOnLoad]` static constructor:
+To register uGUI `Text` (for example when using custom templates with `UnityEngine.UI.Text` labels), put an Editor-only script referencing `CycloneGames.UIFramework.Editor` in your project and register in an `[InitializeOnLoad]` static constructor:
 
 ```csharp
 using CycloneGames.UIFramework.Editor;
 using UnityEditor;
 
 [InitializeOnLoad]
-internal static class UniTextBackendRegistration
+internal static class UguiTextBackendRegistration
 {
-    static UniTextBackendRegistration()
+    static UguiTextBackendRegistration()
     {
         UITextBackendRegistry.Register(new UITextBackend(
-            id: "UniText",
-            displayName: "UniText",
-            baseTypeName: "<fully qualified base type>",
-            textFieldName: "<serialized text field>",
+            id: "UGUI.Text",
+            displayName: "UGUI Text",
+            baseTypeName: "UnityEngine.UI.Text",
+            textFieldName: "m_Text",
             priority: UITextBackendRegistry.DefaultPriority,
-            titleObjectNames: "Text (UniText)"));
+            titleObjectNames: "Text"));
     }
 }
 ```
 
-Replace the placeholder strings with the package's real type and field names; matching compares reflected names, so the registering assembly does not reference the text package.
+Registry rules to rely on:
 
-Registration replaces a backend with the same ID, which makes repeated execution after domain reloads safe. Backends are consulted in descending `priority`, and assembly initialization order is not deterministic, so priority is the way to resolve competition for the same component type. Register above `DefaultPriority` to win a shared base type, or below it to act as a fallback. `Unregister(id)` removes a backend.
+- `Register(UITextBackend backend)` throws `ArgumentNullException` for `null`. It removes any existing entry with the same `Id` (`StringComparison.Ordinal`), then inserts the new backend ahead of entries with strictly lower `Priority`. Equal-priority entries keep their earlier registration order. Re-registering in a static constructor after a domain reload therefore does not accumulate duplicate entries. `UITextBackend` rejects null or whitespace `id`, `baseTypeName`, or `textFieldName` with `ArgumentException`.
+- `Unregister(string id)` removes a registered entry and returns `true`, or returns `false` when `id` is `null`, empty, or not registered.
+- `Backends` returns an array snapshot that callers can iterate without holding a lock. `ChangeCount` is a monotonic `long` counter that advances whenever the registry list changes (`Register` always advances it, including replacement by `Id`; `Unregister` advances it only when it removes an entry). Callers caching a snapshot compare `ChangeCount` to detect later changes.
+- `TryMatch(Type componentType, out UITextBackend backend)` walks `componentType` and its base types and returns the first entry in `Priority` order whose `BaseTypeName` equals one of their `FullName` values. It does not resolve `BaseTypeName` as a `Type` and does not require that text package to be installed. Both matches and misses are cached until the next `Register` or successful `Unregister`, so a registration immediately clears negative cache entries for new types.
+- `TryResolveBackendType(UITextBackend backend, out Type type)` is a separate diagnostic lookup: it searches currently loaded assemblies for `BaseTypeName` and caches the result (including unresolved misses) until the next registration change. Window Creator uses it to report unresolvable registered backend base types when a template has no matched text component.
 
-`Backends` returns an immutable snapshot that can be iterated without locking. Holders compare `Version` with the value read at snapshot time to detect later changes.
+How template title substitution picks and updates a component (`UIWindowTemplateProcessor`):
 
-Because matching uses names, a stale `BaseTypeName` fails silently. Call `TryResolveBackendType(backend, out type)` for diagnostics; matching never depends on it. When the window creator finds no text component, it reports registered backends whose base type could not be resolved.
+1. After removing the authoring-only `UIWindow` component from the unpacked prefab root, it scans all child components (active and inactive) and checks `UITextBackendRegistry.TryMatch`.
+2. It remembers the first matched component as a fallback, and immediately picks the first component whose GameObject name matches one of its backend's `TitleObjectNames` (`StringComparison.Ordinal`). If no preferred name is found, the fallback is used.
+3. It looks up `backend.TextFieldName` with `SerializedObject.FindProperty` and sets its string value to `UIWindowTitleFormatter.BuildTemplateTitleText(scriptName)`. That formatter strips a leading `UIWindow` or `UI` prefix and a trailing `Window` suffix, then inserts spaces between PascalCase words (for example `UIWindowPlayerProfile` becomes `Player Profile`).
+4. If no component matches, or the matched component does not have the backend's `TextFieldName` serialized property, title substitution leaves the prefab text unchanged.
 
-## When TextMeshPro is absent
+## Template behavior when TextMeshPro is absent
 
-- Assemblies gated by `defineConstraints` are excluded from compilation without errors.
-- The core runtime and editor authoring still compile and operate.
-- Template title replacement is skipped because no registered backend matches a text component.
-- Text wrapped by a component from an excluded optional assembly cannot be inspected or replaced by the editor tools until the package is installed.
+The built-in template `Editor/Templates/UI/UIWindow_TEMPLATED.prefab` contains a `Text (TMP)` object whose component is TMP `TextMeshProUGUI` (`TMP_Text` subclass), plus an authoring-only `UIWindow` component on the root.
+
+- With TMP installed, `Text (TMP)` matches the built-in `TextMeshPro` backend (`TMP_Text` base type and preferred name), and its `m_text` field receives the formatted script title.
+- Without TMP installed, the prefab's TMP script reference is missing in a project that has no TMP types. Prefab inspection finds `0` matching text components, so title substitution is skipped without modifying asset files.
+- When inspection finds no matching text component (`TextCount == 0`), Window Creator shows an informational HelpBox stating that title substitution will be skipped. It then lists every registered backend whose `BaseTypeName` fails `TryResolveBackendType` (for example `TMPro.TMP_Text`), pointing out that the package providing that base type is absent or the configured name does not match a loaded type.
+- For an isolated adapter, add `CYCLONEGAMES_HAS_TEXTMESHPRO` to `defineConstraints`. The host must also guard any reference to that adapter.

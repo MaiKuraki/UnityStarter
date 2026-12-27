@@ -1,6 +1,3 @@
-// Copyright (c) CycloneGames
-// Licensed under the MIT License.
-
 using CycloneGames.UIFramework.Runtime;
 using UnityEditor;
 using UnityEngine;
@@ -283,9 +280,7 @@ namespace CycloneGames.UIFramework.Editor
                 _cachedTrackedPrefab = selectedPrefab;
                 _cachedTrackedPrefabHasWindow =
                     selectedPrefab != null && selectedPrefab.TryGetComponent(out UIWindow _);
-                // Both the Editor GUID and the auto-derived location changed here, and this write is the one
-                // path the collector-config sync below cannot reach (its value is already equal). Save it
-                // explicitly so assigning a prefab does not leave the change pending a Ctrl+S.
+                // This write bypasses the collector sync when its value already matches, so schedule an explicit save.
                 ScheduleDelayedSave();
             }
             EditorGUI.showMixedValue = false;
@@ -331,8 +326,7 @@ namespace CycloneGames.UIFramework.Editor
                 }
                 else
                 {
-                    // The active provider does not own the assigned prefab. Preserve the stored location:
-                    // clearing it would break a valid runtime reference and hide the mismatch.
+                    // Preserve a stored location when the active provider does not own the prefab.
                     EditorGUILayout.HelpBox(
                         "The active asset provider no longer owns this prefab. The stored location is preserved.",
                         MessageType.Warning);
@@ -341,8 +335,7 @@ namespace CycloneGames.UIFramework.Editor
                 return;
             }
 
-            // Keep the stored location in lock-step with the provider. This covers collector-config changes
-            // that the prefab-move postprocessor cannot observe; there is no manual sync step to forget.
+            // Sync provider collector changes that the prefab-move postprocessor cannot observe.
             if (!string.Equals(location.stringValue, derived, System.StringComparison.Ordinal))
             {
                 location.stringValue = derived;

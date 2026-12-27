@@ -3,6 +3,8 @@
     "rootNamespace": "CycloneGames.UIFramework.Tests.PlayMode",
     "references": [
         "CycloneGames.UIFramework.Runtime",
+        "CycloneGames.UIFramework.Stage3D",
+        "UnityEngine.UI",
         "UniTask"
     ],
     "includePlatforms": [],

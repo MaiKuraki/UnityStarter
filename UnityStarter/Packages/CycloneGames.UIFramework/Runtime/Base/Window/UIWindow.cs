@@ -24,18 +24,25 @@ namespace CycloneGames.UIFramework.Runtime
         private int _lifecycleCallbackDepth;
         private IUIWindowLifetimeObserver _lifetimeObserver;
         private bool _destroyNotified;
+        private bool _isApplyingVisibility;
+        private CancellationTokenSource _activeLocalHideCts;
 
         public string WindowId => _windowId ?? string.Empty;
         public int Priority => _configuration != null ? _configuration.Priority : 0;
         public UIWindowConfiguration Configuration => _configuration;
         public UILayer ParentLayer => _parentLayer;
         public UIWindowState State => _state;
+        // Last local visibility intent set by SetVisible; independent of session State and of
+        // rendered visibility during transitions or external SetActive calls.
+        public bool IsVisibilityRequested { get; private set; } = true;
         public bool IsSceneBound => _isSceneBound;
         public int BoundSceneHandle => _boundSceneHandle;
         public CanvasGroup CanvasGroup => _canvasGroup;
 
         internal bool IsDispatchingLifecycleCallback => _lifecycleCallbackDepth > 0;
 
+        // Awake runs synchronously inside Instantiate before InitializeRuntime injects Configuration
+        // and WindowId and before binders run; view setup needing them belongs in OnOpening or Binding.
         protected virtual void Awake()
         {
             _canvasGroup = GetComponent<CanvasGroup>();
@@ -88,15 +95,40 @@ namespace CycloneGames.UIFramework.Runtime
             TransitionTo(UIWindowState.Opening);
             InvokeOpening();
 
-            if (transitionDriver != null)
+            if (IsVisibilityRequested && transitionDriver != null)
             {
-                await transitionDriver.PlayOpenAsync(this, cancellationToken);
-                await UniTask.SwitchToMainThread();
+                // Local hide cancels only this transition scope so the session can still commit
+                // Open; session cancellation or close always takes precedence below.
+                var localHideCts = new CancellationTokenSource();
+                _activeLocalHideCts = localHideCts;
+                CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
+                    cancellationToken,
+                    localHideCts.Token);
+                try
+                {
+                    await transitionDriver.PlayOpenAsync(this, linkedCts.Token);
+                    await UniTask.SwitchToMainThread();
+                }
+                catch (OperationCanceledException) when (
+                    !cancellationToken.IsCancellationRequested &&
+                    localHideCts.IsCancellationRequested)
+                {
+                }
+                finally
+                {
+                    _activeLocalHideCts = null;
+                    linkedCts.Dispose();
+                    localHideCts.Dispose();
+                }
             }
 
             cancellationToken.ThrowIfCancellationRequested();
             TransitionTo(UIWindowState.Open);
             InvokeOpened();
+            if (!IsVisibilityRequested)
+            {
+                ApplyLocalVisibilityView(false);
+            }
         }
 
         internal async UniTask RunCloseAsync(
@@ -175,7 +207,34 @@ namespace CycloneGames.UIFramework.Runtime
             }
         }
 
-        public virtual void SetVisible(bool visible)
+        public void SetVisible(bool visible)
+        {
+            if (_isApplyingVisibility)
+            {
+                throw new InvalidOperationException(
+                    $"Window '{name}' SetVisible cannot be re-entered from OnVisibilityChanged.");
+            }
+
+            _isApplyingVisibility = true;
+            try
+            {
+                IsVisibilityRequested = visible;
+                ApplyLocalVisibilityView(visible);
+
+                if (!visible && _activeLocalHideCts != null)
+                {
+                    _activeLocalHideCts.Cancel();
+                }
+
+                OnVisibilityChanged(visible);
+            }
+            finally
+            {
+                _isApplyingVisibility = false;
+            }
+        }
+
+        private void ApplyLocalVisibilityView(bool visible)
         {
             if (_canvasGroup != null)
             {
@@ -198,6 +257,10 @@ namespace CycloneGames.UIFramework.Runtime
 
             gameObject.SetActive(visible);
         }
+
+        // Base writes IsVisibilityRequested and the CanvasGroup view before invoking this hook.
+        // Subclasses apply incremental state without calling base or re-entering SetVisible.
+        protected virtual void OnVisibilityChanged(bool visible) { }
 
         protected virtual void OnOpening() { }
         protected virtual void OnOpened() { }

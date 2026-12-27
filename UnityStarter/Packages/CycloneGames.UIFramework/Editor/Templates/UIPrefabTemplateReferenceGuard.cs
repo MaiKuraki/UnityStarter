@@ -31,6 +31,10 @@ namespace CycloneGames.UIFramework.Editor
         internal const string PackageId = "com.cyclone-games.ui-framework";
         internal const string TemplateFolderRelativePath = "Editor/Templates";
         private static readonly LogChannel Log = UIFrameworkEditorLog.Channel;
+        private const int GuidLength = 32;
+        private const int ScanBufferSize = 16384;
+        private const int MaxMetaBytes = 1024 * 1024;
+        private const long MaxSerializedBytes = 512L * 1024 * 1024;
         private const string MenuPath =
             "Tools/CycloneGames/UI Framework/Validate Prefab Template References";
 
@@ -110,7 +114,7 @@ namespace CycloneGames.UIFramework.Editor
                 string guid = ReadMetaGuid(metaPath);
                 if (string.IsNullOrEmpty(guid))
                 {
-                    continue;
+                    throw new BuildFailedException($"Invalid template GUID in '{metaPath}'.");
                 }
 
                 string normalizedMeta = NormalizePath(metaPath);
@@ -156,14 +160,14 @@ namespace CycloneGames.UIFramework.Editor
 
             if (!TryResolveTemplateFolder(out string templateAssetFolder, out string templatePhysicalFolder))
             {
-                return;
+                throw new BuildFailedException("UIFramework template folder could not be resolved.");
             }
 
             Dictionary<string, string> templateGuids =
                 CollectTemplateGuids(templateAssetFolder, templatePhysicalFolder);
             if (templateGuids.Count == 0)
             {
-                return;
+                throw new BuildFailedException("No UIFramework template GUIDs were found.");
             }
 
             string assetsRoot = NormalizePath(Application.dataPath).TrimEnd('/');
@@ -171,6 +175,7 @@ namespace CycloneGames.UIFramework.Editor
                 0,
                 templatePhysicalFolder.Length - TemplateFolderRelativePath.Length - 1);
             string packagePrefix = packagePhysicalRoot + "/";
+            var buffer = new char[ScanBufferSize];
             foreach (string file in Directory.EnumerateFiles(assetsRoot, "*", SearchOption.AllDirectories))
             {
                 string normalized = NormalizePath(file);
@@ -185,13 +190,7 @@ namespace CycloneGames.UIFramework.Editor
                 }
 
                 string assetPath = "Assets" + normalized.Substring(assetsRoot.Length);
-                string text = TryReadText(normalized);
-                if (text == null)
-                {
-                    continue;
-                }
-
-                FindViolationsInText(assetPath, text, templateGuids, violations);
+                ScanFile(normalized, assetPath, templateGuids, violations, buffer);
             }
         }
 
@@ -225,6 +224,7 @@ namespace CycloneGames.UIFramework.Editor
                 templatePhysicalFolder.Length - TemplateFolderRelativePath.Length - 1);
             string packagePrefix = packagePhysicalRoot + "/";
             var violations = new List<UIPrefabTemplateViolation>();
+            var buffer = new char[ScanBufferSize];
             for (int index = 0; index < assetPaths.Length; index++)
             {
                 string path = assetPaths[index];
@@ -248,14 +248,17 @@ namespace CycloneGames.UIFramework.Editor
                     continue;
                 }
 
-                string text = TryReadText(absolutePath);
-                if (text == null)
+                violations.Clear();
+                try
                 {
+                    ScanFile(absolutePath, normalized, templateGuids, violations, buffer);
+                }
+                catch (BuildFailedException exception)
+                {
+                    Log.Error(exception, "Template reference scan was incomplete.");
                     continue;
                 }
 
-                violations.Clear();
-                FindViolationsInText(normalized, text, templateGuids, violations);
                 for (int violationIndex = 0; violationIndex < violations.Count; violationIndex++)
                 {
                     Log.Error(FormatViolation(violations[violationIndex]));
@@ -299,44 +302,78 @@ namespace CycloneGames.UIFramework.Editor
 
         private static string ReadMetaGuid(string metaPath)
         {
-            string[] lines;
-            try
+            using var stream = File.OpenRead(metaPath);
+            if (stream.Length > MaxMetaBytes)
             {
-                lines = File.ReadAllLines(metaPath);
-            }
-            catch (IOException)
-            {
-                return null;
+                throw new BuildFailedException($"Template metadata exceeds the scan limit: {metaPath}");
             }
 
-            for (int index = 0; index < lines.Length; index++)
+            using var reader = new StreamReader(stream);
+            string line;
+            while ((line = reader.ReadLine()) != null)
             {
-                if (lines[index].StartsWith("guid:", StringComparison.Ordinal))
+                if (line.StartsWith("guid:", StringComparison.Ordinal))
                 {
-                    string value = lines[index].Substring("guid:".Length).Trim();
-                    if (value.Length == 32)
-                    {
-                        return value;
-                    }
+                    string value = line.Substring("guid:".Length).Trim();
+                    return Guid.TryParseExact(value, "N", out Guid guid) && guid != Guid.Empty ? value : null;
                 }
             }
-
             return null;
         }
 
-        private static string TryReadText(string path)
+        private static void ScanFile(string path, string assetPath,
+            IReadOnlyDictionary<string, string> templates, List<UIPrefabTemplateViolation> violations, char[] buffer)
         {
             try
             {
-                return File.ReadAllText(path);
+                using var stream = File.OpenRead(path);
+                if (stream.Length > MaxSerializedBytes)
+                {
+                    throw new BuildFailedException($"Template scan limit exceeded for '{assetPath}'.");
+                }
+                using var reader = new StreamReader(stream);
+                ScanReader(reader, assetPath, templates, violations, buffer);
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                return null;
+                throw new BuildFailedException($"Cannot inspect '{assetPath}': {exception.Message}");
             }
-            catch (UnauthorizedAccessException)
+        }
+
+        internal static void ScanReader(TextReader reader, string assetPath,
+            IReadOnlyDictionary<string, string> templates, List<UIPrefabTemplateViolation> violations, char[] buffer)
+        {
+            if (buffer.Length < GuidLength)
             {
-                return null;
+                throw new ArgumentException("Scan buffer is shorter than a GUID.", nameof(buffer));
+            }
+            int first = violations.Count;
+            int overlap = 0;
+            int count;
+            while ((count = reader.Read(buffer, overlap, buffer.Length - overlap)) > 0)
+            {
+                int length = overlap + count;
+                ReadOnlySpan<char> block = buffer.AsSpan(0, length);
+                foreach (KeyValuePair<string, string> pair in templates)
+                {
+                    if (block.IndexOf(pair.Key.AsSpan(), StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        continue;
+                    }
+                    int i = first;
+                    while (i < violations.Count && violations[i].TemplateGuid != pair.Key)
+                    {
+                        i++;
+                    }
+                    if (i == violations.Count)
+                    {
+                        violations.Add(new UIPrefabTemplateViolation(assetPath, pair.Value, pair.Key));
+                    }
+                }
+
+                // Preserve any partial GUID at the chunk boundary.
+                overlap = Math.Min(GuidLength - 1, length);
+                Array.Copy(buffer, length - overlap, buffer, 0, overlap);
             }
         }
 

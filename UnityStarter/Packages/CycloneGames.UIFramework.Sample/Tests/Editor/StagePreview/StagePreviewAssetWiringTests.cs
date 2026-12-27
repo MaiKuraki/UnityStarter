@@ -1,17 +1,12 @@
-using System;
+using CycloneGames.UIFramework.Sample.Editor;
 using System.Collections.Generic;
-using System.IO;
-using System.Reflection;
-using System.Threading;
-using System.Threading.Tasks;
-using CycloneGames.UIFramework.Presentation;
-using CycloneGames.UIFramework.Presentation.Composition;
 using CycloneGames.UIFramework.Samples.StagePreview;
+using CycloneGames.UIFramework.Stage3D;
 using NUnit.Framework;
 using UnityEditor;
-using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -20,176 +15,142 @@ namespace CycloneGames.UIFramework.Tests.Editor
     [TestFixture]
     public sealed class StagePreviewAssetWiringTests
     {
-        private readonly List<UnityEngine.Object> ownedObjects =
-            new List<UnityEngine.Object>();
-        private readonly List<GameObject> ownedGameObjects =
-            new List<GameObject>();
-
-        [TearDown]
-        public void TearDown()
-        {
-            for (int index = ownedGameObjects.Count - 1;
-                 index >= 0;
-                 index--)
-            {
-                if (ownedGameObjects[index] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(ownedGameObjects[index]);
-                }
-            }
-
-            ownedGameObjects.Clear();
-            for (int index = ownedObjects.Count - 1; index >= 0; index--)
-            {
-                if (ownedObjects[index] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(ownedObjects[index]);
-                }
-            }
-
-            ownedObjects.Clear();
-        }
-
         [Test]
-        public void DemoSceneAndAssets_AreWiredWithoutMissingReferences()
+        public void StageConfigAndVisualAssets_AreValidAndWired()
         {
+            UI3DStageConfig config = SampleTestPaths.LoadAsset<UI3DStageConfig>(
+                "Samples/StagePreview/Config/StagePreviewStageConfig.asset");
+            Assert.IsTrue(config.IsValid, "StagePreviewStageConfig.IsValid must be true.");
+            var errors = new List<string>();
+            Assert.IsTrue(config.Validate(errors), string.Join("\n", errors.ToArray()));
+            Assert.AreEqual(0, errors.Count);
+            Assert.AreEqual("sample.stage3d.preview", config.StageId);
+            Assert.AreEqual(35f, config.FieldOfView, 0.001f);
+            int antiAliasing = config.AntiAliasing;
+            Assert.IsTrue(
+                antiAliasing == 1 || antiAliasing == 2 || antiAliasing == 4 || antiAliasing == 8);
+            Assert.Greater(config.TextureTiers.Length, 0);
+            Assert.AreEqual(UI3DStageRefreshMode.DirtyFrame, config.RefreshMode);
+
+            GameObject prefab = SampleTestPaths.LoadAsset<GameObject>(
+                "Samples/StagePreview/Prefabs/StagePreviewVisual.prefab");
+            Assert.AreSame(prefab, config.StageModelPrefab);
+
             string packageRoot = SampleTestPaths.ResolvePackageRoot();
-            StagePreviewProfile profile =
-                SampleTestPaths.LoadAsset<StagePreviewProfile>(
-                    "Samples/StagePreview/Config/StagePreviewProfile.asset");
-            StagePreviewConfig config =
-                SampleTestPaths.LoadAsset<StagePreviewConfig>(
-                    "Samples/StagePreview/Config/StagePreviewConfig.asset");
-            StagePreviewResourceProvider resources =
-                SampleTestPaths.LoadAsset<StagePreviewResourceProvider>(
-                    "Samples/StagePreview/Config/StagePreviewResources.asset");
-            StagePreviewContentProvider content =
-                SampleTestPaths.LoadAsset<StagePreviewContentProvider>(
-                    "Samples/StagePreview/Config/StagePreviewContent.asset");
+            string configFolder = packageRoot + "/Samples/StagePreview/Config";
+            string fullConfigFolder = System.IO.Path.Combine(SampleTestPaths.PhysicalRoot(), "Samples/StagePreview/Config");
+            string[] configAssets = System.IO.Directory.GetFiles(
+                fullConfigFolder,
+                "*.asset",
+                System.IO.SearchOption.TopDirectoryOnly);
+            Assert.AreEqual(1, configAssets.Length, "StagePreview Config folder must contain one asset.");
+            Assert.AreEqual("StagePreviewStageConfig.asset", System.IO.Path.GetFileName(configAssets[0]));
+            Assert.IsTrue(System.IO.File.Exists(configAssets[0] + ".meta"), "StagePreviewStageConfig.asset.meta must exist.");
+            Assert.AreSame(
+                config,
+                AssetDatabase.LoadAssetAtPath<UI3DStageConfig>(
+                    configFolder + "/StagePreviewStageConfig.asset"));
+
             Shader shader = SampleTestPaths.LoadAsset<Shader>(
                 "Samples/StagePreview/Materials/StagePreviewUnlit.shader");
             Material material = SampleTestPaths.LoadAsset<Material>(
                 "Samples/StagePreview/Materials/StagePreviewMaterial.mat");
-            GameObject prefab = SampleTestPaths.LoadAsset<GameObject>(
-                "Samples/StagePreview/Prefabs/StagePreviewVisual.prefab");
-
-            Assert.IsTrue(profile.Validate().Succeeded);
-            Assert.AreEqual(
-                "sample.ui.profile.stage-preview",
-                profile.ProfileId);
-            Assert.AreEqual(
-                "cyclone-games.ui.sample.backend.stage-preview",
-                profile.BackendKey);
-            Assert.AreEqual(0, profile.OptInCapabilityKeys.Length);
-            CollectionAssert.Contains(
-                profile.RequiredCapabilityKeys,
-                "cyclone-games.ui.sample.capability.stage-preview");
-            CollectionAssert.Contains(
-                profile.RequiredCapabilityKeys,
-                "cyclone-games.ui.sample.capability.spin-control");
-            Assert.AreSame(config, profile.BackendConfig);
-            Assert.AreEqual("sample-stage", config.ResourceBindingId);
-            Assert.AreEqual(35f, config.FieldOfView, 0.001f);
             Assert.AreEqual(
                 "CycloneGames/UIFramework/Samples/StagePreviewUnlit",
                 shader.name);
             Assert.AreSame(shader, material.shader);
-            Assert.IsTrue(resources.IsAvailable);
-            Assert.AreEqual("sample-stage", resources.BindingId);
-            Assert.AreSame(material, resources.StageMaterial);
-            Assert.IsTrue(content.IsAvailable);
-            Assert.AreSame(prefab, content.StageVisualPrefab);
-            Renderer[] prefabRenderers =
-                prefab.GetComponentsInChildren<Renderer>(true);
+
+            Renderer[] prefabRenderers = prefab.GetComponentsInChildren<Renderer>(true);
             Assert.AreEqual(2, prefabRenderers.Length);
             for (int index = 0; index < prefabRenderers.Length; index++)
             {
-                Assert.AreSame(
-                    material,
-                    prefabRenderers[index].sharedMaterial);
+                Assert.AreSame(material, prefabRenderers[index].sharedMaterial);
             }
 
-            UIPresentationProfile urpProfile =
-                SampleTestPaths.LoadAsset<UIPresentationProfile>(
-                    "Samples/UniversalRenderPipelineComposition/Config/URPCompositionSampleProfile.asset");
-            Assert.IsTrue(urpProfile.Validate().Succeeded);
-            Assert.AreEqual(
-                "cyclone-games.ui.presentation.backend.fullscreen-composition",
-                urpProfile.BackendKey);
-            CollectionAssert.Contains(
-                urpProfile.RequiredCapabilityKeys,
-                "cyclone-games.ui.presentation.capability.fullscreen-composition");
-            CollectionAssert.Contains(
-                urpProfile.OptInCapabilityKeys,
-                "cyclone-games.ui.presentation.capability.shared-post-processing");
-            CollectionAssert.Contains(
-                urpProfile.OptInCapabilityKeys,
-                "cyclone-games.ui.presentation.capability.scoped-styling");
-            UIPresentationCompositionConfig urpConfigBase =
-                urpProfile.BackendConfig as UIPresentationCompositionConfig;
-            Assert.IsNotNull(urpConfigBase);
-            Assert.IsTrue(urpConfigBase.Validate().Succeeded);
-            Assert.AreEqual(string.Empty, urpConfigBase.ResourceBindingId);
-            UIPresentationParameterSet urpParameters =
-                urpConfigBase.CollectParameters();
-            UIPresentationKey outputFormatKey = UIPresentationKey.Create(
-                "cyclone-games.ui.presentation.parameter.output-format");
-            Assert.IsTrue(urpParameters.TryGetInt64(
-                outputFormatKey,
-                out long outputFormat));
-            Assert.AreEqual(1L, outputFormat);
+            Assert.GreaterOrEqual(prefab.GetComponentsInChildren<Collider>(true).Length, 1);
+            SampleTestPaths.AssertNoMissingScripts(prefab);
+        }
 
-            UnityEngine.Object urpResourcesObject =
-                AssetDatabase.LoadAssetAtPath<ScriptableObject>(
-                    packageRoot
-                    + "/Samples/UniversalRenderPipelineComposition/Config/URPCompositionSampleResources.asset");
-            Assert.IsNotNull(urpResourcesObject);
-            var urpResources =
-                urpResourcesObject as IUIPresentationResourceProvider;
-            Assert.IsNotNull(urpResources);
-            Assert.IsTrue(urpResources.IsAvailable);
-            var stylizeRequest = new UIPresentationResourceRequest(
-                string.Empty,
-                UIPresentationKey.Create(
-                    "cyclone-games.ui.presentation.resource.stylize-material"));
-            UIPresentationResourceLeaseResult stylize =
-                urpResources.Resolve(in stylizeRequest);
-            Assert.IsTrue(stylize.Succeeded);
-            Assert.IsInstanceOf<Material>(stylize.Lease.Resource);
-            stylize.Lease.Release();
+        [Test]
+        public void DemoScene_WiresPanelBridgeOrbitAndHostWithoutMissingScripts()
+        {
+            string packageRoot = SampleTestPaths.ResolvePackageRoot();
+            UI3DStageConfig config = SampleTestPaths.LoadAsset<UI3DStageConfig>(
+                "Samples/StagePreview/Config/StagePreviewStageConfig.asset");
 
             Scene scene = EditorSceneManager.OpenScene(
-                packageRoot
-                + "/Samples/StagePreview/Scenes/StagePreviewSample.unity",
+                packageRoot + "/Samples/StagePreview/Scenes/StagePreviewSample.unity",
                 OpenSceneMode.Additive);
             try
             {
+                GameObject[] roots = scene.GetRootGameObjects();
+                for (int index = 0; index < roots.Length; index++)
+                {
+                    SampleTestPaths.AssertNoMissingScripts(roots[index]);
+                }
+
                 StagePreviewSampleController controller =
                     SampleTestPaths.FindSceneComponent<StagePreviewSampleController>(scene);
+                UIEmbedded3DPanel panel =
+                    SampleTestPaths.FindSceneComponent<UIEmbedded3DPanel>(scene);
+                UIEmbedded3DInputBridge bridge =
+                    SampleTestPaths.FindSceneComponent<UIEmbedded3DInputBridge>(scene);
+                UIStage3DOrbitController orbit =
+                    SampleTestPaths.FindSceneComponent<UIStage3DOrbitController>(scene);
+                UI3DStageHost host =
+                    SampleTestPaths.FindSceneComponent<UI3DStageHost>(scene);
+
                 Assert.IsNotNull(controller);
-                SampleTestPaths.AssertNoMissingScripts(controller.gameObject);
-                SerializedObject serialized =
-                    new SerializedObject(controller);
-                RectTransform host =
-                    serialized.FindProperty("hostRoot").objectReferenceValue
-                    as RectTransform;
+                Assert.IsNotNull(panel);
+                Assert.IsNotNull(bridge);
+                Assert.IsNotNull(orbit);
                 Assert.IsNotNull(host);
-                Canvas canvas = host.GetComponent<Canvas>();
-                Assert.IsNotNull(canvas);
-                Assert.AreEqual(RenderMode.ScreenSpaceOverlay, canvas.renderMode);
+
+                Assert.AreSame(config, panel.StageConfig);
+                Assert.IsTrue(panel.TryValidateRig(out string rigError), rigError);
+                Assert.IsTrue(panel.RenderLayer == -1 || (panel.RenderLayer >= 0 && panel.RenderLayer <= 31));
+                Assert.AreSame(host, panel.StageHost);
+                Assert.IsNotNull(panel.StageRoot.parent);
+                Assert.IsTrue(panel.StageRoot.IsChildOf(panel.transform));
+                Assert.IsTrue(panel.SubCanvas.transform.IsChildOf(panel.transform));
+                Assert.IsTrue(panel.DisplaySurface.transform.IsChildOf(panel.SubCanvas.transform));
+                Assert.IsTrue(panel.RenderCamera.transform.IsChildOf(panel.StageRoot));
+
+                Assert.AreSame(panel, bridge.Panel);
+                Assert.AreSame(panel.DisplaySurface.rectTransform, bridge.DisplayArea);
+                SerializedObject bridgeSerialized = new SerializedObject(bridge);
                 Assert.AreSame(
-                    profile,
-                    serialized.FindProperty("profile")
-                        .objectReferenceValue as StagePreviewProfile);
-                Assert.AreSame(
-                    resources,
-                    serialized.FindProperty("resources")
-                        .objectReferenceValue as StagePreviewResourceProvider);
-                Assert.AreSame(
-                    content,
-                    serialized.FindProperty("content")
-                        .objectReferenceValue as StagePreviewContentProvider);
-                SampleTestPaths.AssertNoMissingScripts(host.gameObject);
+                    orbit,
+                    bridgeSerialized.FindProperty("pointerHandler").objectReferenceValue);
+
+                Assert.AreSame(panel, orbit.Panel);
+                Assert.IsTrue(orbit.RotateOnClickTarget);
+
+                SerializedObject controllerSerialized = new SerializedObject(controller);
+                Assert.AreSame(panel, controllerSerialized.FindProperty("panel").objectReferenceValue);
+                Assert.AreSame(bridge, controllerSerialized.FindProperty("inputBridge").objectReferenceValue);
+                Assert.AreSame(orbit, controllerSerialized.FindProperty("orbitController").objectReferenceValue);
+                Assert.AreSame(host, controllerSerialized.FindProperty("stageHost").objectReferenceValue);
+                AssertSerializedFields(
+                    controller,
+                    new[] { "panel", "inputBridge", "orbitController", "stageHost" });
+                AssertSerializedFields(
+                    panel,
+                    new[]
+                    {
+                        "subCanvas", "displaySurface", "renderCamera", "stageRoot", "renderLayer",
+                        "stageConfig", "keyLight", "stageVolumeBehaviour", "stageHost", "preferredTierIndex",
+                    });
+
+                GraphicRaycaster surfaceRaycaster = panel.DisplaySurface.canvas.GetComponent<GraphicRaycaster>();
+                Assert.IsNotNull(surfaceRaycaster);
+                Assert.IsTrue(surfaceRaycaster.enabled);
+                Assert.IsTrue(panel.DisplaySurface.raycastTarget);
+                EventSystem eventSystem = FindEventSystem(scene);
+                Assert.IsNotNull(eventSystem);
+                StandaloneInputModule inputModule = eventSystem.GetComponent<StandaloneInputModule>();
+                Assert.IsNotNull(inputModule);
+                Assert.IsTrue(inputModule.enabled);
             }
             finally
             {
@@ -198,43 +159,50 @@ namespace CycloneGames.UIFramework.Tests.Editor
                     EditorSceneManager.CloseScene(scene, true);
                 }
             }
+        }
 
-            Scene urpScene = EditorSceneManager.OpenScene(
-                packageRoot
-                + "/Samples/UniversalRenderPipelineComposition/Scenes/URPCompositionSample.unity",
-                OpenSceneMode.Additive);
-            try
+        private static void AssertSerializedFields(
+            UnityEngine.Object target,
+            string[] expectedNames)
+        {
+            var serialized = new SerializedObject(target);
+            var names = new List<string>();
+            SerializedProperty iterator = serialized.GetIterator();
+            bool descend = true;
+            while (iterator.NextVisible(descend))
             {
-                MonoBehaviour urpController =
-                    SampleTestPaths.FindSceneComponentByTypeName(
-                        urpScene,
-                        "CycloneGames.UIFramework.Samples.URPComposition.URPCompositionSampleController");
-                Assert.IsNotNull(urpController);
-                SampleTestPaths.AssertNoMissingScripts(urpController.gameObject);
-                SerializedObject serialized =
-                    new SerializedObject(urpController);
-                Assert.IsNotNull(
-                    serialized.FindProperty("hostRoot")
-                        .objectReferenceValue as RectTransform);
-                Assert.AreSame(
-                    urpProfile,
-                    serialized.FindProperty("profile")
-                        .objectReferenceValue as UIPresentationProfile);
-                Assert.IsNotNull(
-                    serialized.FindProperty("resources")
-                        .objectReferenceValue);
-                Assert.AreSame(
-                    prefab,
-                    serialized.FindProperty("visualPrefab")
-                        .objectReferenceValue as GameObject);
-            }
-            finally
-            {
-                if (urpScene.IsValid())
+                descend = false;
+                if (iterator.propertyPath != "m_Script" && !iterator.propertyPath.Contains("."))
                 {
-                    EditorSceneManager.CloseScene(urpScene, true);
+                    names.Add(iterator.propertyPath);
                 }
             }
+
+            CollectionAssert.AreEquivalent(expectedNames, names);
+        }
+
+        [Test]
+        public void BuildGuardResolvesEmbeddedPackageAndRejectsSampleScenes()
+        {
+            string root = SampleTestPaths.ResolvePackageRoot();
+            Assert.AreEqual(root, SamplePlayerBuildGuard.ResolvePackageRootPath());
+            var paths = new[] { root + "/Samples/StagePreview/Scenes/StagePreviewSample.unity" };
+            Assert.AreEqual(1, SamplePlayerBuildGuard.FindSceneViolations(paths, root).Count);
+        }
+
+        private static EventSystem FindEventSystem(Scene scene)
+        {
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int index = 0; index < roots.Length; index++)
+            {
+                EventSystem found = roots[index].GetComponentInChildren<EventSystem>(true);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
         }
     }
 }

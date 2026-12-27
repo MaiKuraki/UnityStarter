@@ -220,11 +220,13 @@ namespace CycloneGames.UIFramework.Tests.Editor
         public int DisposeCount { get; private set; }
         public int DisposeThreadId { get; private set; }
         public bool ThrowOnDispose { get; }
+        public Action OnDispose { get; set; }
 
         public void Dispose()
         {
             DisposeCount++;
             DisposeThreadId = Thread.CurrentThread.ManagedThreadId;
+            OnDispose?.Invoke();
             if (ThrowOnDispose)
             {
                 throw new InvalidOperationException("Test lease disposal failed.");

@@ -164,31 +164,31 @@ namespace CycloneGames.UIFramework.Tests.Editor
         }
 
         [Test]
-        public void Version_AdvancesWhenTheRegisteredSetChanges()
+        public void ChangeCount_AdvancesWhenTheRegisteredSetChanges()
         {
-            long before = UITextBackendRegistry.Version;
+            long before = UITextBackendRegistry.ChangeCount;
             UITextBackendRegistry.Register(Fake(PrimaryId, 0));
-            long afterRegister = UITextBackendRegistry.Version;
+            long afterRegister = UITextBackendRegistry.ChangeCount;
             UITextBackendRegistry.Unregister(PrimaryId);
-            long afterUnregister = UITextBackendRegistry.Version;
+            long afterUnregister = UITextBackendRegistry.ChangeCount;
 
             Assert.That(afterRegister, Is.GreaterThan(before));
             Assert.That(afterUnregister, Is.GreaterThan(afterRegister));
         }
 
         [Test]
-        public void BackendsSnapshot_IsImmutableWhileVersionTracksChange()
+        public void BackendsSnapshot_IsImmutableWhileChangeCountTracksChange()
         {
             System.Collections.Generic.IReadOnlyList<UITextBackend> snapshot = UITextBackendRegistry.Backends;
             int snapshotCount = snapshot.Count;
-            long snapshotVersion = UITextBackendRegistry.Version;
+            long snapshotChangeCount = UITextBackendRegistry.ChangeCount;
 
             UITextBackendRegistry.Register(Fake(PrimaryId, 0));
 
-            // A held snapshot stays valid to iterate; Version tells the holder a newer set exists.
+            // A held snapshot stays valid to iterate; ChangeCount tells the holder a newer set exists.
             Assert.That(snapshot.Count, Is.EqualTo(snapshotCount));
             Assert.That(UITextBackendRegistry.Backends.Count, Is.EqualTo(snapshotCount + 1));
-            Assert.That(UITextBackendRegistry.Version, Is.GreaterThan(snapshotVersion));
+            Assert.That(UITextBackendRegistry.ChangeCount, Is.GreaterThan(snapshotChangeCount));
         }
 
         [Test]

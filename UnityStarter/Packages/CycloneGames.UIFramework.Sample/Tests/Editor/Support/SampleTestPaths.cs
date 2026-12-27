@@ -25,7 +25,14 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 Assert.Fail("Sample package info is missing.");
             }
 
-            return SamplePackageRoot;
+            return info.assetPath;
+        }
+
+        internal static string PhysicalRoot()
+        {
+            var info = UnityEditor.PackageManager.PackageInfo.FindForAssetPath(SamplePackagePath);
+            Assert.IsNotNull(info);
+            return info.resolvedPath;
         }
 
         internal static T LoadAsset<T>(string relativePath)

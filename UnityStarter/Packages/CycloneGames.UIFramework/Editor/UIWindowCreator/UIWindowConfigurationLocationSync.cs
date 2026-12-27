@@ -128,9 +128,7 @@ namespace CycloneGames.UIFramework.Editor
                     : UIWindowLocationResolverRegistry.Resolve(guid.stringValue, move.FromPath);
                 string toAuto = UIWindowLocationResolverRegistry.Resolve(guid.stringValue, move.ToPath);
 
-                // The config is still "following" the derived value when its location is empty or matches the
-                // value derived from the pre-move path. An author-provided override differs from that value and
-                // must not be silently replaced.
+                // Update only locations that are empty or still match the pre-move derived value; preserve author overrides.
                 bool wasAuto = string.IsNullOrEmpty(current) ||
                                (fromAuto != null && string.Equals(current, fromAuto, StringComparison.Ordinal));
                 if (!wasAuto || string.IsNullOrEmpty(toAuto) ||

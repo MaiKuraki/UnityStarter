@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using CycloneGames.UIFramework.Samples.StagePreview;
+using CycloneGames.UIFramework.Stage3D;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEngine;
 using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 
 namespace CycloneGames.UIFramework.Tests.Editor
@@ -39,7 +42,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
 
             AssertSampleAssemblies(sampleRoot, frameworkRoot);
             AssertSampleSourcesAreNeutral(sampleRoot);
-            AssertSampleEditorShowcase(sampleRoot);
+            AssertSampleComponentTypes();
             AssertSampleStructureAndTemplateUsage(sampleRoot, frameworkRoot);
         }
 
@@ -47,99 +50,137 @@ namespace CycloneGames.UIFramework.Tests.Editor
             string sampleRoot,
             string frameworkRoot)
         {
-            string baseAsmdef = File.ReadAllText(
-                sampleRoot
-                + "/Samples/CycloneGames.UIFramework.Samples.asmdef");
-            StringAssert.Contains("\"autoReferenced\": false", baseAsmdef);
-            StringAssert.Contains(
-                "\"CycloneGames.UIFramework.Presentation\"",
-                baseAsmdef);
-            StringAssert.Contains(
-                "\"CycloneGames.UIFramework.Presentation.Contracts\"",
-                baseAsmdef);
-            StringAssert.DoesNotContain(
-                "com.unity.render-pipelines.universal",
-                baseAsmdef);
-            StringAssert.DoesNotContain(
-                "CycloneGames.UIFramework.Presentation.UniversalRenderPipeline",
-                baseAsmdef);
-            StringAssert.DoesNotContain(
-                "CycloneGames.UIFramework.Samples.URPComposition",
-                baseAsmdef);
-            StringAssert.DoesNotContain(
-                "CycloneGames.UIFramework.Samples.Editor",
-                baseAsmdef);
+            AssertAsmdef(
+                sampleRoot + "/Samples/CycloneGames.UIFramework.Samples.asmdef",
+                new[]
+                {
+                    "UniTask",
+                    "CycloneGames.Logging.Core",
+                    "CycloneGames.UIFramework.Runtime",
+                    "CycloneGames.UIFramework.Stage3D",
+                    "UnityEngine.UI",
+                },
+                Array.Empty<string>(),
+                new[] { "UNITY_EDITOR" },
+                autoReferenced: false);
 
-            string urpAsmdef = File.ReadAllText(
-                sampleRoot
-                + "/Samples/UniversalRenderPipelineComposition/Runtime/CycloneGames.UIFramework.Samples.URPComposition.asmdef");
-            StringAssert.Contains("\"autoReferenced\": false", urpAsmdef);
-            StringAssert.Contains("CYCLONEGAMES_URP_14_OR_NEWER", urpAsmdef);
-            StringAssert.Contains(
-                "com.unity.render-pipelines.universal",
-                urpAsmdef);
-            StringAssert.Contains(
-                "CycloneGames.UIFramework.Presentation.UniversalRenderPipeline",
-                urpAsmdef);
-            StringAssert.DoesNotContain(
-                "\"CycloneGames.UIFramework.Samples\"",
-                urpAsmdef);
-            StringAssert.DoesNotContain(
-                "CycloneGames.UIFramework.Runtime\"",
-                urpAsmdef);
-
-            string editorAsmdef = File.ReadAllText(
-                sampleRoot
-                + "/Samples/Editor/CycloneGames.UIFramework.Samples.Editor.asmdef");
-            StringAssert.Contains("\"autoReferenced\": false", editorAsmdef);
-            StringAssert.Contains("\"CycloneGames.UIFramework.Editor\"", editorAsmdef);
-            StringAssert.Contains("\"Editor\"", editorAsmdef);
-
-            string urpTestAsmdef = File.ReadAllText(
-                sampleRoot
-                + "/Tests/Editor/URPComposition/CycloneGames.UIFramework.Sample.Tests.URPComposition.Editor.asmdef");
-            StringAssert.Contains("\"autoReferenced\": false", urpTestAsmdef);
-            StringAssert.Contains("CYCLONEGAMES_URP_14_OR_NEWER", urpTestAsmdef);
-            StringAssert.Contains(
-                "com.unity.render-pipelines.universal",
-                urpTestAsmdef);
-            StringAssert.Contains(
-                "\"CycloneGames.UIFramework.Samples.URPComposition\"",
-                urpTestAsmdef);
-
-            string[] coreAsmdefs =
-            {
-                frameworkRoot
-                    + "/Runtime/Presentation/CycloneGames.UIFramework.Presentation.asmdef",
-                frameworkRoot
-                    + "/Runtime/Presentation/Contracts/CycloneGames.UIFramework.Presentation.Contracts.asmdef",
-                frameworkRoot
-                    + "/Runtime/Presentation/Integrations/UniversalRenderPipeline/CycloneGames.UIFramework.Presentation.UniversalRenderPipeline.asmdef",
-            };
-            for (int index = 0; index < coreAsmdefs.Length; index++)
-            {
-                string asmdef = File.ReadAllText(coreAsmdefs[index]);
-                StringAssert.DoesNotContain(
+            AssertAsmdef(
+                sampleRoot + "/Tests/Editor/CycloneGames.UIFramework.Sample.Tests.Editor.asmdef",
+                new[]
+                {
+                    "CycloneGames.UIFramework.Runtime",
+                    "CycloneGames.UIFramework.Stage3D",
                     "CycloneGames.UIFramework.Samples",
-                    asmdef,
-                    coreAsmdefs[index]);
-                StringAssert.DoesNotContain(
-                    "com.cyclone-games.ui-framework.sample",
-                    asmdef,
-                    coreAsmdefs[index]);
+                    "UnityEngine.UI",
+                    "CycloneGames.Logging.Core",
+                    "UniTask",
+                    "CycloneGames.UIFramework.Sample.Editor",
+                    "CycloneGames.UIFramework.Editor",
+                },
+                new[] { "Editor" },
+                Array.Empty<string>(),
+                autoReferenced: false);
+
+            AssertAsmdef(
+                sampleRoot + "/Editor/CycloneGames.UIFramework.Sample.Editor.asmdef",
+                Array.Empty<string>(),
+                new[] { "Editor" },
+                Array.Empty<string>(),
+                autoReferenced: false);
+
+            string[] sampleAsmdefs = Directory.GetFiles(
+                sampleRoot,
+                "*.asmdef",
+                SearchOption.AllDirectories);
+            var sampleAsmdefNames = new List<string>();
+            for (int index = 0; index < sampleAsmdefs.Length; index++)
+            {
+                sampleAsmdefNames.Add(Path.GetFileName(sampleAsmdefs[index]));
             }
+
+            CollectionAssert.AreEquivalent(
+                new[]
+                {
+                    "CycloneGames.UIFramework.Samples.asmdef",
+                    "CycloneGames.UIFramework.Sample.Editor.asmdef",
+                    "CycloneGames.UIFramework.Sample.Tests.Editor.asmdef",
+                },
+                sampleAsmdefNames);
+
+            AssertAsmdef(
+                frameworkRoot + "/Runtime/Stage3D/CycloneGames.UIFramework.Stage3D.asmdef",
+                new[] { "UniTask", "UnityEngine.UI", "CycloneGames.Logging.Core" },
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                autoReferenced: false);
+
+            AssertAsmdef(
+                frameworkRoot + "/Editor/CycloneGames.UIFramework.Editor.asmdef",
+                new[]
+                {
+                    "CycloneGames.IO.SystemIO",
+                    "CycloneGames.Logging.Core",
+                    "CycloneGames.UIFramework.Runtime",
+                    "CycloneGames.UIFramework.Stage3D",
+                },
+                new[] { "Editor" },
+                Array.Empty<string>(),
+                autoReferenced: true);
+
+            AssertAsmdef(
+                frameworkRoot + "/Tests/Editor/CycloneGames.UIFramework.Tests.Editor.asmdef",
+                new[]
+                {
+                    "CycloneGames.UIFramework.Runtime",
+                    "CycloneGames.UIFramework.Editor",
+                    "CycloneGames.UIFramework.Stage3D",
+                    "CycloneGames.Logging.Core",
+                    "Unity.TextMeshPro",
+                    "UnityEngine.UI",
+                    "UniTask",
+                },
+                new[] { "Editor" },
+                Array.Empty<string>(),
+                autoReferenced: false);
+
+            string[] runtimeAsmdefs = Directory.GetFiles(
+                frameworkRoot + "/Runtime",
+                "*.asmdef",
+                SearchOption.AllDirectories);
+            Assert.AreEqual(7, runtimeAsmdefs.Length, "Runtime asmdef count");
         }
 
         private static void AssertSampleSourcesAreNeutral(string sampleRoot)
         {
             string[] baseSources = CollectSources(
                 sampleRoot + "/Samples",
+                Array.Empty<string>());
+
+            var relativeSources = new List<string>();
+            for (int index = 0; index < baseSources.Length; index++)
+            {
+                string relative = baseSources[index]
+                    .Replace('\\', '/')
+                    .Substring(sampleRoot.Length + 1);
+                relativeSources.Add(relative);
+            }
+
+            CollectionAssert.AreEquivalent(
                 new[]
                 {
-                    "/Editor/",
-                    "/UniversalRenderPipelineComposition/",
-                });
-            Assert.Greater(baseSources.Length, 0);
+                    "Samples/ClassicWindow/Scripts/ClassicWindowMvpSampleBootstrap.cs",
+                    "Samples/ClassicWindow/Scripts/ClassicWindowSampleBootstrap.cs",
+                    "Samples/ClassicWindow/Scripts/DelegatedUIWindowAssetProvider.cs",
+                    "Samples/ClassicWindow/Scripts/ISampleClassicView.cs",
+                    "Samples/ClassicWindow/Scripts/ISampleClassicViewListener.cs",
+                    "Samples/ClassicWindow/Scripts/SampleClassicPresenter.cs",
+                    "Samples/ClassicWindow/Scripts/SampleClassicWindow.cs",
+                    "Samples/Diagnostics/UIFrameworkSamplesLog.cs",
+                    "Samples/StagePreview/Scripts/Controller/StagePreviewSampleController.cs",
+                    "Samples/StagePreview/Scripts/Interaction/UIStage3DOrbitController.cs",
+                },
+                relativeSources);
+
             for (int index = 0; index < baseSources.Length; index++)
             {
                 string source = File.ReadAllText(baseSources[index]);
@@ -149,96 +190,59 @@ namespace CycloneGames.UIFramework.Tests.Editor
                     "UnityEngine.Rendering.Universal",
                     source,
                     label);
-                StringAssert.DoesNotContain(
-                    "CycloneGames.UIFramework.Presentation.UniversalRenderPipeline",
-                    source,
-                    label);
-            }
-
-            string urpSource = File.ReadAllText(
-                sampleRoot
-                + "/Samples/UniversalRenderPipelineComposition/Runtime/URPCompositionSampleController.cs");
-            StringAssert.Contains(
-                "CycloneGames.UIFramework.Presentation.UniversalRenderPipeline",
-                urpSource);
-            StringAssert.Contains(
-                "namespace CycloneGames.UIFramework.Samples.URPComposition",
-                urpSource);
-            AssertNeutralSource(urpSource, "URPCompositionSampleController.cs");
-
-            string[] editorSources = CollectSources(
-                sampleRoot + "/Samples/Editor",
-                Array.Empty<string>());
-            Assert.Greater(editorSources.Length, 0);
-            for (int index = 0; index < editorSources.Length; index++)
-            {
-                string source = File.ReadAllText(editorSources[index]);
-                string label = Path.GetFileName(editorSources[index]);
-                AssertEditorNeutralSource(source, label);
-                StringAssert.Contains("namespace CycloneGames.UIFramework.Samples.Editor", source, label);
-                StringAssert.Contains("InspectorUiUtility.", source, label);
-                StringAssert.Contains("[CustomEditor(", source, label);
-                StringAssert.Contains("[CanEditMultipleObjects]", source, label);
-                StringAssert.Contains("protected override void BindProperties()", source, label);
-                StringAssert.Contains("protected override void DrawExtensionFields()", source, label);
             }
         }
 
-        private static void AssertNeutralSource(string source, string label)
+        private static void AssertSampleComponentTypes()
         {
-            for (int tokenIndex = 0;
-                 tokenIndex < ForbiddenSampleTokens.Length;
-                 tokenIndex++)
-            {
-                StringAssert.DoesNotContain(
-                    ForbiddenSampleTokens[tokenIndex],
-                    source,
-                    label);
-            }
-        }
+            Assembly sampleAssembly = typeof(StagePreviewSampleController).Assembly;
+            Assert.AreEqual("CycloneGames.UIFramework.Samples", sampleAssembly.GetName().Name);
+            Assert.AreEqual(
+                "CycloneGames.UIFramework.Samples.StagePreview",
+                typeof(StagePreviewSampleController).Namespace);
+            Assert.IsTrue(
+                typeof(MonoBehaviour).IsAssignableFrom(typeof(StagePreviewSampleController)));
 
-        private static void AssertEditorNeutralSource(string source, string label)
-        {
-            for (int tokenIndex = 0;
-                 tokenIndex < ForbiddenSampleTokens.Length;
-                 tokenIndex++)
-            {
-                if (string.Equals(
-                        ForbiddenSampleTokens[tokenIndex],
-                        "UnityEditor",
-                        StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                StringAssert.DoesNotContain(
-                    ForbiddenSampleTokens[tokenIndex],
-                    source,
-                    label);
-            }
-        }
-
-        private static void AssertSampleEditorShowcase(string sampleRoot)
-        {
-            Type baseEditorType = typeof(CycloneGames.UIFramework.Editor.Presentation.UIPresentationCompositionConfigEditor);
-            Type profileEditorType = typeof(CycloneGames.UIFramework.Editor.Presentation.UIPresentationProfileEditor);
-            Assert.IsFalse(baseEditorType.IsSealed);
-            Assert.IsFalse(profileEditorType.IsSealed);
-            MethodInfo extensionHook = baseEditorType.GetMethod(
-                "DrawExtensionFields",
+            FieldInfo panelField = typeof(StagePreviewSampleController).GetField(
+                "panel",
                 BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.IsNotNull(extensionHook);
-            Assert.IsTrue(extensionHook.IsFamilyOrAssembly || extensionHook.IsFamily);
-            Assembly sampleEditorAssembly =
-                Assembly.Load("CycloneGames.UIFramework.Samples.Editor");
-            Type configEditorType = sampleEditorAssembly.GetType(
-                "CycloneGames.UIFramework.Samples.Editor.StagePreviewConfigEditor");
-            Type sampleProfileEditorType = sampleEditorAssembly.GetType(
-                "CycloneGames.UIFramework.Samples.Editor.StagePreviewProfileEditor");
-            Assert.IsNotNull(configEditorType);
-            Assert.IsNotNull(sampleProfileEditorType);
-            Assert.IsTrue(baseEditorType.IsAssignableFrom(configEditorType));
-            Assert.IsTrue(profileEditorType.IsAssignableFrom(sampleProfileEditorType));
+            Assert.IsNotNull(panelField);
+            Assert.AreEqual(typeof(UIEmbedded3DPanel), panelField.FieldType);
+
+            FieldInfo bridgeField = typeof(StagePreviewSampleController).GetField(
+                "inputBridge",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(bridgeField);
+            Assert.AreEqual(typeof(UIEmbedded3DInputBridge), bridgeField.FieldType);
+
+            Assert.AreEqual(
+                "CycloneGames.UIFramework.Samples.StagePreview",
+                typeof(UIStage3DOrbitController).Namespace);
+            Assert.IsTrue(
+                typeof(IUIStage3DPointerHandler).IsAssignableFrom(
+                    typeof(UIStage3DOrbitController)));
+
+            Assembly stageAssembly = typeof(UIEmbedded3DPanel).Assembly;
+            Assert.AreEqual(
+                "CycloneGames.UIFramework.Stage3D",
+                stageAssembly.GetName().Name);
+
+            foreach (Type exportedType in stageAssembly.GetExportedTypes())
+            {
+                Assert.IsNotNull(exportedType.Namespace);
+                StringAssert.StartsWith(
+                    "CycloneGames.UIFramework.Stage3D",
+                    exportedType.Namespace);
+            }
+
+            AssemblyName[] stageReferences = stageAssembly.GetReferencedAssemblies();
+            for (int index = 0; index < stageReferences.Length; index++)
+            {
+                StringAssert.DoesNotStartWith(
+                    "CycloneGames.UIFramework.Samples",
+                    stageReferences[index].Name,
+                    stageAssembly.GetName().Name);
+            }
         }
 
         private static void AssertSampleStructureAndTemplateUsage(
@@ -252,7 +256,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 "Samples/ClassicWindow/Prefabs/SampleUIFramework.prefab",
                 "Samples/StagePreview/Scenes/StagePreviewSample.unity",
                 "Samples/StagePreview/Prefabs/StagePreviewVisual.prefab",
-                "Samples/UniversalRenderPipelineComposition/Scenes/URPCompositionSample.unity",
+                "Samples/StagePreview/Config/StagePreviewStageConfig.asset",
             };
             for (int index = 0; index < requiredFiles.Length; index++)
             {
@@ -263,7 +267,6 @@ namespace CycloneGames.UIFramework.Tests.Editor
 
             string templateFolder = frameworkRoot + "/Editor/Templates/UI";
             Assert.IsTrue(Directory.Exists(templateFolder));
-            Assert.IsFalse(Directory.Exists(frameworkRoot + "/Runtime/Prefabs"));
             string[] templateMetas = Directory.GetFiles(
                 templateFolder,
                 "*.prefab.meta",
@@ -315,14 +318,57 @@ namespace CycloneGames.UIFramework.Tests.Editor
                         CountPublicTopLevelTypes(source),
                         1,
                         relative + ": multiple public top-level types");
-                }
-
-                if (relative.StartsWith("/Samples/", StringComparison.Ordinal)
-                    && !relative.StartsWith("/Samples/Editor/", StringComparison.Ordinal))
-                {
                     AssertNeutralSource(source, relative);
                 }
             }
+        }
+
+        private static void AssertAsmdef(
+            string path,
+            string[] expectedReferences,
+            string[] expectedIncludePlatforms,
+            string[] expectedDefineConstraints,
+            bool autoReferenced)
+        {
+            Assert.IsTrue(File.Exists(path), path);
+            string json = File.ReadAllText(path);
+            CollectionAssert.AreEquivalent(
+                expectedReferences,
+                ReadStringArrayProperty(json, "references"),
+                path + " references");
+            CollectionAssert.AreEquivalent(
+                expectedIncludePlatforms,
+                ReadStringArrayProperty(json, "includePlatforms"),
+                path + " includePlatforms");
+            CollectionAssert.AreEquivalent(
+                expectedDefineConstraints,
+                ReadStringArrayProperty(json, "defineConstraints"),
+                path + " defineConstraints");
+
+            Match autoRefMatch = Regex.Match(
+                json,
+                "\"autoReferenced\"[ \\t\\r\\n]*:[ \\t\\r\\n]*(true|false)");
+            Assert.IsTrue(autoRefMatch.Success, path + " autoReferenced missing");
+            Assert.AreEqual(
+                autoReferenced,
+                autoRefMatch.Groups[1].Value == "true",
+                path + " autoReferenced");
+        }
+
+        private static string[] ReadStringArrayProperty(string json, string propertyName)
+        {
+            Match match = Regex.Match(
+                json,
+                "\"" + Regex.Escape(propertyName) + "\"[ \\t\\r\\n]*:[ \\t\\r\\n]*\\[(?<body>[^\\]]*)\\]");
+            Assert.IsTrue(match.Success, "Missing array property: " + propertyName);
+
+            var values = new List<string>();
+            foreach (Match item in Regex.Matches(match.Groups["body"].Value, "\"([^\"]+)\""))
+            {
+                values.Add(item.Groups[1].Value);
+            }
+
+            return values.ToArray();
         }
 
         private static bool IsSerializedExtension(
@@ -409,6 +455,19 @@ namespace CycloneGames.UIFramework.Tests.Editor
             }
 
             return result.ToArray();
+        }
+
+        private static void AssertNeutralSource(string source, string label)
+        {
+            for (int tokenIndex = 0;
+                 tokenIndex < ForbiddenSampleTokens.Length;
+                 tokenIndex++)
+            {
+                StringAssert.DoesNotContain(
+                    ForbiddenSampleTokens[tokenIndex],
+                    source,
+                    label);
+            }
         }
     }
 }

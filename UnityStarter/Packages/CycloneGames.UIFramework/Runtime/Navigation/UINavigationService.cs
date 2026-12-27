@@ -43,6 +43,8 @@ namespace CycloneGames.UIFramework.Runtime
             _ownerThreadId = Thread.CurrentThread.ManagedThreadId;
         }
 
+        // Registration tail is intentionally decoupled from visual Priority and SetVisible so graph
+        // updates stay O(1); callers must not treat this value as the topmost or focused window.
         public string CurrentWindow
         {
             get
@@ -108,9 +110,8 @@ namespace CycloneGames.UIFramework.Runtime
                 throw new ArgumentNullException(nameof(affectedWindowIds));
             }
 
-            // Contiguous, ascending enum domain (Reparent=0, Cascade=1, Detach=2): an
-            // unsigned range check rejects undefined values without the boxing that
-            // Enum.IsDefined performs.
+        // Contiguous, ascending enum domain (Reparent=0, Cascade=1, Detach=2): an
+        // unsigned range check rejects undefined values without reflection or boxing.
             if ((uint)policy > (uint)ChildClosePolicy.Detach)
             {
                 // An undefined policy fails the Try-style call without touching the caller buffer or the graph.

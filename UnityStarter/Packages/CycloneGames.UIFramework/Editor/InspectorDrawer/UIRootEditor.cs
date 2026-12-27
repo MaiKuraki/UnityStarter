@@ -1,6 +1,3 @@
-// Copyright (c) CycloneGames
-// Licensed under the MIT License.
-
 using System;
 using CycloneGames.UIFramework.Runtime;
 using UnityEditor;
