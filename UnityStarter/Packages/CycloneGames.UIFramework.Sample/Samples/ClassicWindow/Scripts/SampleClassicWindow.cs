@@ -1,6 +1,4 @@
 using CycloneGames.Logging;
-using CycloneGames.UIFramework.Samples;
-using UnityEngine;
 using CycloneGames.UIFramework.Runtime;
 
 namespace CycloneGames.UIFramework.Samples.ClassicWindow

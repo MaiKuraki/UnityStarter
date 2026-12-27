@@ -11,7 +11,7 @@ namespace CycloneGames.UIFramework.Editor
         private static readonly Dictionary<Type, UITextBackend> MatchCache = new Dictionary<Type, UITextBackend>(32);
         private static readonly Dictionary<string, Type> ResolvedTypes = new Dictionary<string, Type>(4);
         private static UITextBackend[] _snapshot = Array.Empty<UITextBackend>();
-        private static long _version;
+        private static long _changeCount;
 
         public const int DefaultPriority = 0;
 
@@ -40,14 +40,14 @@ namespace CycloneGames.UIFramework.Editor
             }
         }
 
-        // Monotonic change counter: snapshot holders compare Version to detect later registrations without locking.
-        public static long Version
+        // Monotonic counter of effective registry changes; lets snapshot holders detect updates without holding Gate.
+        public static long ChangeCount
         {
             get
             {
                 lock (Gate)
                 {
-                    return _version;
+                    return _changeCount;
                 }
             }
         }
@@ -163,13 +163,7 @@ namespace CycloneGames.UIFramework.Editor
 
         private static Type FindLoadedType(string fullName)
         {
-#if UNITY_6000_7_OR_NEWER
-            System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly> assemblies =
-                UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
-#else
-            System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly> assemblies =
-                AppDomain.CurrentDomain.GetAssemblies();
-#endif
+            var assemblies = EditorAssemblyCatalog.GetLoadedAssemblies();
             for (int i = 0; i < assemblies.Count; i++)
             {
                 Type candidate = assemblies[i].GetType(fullName, throwOnError: false, ignoreCase: false);
@@ -187,7 +181,7 @@ namespace CycloneGames.UIFramework.Editor
             MatchCache.Clear();
             ResolvedTypes.Clear();
             _snapshot = Ordered.ToArray();
-            _version++;
+            _changeCount++;
         }
     }
 }

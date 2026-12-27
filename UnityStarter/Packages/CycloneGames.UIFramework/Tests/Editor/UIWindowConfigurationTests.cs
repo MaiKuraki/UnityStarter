@@ -1,5 +1,7 @@
+using System.IO;
 using CycloneGames.UIFramework.Runtime;
 using NUnit.Framework;
+using UnityEditor.Compilation;
 using UnityEngine;
 
 namespace CycloneGames.UIFramework.Tests.Editor
@@ -167,6 +169,52 @@ namespace CycloneGames.UIFramework.Tests.Editor
             Assert.AreEqual(
                 UIWindowConfiguration.SubCanvasPolicy.IsolatedCanvas,
                 _configuration.CanvasIsolationPolicy);
+        }
+
+        [Test]
+        public void OnValidate_OutOfRangeEnumValuesResetToDefaults()
+        {
+            int[] invalidSources = { -1, 3, 99 };
+            for (int index = 0; index < invalidSources.Length; index++)
+            {
+                TestReflection.SetField(
+                    _configuration,
+                    "source",
+                    (UIWindowConfiguration.PrefabSource)invalidSources[index]);
+                TestReflection.Invoke(_configuration, "OnValidate");
+                Assert.AreEqual(
+                    UIWindowConfiguration.PrefabSource.PrefabReference,
+                    _configuration.Source);
+            }
+
+            int[] invalidPolicies = { -1, 2, 99 };
+            for (int index = 0; index < invalidPolicies.Length; index++)
+            {
+                TestReflection.SetField(
+                    _configuration,
+                    "subCanvasPolicy",
+                    (UIWindowConfiguration.SubCanvasPolicy)invalidPolicies[index]);
+                TestReflection.Invoke(_configuration, "OnValidate");
+                Assert.AreEqual(
+                    UIWindowConfiguration.SubCanvasPolicy.InheritLayerCanvas,
+                    _configuration.CanvasIsolationPolicy);
+            }
+        }
+
+        [Test]
+        public void UIWindowConfigurationSource_DoesNotUseEnumIsDefined()
+        {
+            string asmdefPath = CompilationPipeline.GetAssemblyDefinitionFilePathFromAssemblyName(
+                "CycloneGames.UIFramework.Runtime");
+            Assert.That(string.IsNullOrEmpty(asmdefPath), Is.False);
+            string sourcePath = Path.Combine(
+                Path.GetDirectoryName(asmdefPath),
+                "Base",
+                "Window",
+                "UIWindowConfiguration.cs");
+            Assert.That(File.Exists(sourcePath), Is.True, sourcePath);
+            string source = File.ReadAllText(sourcePath);
+            StringAssert.DoesNotContain("Enum.IsDefined", source);
         }
 
         [Test]

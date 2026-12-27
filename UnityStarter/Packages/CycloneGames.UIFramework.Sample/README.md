@@ -2,40 +2,49 @@
 
 English | [简体中文](README.SCH.md)
 
-Sample package for [CycloneGames.UIFramework](../CycloneGames.UIFramework/README.md). It provides reference scenes and assemblies for explicit window composition, asset delegation, MVP presenters, third-party presentation backends, and optional URP integrations. Package ID: `com.cyclone-games.ui-framework.sample`.
+Sample package for [CycloneGames.UIFramework](../CycloneGames.UIFramework/README.md). Package ID: `com.cyclone-games.ui-framework.sample`. It provides two runnable Editor scenes and small reference components for window lifecycle setup, MVP presenter binding, delegate-backed asset loading, and a RenderTexture 3D stage preview.
+
+## Contents
+
+- `Samples/CycloneGames.UIFramework.Samples.asmdef` - sample assembly (`autoReferenced: false`, `defineConstraints: ["UNITY_EDITOR"]`), namespaces `CycloneGames.UIFramework.Samples.ClassicWindow` and `CycloneGames.UIFramework.Samples.StagePreview`.
+- `Samples/ClassicWindow/` - `ClassicWindowSample.unity`, `SampleClassicWindowConfig.asset`, `SampleUIFramework.prefab` and `SampleClassicWindow.prefab`, two bootstrap components (`ClassicWindowSampleBootstrap` and `ClassicWindowMvpSampleBootstrap`), the view/presenter pair (`SampleClassicWindow`, `SampleClassicPresenter`), and `DelegatedUIWindowAssetProvider`.
+- `Samples/StagePreview/` - `StagePreviewSample.unity`, `StagePreviewStageConfig.asset`, `StagePreviewVisual.prefab` and `StagePreviewUnlit.shader`/`StagePreviewMaterial.mat`, lifecycle controller `StagePreviewSampleController`, and example pointer handler `UIStage3DOrbitController` (`IUIStage3DPointerHandler`).
+- `Samples/Diagnostics/UIFrameworkSamplesLog.cs` - sample log facade using category `CycloneGames.UIFramework`.
+- `Editor/CycloneGames.UIFramework.Sample.Editor.asmdef` and `Editor/SamplePlayerBuildGuard.cs` - Editor-only build guard assembly and its `IPreprocessBuildWithReport` hook.
+- `Tests/Editor/CycloneGames.UIFramework.Sample.Tests.Editor.asmdef` - EditMode tests for scene setup, asset wiring, delegated provider behavior, orbit interaction, and sample boundaries.
+- `Samples/README.md` - scene walkthrough, serialized bindings, and step-by-step adaptation guide.
 
 ## Dependencies
+
+`package.json` declares:
 
 - `com.cyclone-games.ui-framework`
 - `com.cyclone-games.logging`
 - `com.cysharp.unitask`
 
-The base sample assembly compiles without URP. The URP demo assembly references `CycloneGames.UIFramework.Presentation.UniversalRenderPipeline` only when URP 14 or newer is installed.
+`CycloneGames.UIFramework.Samples` references `CycloneGames.UIFramework.Runtime`, `CycloneGames.UIFramework.Stage3D`, `UnityEngine.UI`, `CycloneGames.Logging.Core`, and `UniTask`. It does not reference a render pipeline package: Classic windows render on a `Screen Space - Overlay` canvas, and `StagePreviewUnlit.shader` includes both a `UniversalForward` pass (URP) and a `ForwardBase` pass (Built-in).
 
-## Assemblies
+The Classic scene uses an Overlay Canvas and a standard camera. The Stage Preview scene uses a nested Canvas and a dedicated camera that renders into a texture.
 
-| Assembly | Scope | Contents |
-| --- | --- | --- |
-| `CycloneGames.UIFramework.Samples` | Base sample scripts and components (`autoReferenced: false`) | Classic window bootstraps, view/presenter pair, delegated asset provider, and stage preview backend |
-| `CycloneGames.UIFramework.Samples.Editor` | Editor-only sample inspectors (`autoReferenced: false`) | Derived stage preview configuration and profile inspectors |
-| `CycloneGames.UIFramework.Samples.URPComposition` | Optional URP demo (`autoReferenced: false`) | URP full-screen composition and camera-stack routing controller, gated by `CYCLONEGAMES_URP_14_OR_NEWER` |
-| `CycloneGames.UIFramework.Sample.Tests.Editor` | EditMode tests | Classic sample, delegated provider, stage preview, and boundary tests |
-| `CycloneGames.UIFramework.Sample.Tests.URPComposition.Editor` | URP-gated EditMode tests | URP composition and camera-stack routing sample tests |
+## Usage
 
-## Samples
+1. Open `Samples/ClassicWindow/Scenes/ClassicWindowSample.unity` or `Samples/StagePreview/Scenes/StagePreviewSample.unity` from the installed package.
+2. Enter Play Mode. For `StagePreviewSample.unity`, the panel defaults to `renderLayer = 30`. Numeric user layer slots `8..31` work in culling masks even when unnamed in `Tags and Layers`, but for your own project assign a dedicated named layer and set the panel `renderLayer`, stage camera culling mask, and main camera exclusion together.
+3. For setup details, scene hierarchy, and code walkthroughs, read [Samples/README.md](Samples/README.md). Production Player assemblies cannot reference `CycloneGames.UIFramework.Samples` because it is compiled only for `UNITY_EDITOR`; copy patterns from sample scripts into your own assemblies instead.
 
-- `Samples/ClassicWindow/`: Overlay classic window scene, direct and MVP bootstraps, sample view/presenter, and `DelegatedUIWindowAssetProvider`.
-- `Samples/StagePreview/`: third-party presentation backend with its own configuration, resource and content providers, controller, material, visual prefab, and scene.
-- `Samples/UniversalRenderPipelineComposition/`: optional URP full-screen composition and camera-stack routing demo with its own profile and configuration assets.
-- `Samples/Editor/`: derived inspectors that extend the framework inspectors through protected hooks.
-- `Samples/Diagnostics/UIFrameworkSamplesLog.cs`: sample log facade using the `CycloneGames.UIFramework` category.
+## Player build isolation
 
-## Getting started
+Sample content stays out of Player builds through layered guards:
 
-Add an explicit reference to `CycloneGames.UIFramework.Samples` from the assembly that loads the sample scripts. Reference `CycloneGames.UIFramework.Samples.URPComposition` only in projects with URP 14 or newer.
-
-Read [Samples/README.md](Samples/README.md) for scene setup, controls, and extension walkthroughs.
+1. All sample asmdefs set `autoReferenced: false`, so predefined assemblies never reference them implicitly.
+2. `CycloneGames.UIFramework.Samples` sets `defineConstraints: ["UNITY_EDITOR"]`, excluding its scripts from Player compilation while keeping sample components runnable in Editor Edit Mode and Play Mode. The build guard and test asmdefs additionally set `includePlatforms: ["Editor"]`.
+3. `SamplePlayerBuildGuard` (`IPreprocessBuildWithReport`, `callbackOrder = -100`) throws `BuildFailedException` if an enabled scene in `EditorBuildSettings.scenes` is inside the package, an enabled scene outside the package depends on package `.cs` scripts, or non-code assets exist under a `Resources` folder inside the package. Call `SamplePlayerBuildGuard.FindBuildViolations()` from Editor preflight code to list violations without building.
+4. If the build guard cannot resolve the package, the build fails. Check the package registration. For an embedded installation, removing a `testables` entry does not uninstall the package. Remove the embedded directory only after checking project references. For a manifest dependency, remove its dependency entry.
 
 ## Diagnostics
 
-Sample code logs through `UIFrameworkSamplesLog` under the `CycloneGames.UIFramework` category and the `CycloneGames.Logging` contract. The host installs the log writer and owns its lifecycle.
+Sample scripts log through `UIFrameworkSamplesLog` with category `CycloneGames.UIFramework` under `CycloneGames.Logging.Core`. The host installs the log writer and owns its lifecycle; when no writer is installed, `NullLogWriter` discards messages.
+
+## Validation
+
+Run `CycloneGames.UIFramework.Sample.Tests.Editor` in EditMode. In Play Mode, open each scene separately. Check that the Classic window stays visible and that dragging the preview rotates the model. Sample scripts do not persist user data.

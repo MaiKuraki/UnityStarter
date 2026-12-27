@@ -54,8 +54,9 @@ namespace CycloneGames.UIFramework.Editor
         private const int MaxAttempts = 100;
         private const double CheckIntervalSeconds = 0.2d;
 
-        private static readonly string PendingPath = Path.GetFullPath(
-            Path.Combine(Application.dataPath, "..", "UserSettings", PendingFileName));
+        private static readonly string PendingPath = Path.Combine(
+            UIWindowPathUtility.GetUserSettingsDirectory(),
+            PendingFileName);
 
         private static PendingQueue _queue;
         private static double _nextCheckTime;
@@ -480,13 +481,7 @@ namespace CycloneGames.UIFramework.Editor
             string fullName = string.IsNullOrEmpty(operation.namespaceName)
                 ? operation.scriptName
                 : operation.namespaceName + "." + operation.scriptName;
-#if UNITY_6000_7_OR_NEWER
-            System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly> assemblies =
-                UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
-#else
-            System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly> assemblies =
-                AppDomain.CurrentDomain.GetAssemblies();
-#endif
+            var assemblies = EditorAssemblyCatalog.GetLoadedAssemblies();
             for (int i = 0; i < assemblies.Count; i++)
             {
                 if (!string.Equals(
@@ -842,9 +837,11 @@ namespace CycloneGames.UIFramework.Editor
                 return false;
             }
 
-            if (!Enum.IsDefined(typeof(UIWindowConfiguration.PrefabSource), operation.sourceMode))
+            // PrefabSource is contiguous from PrefabReference to AssetReference.
+            if (operation.sourceMode < (int)UIWindowConfiguration.PrefabSource.PrefabReference ||
+                operation.sourceMode > (int)UIWindowConfiguration.PrefabSource.AssetReference)
             {
-                error = $"Source mode value {operation.sourceMode} is not defined.";
+                error = $"Source mode value {operation.sourceMode} is outside the supported range.";
                 return false;
             }
             if (operation.attempts < 0 || operation.attempts > MaxAttempts ||

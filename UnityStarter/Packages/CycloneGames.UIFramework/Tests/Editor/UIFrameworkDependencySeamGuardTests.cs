@@ -161,10 +161,31 @@ namespace CycloneGames.UIFramework.Tests.Editor
         public void IntegrationAssemblies_DoNotAutoReference()
         {
             string root = ResolvePackageRoot();
-            var offenders = new List<string>();
-            foreach (string relative in IntegrationAsmDefs)
+            var integrationFiles = new List<string>();
+            string[] integrationRoots =
             {
-                AsmDefSnapshot snapshot = LoadAsmDef(root, relative);
+                Path.Combine(root, "Runtime", "Integrations"),
+                Path.Combine(root, "Editor", "Integrations"),
+            };
+            foreach (string integrationRoot in integrationRoots)
+            {
+                if (Directory.Exists(integrationRoot))
+                {
+                    integrationFiles.AddRange(Directory.GetFiles(
+                        integrationRoot,
+                        "*.asmdef",
+                        SearchOption.AllDirectories));
+                }
+            }
+
+            Assert.That(integrationFiles.Count, Is.GreaterThanOrEqualTo(6),
+                "Expected every runtime and editor integration asmdef to be audited.");
+
+            var offenders = new List<string>();
+            foreach (string file in integrationFiles)
+            {
+                AsmDefSnapshot snapshot = JsonUtility.FromJson<AsmDefSnapshot>(File.ReadAllText(file));
+                Assert.That(snapshot, Is.Not.Null, $"Failed to parse asmdef: {file}");
                 if (snapshot.autoReferenced)
                 {
                     offenders.Add(snapshot.name);

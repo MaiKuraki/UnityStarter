@@ -5,8 +5,7 @@
         "UniTask",
         "CycloneGames.Logging.Core",
         "CycloneGames.UIFramework.Runtime",
-        "CycloneGames.UIFramework.Presentation",
-        "CycloneGames.UIFramework.Presentation.Contracts",
+        "CycloneGames.UIFramework.Stage3D",
         "UnityEngine.UI"
     ],
     "includePlatforms": [],
@@ -15,7 +14,9 @@
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": false,
-    "defineConstraints": [],
+    "defineConstraints": [
+        "UNITY_EDITOR"
+    ],
     "versionDefines": [],
     "noEngineReferences": false
 }

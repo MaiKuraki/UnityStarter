@@ -167,8 +167,8 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
                     $"Range guard disagrees with Enum.IsDefined for policy value {value}.");
             }
 
-            // Documents why the narrower Cascade bound is NOT a safe substitute: Detach (2)
-            // is a valid member above Cascade (1) and would be wrongly rejected.
+        // The narrower Cascade bound cannot substitute for this check: Detach (2) is
+        // a valid member above Cascade (1) and would be wrongly rejected.
             Assert.That(Enum.IsDefined(typeof(ChildClosePolicy), ChildClosePolicy.Detach), Is.True);
             Assert.That(
                 (uint)ChildClosePolicy.Detach <= (uint)ChildClosePolicy.Cascade,

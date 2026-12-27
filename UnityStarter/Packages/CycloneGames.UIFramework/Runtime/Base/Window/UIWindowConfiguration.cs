@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 namespace CycloneGames.UIFramework.Runtime
@@ -93,12 +92,15 @@ namespace CycloneGames.UIFramework.Runtime
             windowId = windowId?.Trim();
             prefabLocation = prefabLocation?.Trim();
 
-            if (!Enum.IsDefined(typeof(PrefabSource), source))
+            int sourceValue = (int)source;
+            if (sourceValue < (int)PrefabSource.PrefabReference || sourceValue > (int)PrefabSource.AssetReference)
             {
                 source = PrefabSource.PrefabReference;
             }
 
-            if (!Enum.IsDefined(typeof(SubCanvasPolicy), subCanvasPolicy))
+            int policyValue = (int)subCanvasPolicy;
+            if (policyValue < (int)SubCanvasPolicy.InheritLayerCanvas
+                || policyValue > (int)SubCanvasPolicy.IsolatedCanvas)
             {
                 subCanvasPolicy = SubCanvasPolicy.InheritLayerCanvas;
             }

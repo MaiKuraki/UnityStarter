@@ -46,7 +46,9 @@ namespace CycloneGames.UIFramework.Runtime
         public int MaxActiveWindows { get; set; } = 64;
         public int MaxInstantiatesPerFrame { get; set; } = 2;
 
+        public int MaxAnimatedShutdownSeconds { get; set; } = 30;
         public int MaxProviderDrainSeconds { get; set; } = 5;
+        public int MaxPreloadedWindows { get; set; } = 8;
         public UIAssetLoadContext DefaultAssetLoadContext { get; set; }
         public IUIWindowTransitionDriver DefaultTransitionDriver { get; set; }
         public IUINavigationService NavigationService { get; set; }
@@ -70,11 +72,23 @@ namespace CycloneGames.UIFramework.Runtime
                 throw new ArgumentOutOfRangeException(nameof(MaxInstantiatesPerFrame));
             }
 
+            if (MaxAnimatedShutdownSeconds <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(MaxAnimatedShutdownSeconds));
+            }
+
             if (MaxProviderDrainSeconds < 0)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(MaxProviderDrainSeconds),
                     "MaxProviderDrainSeconds must be zero (wait indefinitely) or a positive bound.");
+            }
+
+            if (MaxPreloadedWindows < 0 || MaxPreloadedWindows > 64)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(MaxPreloadedWindows),
+                    "MaxPreloadedWindows must be between 0 (disabled) and 64.");
             }
         }
     }
@@ -84,6 +98,7 @@ namespace CycloneGames.UIFramework.Runtime
         bool IsDisposed { get; }
         bool IsShuttingDown { get; }
         int ActiveWindowCount { get; }
+        int PreloadedWindowCount { get; }
         IUINavigationService NavigationService { get; }
 
         UniTask<UIWindow> OpenAsync(
@@ -110,6 +125,17 @@ namespace CycloneGames.UIFramework.Runtime
             CancellationToken cancellationToken = default);
 
         bool TryGetWindow(string windowId, out UIWindow window);
+
+        // Holds independent provider leases to keep cached assets warm; OpenAsync never adopts them.
+        // Callers with the same key share one acquisition; cancellationToken cancels only that caller's wait.
+        // Throws InvalidOperationException when MaxPreloadedWindows is 0 or all preload slots are still acquiring.
+        UniTask PreloadWindowAsync(
+            string windowId,
+            CancellationToken cancellationToken = default);
+
+        void ReleasePreload(string windowId);
+        bool IsPreloaded(string windowId);
+
         int CopyActiveWindows(List<UIWindow> destination);
         void RegisterBinder(IUIWindowBinder binder);
         bool UnregisterBinder(IUIWindowBinder binder);
@@ -174,6 +200,28 @@ namespace CycloneGames.UIFramework.Runtime
             }
         }
 
+        // Independent lease holder for asset warming. Entry reference identity plus Invalidated
+        // acts as the generation guard so a stale continuation can never write into a newer entry.
+        private sealed class PreloadEntry
+        {
+            public readonly string WindowId;
+            public readonly CancellationTokenSource Cancellation;
+            public readonly UniTaskCompletionSource Completion = new UniTaskCompletionSource();
+
+            public IUIAssetLease<UIWindowConfiguration> ConfigurationLease;
+            public IUIAssetLease<GameObject> PrefabLease;
+            public bool IsReady;
+            public bool Invalidated;
+            public bool InFlightTracked;
+            public bool CancellationDisposed;
+
+            public PreloadEntry(string windowId, CancellationToken serviceToken)
+            {
+                WindowId = windowId;
+                Cancellation = CancellationTokenSource.CreateLinkedTokenSource(serviceToken);
+            }
+        }
+
         private readonly UIRoot _root;
         private readonly IUIWindowAssetProvider _assetProvider;
         private readonly Dictionary<string, WindowSession> _sessions;
@@ -181,6 +229,7 @@ namespace CycloneGames.UIFramework.Runtime
         private readonly List<IUIWindowBinder> _binders = new List<IUIWindowBinder>(4);
         private readonly List<UILayer> _layerScratch = new List<UILayer>(8);
         private readonly List<string> _closeScratch = new List<string>(4);
+        private readonly List<UniTask<bool>> _closeTaskScratch = new List<UniTask<bool>>(4);
 
         // Window ids whose lifecycle callbacks are currently dispatching. Entry points query
         // this stack to reject re-entrant open/close requests synchronously instead of
@@ -193,7 +242,9 @@ namespace CycloneGames.UIFramework.Runtime
         private readonly int _ownerThreadId;
         private readonly int _maxActiveWindows;
         private readonly int _maxInstantiatesPerFrame;
+        private readonly int _maxAnimatedShutdownSeconds;
         private readonly int _maxProviderDrainSeconds;
+        private readonly int _maxPreloadedWindows;
         private readonly UIAssetLoadContext _defaultAssetLoadContext;
         private readonly IUIWindowTransitionDriver _defaultTransitionDriver;
         private readonly IUINavigationService _navigationService;
@@ -211,6 +262,14 @@ namespace CycloneGames.UIFramework.Runtime
         private bool _disposePhasesCompleted;
         private bool _closeScratchInUse;
 
+        // Resident slots (_preloads/_preloadOrder) are bounded by _maxPreloadedWindows, and
+        // _inflightPreloads tracks every background acquisition still inside provider awaits
+        // (including released entries awaiting late return) so churn cannot spawn unbounded loads.
+        private Dictionary<string, PreloadEntry> _preloads;
+        private List<PreloadEntry> _preloadOrder;
+        private List<PreloadEntry> _inflightPreloads;
+        private UniTaskCompletionSource _inflightPreloadDrain;
+
         public UIService(
             UIRoot root,
             IUIWindowAssetProvider assetProvider = null,
@@ -219,8 +278,9 @@ namespace CycloneGames.UIFramework.Runtime
         {
             if (!PlayerLoopHelper.IsMainThread)
             {
-                throw new InvalidOperationException(
-                    "UIService must be constructed on the Unity main thread.");
+                throw new InvalidOperationException(PlayerLoopHelper.MainThreadId == 0
+                    ? "Initialize UniTask in the host before constructing UIService."
+                    : "UIService must be constructed on the Unity main thread.");
             }
 
             _ownerThreadId = Thread.CurrentThread.ManagedThreadId;
@@ -231,7 +291,9 @@ namespace CycloneGames.UIFramework.Runtime
             options.Validate();
             _maxActiveWindows = options.MaxActiveWindows;
             _maxInstantiatesPerFrame = options.MaxInstantiatesPerFrame;
+            _maxAnimatedShutdownSeconds = options.MaxAnimatedShutdownSeconds;
             _maxProviderDrainSeconds = options.MaxProviderDrainSeconds;
+            _maxPreloadedWindows = options.MaxPreloadedWindows;
             _defaultAssetLoadContext = options.DefaultAssetLoadContext;
             _defaultTransitionDriver = options.DefaultTransitionDriver;
             _navigationService = options.NavigationService;
@@ -417,6 +479,122 @@ namespace CycloneGames.UIFramework.Runtime
             return false;
         }
 
+        public int PreloadedWindowCount
+        {
+            get
+            {
+                EnsureMainThread();
+                return _isDisposed || _preloads == null ? 0 : _preloads.Count;
+            }
+        }
+
+        public UniTask PreloadWindowAsync(
+            string windowId,
+            CancellationToken cancellationToken = default)
+        {
+            EnsureUsable();
+            if (string.IsNullOrWhiteSpace(windowId))
+            {
+                throw new ArgumentException("Window id cannot be empty.", nameof(windowId));
+            }
+
+            if (_maxPreloadedWindows <= 0)
+            {
+                throw new InvalidOperationException(
+                    "Window preloading is disabled because MaxPreloadedWindows is 0.");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (_preloads != null &&
+                _preloads.TryGetValue(windowId, out PreloadEntry existing) &&
+                !existing.Invalidated)
+            {
+                return JoinPreload(existing, cancellationToken);
+            }
+
+            if (_assetProvider == null)
+            {
+                throw new InvalidOperationException(
+                    "Preloading a window by id requires an IUIWindowAssetProvider.");
+            }
+
+            _preloads ??= new Dictionary<string, PreloadEntry>(
+                _maxPreloadedWindows,
+                StringComparer.Ordinal);
+            _preloadOrder ??= new List<PreloadEntry>(_maxPreloadedWindows);
+            _inflightPreloads ??= new List<PreloadEntry>(_maxPreloadedWindows);
+
+            if (_inflightPreloads.Count >= _maxPreloadedWindows)
+            {
+                throw new InvalidOperationException(
+                    $"In-flight window preload capacity {_maxPreloadedWindows} has been reached. " +
+                    "Wait for pending preload acquisitions to drain before starting new ones.");
+            }
+
+            // Evict before inserting and re-check the key afterwards: lease disposal or token
+            // cancellation can run user callbacks that re-enter PreloadWindowAsync.
+            int evictions = 0;
+            while (_preloads.Count >= _maxPreloadedWindows &&
+                   _preloadOrder.Count > 0 &&
+                   evictions < _maxPreloadedWindows)
+            {
+                PreloadEntry oldest = _preloadOrder[0];
+                evictions++;
+                ReleasePreloadEntry(oldest);
+                EnsureUsable();
+                if (_preloads.TryGetValue(windowId, out PreloadEntry reentrant) &&
+                    !reentrant.Invalidated)
+                {
+                    return JoinPreload(reentrant, cancellationToken);
+                }
+            }
+
+            // Disposing an evicted lease can synchronously fill both limits with a different key.
+            if (_preloads.Count >= _maxPreloadedWindows || _inflightPreloads.Count >= _maxPreloadedWindows)
+            {
+                throw new InvalidOperationException("Preload capacity was claimed during eviction.");
+            }
+
+            var entry = new PreloadEntry(windowId, _lifetimeCancellation.Token);
+            _preloads[windowId] = entry;
+            _preloadOrder.Add(entry);
+            entry.InFlightTracked = true;
+            _inflightPreloads.Add(entry);
+            _inflightPreloadDrain ??= new UniTaskCompletionSource();
+
+            RunPreloadAsync(entry).Forget();
+            return JoinPreload(entry, cancellationToken);
+        }
+
+        public void ReleasePreload(string windowId)
+        {
+            EnsureMainThread();
+            if (_isDisposed || string.IsNullOrEmpty(windowId) || _preloads == null)
+            {
+                return;
+            }
+
+            if (_preloads.TryGetValue(windowId, out PreloadEntry entry))
+            {
+                ReleasePreloadEntry(entry);
+            }
+        }
+
+        public bool IsPreloaded(string windowId)
+        {
+            EnsureMainThread();
+            if (_isDisposed || _maxPreloadedWindows <= 0 || string.IsNullOrEmpty(windowId) || _preloads == null)
+            {
+                return false;
+            }
+
+            return _preloads.TryGetValue(windowId, out PreloadEntry entry) &&
+                   !entry.Invalidated &&
+                   entry.IsReady &&
+                   entry.ConfigurationLease != null;
+        }
+
         public void ReconcileDestroyedWindows()
         {
             EnsureMainThread();
@@ -446,13 +624,11 @@ namespace CycloneGames.UIFramework.Runtime
             UIWindow window = session.Window;
             if (ReferenceEquals(window, null))
             {
-                // The session has not instantiated its window yet: nothing to reconcile.
                 return false;
             }
 
             if (window != null)
             {
-                // Unity's overloaded operator is true only while the object is still alive.
                 return false;
             }
 
@@ -674,6 +850,7 @@ namespace CycloneGames.UIFramework.Runtime
 
             _sessions.Clear();
             _sessionOrder.Clear();
+            ReleaseAllPreloads();
             try
             {
                 _lifetimeCancellation.Cancel();
@@ -1061,19 +1238,23 @@ namespace CycloneGames.UIFramework.Runtime
 
         private async UniTask<bool> CloseWithPolicyAsync(string windowId, ChildClosePolicy childPolicy)
         {
-            // The close loop yields while awaiting each window, so the shared scratch buffer is
-            // only safe when no other close is in flight; otherwise allocate a local list.
+            // Both scratch lists stay held across the unified wait, so overlapping or re-entrant
+            // batch closes fall back to local lists rather than sharing mutable buffers.
             bool ownsScratch = !_closeScratchInUse;
             List<string> affected;
+            List<UniTask<bool>> closeTasks;
             if (ownsScratch)
             {
                 _closeScratchInUse = true;
                 affected = _closeScratch;
                 affected.Clear();
+                closeTasks = _closeTaskScratch;
+                closeTasks.Clear();
             }
             else
             {
                 affected = new List<string>(4);
+                closeTasks = new List<UniTask<bool>>(4);
             }
 
             try
@@ -1112,15 +1293,47 @@ namespace CycloneGames.UIFramework.Runtime
                 }
 
                 bool closedAny = false;
-                for (int i = affected.Count - 1; i >= 0; i--)
+                if (affected.Count == 1)
                 {
                     try
                     {
-                        closedAny |= await CloseSingleAsync(affected[i]);
+                        closedAny = await CloseSingleAsync(affected[0]);
                     }
                     catch (Exception exception)
                     {
                         AddCleanupError(ref errors, exception);
+                    }
+                }
+                else
+                {
+                    // Start every close in reverse DFS order (descendants before ancestors) without
+                    // awaiting individual closes; completion order follows each window's own
+                    // transition and binding duration, while the caller awaits all sessions.
+                    for (int i = affected.Count - 1; i >= 0; i--)
+                    {
+                        try
+                        {
+                            closeTasks.Add(CloseSingleAsync(affected[i]));
+                        }
+                        catch (Exception exception)
+                        {
+                            AddCleanupError(ref errors, exception);
+                        }
+                    }
+
+                    // Each collected handle is awaited exactly once, in deterministic launch order,
+                    // so error aggregation order does not depend on transition completion order.
+                    for (int i = 0; i < closeTasks.Count; i++)
+                    {
+                        try
+                        {
+                            bool closed = await closeTasks[i];
+                            closedAny |= closed;
+                        }
+                        catch (Exception exception)
+                        {
+                            AddCleanupError(ref errors, exception);
+                        }
                     }
                 }
 
@@ -1139,6 +1352,7 @@ namespace CycloneGames.UIFramework.Runtime
                 {
                     _closeScratch.Clear();
                     _closeScratchInUse = false;
+                    _closeTaskScratch.Clear();
                 }
             }
         }
@@ -1468,15 +1682,43 @@ namespace CycloneGames.UIFramework.Runtime
             List<Exception> errors = null;
             try
             {
+                ReleaseAllPreloads();
                 sessionsToDrain = _sessionOrder.ToArray();
                 if (mode == UIShutdownMode.Animated)
                 {
-                    while (_sessionOrder.Count > 0)
+                    double animationDeadline = Time.realtimeSinceStartupAsDouble + _maxAnimatedShutdownSeconds;
+                    // An uncommitted open may still be waiting on a provider that ignores cancellation.
+                    // Dispose publishes its cancellation without waiting for that provider.
+                    for (int i = sessionsToDrain.Length - 1; i >= 0; i--)
                     {
-                        WindowSession session = _sessionOrder[_sessionOrder.Count - 1];
+                        WindowSession session = sessionsToDrain[i];
+                        if (!session.IsCommitted)
+                        {
+                            if (!session.CleanupStarted)
+                            {
+                                try
+                                {
+                                    session.OpenCancellation.Cancel();
+                                }
+                                catch (Exception exception)
+                                {
+                                    AddCleanupError(ref errors, exception);
+                                }
+                            }
+
+                            continue;
+                        }
+
                         try
                         {
-                            await CloseSingleAsync(session.WindowId);
+                            if (Time.realtimeSinceStartupAsDouble >= animationDeadline ||
+                                !await DrainBeforeDeadlineAsync(
+                                    CloseSingleAsync(session.WindowId).AsUniTask(), animationDeadline))
+                            {
+                                AddCleanupError(ref errors, new TimeoutException(
+                                    "Animated shutdown exceeded its deadline. Remaining windows were disposed."));
+                                break;
+                            }
                         }
                         catch (Exception exception)
                         {
@@ -1488,7 +1730,11 @@ namespace CycloneGames.UIFramework.Runtime
 
                 Dispose();
                 await WaitForDisposePublicationBarrierAsync();
-                await WaitForProviderAcquisitionDrainAsync(sessionsToDrain);
+                double deadline = _maxProviderDrainSeconds == 0
+                    ? double.PositiveInfinity
+                    : Time.realtimeSinceStartupAsDouble + _maxProviderDrainSeconds;
+                await WaitForProviderAcquisitionDrainAsync(sessionsToDrain, deadline);
+                await WaitForPreloadDrainAsync(deadline);
                 if (errors != null)
                 {
                     throw new AggregateException("One or more UI windows failed during shutdown.", errors);
@@ -1514,8 +1760,38 @@ namespace CycloneGames.UIFramework.Runtime
             }
         }
 
+        private static async UniTask<bool> DrainBeforeDeadlineAsync(UniTask operation, double deadline)
+        {
+            if (double.IsPositiveInfinity(deadline) || operation.Status != UniTaskStatus.Pending)
+            {
+                await operation;
+                await UniTask.SwitchToMainThread();
+                return true;
+            }
+
+            double remaining = deadline - Time.realtimeSinceStartupAsDouble;
+            if (remaining <= 0)
+            {
+                operation.Forget();
+                return false;
+            }
+
+            using var timer = new CancellationTokenSource();
+            try
+            {
+                int winner = await UniTask.WhenAny(operation, UniTask.Delay(
+                    TimeSpan.FromSeconds(remaining), DelayType.Realtime, cancellationToken: timer.Token));
+                return winner == 0;
+            }
+            finally
+            {
+                await UniTask.SwitchToMainThread();
+                timer.Cancel();
+            }
+        }
+
         private async UniTask WaitForProviderAcquisitionDrainAsync(
-            WindowSession[] sessions)
+            WindowSession[] sessions, double deadline)
         {
             if (sessions == null)
             {
@@ -1533,36 +1809,371 @@ namespace CycloneGames.UIFramework.Runtime
                         break;
                     }
 
-                    if (_maxProviderDrainSeconds <= 0)
+                    if (!await DrainBeforeDeadlineAsync(acquisition.Task, deadline))
                     {
-                        await acquisition.Task;
+                        Log.Error(
+                            session.WindowId,
+                            static (windowId, builder) => builder
+                                .Append("[UIService] Provider acquisition for '")
+                                .Append(windowId)
+                                .Append("' did not complete within the shutdown drain bound; ")
+                                .Append("abandoning the wait. The provider must honour cancellation."));
+                        break;
                     }
-                    else
-                    {
-                        int completed = await UniTask.WhenAny(
-                            acquisition.Task,
-                            UniTask.Delay(
-                                TimeSpan.FromSeconds(_maxProviderDrainSeconds),
-                                DelayType.Realtime));
-                        if (completed == 1)
-                        {
-                            Log.Error(
-                                session.WindowId,
-                                static (windowId, builder) => builder
-                                    .Append("[UIService] Provider acquisition for '")
-                                    .Append(windowId)
-                                    .Append("' did not complete within the shutdown drain bound; ")
-                                    .Append("abandoning the wait. The provider must honour cancellation."));
-                            break;
-                        }
-                    }
-
-                    await UniTask.SwitchToMainThread();
                     if (ReferenceEquals(acquisition, session.ProviderAcquisitionCompletion))
                     {
                         break;
                     }
                 }
+            }
+        }
+
+        private static UniTask JoinPreload(PreloadEntry entry, CancellationToken callerToken)
+        {
+            if (entry.IsReady && !entry.Invalidated)
+            {
+                return callerToken.IsCancellationRequested
+                    ? UniTask.FromCanceled(callerToken)
+                    : UniTask.CompletedTask;
+            }
+
+            return callerToken.CanBeCanceled
+                ? entry.Completion.Task.AttachExternalCancellation(callerToken)
+                : entry.Completion.Task;
+        }
+
+        private async UniTask RunPreloadAsync(PreloadEntry entry)
+        {
+            CancellationToken cancellationToken;
+            try
+            {
+                cancellationToken = entry.Cancellation.Token;
+            }
+            catch (ObjectDisposedException)
+            {
+                UntrackInFlightPreload(entry);
+                DisposePreloadCancellation(entry);
+                entry.Completion.TrySetCanceled();
+                return;
+            }
+
+            UIAssetLoadContext loadContext = GetDefaultAssetLoadContext();
+
+            try
+            {
+                ThrowIfPreloadCannotContinue(entry, cancellationToken);
+                UIWindowConfiguration configuration;
+                IUIAssetLease<UIWindowConfiguration> acquiredConfigLease = null;
+                try
+                {
+                    acquiredConfigLease = await _assetProvider.AcquireConfigurationAsync(
+                        entry.WindowId,
+                        loadContext,
+                        cancellationToken);
+                    await UniTask.SwitchToMainThread();
+                    ThrowIfPreloadCannotContinue(entry, cancellationToken);
+                    configuration = acquiredConfigLease?.Asset;
+                    ValidatePreloadConfiguration(configuration, entry.WindowId);
+                    entry.ConfigurationLease = acquiredConfigLease;
+                    acquiredConfigLease = null;
+                }
+                finally
+                {
+                    // acquiredConfigLease is only non-null after SwitchToMainThread succeeded,
+                    // because an Acquire fault never assigns its return value to the local.
+                    try
+                    {
+                        acquiredConfigLease?.Dispose();
+                    }
+                    catch (Exception disposeException)
+                    {
+                        Log.Error(
+                            disposeException,
+                            "[UIService] Failed to dispose unowned preload configuration lease.");
+                    }
+                }
+
+                ThrowIfPreloadCannotContinue(entry, cancellationToken);
+                if (configuration.Source != UIWindowConfiguration.PrefabSource.PrefabReference)
+                {
+                    IUIAssetLease<GameObject> acquiredPrefabLease = null;
+                    try
+                    {
+                        acquiredPrefabLease = await _assetProvider.AcquirePrefabAsync(
+                            configuration.EffectiveAssetReference,
+                            loadContext,
+                            cancellationToken);
+                        await UniTask.SwitchToMainThread();
+                        ThrowIfPreloadCannotContinue(entry, cancellationToken);
+                        if (acquiredPrefabLease?.Asset == null)
+                        {
+                            throw new InvalidOperationException(
+                                $"Preloaded prefab lease for '{entry.WindowId}' contains no GameObject.");
+                        }
+
+                        entry.PrefabLease = acquiredPrefabLease;
+                        acquiredPrefabLease = null;
+                    }
+                    finally
+                    {
+                        try
+                        {
+                            acquiredPrefabLease?.Dispose();
+                        }
+                        catch (Exception disposeException)
+                        {
+                            Log.Error(
+                                disposeException,
+                                "[UIService] Failed to dispose unowned preload prefab lease.");
+                        }
+                    }
+                }
+
+                await UniTask.SwitchToMainThread();
+                ThrowIfPreloadCannotContinue(entry, cancellationToken);
+                entry.IsReady = true;
+                entry.Completion.TrySetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                await UniTask.SwitchToMainThread();
+                Exception cleanupException = CleanupFailedPreload(entry);
+                if (cleanupException != null)
+                {
+                    entry.Completion.TrySetException(cleanupException);
+                    ObservePreloadException(entry.Completion);
+                }
+                else
+                {
+                    entry.Completion.TrySetCanceled();
+                }
+            }
+            catch (Exception exception)
+            {
+                await UniTask.SwitchToMainThread();
+                Exception cleanupException = CleanupFailedPreload(entry);
+                entry.Completion.TrySetException(cleanupException == null
+                    ? exception
+                    : new AggregateException(exception, cleanupException));
+                ObservePreloadException(entry.Completion);
+            }
+            finally
+            {
+                UntrackInFlightPreload(entry);
+                DisposePreloadCancellation(entry);
+                entry.Completion.TrySetCanceled();
+            }
+        }
+
+        private void ReleaseAllPreloads()
+        {
+            if (_preloadOrder == null || _preloadOrder.Count == 0)
+            {
+                return;
+            }
+
+            PreloadEntry[] snapshot = _preloadOrder.ToArray();
+            for (int i = snapshot.Length - 1; i >= 0; i--)
+            {
+                ReleasePreloadEntry(snapshot[i]);
+            }
+        }
+
+        private void ReleasePreloadEntry(PreloadEntry entry)
+        {
+            Exception cleanupException = CleanupFailedPreload(entry);
+            if (cleanupException != null)
+            {
+                Log.Error(cleanupException, "[UIService] Preload release completed with cleanup failures.");
+            }
+
+            entry.Completion.TrySetCanceled();
+        }
+
+        private Exception CleanupFailedPreload(PreloadEntry entry)
+        {
+            entry.Invalidated = true;
+            entry.IsReady = false;
+            DetachResidentPreload(entry);
+
+            List<Exception> errors = null;
+            if (!entry.CancellationDisposed)
+            {
+                try
+                {
+                    if (!entry.Cancellation.IsCancellationRequested)
+                    {
+                        entry.Cancellation.Cancel();
+                    }
+                }
+                catch (Exception exception)
+                {
+                    AddCleanupError(ref errors, exception);
+                }
+            }
+
+            IUIAssetLease<GameObject> prefabLease = entry.PrefabLease;
+            entry.PrefabLease = null;
+            try
+            {
+                prefabLease?.Dispose();
+            }
+            catch (Exception exception)
+            {
+                AddCleanupError(ref errors, exception);
+            }
+
+            IUIAssetLease<UIWindowConfiguration> configurationLease = entry.ConfigurationLease;
+            entry.ConfigurationLease = null;
+            try
+            {
+                configurationLease?.Dispose();
+            }
+            catch (Exception exception)
+            {
+                AddCleanupError(ref errors, exception);
+            }
+
+            return errors == null
+                ? null
+                : CreateCleanupException(
+                    $"Preload cleanup for UI window '{entry.WindowId}' completed with failures.",
+                    errors);
+        }
+
+        private void DetachResidentPreload(PreloadEntry entry)
+        {
+            if (_preloads != null &&
+                _preloads.TryGetValue(entry.WindowId, out PreloadEntry current) &&
+                ReferenceEquals(current, entry))
+            {
+                _preloads.Remove(entry.WindowId);
+            }
+
+            _preloadOrder?.Remove(entry);
+        }
+
+        private void UntrackInFlightPreload(PreloadEntry entry)
+        {
+            if (!entry.InFlightTracked)
+            {
+                return;
+            }
+
+            entry.InFlightTracked = false;
+            _inflightPreloads?.Remove(entry);
+
+            if (_inflightPreloads == null || _inflightPreloads.Count == 0)
+            {
+                UniTaskCompletionSource drain = _inflightPreloadDrain;
+                _inflightPreloadDrain = null;
+                drain?.TrySetResult();
+            }
+        }
+
+        private static void DisposePreloadCancellation(PreloadEntry entry)
+        {
+            if (entry.CancellationDisposed)
+            {
+                return;
+            }
+
+            entry.CancellationDisposed = true;
+            try
+            {
+                entry.Cancellation.Dispose();
+            }
+            catch (Exception)
+            {
+                // Cancellation source teardown must never mask completion of preload cleanup.
+            }
+        }
+
+        private void ThrowIfPreloadCannotContinue(PreloadEntry entry, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (_isDisposed ||
+                _isShuttingDown ||
+                entry.Invalidated ||
+                !IsPreloadEntryResident(entry))
+            {
+                throw new OperationCanceledException(
+                    $"Preloading UI window '{entry.WindowId}' lost service ownership.",
+                    token);
+            }
+        }
+
+        private bool IsPreloadEntryResident(PreloadEntry entry)
+        {
+            return entry != null &&
+                   _preloads != null &&
+                   _preloads.TryGetValue(entry.WindowId, out PreloadEntry current) &&
+                   ReferenceEquals(current, entry);
+        }
+
+        private static void ValidatePreloadConfiguration(
+            UIWindowConfiguration configuration,
+            string windowId)
+        {
+            if (configuration == null)
+            {
+                throw new InvalidOperationException(
+                    $"Asset provider returned no configuration for '{windowId}'.");
+            }
+
+            if (!configuration.IsConfigured)
+            {
+                throw new InvalidOperationException(
+                    $"Configuration for '{windowId}' is incomplete.");
+            }
+
+            if (!string.Equals(configuration.WindowId, windowId, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Requested id '{windowId}' does not match configuration id '{configuration.WindowId}'.");
+            }
+        }
+
+        private async UniTask WaitForPreloadDrainAsync(double deadline)
+        {
+            while (_inflightPreloads != null && _inflightPreloads.Count > 0)
+            {
+                UniTaskCompletionSource drain = _inflightPreloadDrain;
+                if (drain == null)
+                {
+                    break;
+                }
+
+                if (!await DrainBeforeDeadlineAsync(drain.Task, deadline))
+                {
+                    PreloadEntry[] abandoned = _inflightPreloads.ToArray();
+                    for (int i = 0; i < abandoned.Length; i++)
+                    {
+                        Log.Warning(
+                            abandoned[i].WindowId,
+                            static (windowId, builder) => builder
+                                .Append("[UIService] Preload acquisition for '")
+                                .Append(windowId)
+                                .Append("' did not complete within the shutdown drain bound; ")
+                                .Append("abandoning the wait. Late leases are disposed on return."));
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Non-generic UniTaskCompletionSource supports multiple awaiters, and ExceptionHolder only
+        // suppresses its finalizer once GetResult runs. Observing synchronously prevents a background
+        // failure from reporting an unobserved exception when all external waiters already detached.
+        private static void ObservePreloadException(UniTaskCompletionSource completion)
+        {
+            try
+            {
+                completion.Task.GetAwaiter().GetResult();
+            }
+            catch
+            {
+                // Intentionally swallowed: callers awaiting Completion.Task still receive the exception.
             }
         }
 

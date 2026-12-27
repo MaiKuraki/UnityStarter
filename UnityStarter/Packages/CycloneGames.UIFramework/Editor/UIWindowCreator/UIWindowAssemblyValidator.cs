@@ -59,9 +59,7 @@ namespace CycloneGames.UIFramework.Editor
 
         static UIWindowAssemblyValidator()
         {
-            // The active-assembly list is cached. Rebuild it after every compilation so a runtime assembly
-            // that just gained its first script (or just changed platforms/defines) is never reported as
-            // "not active" from a stale graph.
+            // Rebuild the cached active-assembly list after compilation so scripts added or reconfigured assemblies are not reported inactive.
             CompilationPipeline.compilationFinished -= OnCompilationFinished;
             CompilationPipeline.compilationFinished += OnCompilationFinished;
         }
@@ -409,10 +407,7 @@ namespace CycloneGames.UIFramework.Editor
             text = string.Empty;
             error = string.Empty;
 
-            // Assembly boundaries can live under Packages/ (UPM, registry, git) as well as Assets/.
-            // Reading through the asset database avoids the Assets/-only path check that rejects packaged
-            // asmdef/asmref files, while output-folder validation (TryResolveAssetPath) stays Assets-only.
-            // This only reads assembly metadata and does not change what the creator writes or selects.
+            // asmdef/asmref metadata may live under Packages/ as well as Assets/; output-folder checks stay Assets-only.
             TextAsset textAsset = AssetDatabase.LoadAssetAtPath<TextAsset>(assetPath);
             if (textAsset == null)
             {

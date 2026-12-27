@@ -274,7 +274,7 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 
             if (idIndex == 0)
             {
-                // Rotate the D6/D7 variants once per pool cycle: reflection is expensive enough
+                // Rotate the canvas and culling settings once per pool cycle: reflection is expensive enough
                 // that doing it every iteration would distort the transaction cost measurement.
                 int canvas = (int)((iteration >> 5) & 1L);
                 int cull = (int)((iteration >> 6) & 1L);

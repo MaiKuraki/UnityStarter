@@ -5,8 +5,7 @@
         "CycloneGames.IO.SystemIO",
         "CycloneGames.Logging.Core",
         "CycloneGames.UIFramework.Runtime",
-        "CycloneGames.UIFramework.Presentation.Contracts",
-        "CycloneGames.UIFramework.Presentation"
+        "CycloneGames.UIFramework.Stage3D"
     ],
     "includePlatforms": [
         "Editor"

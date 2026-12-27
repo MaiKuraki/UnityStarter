@@ -21,6 +21,18 @@ namespace CycloneGames.UIFramework.Tests.Editor.Prefabs
         private const string WindowTemplateGuid = "37c32b368ca8d4841b923d1b37cf97b9";
 
         [Test]
+        public void ScanReaderDetectsSplitGuidsOnlyOnce()
+        {
+            var templates = new Dictionary<string, string> { [DefaultTemplateGuid] = "Template.prefab" };
+            var violations = new List<UIPrefabTemplateViolation>();
+            string text = new string(' ', 51) + DefaultTemplateGuid.ToUpperInvariant() + DefaultTemplateGuid;
+            using var reader = new System.IO.StringReader(text);
+            UIPrefabTemplateReferenceGuard.ScanReader(reader, "Test.prefab", templates, violations, new char[64]);
+            Assert.AreEqual(1, violations.Count);
+            Assert.AreEqual(DefaultTemplateGuid, violations[0].TemplateGuid);
+        }
+
+        [Test]
         public void Templates_LiveUnderEditorTemplatesWithPreservedGuids()
         {
             string packageRoot = ResolvePackageRoot();
