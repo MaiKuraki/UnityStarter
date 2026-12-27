@@ -16,6 +16,22 @@ namespace CycloneGames.UIFramework.Tests.Editor.Lifecycle
 
         private readonly List<UnityEngine.Object> _owned = new List<UnityEngine.Object>(32);
 
+        [Test]
+        public void HotUpdateAssembliesDoNotRequirePlayerStartupCallbacks()
+        {
+            foreach (var method in UnityEditor.TypeCache.GetMethodsWithAttribute<RuntimeInitializeOnLoadMethodAttribute>())
+            {
+                string assembly = method.Module.Assembly.GetName().Name;
+                if (assembly == "CycloneGames.UIFramework.Runtime" ||
+                    assembly.StartsWith("CycloneGames.UIFramework.Runtime.", StringComparison.Ordinal) ||
+                    assembly == "CycloneGames.UIFramework.Stage3D" ||
+                    assembly == "CycloneGames.UIFramework.Samples")
+                {
+                    Assert.Fail($"{assembly}: {method.DeclaringType}.{method.Name} requires a Unity startup callback.");
+                }
+            }
+        }
+
         [TearDown]
         public void TearDown()
         {

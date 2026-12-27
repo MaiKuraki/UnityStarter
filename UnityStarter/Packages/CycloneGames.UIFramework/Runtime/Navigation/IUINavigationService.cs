@@ -4,6 +4,8 @@ namespace CycloneGames.UIFramework.Runtime
 {
     public interface IUINavigationService
     {
+        // Last surviving node in registration order, not the visually topmost (UILayer/Priority)
+        // or UGUI-focused window; SetVisible does not change it. Resolve Back via opener/host rules.
         string CurrentWindow { get; }
 
         bool CanNavigateBack { get; }

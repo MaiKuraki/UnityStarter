@@ -12,7 +12,7 @@ GameObject:
   - component: {fileID: 7187447233575767201}
   - component: {fileID: 1778659501237578656}
   m_Layer: 5
-  m_Name: Text (Legacy)
+  m_Name: Text
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Cysharp.Threading.Tasks;
 using CycloneGames.UIFramework.Runtime;
 using CycloneGames.UIFramework.Samples.ClassicWindow;
 using NUnit.Framework;
@@ -17,8 +16,6 @@ namespace CycloneGames.UIFramework.Tests.Editor
 {
     public sealed class ClassicWindowSceneSmokeTests
     {
-        private const string SamplePackageFolderName = "CycloneGames.UIFramework.Sample";
-        private const string SamplePackageId = "com.cyclone-games.ui-framework.sample";
         private const string SceneRelativePath = "Samples/ClassicWindow/Scenes/ClassicWindowSample.unity";
         private const string URPCameraDataTypeName =
             "UnityEngine.Rendering.Universal.UniversalAdditionalCameraData";
@@ -126,19 +123,9 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 GameObject mainCameraObject = FindRootObject(scene, "MainCamera");
                 Assert.IsNotNull(mainCameraObject);
                 Assert.IsNotNull(mainCameraObject.GetComponent<Camera>());
-                Component urpCameraData = FindComponentByTypeName(
-                    mainCameraObject,
-                    URPCameraDataTypeName);
-                Assert.IsNotNull(
-                    urpCameraData,
-                    "SampleScene MainCamera must keep its URP camera data.");
-                SerializedProperty cameraStack =
-                    new SerializedObject(urpCameraData).FindProperty("m_Cameras");
-                Assert.IsNotNull(cameraStack);
-                Assert.AreEqual(
-                    0,
-                    cameraStack.arraySize,
-                    "The sample scene must not keep a base-to-UI camera stack after the Overlay preset refactor.");
+                AssertNoMissingScripts(mainCameraObject);
+                Assert.IsNull(FindComponentByTypeName(mainCameraObject, URPCameraDataTypeName),
+                    "The Overlay sample scene must not require a render pipeline package.");
             }
             finally
             {
@@ -211,10 +198,10 @@ namespace CycloneGames.UIFramework.Tests.Editor
             string sampleRoot = ResolveSamplePackageRoot();
             string copyPath =
                 sampleRoot + "/Samples/ClassicWindow/Prefabs/SampleUIFramework.prefab";
-            Assert.IsTrue(File.Exists(copyPath), copyPath);
+            Assert.IsTrue(File.Exists(Path.Combine(SampleTestPaths.PhysicalRoot(), "Samples/ClassicWindow/Prefabs/SampleUIFramework.prefab")), copyPath);
             string copyGuid = AssetDatabase.AssetPathToGUID(copyPath);
             Assert.IsFalse(string.IsNullOrEmpty(copyGuid));
-            string sceneText = File.ReadAllText(scenePath);
+            string sceneText = File.ReadAllText(Path.Combine(SampleTestPaths.PhysicalRoot(), SceneRelativePath));
             StringAssert.Contains(copyGuid, sceneText);
 
             string[] dependencies = AssetDatabase.GetDependencies(scenePath, true);
@@ -311,30 +298,6 @@ namespace CycloneGames.UIFramework.Tests.Editor
             return ResolveSamplePackageRoot() + "/" + SceneRelativePath;
         }
 
-        private static string ResolveSamplePackageRoot()
-        {
-            foreach (string guid in AssetDatabase.FindAssets(
-                         "t:MonoScript ClassicWindowSceneSmokeTests"))
-            {
-                string directory =
-                    Path.GetDirectoryName(AssetDatabase.GUIDToAssetPath(guid))
-                        ?.Replace('\\', '/');
-                while (!string.IsNullOrEmpty(directory))
-                {
-                    string leaf = Path.GetFileName(directory);
-                    if (string.Equals(leaf, SamplePackageFolderName, StringComparison.Ordinal)
-                        || string.Equals(leaf, SamplePackageId, StringComparison.Ordinal))
-                    {
-                        return directory;
-                    }
-
-                    directory = Path.GetDirectoryName(directory)?.Replace('\\', '/');
-                }
-            }
-
-            Assert.Fail(
-                $"Could not locate the {SamplePackageFolderName} package root for this test.");
-            return null;
-        }
+        private static string ResolveSamplePackageRoot() => SampleTestPaths.ResolvePackageRoot();
     }
 }

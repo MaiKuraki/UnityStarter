@@ -7,6 +7,14 @@ namespace CycloneGames.UIFramework.Editor
 {
     internal static class UIWindowPathUtility
     {
+        internal static string GetUserSettingsDirectory()
+        {
+            return Path.GetFullPath(Path.Combine(
+                Application.dataPath,
+                "..",
+                "UserSettings"));
+        }
+
         internal static bool TryValidateAssetFilePath(
             string assetPath,
             string requiredExtension,

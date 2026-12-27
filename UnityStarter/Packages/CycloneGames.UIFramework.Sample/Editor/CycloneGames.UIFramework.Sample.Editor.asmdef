@@ -1,0 +1,16 @@
+{
+    "name": "CycloneGames.UIFramework.Sample.Editor",
+    "rootNamespace": "CycloneGames.UIFramework.Sample.Editor",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

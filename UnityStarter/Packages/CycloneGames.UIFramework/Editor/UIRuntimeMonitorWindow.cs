@@ -204,10 +204,8 @@ namespace CycloneGames.UIFramework.Editor
             Repaint();
         }
 
-        // Editor-only diagnostic fallback. This runs only when the "Find in Open Scenes" button is
-        // pressed, never per-frame or in a hot path. UIManager exposes no runtime registry to consult
-        // (it is an optional MonoBehaviour host whose authority lives in UIService), so the scene-wide
-        // lookup is the intended contract here rather than a cost to optimize away.
+        // Editor-only button command: UIManager is optional and keeps no runtime registry,
+        // so this explicit action uses a scene lookup rather than a per-frame query.
 #pragma warning disable CG0011
         private static UIManager FindUIManagerInOpenScenes()
         {
