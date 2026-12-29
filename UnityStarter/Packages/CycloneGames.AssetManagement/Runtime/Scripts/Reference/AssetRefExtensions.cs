@@ -102,9 +102,11 @@ namespace CycloneGames.AssetManagement.Runtime
             LoadSceneParameters loadParameters,
             SceneActivationMode activationMode,
             int priority = 100,
-            string bucket = null)
+            string bucket = null,
+            string tag = null,
+            string owner = null)
         {
-            return package.LoadSceneAsync(sceneRef.Location, loadParameters, activationMode, priority, bucket);
+            return package.LoadSceneAsync(sceneRef.Location, loadParameters, activationMode, priority, bucket, tag, owner);
         }
 
         public static ISceneHandle LoadSceneAsync(
@@ -113,9 +115,11 @@ namespace CycloneGames.AssetManagement.Runtime
             LoadSceneMode loadMode = LoadSceneMode.Single,
             bool activateOnLoad = true,
             int priority = 100,
-            string bucket = null)
+            string bucket = null,
+            string tag = null,
+            string owner = null)
         {
-            return package.LoadSceneAsync(sceneRef.Location, loadMode, activateOnLoad, priority, bucket);
+            return package.LoadSceneAsync(sceneRef.Location, loadMode, activateOnLoad, priority, bucket, tag, owner);
         }
 
         public static ISceneHandle LoadSceneAsync(

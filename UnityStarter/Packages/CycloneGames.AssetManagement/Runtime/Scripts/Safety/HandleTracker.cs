@@ -26,6 +26,9 @@ namespace CycloneGames.AssetManagement.Runtime
             public long Id;
             public string PackageName;
             public string Description;
+            public string Bucket;
+            public string Tag;
+            public string Owner;
             public System.DateTime RegistrationTime;
             public System.DateTime ActiveSince;
             internal long ActiveSinceTimestamp;
@@ -168,7 +171,7 @@ namespace CycloneGames.AssetManagement.Runtime
             }
         }
 
-        public static void Register(long id, string packageName, string description)
+        public static void Register(long id, string packageName, string description, string bucket = null, string tag = null, string owner = null)
         {
             if (!_enabled) return;
 
@@ -220,6 +223,9 @@ namespace CycloneGames.AssetManagement.Runtime
                     Id = id,
                     PackageName = packageName,
                     Description = description,
+                    Bucket = bucket,
+                    Tag = tag,
+                    Owner = owner,
                     RegistrationTime = nowUtc,
                     ActiveSince = nowUtc,
                     ActiveSinceTimestamp = nowTimestamp,
@@ -399,6 +405,10 @@ namespace CycloneGames.AssetManagement.Runtime
             foreach (var handle in handles)
             {
                 sb.AppendLine($"[ID: {handle.Id}] [Package: {handle.PackageName}] [Active Since: {handle.ActiveSince:HH:mm:ss}] - {handle.Description}");
+                if (!string.IsNullOrEmpty(handle.Bucket) || !string.IsNullOrEmpty(handle.Tag) || !string.IsNullOrEmpty(handle.Owner))
+                {
+                    sb.AppendLine($"[Bucket: {handle.Bucket}] [Tag: {handle.Tag}] [Owner: {handle.Owner}]");
+                }
                 if (!string.IsNullOrEmpty(handle.StackTrace))
                 {
                     sb.AppendLine($"Stack Trace:\n{handle.StackTrace}");

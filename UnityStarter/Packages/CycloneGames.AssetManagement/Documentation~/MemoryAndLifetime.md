@@ -182,7 +182,7 @@ Disposing the prefab lease does not destroy an existing instance. Disposing the 
 
 ### Scene lifecycle
 
-Negotiate `IAssetSceneLoader`; Resources has no scene capability. A scene handle wrapper does not unload the scene. The same loader that created it is the unload authority.
+Negotiate `IAssetSceneLoader`; Resources has no scene capability. A scene handle wrapper does not unload the scene. The same loader that created it is the unload authority. bucket, tag and owner are caller-owned lifetime labels recorded by `HandleTracker` and `SceneTracker`; they never change provider ownership.
 
 ```csharp
 IAssetSceneLoader loader = package as IAssetSceneLoader ??
@@ -198,7 +198,9 @@ ISceneHandle scene = loader.LoadSceneAsync(
     "Scenes/Gameplay",
     loadParameters,
     SceneActivationMode.Manual,
-    bucket: "Gameplay.Level01");
+    bucket: "Gameplay.Level01",
+    tag: "Streaming",
+    owner: "SceneFlow");
 
 _pendingScene = scene; // Field owned by the product transition/recovery object.
 
