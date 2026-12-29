@@ -447,6 +447,8 @@ namespace CycloneGames.AssetManagement.Tests.Editor.NavigathenaIntegration
             public LoadSceneParameters LastLoadParameters { get; private set; }
             public SceneActivationMode LastActivationMode { get; private set; }
             public string LastBucket { get; private set; }
+            public string LastTag { get; private set; }
+            public string LastOwner { get; private set; }
             public AssetSceneHandle LastUnloadedHandle { get; private set; }
             public Func<int, UniTask> UnloadBehavior { get; set; }
 
@@ -455,13 +457,17 @@ namespace CycloneGames.AssetManagement.Tests.Editor.NavigathenaIntegration
                 LoadSceneParameters loadParameters,
                 SceneActivationMode activationMode,
                 int priority = 100,
-                string bucket = null)
+                string bucket = null,
+                string tag = null,
+                string owner = null)
             {
                 LoadCount++;
                 LastLocation = sceneLocation;
                 LastLoadParameters = loadParameters;
                 LastActivationMode = activationMode;
                 LastBucket = bucket;
+                LastTag = tag;
+                LastOwner = owner;
                 return _handle;
             }
 
@@ -470,14 +476,18 @@ namespace CycloneGames.AssetManagement.Tests.Editor.NavigathenaIntegration
                 LoadSceneMode loadMode = LoadSceneMode.Single,
                 bool activateOnLoad = true,
                 int priority = 100,
-                string bucket = null)
+                string bucket = null,
+                string tag = null,
+                string owner = null)
             {
                 return LoadSceneAsync(
                     sceneLocation,
                     new LoadSceneParameters(loadMode),
                     activateOnLoad ? SceneActivationMode.ActivateOnLoad : SceneActivationMode.Manual,
                     priority,
-                    bucket);
+                    bucket,
+                    tag,
+                    owner);
             }
 
             public UniTask UnloadSceneAsync(

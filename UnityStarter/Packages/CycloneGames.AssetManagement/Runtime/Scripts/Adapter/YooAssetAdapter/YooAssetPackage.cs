@@ -924,7 +924,9 @@ namespace CycloneGames.AssetManagement.Runtime
             LoadSceneParameters loadParameters,
             SceneActivationMode activationMode,
             int priority = 100,
-            string bucket = null)
+            string bucket = null,
+            string tag = null,
+            string owner = null)
         {
             AssetRuntimeGuard.EnsureMainThread();
             ValidateSceneActivationMode(activationMode);
@@ -933,7 +935,9 @@ namespace CycloneGames.AssetManagement.Runtime
                 loadParameters,
                 activationMode == SceneActivationMode.ActivateOnLoad,
                 priority,
-                bucket);
+                bucket,
+                tag,
+                owner);
         }
 
         public ISceneHandle LoadSceneAsync(
@@ -941,14 +945,18 @@ namespace CycloneGames.AssetManagement.Runtime
             LoadSceneMode loadMode = LoadSceneMode.Single,
             bool activateOnLoad = true,
             int priority = 100,
-            string bucket = null)
+            string bucket = null,
+            string tag = null,
+            string owner = null)
         {
             return LoadSceneCore(
                 sceneLocation,
                 new LoadSceneParameters(loadMode),
                 activateOnLoad,
                 priority,
-                bucket);
+                bucket,
+                tag,
+                owner);
         }
 
         private ISceneHandle LoadSceneCore(
@@ -956,7 +964,9 @@ namespace CycloneGames.AssetManagement.Runtime
             LoadSceneParameters loadParameters,
             bool activateOnLoad,
             int priority,
-            string bucket)
+            string bucket,
+            string tag,
+            string owner)
         {
             AssetRuntimeGuard.EnsureMainThread();
             ThrowIfDestroyed();
@@ -979,9 +989,9 @@ namespace CycloneGames.AssetManagement.Runtime
             _sceneHandles.Add(id, result);
             if (HandleTracker.Enabled)
             {
-                HandleTracker.Register(id, Name, $"SceneAsync : {sceneLocation}");
+                HandleTracker.Register(id, Name, $"SceneAsync : {sceneLocation}", bucket, tag, owner);
             }
-            SceneTracker.Register(id, Name, "YooAsset", sceneLocation, bucket, loadParameters, result);
+            SceneTracker.Register(id, Name, "YooAsset", sceneLocation, bucket, loadParameters, result, tag, owner);
 #if DEBUG
             AssetLoadProfiler.TrackAsync(result, sceneLocation);
 #endif

@@ -228,8 +228,13 @@ namespace CycloneGames.AssetManagement.Runtime
 		/// Loads a scene with explicit Unity load parameters. Any local 2D or 3D physics world is owned
 		/// by the loaded scene and follows that scene's lifetime.
 		/// </summary>
-		ISceneHandle LoadSceneAsync(string sceneLocation, LoadSceneParameters loadParameters, SceneActivationMode activationMode, int priority = 100, string bucket = null);
-		ISceneHandle LoadSceneAsync(string sceneLocation, LoadSceneMode loadMode = LoadSceneMode.Single, bool activateOnLoad = true, int priority = 100, string bucket = null);
+		/// <remarks>
+		/// bucket, tag and owner are caller-owned lifetime labels. They never change provider ownership; they are
+		/// recorded on the created handle by HandleTracker and SceneTracker so diagnostics can attribute a scene
+		/// to the lifetime domain that loaded it.
+		/// </remarks>
+		ISceneHandle LoadSceneAsync(string sceneLocation, LoadSceneParameters loadParameters, SceneActivationMode activationMode, int priority = 100, string bucket = null, string tag = null, string owner = null);
+		ISceneHandle LoadSceneAsync(string sceneLocation, LoadSceneMode loadMode = LoadSceneMode.Single, bool activateOnLoad = true, int priority = 100, string bucket = null, string tag = null, string owner = null);
 		/// <summary>
 		/// Unloads an owned scene. Cancellation is accepted only before provider mutation starts; once started,
 		/// the operation completes deterministically so provider and wrapper ownership cannot diverge.

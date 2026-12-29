@@ -101,7 +101,9 @@ namespace CycloneGames.AssetManagement.Runtime
                 loadParameters,
                 activationMode,
                 priority,
-                _bucket);
+                _bucket,
+                _tag,
+                _owner);
         }
 
         public ISceneHandle LoadSceneAsync(string sceneLocation, LoadSceneMode loadMode = LoadSceneMode.Single, bool activateOnLoad = true, int priority = 100)
@@ -111,7 +113,9 @@ namespace CycloneGames.AssetManagement.Runtime
                 loadMode,
                 activateOnLoad,
                 priority,
-                _bucket);
+                _bucket,
+                _tag,
+                _owner);
         }
 
         /// <summary>

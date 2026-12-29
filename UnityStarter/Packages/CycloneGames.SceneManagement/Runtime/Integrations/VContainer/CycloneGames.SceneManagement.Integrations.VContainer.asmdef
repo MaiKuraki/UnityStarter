@@ -1,0 +1,24 @@
+{
+    "name": "CycloneGames.SceneManagement.Integrations.VContainer",
+    "rootNamespace": "CycloneGames.SceneManagement.Integrations.VContainer",
+    "references": [
+        "VContainer"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CYCLONEGAMES_HAS_VCONTAINER"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "",
+            "define": "CYCLONEGAMES_HAS_VCONTAINER"
+        }
+    ],
+    "noEngineReferences": false
+}
