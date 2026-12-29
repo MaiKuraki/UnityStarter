@@ -1,0 +1,24 @@
+{
+  "name": "com.cyclone-games.scene-management",
+  "version": "1.0.0",
+  "displayName": "CycloneGames.SceneManagement",
+  "description": "Provider-neutral scene flow foundation for Unity: explicit scene leases, a guaranteed persistent scene, two-phase cancel and commit, a memory reclaim port and an Active Scene policy.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "dependencies": {
+    "com.cysharp.unitask": "2.0.0",
+    "com.cyclone-games.logging": "1.0.0"
+  },
+  "keywords": [
+    "CycloneGames",
+    "SceneManagement",
+    "SceneFlow",
+    "Scene",
+    "Lifecycle"
+  ],
+  "author": {
+    "name": "CycloneGames",
+    "email": "",
+    "url": ""
+  }
+}

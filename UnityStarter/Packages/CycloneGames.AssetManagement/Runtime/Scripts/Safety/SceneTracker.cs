@@ -23,6 +23,8 @@ namespace CycloneGames.AssetManagement.Runtime
             public string ScenePath;
             public string RuntimeSceneName;
             public string Bucket;
+            public string Tag;
+            public string Owner;
             public LoadSceneMode LoadMode;
             public LocalPhysicsMode LocalPhysicsMode;
             public SceneActivationMode ActivationMode;
@@ -47,6 +49,8 @@ namespace CycloneGames.AssetManagement.Runtime
             public string ProviderType;
             public string SceneLocation;
             public string Bucket;
+            public string Tag;
+            public string Owner;
             public LoadSceneMode LoadMode;
             public LocalPhysicsMode LocalPhysicsMode;
             public DateTime RegistrationTimeUtc;
@@ -134,7 +138,9 @@ namespace CycloneGames.AssetManagement.Runtime
             string sceneLocation,
             string bucket,
             LoadSceneMode loadMode,
-            ISceneHandle handle)
+            ISceneHandle handle,
+            string tag = null,
+            string owner = null)
         {
             Register(
                 id,
@@ -143,7 +149,9 @@ namespace CycloneGames.AssetManagement.Runtime
                 sceneLocation,
                 bucket,
                 new LoadSceneParameters(loadMode),
-                handle);
+                handle,
+                tag,
+                owner);
         }
 
         public static void Register(
@@ -153,7 +161,9 @@ namespace CycloneGames.AssetManagement.Runtime
             string sceneLocation,
             string bucket,
             LoadSceneParameters loadParameters,
-            ISceneHandle handle)
+            ISceneHandle handle,
+            string tag = null,
+            string owner = null)
         {
             AssetRuntimeAssertions.EnsureMainThread();
             if (!Enabled)
@@ -187,6 +197,8 @@ namespace CycloneGames.AssetManagement.Runtime
                 ProviderType = providerType,
                 SceneLocation = sceneLocation,
                 Bucket = bucket,
+                Tag = tag,
+                Owner = owner,
                 LoadMode = loadParameters.loadSceneMode,
                 LocalPhysicsMode = loadParameters.localPhysicsMode,
                 RegistrationTimeUtc = DateTime.UtcNow,
@@ -281,6 +293,8 @@ namespace CycloneGames.AssetManagement.Runtime
                     ProviderType = entry.ProviderType,
                     SceneLocation = entry.SceneLocation,
                     Bucket = entry.Bucket,
+                    Tag = entry.Tag,
+                    Owner = entry.Owner,
                     LoadMode = entry.LoadMode,
                     LocalPhysicsMode = entry.LocalPhysicsMode,
                     RegistrationTimeUtc = entry.RegistrationTimeUtc,

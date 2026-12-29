@@ -1,0 +1,16 @@
+{
+    "name": "CycloneGames.SceneManagement.Runtime",
+    "rootNamespace": "CycloneGames.SceneManagement.Runtime",
+    "references": [
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

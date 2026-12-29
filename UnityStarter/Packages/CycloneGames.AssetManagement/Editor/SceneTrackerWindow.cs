@@ -77,6 +77,7 @@ namespace CycloneGames.AssetManagement.Editor
         private GUIStyle _headerCellStyle;
         private GUIStyle _metricLabelStyle;
         private GUIStyle _metricValueStyle;
+        private GUIStyle _toolbarLabelStyle;
         private bool _stylesBuilt;
 
         private static bool IsPro => EditorGUIUtility.isProSkin;
@@ -274,6 +275,40 @@ namespace CycloneGames.AssetManagement.Editor
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Clip
             };
+
+        }
+
+        /// <summary>
+        /// Text label that matches the toolbar buttons. A plain label style renders smaller text on a
+        /// different baseline, so the captions read as a different kind of control than the buttons next to
+        /// them; reusing the button style with its chrome removed keeps font, size and vertical centring
+        /// identical. Built on demand so a repaint that happens before <see cref="BuildStyles"/> ran cannot
+        /// pass a null style.
+        /// </summary>
+        private GUIStyle ToolbarLabelStyle
+        {
+            get
+            {
+                if (_toolbarLabelStyle == null)
+                {
+                    _toolbarLabelStyle = new GUIStyle(EditorStyles.toolbarButton)
+                    {
+                        alignment = TextAnchor.MiddleCenter,
+                        padding = new RectOffset(4, 4, 0, 0),
+                        margin = new RectOffset(0, 0, 0, 0),
+                        clipping = TextClipping.Clip
+                    };
+                    _toolbarLabelStyle.normal.background = null;
+                    _toolbarLabelStyle.hover.background = null;
+                    _toolbarLabelStyle.active.background = null;
+                    _toolbarLabelStyle.focused.background = null;
+                    _toolbarLabelStyle.onNormal.background = null;
+                    _toolbarLabelStyle.onHover.background = null;
+                    _toolbarLabelStyle.onActive.background = null;
+                }
+
+                return _toolbarLabelStyle;
+            }
         }
 
         private void DrawToolbar()
@@ -303,12 +338,19 @@ namespace CycloneGames.AssetManagement.Editor
                 }
 
                 GUILayout.Space(6f);
-                GUILayout.Label("State", GUILayout.Width(34f));
+                GUILayout.Label("State", ToolbarLabelStyle, GUILayout.Width(42f));
                 _stateFilter = EditorGUILayout.Popup(_stateFilter, StateOptions, EditorStyles.toolbarPopup, GUILayout.Width(118f));
 
                 GUILayout.Space(6f);
-                GUILayout.Label("Search", GUILayout.Width(42f));
-                _search = EditorGUILayout.TextField(_search, EditorStyles.toolbarSearchField, GUILayout.Width(200f));
+                GUILayout.Label("Search", ToolbarLabelStyle, GUILayout.Width(52f));
+                // The field flexes inside a bounded range instead of a fixed 200 pixels, so a narrower window
+                // shrinks the field rather than pushing the right hand counters off screen, while a wide
+                // window still leaves the gap before the right hand group.
+                _search = EditorGUILayout.TextField(
+                    _search,
+                    EditorStyles.toolbarSearchField,
+                    GUILayout.MinWidth(120f),
+                    GUILayout.MaxWidth(220f));
                 if (GUILayout.Button("x", EditorStyles.toolbarButton, GUILayout.Width(20f)))
                 {
                     _search = string.Empty;
@@ -318,7 +360,7 @@ namespace CycloneGames.AssetManagement.Editor
 
                 if (_selectedSceneIds.Count > 0)
                 {
-                    GUILayout.Label(_selectedSceneText, EditorStyles.miniLabel);
+                    GUILayout.Label(_selectedSceneText, ToolbarLabelStyle);
                     if (GUILayout.Button("Copy Selected", EditorStyles.toolbarButton, GUILayout.Width(94f)))
                     {
                         CopyToClipboard(BuildSelectedSceneRowsTsv());
@@ -336,7 +378,7 @@ namespace CycloneGames.AssetManagement.Editor
                 }
 
                 GUILayout.Space(6f);
-                GUILayout.Label(_trackedText, EditorStyles.miniLabel);
+                GUILayout.Label(_trackedText, ToolbarLabelStyle);
             }
         }
 

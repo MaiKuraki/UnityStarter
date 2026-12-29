@@ -177,7 +177,7 @@ namespace CycloneGames.AssetManagement.Tests.Editor
 
         public IInstantiateHandle InstantiateAsync(IAssetHandle<GameObject> handle, Transform parent = null, bool worldPositionStays = false, bool setActive = true) => null;
 
-        public ISceneHandle LoadSceneAsync(string sceneLocation, LoadSceneParameters loadParameters, SceneActivationMode activationMode, int priority = 100, string bucket = null)
+        public ISceneHandle LoadSceneAsync(string sceneLocation, LoadSceneParameters loadParameters, SceneActivationMode activationMode, int priority = 100, string bucket = null, string tag = null, string owner = null)
         {
             LastCall = "LoadSceneAsyncParameters";
             LastLocation = sceneLocation;
@@ -186,10 +186,12 @@ namespace CycloneGames.AssetManagement.Tests.Editor
             LastActivationMode = activationMode;
             LastPriority = priority;
             LastBucket = bucket;
+            LastTag = tag;
+            LastOwner = owner;
             return new TestSceneHandle();
         }
 
-        public ISceneHandle LoadSceneAsync(string sceneLocation, LoadSceneMode loadMode = LoadSceneMode.Single, bool activateOnLoad = true, int priority = 100, string bucket = null)
+        public ISceneHandle LoadSceneAsync(string sceneLocation, LoadSceneMode loadMode = LoadSceneMode.Single, bool activateOnLoad = true, int priority = 100, string bucket = null, string tag = null, string owner = null)
         {
             LastCall = "LoadSceneAsyncBool";
             LastLocation = sceneLocation;
@@ -198,6 +200,8 @@ namespace CycloneGames.AssetManagement.Tests.Editor
             LastActivateOnLoad = activateOnLoad;
             LastPriority = priority;
             LastBucket = bucket;
+            LastTag = tag;
+            LastOwner = owner;
             return new TestSceneHandle();
         }
 

@@ -1,0 +1,29 @@
+{
+    "name": "CycloneGames.SceneManagement.Tests.Performance",
+    "rootNamespace": "CycloneGames.SceneManagement.Tests.Performance",
+    "references": [
+        "CycloneGames.SceneManagement.Runtime",
+        "UniTask",
+        "Unity.PerformanceTesting"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CYCLONEGAMES_HAS_PERFORMANCE_TESTING"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.test-framework.performance",
+            "expression": "3.0.0",
+            "define": "CYCLONEGAMES_HAS_PERFORMANCE_TESTING"
+        }
+    ],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}
