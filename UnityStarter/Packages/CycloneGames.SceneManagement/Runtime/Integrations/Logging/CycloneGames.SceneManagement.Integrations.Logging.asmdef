@@ -1,0 +1,25 @@
+{
+    "name": "CycloneGames.SceneManagement.Integrations.Logging",
+    "rootNamespace": "CycloneGames.SceneManagement.Integrations.Logging",
+    "references": [
+        "CycloneGames.SceneManagement.Runtime",
+        "CycloneGames.Logging.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CYCLONEGAMES_HAS_LOGGING"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.cyclone-games.logging",
+            "expression": "",
+            "define": "CYCLONEGAMES_HAS_LOGGING"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -1,0 +1,21 @@
+{
+    "name": "CycloneGames.SceneManagement.Samples",
+    "rootNamespace": "CycloneGames.SceneManagement.Samples",
+    "references": [
+        "UniTask",
+        "CycloneGames.Logging.Core",
+        "CycloneGames.Logging.Unity",
+        "CycloneGames.SceneManagement.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_EDITOR"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

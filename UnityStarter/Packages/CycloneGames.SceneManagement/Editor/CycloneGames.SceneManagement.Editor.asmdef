@@ -1,0 +1,19 @@
+{
+    "name": "CycloneGames.SceneManagement.Editor",
+    "rootNamespace": "CycloneGames.SceneManagement.Editor",
+    "references": [
+        "CycloneGames.SceneManagement.Runtime",
+        "CycloneGames.Logging.Core"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

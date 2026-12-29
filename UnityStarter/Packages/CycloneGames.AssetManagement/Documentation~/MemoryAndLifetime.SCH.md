@@ -182,7 +182,7 @@ Dispose prefab lease 不会销毁已存在的 instance。Dispose instance handle
 
 ### Scene 生命周期
 
-协商 `IAssetSceneLoader`；Resources 没有 scene 能力。Scene handle wrapper 不卸载 scene。创建它的 loader 才是卸载权威。
+协商 `IAssetSceneLoader`；Resources 没有 scene 能力。Scene handle wrapper 不卸载 scene。创建它的 loader 才是卸载权威。 bucket、tag 与 owner 是调用方持有的生命周期标签，由 `HandleTracker` 与 `SceneTracker` 登记；它们不改变 provider 所有权。
 
 ```csharp
 IAssetSceneLoader loader = package as IAssetSceneLoader ??
@@ -198,7 +198,9 @@ ISceneHandle scene = loader.LoadSceneAsync(
     "Scenes/Gameplay",
     loadParameters,
     SceneActivationMode.Manual,
-    bucket: "Gameplay.Level01");
+    bucket: "Gameplay.Level01",
+    tag: "Streaming",
+    owner: "SceneFlow");
 
 _pendingScene = scene; // 由产品 transition/recovery 对象持有的字段。
 

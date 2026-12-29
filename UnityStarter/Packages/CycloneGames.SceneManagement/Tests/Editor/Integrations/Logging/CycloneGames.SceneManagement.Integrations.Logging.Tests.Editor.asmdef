@@ -1,0 +1,31 @@
+{
+    "name": "CycloneGames.SceneManagement.Integrations.Logging.Tests.Editor",
+    "rootNamespace": "CycloneGames.SceneManagement.Integrations.Logging.Tests.Editor",
+    "references": [
+        "CycloneGames.SceneManagement.Runtime",
+        "CycloneGames.SceneManagement.Integrations.Logging",
+        "CycloneGames.Logging.Core"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CYCLONEGAMES_HAS_LOGGING"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.cyclone-games.logging",
+            "expression": "",
+            "define": "CYCLONEGAMES_HAS_LOGGING"
+        }
+    ],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}
