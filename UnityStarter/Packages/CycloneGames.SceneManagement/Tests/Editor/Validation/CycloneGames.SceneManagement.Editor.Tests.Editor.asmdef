@@ -1,0 +1,21 @@
+{
+    "name": "CycloneGames.SceneManagement.Editor.Tests.Editor",
+    "rootNamespace": "CycloneGames.SceneManagement.Editor.Tests",
+    "references": [
+        "CycloneGames.SceneManagement.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

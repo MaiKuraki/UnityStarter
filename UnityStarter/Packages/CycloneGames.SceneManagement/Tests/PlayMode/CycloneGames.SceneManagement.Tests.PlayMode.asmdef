@@ -1,0 +1,20 @@
+{
+    "name": "CycloneGames.SceneManagement.Tests.PlayMode",
+    "rootNamespace": "CycloneGames.SceneManagement.Tests.PlayMode",
+    "references": [
+        "CycloneGames.SceneManagement.Runtime",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}
