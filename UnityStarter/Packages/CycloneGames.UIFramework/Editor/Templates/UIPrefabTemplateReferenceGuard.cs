@@ -190,7 +190,7 @@ namespace CycloneGames.UIFramework.Editor
                 }
 
                 string assetPath = "Assets" + normalized.Substring(assetsRoot.Length);
-                ScanFile(normalized, assetPath, templateGuids, violations, buffer);
+                ScanFile(normalized, assetPath, templateGuids, violations, buffer, false);
             }
         }
 
@@ -248,10 +248,19 @@ namespace CycloneGames.UIFramework.Editor
                     continue;
                 }
 
+                // Imported asset paths can go stale before EditorApplication.delayCall runs:
+                // build transactions generate and then delete transient assets under Assets/.
+                if (!File.Exists(absolutePath))
+                {
+                    continue;
+                }
+
                 violations.Clear();
                 try
                 {
-                    ScanFile(absolutePath, normalized, templateGuids, violations, buffer);
+                    // Imported paths are snapshots from OnPostprocessAllAssets and can be stale
+                    // by the time delayCall runs after a build transaction restores temporary assets.
+                    ScanFile(absolutePath, normalized, templateGuids, violations, buffer, true);
                 }
                 catch (BuildFailedException exception)
                 {
@@ -321,8 +330,9 @@ namespace CycloneGames.UIFramework.Editor
             return null;
         }
 
-        private static void ScanFile(string path, string assetPath,
-            IReadOnlyDictionary<string, string> templates, List<UIPrefabTemplateViolation> violations, char[] buffer)
+        internal static bool ScanFile(string path, string assetPath,
+            IReadOnlyDictionary<string, string> templates, List<UIPrefabTemplateViolation> violations,
+            char[] buffer, bool tolerateMissingFile)
         {
             try
             {
@@ -333,6 +343,14 @@ namespace CycloneGames.UIFramework.Editor
                 }
                 using var reader = new StreamReader(stream);
                 ScanReader(reader, assetPath, templates, violations, buffer);
+                return true;
+            }
+            catch (Exception exception) when (tolerateMissingFile
+                                              && (exception is FileNotFoundException
+                                                  || exception is DirectoryNotFoundException))
+            {
+                // The import path went stale before the delayed scan (e.g. transient build assets).
+                return false;
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {

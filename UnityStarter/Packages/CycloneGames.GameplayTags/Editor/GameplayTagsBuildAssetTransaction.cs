@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using CycloneGames.GameplayTags.Core;
 using UnityEditor;
 using UnityEditor.Build;
@@ -27,6 +28,16 @@ namespace CycloneGames.GameplayTags.Unity.Editor
       private const string JournalCandidateFileName = "active.json.new";
       private const string LockFileName = "build.lock";
       private const string ScratchDirectoryName = "scratch";
+      private const int JournalCommitMaxAttempts = 5;
+      private const int JournalCommitRetryDelayMs = 100;
+      // Win32 error codes classified as transient file-replacement interference.
+      // HRESULT_FROM_WIN32(x) = 0x80070000 | (x & 0xFFFF), FACILITY_WIN32 (7) << 16 | 0x80000000.
+      private const int Win32ErrorSharingViolation = 32;
+      private const int Win32ErrorLockViolation = 33;
+      private const int Win32ErrorUnableToRemoveReplaced = 1175;
+      private const int Win32ErrorUnableToMoveReplacement = 1176;
+      private const int Win32ErrorUnableToMoveReplacement2 = 1177;
+      private const uint Win32FacilityHResultBase = 0x80070000u;
 
       private static readonly UTF8Encoding s_StrictUtf8 = new(false, true);
       private static readonly StringComparison s_PathComparison =
@@ -618,10 +629,72 @@ namespace CycloneGames.GameplayTags.Unity.Editor
          if (bytes.Length <= 0 || bytes.Length > MaxJournalSizeBytes)
             throw new InvalidDataException("Gameplay-tag transaction journal exceeds its size budget.");
          WriteAllBytesDurably(m_JournalCandidatePath, bytes);
-         if (File.Exists(m_JournalPath))
-            File.Replace(m_JournalCandidatePath, m_JournalPath, null);
-         else
-            File.Move(m_JournalCandidatePath, m_JournalPath);
+         CommitJournalReplacement(m_JournalCandidatePath, m_JournalPath, m_Journal);
+      }
+
+      private static void CommitJournalReplacement(
+         string candidatePath,
+         string journalPath,
+         JournalRecord expected)
+      {
+         for (int attempt = 1; ; attempt++)
+         {
+            try
+            {
+               if (File.Exists(journalPath))
+                  File.Replace(candidatePath, journalPath, null);
+               else
+                  File.Move(candidatePath, journalPath);
+               return;
+            }
+            catch (Exception exception) when (IsTransientJournalCommitFailure(exception))
+            {
+               // ReplaceFile can report ERROR_UNABLE_TO_REMOVE_REPLACED after the replacement
+               // has already been moved into place, so accept the journal only when it matches.
+               if (JournalContains(journalPath, expected))
+                  return;
+               if (attempt >= JournalCommitMaxAttempts)
+                  throw;
+               Thread.Sleep(JournalCommitRetryDelayMs * attempt);
+            }
+         }
+      }
+
+      internal static int HResultFromWin32(int win32Error)
+      {
+         return unchecked((int)(Win32FacilityHResultBase | ((uint)win32Error & 0xFFFFu)));
+      }
+
+      internal static bool IsTransientJournalCommitFailure(Exception exception)
+      {
+         if (!(exception is IOException))
+            return false;
+         int hresult = exception.HResult;
+         return hresult == HResultFromWin32(Win32ErrorSharingViolation) ||
+                hresult == HResultFromWin32(Win32ErrorLockViolation) ||
+                hresult == HResultFromWin32(Win32ErrorUnableToRemoveReplaced) ||
+                hresult == HResultFromWin32(Win32ErrorUnableToMoveReplacement) ||
+                hresult == HResultFromWin32(Win32ErrorUnableToMoveReplacement2);
+      }
+
+      private static bool JournalContains(string journalPath, JournalRecord expected)
+      {
+         try
+         {
+            if (!File.Exists(journalPath))
+               return false;
+            JournalRecord actual = ReadJournal(journalPath);
+            return actual.phase == expected.phase &&
+                   actual.appliedEffectCount == expected.appliedEffectCount &&
+                   HaveSamePlan(actual, expected);
+         }
+         catch (Exception exception) when (
+            exception is IOException ||
+            exception is UnauthorizedAccessException ||
+            exception is InvalidDataException)
+         {
+            return false;
+         }
       }
 
       private JournalRecord LoadAndReconcileJournal()
@@ -641,7 +714,7 @@ namespace CycloneGames.GameplayTags.Unity.Editor
                throw new InvalidDataException("Gameplay-tag journal and candidate describe different transactions.");
             if (candidate.appliedEffectCount >= active.appliedEffectCount)
             {
-               File.Replace(m_JournalCandidatePath, m_JournalPath, null);
+               CommitJournalReplacement(m_JournalCandidatePath, m_JournalPath, candidate);
                return candidate;
             }
 
