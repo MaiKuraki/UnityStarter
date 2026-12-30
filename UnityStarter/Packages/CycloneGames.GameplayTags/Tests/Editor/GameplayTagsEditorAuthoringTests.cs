@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using CycloneGames.GameplayTags.Core;
 using CycloneGames.GameplayTags.Unity.Runtime;
 using CycloneGames.GameplayTags.Unity.Editor;
@@ -379,6 +381,74 @@ namespace CycloneGames.GameplayTags.Tests.Editor
          Assert.That(
             File.Exists(ProjectPath(GameplayTagsBuildAssetTransaction.GeneratedAssetPath)),
             Is.False);
+      }
+
+      [Test]
+      public void BuildTransaction_CompletesWhenJournalReplacementIsBrieflyLocked()
+      {
+         GameplayTagsBuildAssetTransaction transaction = GameplayTagsBuildAssetTransaction.Begin(
+            m_TemporaryProjectRoot,
+            new byte[] { 1, 2, 3 },
+            synchronizeAssetDatabase: false);
+         string journalPath = ProjectPath(
+            BuildTags.RecoveryStateDirectoryRelativePath + "/active.json");
+         FileStream holder = new(journalPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+         Task release = Task.Run(() =>
+         {
+            Thread.Sleep(150);
+            holder.Dispose();
+         });
+         try
+         {
+            Assert.DoesNotThrow(() => transaction.Complete());
+         }
+         finally
+         {
+            release.Wait();
+            holder.Dispose();
+            transaction.Dispose();
+         }
+
+         Assert.That(File.Exists(journalPath), Is.False);
+         Assert.That(File.Exists(journalPath + ".new"), Is.False);
+         Assert.That(File.Exists(
+            ProjectPath(GameplayTagsBuildAssetTransaction.GeneratedAssetPath)), Is.False);
+      }
+
+      [Test]
+      public void BuildTransaction_RetriesOnlyTransientJournalCommitFailures()
+      {
+         Assert.That(
+            GameplayTagsBuildAssetTransaction.HResultFromWin32(32),
+            Is.EqualTo(unchecked((int)0x80070020)),
+            "HRESULT_FROM_WIN32(ERROR_SHARING_VIOLATION)");
+         Assert.That(
+            GameplayTagsBuildAssetTransaction.HResultFromWin32(1175),
+            Is.EqualTo(unchecked((int)0x80070497)),
+            "HRESULT_FROM_WIN32(ERROR_UNABLE_TO_REMOVE_REPLACED)");
+         Assert.That(IsTransientJournalCommitFailure(
+            new IOException("sharing", GameplayTagsBuildAssetTransaction.HResultFromWin32(32))), Is.True);
+         Assert.That(IsTransientJournalCommitFailure(
+            new IOException("lock", GameplayTagsBuildAssetTransaction.HResultFromWin32(33))), Is.True);
+         Assert.That(IsTransientJournalCommitFailure(
+            new IOException("unable to remove the file to be replaced",
+               GameplayTagsBuildAssetTransaction.HResultFromWin32(1175))), Is.True);
+         Assert.That(IsTransientJournalCommitFailure(
+            new IOException("unable to move replacement",
+               GameplayTagsBuildAssetTransaction.HResultFromWin32(1176))), Is.True);
+         Assert.That(IsTransientJournalCommitFailure(
+            new IOException("unable to move replacement 2",
+               GameplayTagsBuildAssetTransaction.HResultFromWin32(1177))), Is.True);
+         Assert.That(IsTransientJournalCommitFailure(
+            new IOException("disk full", GameplayTagsBuildAssetTransaction.HResultFromWin32(112))), Is.False);
+         Assert.That(IsTransientJournalCommitFailure(
+            new UnauthorizedAccessException("access denied")), Is.False);
+         Assert.That(IsTransientJournalCommitFailure(null), Is.False);
+      }
+
+      private static bool IsTransientJournalCommitFailure(Exception exception)
+      {
+         return GameplayTagsBuildAssetTransaction.IsTransientJournalCommitFailure(exception);
       }
 
       [Test]
