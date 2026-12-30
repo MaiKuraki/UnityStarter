@@ -373,7 +373,9 @@ namespace CycloneGames.AnimationRuntime
         private int _activePlaybacks;
         private int _clockDrivenPlaybackCount;
         private int _peakPlaybacks;
+#if DEBUG
         private bool _warnedRigMismatch;
+#endif
         private bool _warnedClipMismatch;
         private bool _warnedWeightConflict;
         private bool _warnedClipEventOverflow;
@@ -1126,7 +1128,9 @@ namespace CycloneGames.AnimationRuntime
             _lastTransitionTime = double.NaN;
             _clockDrivenPlaybackCount = 0;
             _dirty = true;
+#if DEBUG
             _warnedRigMismatch = false;
+#endif
             _warnedClipMismatch = false;
             _warnedWeightConflict = false;
             _warnedClipEventOverflow = false;

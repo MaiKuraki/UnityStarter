@@ -5152,6 +5152,8 @@ namespace CycloneGames.Audio.Runtime
                         failedCount++;
 #if DEBUG
                         Log.Error(exception);
+#else
+                        _ = exception;
 #endif
                         continue;
                     }
