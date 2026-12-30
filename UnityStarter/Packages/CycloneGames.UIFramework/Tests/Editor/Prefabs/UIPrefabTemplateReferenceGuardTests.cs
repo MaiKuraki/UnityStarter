@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using CycloneGames.Logging;
 using CycloneGames.UIFramework.Editor;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -139,6 +142,96 @@ namespace CycloneGames.UIFramework.Tests.Editor.Prefabs
         }
 
         [Test]
+        public void ValidateImportedAssets_IgnoresTransientAssetsDeletedBeforeDelayedScan()
+        {
+            string sessionId = Guid.NewGuid().ToString("N");
+            string[] vanishedPaths =
+            {
+                "Assets/Build/Runtime/Resources/__BuildPipelineVersionInfo_" + sessionId + ".asset",
+                "Assets/Build/Runtime/Resources/VersionInfoData.asset",
+                "Assets/Build/Runtime/Resources/PlayerBuildMetadata.asset",
+            };
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."))
+                .Replace('\\', '/');
+            for (int index = 0; index < vanishedPaths.Length; index++)
+            {
+                Assert.IsFalse(File.Exists(projectRoot + "/" + vanishedPaths[index]), vanishedPaths[index]);
+            }
+
+            var writer = new CapturingLogWriter();
+            ILogWriter previous = LogRuntime.Writer;
+            Assert.IsTrue(LogRuntime.TryInstallWriter(writer) || LogRuntime.TryReplaceWriter(previous, writer));
+            try
+            {
+                Assert.DoesNotThrow(() =>
+                    UIPrefabTemplateReferenceGuard.ValidateImportedAssets(vanishedPaths));
+                Assert.That(writer.Errors, Is.Empty, string.Join("\n", writer.Errors));
+            }
+            finally
+            {
+                if (!LogRuntime.TryReplaceWriter(writer, previous))
+                {
+                    LogRuntime.TryResetWriter(writer);
+                }
+            }
+        }
+
+        [Test]
+        public void ScanFile_ReturnsFalseWhenFileDisappearsBetweenDiscoveryAndRead()
+        {
+            var templates = new Dictionary<string, string> { [DefaultTemplateGuid] = "Template.prefab" };
+            var violations = new List<UIPrefabTemplateViolation>();
+            string missingPath = Path.Combine(
+                Path.GetTempPath(),
+                "__BuildPipelineVersionInfo_" + Guid.NewGuid().ToString("N"),
+                "VersionInfoData.asset");
+            Assert.IsFalse(UIPrefabTemplateReferenceGuard.ScanFile(
+                missingPath,
+                "Assets/Build/Runtime/Resources/VersionInfoData.asset",
+                templates,
+                violations,
+                new char[64],
+                tolerateMissingFile: true));
+            Assert.That(violations, Is.Empty);
+
+            // Build preprocessing enumerates live files and must stay fail-closed.
+            Assert.Throws<BuildFailedException>(() =>
+                UIPrefabTemplateReferenceGuard.ScanFile(
+                    missingPath,
+                    "Assets/Build/Runtime/Resources/VersionInfoData.asset",
+                    templates,
+                    violations,
+                    new char[64],
+                    tolerateMissingFile: false));
+        }
+
+        [Test]
+        public void ScanFile_StillThrowsBuildFailedExceptionOnOtherReadFailures()
+        {
+            var templates = new Dictionary<string, string> { [DefaultTemplateGuid] = "Template.prefab" };
+            var violations = new List<UIPrefabTemplateViolation>();
+            string directoryPath = Path.Combine(
+                Path.GetTempPath(),
+                "UIPrefabTemplateGuard_" + Guid.NewGuid().ToString("N") + ".asset");
+            Directory.CreateDirectory(directoryPath);
+            try
+            {
+                Assert.Throws<BuildFailedException>(() =>
+                    UIPrefabTemplateReferenceGuard.ScanFile(
+                        directoryPath,
+                        "Assets/Unreadable.asset",
+                        templates,
+                        violations,
+                        new char[64],
+                        tolerateMissingFile: true));
+            }
+            finally
+            {
+                Directory.Delete(directoryPath, true);
+            }
+        }
+
+        [Test]
         public void UnpackedTemplateInstance_IsDetachedFromTemplatePrefab()
         {
             string packageRoot = ResolvePackageRoot();
@@ -173,6 +266,78 @@ namespace CycloneGames.UIFramework.Tests.Editor.Prefabs
                 finally
                 {
                     Object.DestroyImmediate(instance);
+                }
+            }
+        }
+
+        private sealed class CapturingLogWriter : ILogWriter
+        {
+            public readonly List<string> Errors = new List<string>();
+
+            public bool IsEnabled(LogSeverity severity, string category)
+            {
+                return severity >= LogSeverity.Error;
+            }
+
+            public void Write(
+                LogSeverity severity,
+                string category,
+                string message,
+                string filePath = "",
+                int lineNumber = 0,
+                string memberName = "")
+            {
+                if (severity >= LogSeverity.Error)
+                {
+                    Errors.Add(message);
+                }
+            }
+
+            public void Write(
+                LogSeverity severity,
+                string category,
+                Action<StringBuilder> messageBuilder,
+                string filePath = "",
+                int lineNumber = 0,
+                string memberName = "")
+            {
+                if (severity >= LogSeverity.Error && messageBuilder != null)
+                {
+                    var builder = new StringBuilder();
+                    messageBuilder(builder);
+                    Errors.Add(builder.ToString());
+                }
+            }
+
+            public void Write<TState>(
+                LogSeverity severity,
+                string category,
+                TState state,
+                Action<TState, StringBuilder> messageBuilder,
+                string filePath = "",
+                int lineNumber = 0,
+                string memberName = "")
+            {
+                if (severity >= LogSeverity.Error && messageBuilder != null)
+                {
+                    var builder = new StringBuilder();
+                    messageBuilder(state, builder);
+                    Errors.Add(builder.ToString());
+                }
+            }
+
+            public void WriteException(
+                LogSeverity severity,
+                string category,
+                Exception exception,
+                string message = null,
+                string filePath = "",
+                int lineNumber = 0,
+                string memberName = "")
+            {
+                if (severity >= LogSeverity.Error)
+                {
+                    Errors.Add((message ?? string.Empty) + " " + exception?.Message);
                 }
             }
         }
