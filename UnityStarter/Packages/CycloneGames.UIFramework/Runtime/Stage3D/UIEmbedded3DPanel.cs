@@ -1,5 +1,6 @@
 using System;
 using CycloneGames.Logging;
+using CycloneGames.UnityObjectIdentity;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -655,7 +656,7 @@ namespace CycloneGames.UIFramework.Stage3D
             {
                 RenderTexture acquired = pool.AcquireTexture(
                     tier,
-                    gameObject.GetInstanceID(),
+                    unchecked((int)UnityObjectId.Of(gameObject)),
                     stageConfig.AntiAliasing,
                     stageConfig.UseHdrFormat);
                 if (acquired == null)
