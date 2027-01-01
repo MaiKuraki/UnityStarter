@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using CycloneGames.Logging;
 using CycloneGames.UIFramework.Stage3D;
+using CycloneGames.UnityObjectIdentity;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Compilation;
@@ -17,6 +18,9 @@ namespace CycloneGames.UIFramework.Tests.Editor
 {
     public sealed class UIEmbedded3DPanelComponentTests
     {
+        // Top-level Stage3D script count plus the package-local UnityObjectId compatibility shim.
+        private const int ExpectedStage3DTopLevelScriptCount = 16;
+
         private readonly List<UnityEngine.Object> cleanupObjects =
             new List<UnityEngine.Object>();
         private readonly List<UI3DStagePool> cleanupPools =
@@ -109,7 +113,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
             string stageDir = asmdefPath.Substring(0, asmdefPath.LastIndexOf('/'));
             Assert.That(
                 Directory.GetFiles(stageDir, "*.cs", SearchOption.TopDirectoryOnly),
-                Has.Length.EqualTo(15));
+                Has.Length.EqualTo(ExpectedStage3DTopLevelScriptCount));
             Assert.That(
                 AssetDatabase.AssetPathToGUID(stageDir + "/UIEmbedded3DPanel.cs"),
                 Is.EqualTo("21b8c2df857925148bf72efb5b9aa24f"));
@@ -124,6 +128,13 @@ namespace CycloneGames.UIFramework.Tests.Editor
                 Is.EqualTo("3819ae4a1f4d44dc844999435e90e006"));
             Assert.That(
                 AssetDatabase.AssetPathToGUID(stageDir + "/IUIStage3DPointerHandler.cs"),
+                Is.Not.Empty);
+            Assert.That(
+                typeof(UnityObjectId).Assembly,
+                Is.SameAs(stageAssembly));
+            Assert.That(typeof(UnityObjectId).IsPublic, Is.False);
+            Assert.That(
+                AssetDatabase.AssetPathToGUID(stageDir + "/UnityEngineIdentityShim.cs"),
                 Is.Not.Empty);
 
             TestRig rig = CreateRig("SerializedFieldsCheck", 1);
@@ -552,7 +563,7 @@ namespace CycloneGames.UIFramework.Tests.Editor
             Assert.That(packageInfo, Is.Not.Null);
             string stageSourceDir = Path.Combine(packageInfo.resolvedPath, "Runtime", "Stage3D");
             string[] csFiles = Directory.GetFiles(stageSourceDir, "*.cs", SearchOption.TopDirectoryOnly);
-            Assert.That(csFiles.Length, Is.EqualTo(15));
+            Assert.That(csFiles.Length, Is.EqualTo(ExpectedStage3DTopLevelScriptCount));
             for (int index = 0; index < csFiles.Length; index++)
             {
                 string source = File.ReadAllText(csFiles[index]);
@@ -1405,6 +1416,45 @@ namespace CycloneGames.UIFramework.Tests.Editor
             Assert.That(
                 rig.Panel.TryRaycastStage(new Vector2(0.5f, 0.5f), out _),
                 Is.False);
+        }
+
+        [Test]
+        public void UnityObjectIdShim_IdentityTokenMatchesPanelOwnerTextureKey()
+        {
+            Assert.That(UnityObjectId.Of(null), Is.EqualTo(UnityObjectId.None));
+
+            var otherObject = new GameObject("IdentityProbeOther");
+            try
+            {
+                ulong firstId = UnityObjectId.Of(otherObject);
+                Assert.That(firstId, Is.Not.EqualTo(UnityObjectId.None));
+                for (int i = 0; i < 100; i++)
+                {
+                    Assert.That(UnityObjectId.Of(otherObject), Is.EqualTo(firstId));
+                }
+
+                TestRig rig = CreateRig("OwnerIdentity", 1);
+                Assert.That(
+                    UnityObjectId.Of(rig.Panel.gameObject),
+                    Is.Not.EqualTo(firstId));
+                Assert.That(
+                    rig.Panel.Activate(),
+                    Is.EqualTo(UI3DStageActivationStatus.Active));
+
+                RenderTexture acquired = rig.Panel.TargetTexture;
+                Assert.That(acquired, Is.Not.Null);
+                Assert.That(acquired.IsCreated(), Is.True);
+                string expectedName =
+                    "UIEmbedded3D_" + unchecked((int)UnityObjectId.Of(rig.Panel.gameObject));
+                Assert.That(acquired.name, Is.EqualTo(expectedName));
+
+                rig.Panel.Release();
+                Assert.That(rig.Panel.TargetTexture, Is.Null);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(otherObject);
+            }
         }
 
         private TestRig CreateRig(
